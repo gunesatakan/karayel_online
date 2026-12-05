@@ -97,7 +97,7 @@ Ryzen 7 9800X3D (8 çekirdek/16 iş parçacığı), Node 24, tick 1000/60 ms (su
 
 ## Hızlı kip (yaklaşık)
 
-`--mode quick` eski haritasız modeldir; sabitleri artık paylaşılan paketten ve sunucudan okur: başlangıç altını (`getPlayerStartGold`, 750), seviye altın bedeli (`getTowerLevelGoldCost`), ırk zaafı/direnci (`enemyRaceDefinitions`, ±%40), Atakan yalnızlık çarpanı, arena dalga sayısı, kart/eşya değerleri katalogdan (yarıya inen kritik hasar ve yüzde altın kartları dahil). Lojistik, yerleşim, isabet, dönüş hızı, menzil, kontrol, özel düşmanlar, karşı ataklar ve ırk mekanikleri **yok**. Sonuç gerçek odaya göre çok iyimser:
+`--mode quick` eski haritasız modeldir; sabitleri artık paylaşılan paketten ve sunucudan okur: başlangıç altını (`getPlayerStartGold`, 2000), seviye altın bedeli (`getTowerLevelGoldCost`), ırk zaafı/direnci (`enemyRaceDefinitions`, ±%40), Atakan yalnızlık çarpanı, arena dalga sayısı, kart/eşya değerleri katalogdan (yarıya inen kritik hasar ve yüzde altın kartları dahil). Lojistik, yerleşim, isabet, dönüş hızı, menzil, kontrol, özel düşmanlar, karşı ataklar ve ırk mekanikleri **yok**. Sonuç gerçek odaya göre çok iyimser:
 
 | Operatör | Aşama | Gerçek oda: ort. dalga | Hızlı kip: ort. dalga | Hata (dalga) | Gerçek zafer | Hızlı zafer |
 |---|---:|---:|---:|---:|---:|---:|

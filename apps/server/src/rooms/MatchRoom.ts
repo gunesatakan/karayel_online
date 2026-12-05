@@ -662,9 +662,9 @@ import {
  *
  * Melis bir sure 400 ile basliyordu, digerleri 480 ile. Fark artik yok: acilis
  * kesesi karakter dengesinin ayari olmaktan cikti, herkes ayni parayla ayni
- * kararlari veriyor.
+ * kararlari veriyor. Kese 2026-12'de sahibin istegiyle 1000'den 2000'e cikti.
  */
-const PLAYER_START_GOLD = 1000;
+const PLAYER_START_GOLD = 2000;
 const MAX_TEAM_HEALTH = 100;
 const MAX_TOWER_LEVEL = 10;
 /** Tek komutta gonderilebilecek en fazla dusman; yaratici mod da olsa oda kilitlenmemeli. */
