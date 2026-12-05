@@ -146,3 +146,15 @@ test("eski kural: hedef verilmezse ve asagi hedefi verilince ayni adimlar", () =
     assert.equal(a.row, ROWS - 1, `${hand}: alt satira inmedi`);
   }
 });
+
+test("eski kural kesin kipe gecmiyor: itilen dusman ayni satira tekrar toslasa da eski siralama", () => {
+  // Dort tur gelismeden gecmis gibi: en iyi giris daha asagida (satir 10), simdi satir 5'te duvara tosluyor.
+  const open = (col, row) => col >= 0 && col < COLS && row >= 0 && row < ROWS && row !== 6;
+  const stale = { mode: "seek", hand: "left", heading: 0, entryCol: -1, entryRow: -1, entryHeading: 0, bestEntry: -10, stagnantTours: 3 };
+  const legacy = stepBlindNavigator({ col: 4, row: 5 }, stale, open, () => "left");
+  assert.equal(legacy.state.strict, false, "eski kuralda kesin kip acildi");
+  // Us hedefinde ussun sutununda (tek yaklasan yon asagi, kapali): dorduncu gelismeyen tur kesin kip.
+  const rect = stepBlindNavigator({ col: 7, row: 5 }, { ...stale, bestEntry: 0 }, open, () => "left", createBlindRectGoal(BASE));
+  assert.equal(rect.state.mode, "wall");
+  assert.equal(rect.state.strict, true, "us hedefinde gelismeyen dorduncu turdan sonra kesin kip yok");
+});

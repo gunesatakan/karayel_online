@@ -4834,6 +4834,8 @@ export class MatchRoom extends Room<MatchState> {
       }
       this.forgetSession(client.sessionId);
       this.broadcastLobbyState();
+      // Ayrilan, ayakta kalan son oyuncuysa bagli olanlarin hepsi elenmis olabilir.
+      if (this.checkActiveTeamEliminated()) return;
       this.tryFinishSetupPhase();
       return;
     }
@@ -5063,8 +5065,29 @@ export class MatchRoom extends Room<MatchState> {
       if (!this.tutorialMode) this.finishMatch("defeat");
       return;
     }
+    if (this.checkActiveTeamEliminated()) return;
     // Kurulumda dusebilir (Kan Bankasi, Riskli Yatirim): kalanlar hazirsa dalga baslasin.
     this.tryFinishSetupPhase();
+  }
+
+  /**
+   * Oynayan kimse kalmadi mi: bagli herkes elendi, ayakta kalan usler yalnizca
+   * ayrilmis oyuncularin. Oyleyse yenilgi; yoksa kurulum kimsenin hazir
+   * diyemeyecegi bir evrede sonsuza kadar beklerdi. Yeniden baglanma penceresi
+   * suren oyuncu sayiliyor (donebilir); hic bagli oyuncu yoksa oda zaten
+   * terk edilmis sayilip kapaniyor.
+   */
+  private checkActiveTeamEliminated() {
+    if (!this.gameStarted || this.matchResult || this.tutorialMode || !this.isBaseMode()) return false;
+    let anyConnected = false;
+    for (const [sessionId, player] of this.state.players) {
+      if (player.connected) anyConnected = true;
+      const present = player.connected || this.reconnectingSessionIds.has(sessionId);
+      if (present && !this.isPlayerEliminated(sessionId)) return false;
+    }
+    if (!anyConnected) return false;
+    this.finishMatch("defeat");
+    return true;
   }
 
   /**
@@ -5257,14 +5280,17 @@ export class MatchRoom extends Room<MatchState> {
     // sirri gosteren (`isSoloOwner`). Ad ve operator yetmiyor -- oda kimligi
     // HUD'da yaziyor; kimligi bilen yabanci "Oda dolu." aliyor.
     const soloOwner = this.soloRoom && this.isSoloOwner(options);
+    // Elenmis oyuncunun yuvasi devralinmiyor: yeni gelen izleyici olarak baslardi.
     const takeoverCandidates = Array.from(this.state.players.entries())
-      .filter(([sessionId, player]) => !player.connected && !this.reconnectingSessionIds.has(sessionId))
+      .filter(([sessionId, player]) => !player.connected && !this.reconnectingSessionIds.has(sessionId) && !this.isPlayerEliminated(sessionId))
       .filter(() => !this.soloRoom || soloOwner);
     const disconnectedEntry = takeoverCandidates.find(([, player]) => player.characterId === options.characterId)
       ?? takeoverCandidates[0];
     if (disconnectedEntry) {
       const [previousSessionId, player] = disconnectedEntry;
       this.transferPlayerSession(previousSessionId, client.sessionId, player, getJoinPlayerName(options.playerName));
+      // Ussunu hic kurmamis yuvayi eski istemci devraldiysa ussunu sunucu kuruyor.
+      if (!this.baseAwareSessionIds.has(client.sessionId)) this.ensurePlayerBase(client.sessionId);
       this.sendMatchResumeState(client);
       this.syncRoomRegistry();
       return;
@@ -5328,6 +5354,8 @@ export class MatchRoom extends Room<MatchState> {
     const timeout = this.reservedSeatTimeouts?.[previousSessionId];
     if (timeout) clearTimeout(timeout);
     this.transferPlayerSession(previousSessionId, client.sessionId, player, name);
+    // Ussunu hic kurmamis yuvasina eski istemciyle donduyse ussunu sunucu kuruyor.
+    if (!this.baseAwareSessionIds.has(client.sessionId)) this.ensurePlayerBase(client.sessionId);
     // Reddedilmeyen bekleme de zararsiz: pencere dolunca eski `onLeave`
     // yuvanin el degistirdigini goruyor ve dokunmuyor.
     if (typeof reconnection?.reject === "function") reconnection.reject(new Error("Yuva yeni oturuma devredildi."));
@@ -5696,7 +5724,7 @@ export class MatchRoom extends Room<MatchState> {
 
     // Penceresi suren yuva sahibinin; listede bos koltuk sayilmiyor.
     return this.state.players.size < this.maxClients || Array.from(this.state.players.entries())
-      .some(([sessionId, player]) => !player.connected && !this.reconnectingSessionIds.has(sessionId));
+      .some(([sessionId, player]) => !player.connected && !this.reconnectingSessionIds.has(sessionId) && !this.isPlayerEliminated(sessionId));
   }
 
   private transferMapKey<T>(map: Map<string, T>, previousKey: string, nextKey: string) {
@@ -18587,6 +18615,8 @@ export class MatchRoom extends Room<MatchState> {
     if (!this.getCreativePlayer(client)) return;
     // NaN dalga her tick NaN canli, olumsuz bir dusman doguruyordu.
     const wave = Math.max(1, Math.min(FINAL_WAVE, Math.round(isFiniteNumber(message.wave) ? message.wave : this.wave)));
+    // Plan acik kenarlarla kurulsun (karsi atak): us yoksa once us.
+    this.ensurePlayerBase(client.sessionId);
     this.wave = wave;
     this.waveSpawned = 0;
     this.planWaveSpawns(wave);
@@ -18604,8 +18634,13 @@ export class MatchRoom extends Room<MatchState> {
   private creativeSpawnEnemies(client: Client, message: CreativeSpawnMessage) {
     if (!this.getCreativePlayer(client)) return;
     const count = Math.max(1, Math.min(CREATIVE_MAX_SPAWN_BURST, Math.round(isFiniteNumber(message.count) ? message.count : 1)));
-    // Dusman ussuz gelmesin (eski kurala dusmesin): kurmadiysa sunucu kuruyor.
+    // Dusman ussuz gelmesin (eski kurala dusmesin): kurmadiysa sunucu kuruyor;
+    // us duzeni simdi basladiysa dalganin plani acik kenarlarla yeniden.
+    // Dusman sahaya cikti: us artik tasinmiyor (istemci de oyle goruyor).
+    const wasBaseMode = this.isBaseMode();
     this.ensurePlayerBase(client.sessionId);
+    if (!wasBaseMode && this.isBaseMode()) this.planWaveSpawns(this.wave);
+    if (this.isBaseMode()) this.basesLocked = true;
     this.setupPhase = false;
     this.dropQueuedStructureRepairs();
     this.setupReadyPlayerIds.clear();

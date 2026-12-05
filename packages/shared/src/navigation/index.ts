@@ -78,6 +78,12 @@ export const BLIND_PREFERRED_HEADING: BlindHeading = 0;
 export type BlindGoal = {
   distance: (col: number, row: number) => number;
   toward: (col: number, row: number) => BlindHeading[];
+  /**
+   * Gelismeyen turlardan sonra kesin kurala gecilebilir mi. Us hedefinde
+   * evet; eski "asagi" kuralinda hayir: o kural birebir korunuyor (itilen
+   * dusman ayni satira tekrar toslasa da eski siralama).
+   */
+  strictFallback?: boolean;
 };
 
 /** Eski kural: cikis alt satir. Mesafe satirin tersi, tek yaklasan yon asagi. */
@@ -105,7 +111,8 @@ export function createBlindRectGoal(rect: { colMin: number; colMax: number; rowM
       if (horizontal === undefined) return vertical === undefined ? [] : [vertical];
       if (vertical === undefined) return [horizontal];
       return dx > dy ? [horizontal, vertical] : [vertical, horizontal];
-    }
+    },
+    strictFallback: true
   };
 }
 
@@ -307,7 +314,7 @@ export function stepBlindNavigator(
       axis: preferredHeading,
       bestEntry: improved ? entryDistance : state.bestEntry,
       stagnantTours,
-      strict: state.strict || stagnantTours >= BLIND_STRICT_AFTER_TOURS
+      strict: goal.strictFallback === true && (state.strict === true || stagnantTours >= BLIND_STRICT_AFTER_TOURS)
     };
     // Giris adiminda cevrim aranmaz: cift zaten burada kuruluyor. Cift, umut
     // edilen yonle degil **fiilen secilen** yonle kurulur; kenardan baslayan

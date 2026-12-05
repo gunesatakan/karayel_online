@@ -19,6 +19,8 @@ import {
   FOURTH_FOLD_JUMP,
   createSpecialRandom,
   decodeCounterSurgeTravel,
+  findDefaultBaseFootprint,
+  getBasePlacementIssue,
   getCounterSurgeGeometry,
   getCounterSurgeTravelAxis,
   pickBurrowEmergenceToward,
@@ -505,4 +507,65 @@ test("kazici us duzeninde ussune dogru kaziyor ve hicbir ussun dibinde cikmiyor;
   // (7,9)'dan: uc aday da ussun icinde ya da dibinde: sicrama yok.
   const none = pickFoldDestination({ col: 7, row: 9, dc: 0, dr: 1, cols: 16, rows: 24, isFree: () => true, crossesShield: () => false, isClear: clear });
   assert.equal(none, undefined, "ussun dibine sicradi");
+});
+
+test("sunucunun son care yerlesimi yalnizca kenar payini gevsetiyor: dolu kareye ve baska ussun dibine kurmuyor", () => {
+  // 12x12 harita, ortadaki her kare dolu: kenar payi icinde yer yok.
+  const blocked = (col, row) => col >= 3 && col <= 8 && row >= 3 && row <= 8;
+  const others = [{ col: 0, row: 0 }];
+  const spot = findDefaultBaseFootprint({ cols: 12, rows: 12, isCellBlocked: blocked, others });
+  assert.ok(spot, "son care yer bulunamadi");
+  assert.equal(getBasePlacementIssue(spot, { cols: 12, rows: 12, isCellBlocked: blocked, others, margin: 0 }), undefined, "dolu kareye ya da oteki ussun dibine kuruldu");
+});
+
+test("ekip: bagli herkes elenince ayrilmis oyuncunun ussu ayakta olsa da yenilgi; elenmis yuvayi yeni gelen devralmiyor", async () => {
+  const { room, clients } = await coopRoom();
+  const [first, second] = clients;
+  try {
+    send(room, first, "base:place", (() => { const v = freeVertex(room, "p1", { col: 5, row: 8 }); return vertex(room, v.col, v.row); })());
+    send(room, second, "base:place", (() => { const v = freeVertex(room, "p2", { col: 11, row: 16 }); return vertex(room, v.col, v.row); })());
+    send(room, first, "wave:continue");
+    send(room, second, "wave:continue");
+    // B menuye dondu (yeniden baglanma yok): ussu ve kuleleri sahada kaliyor.
+    await room.onLeave(second, true);
+    assert.equal(room.matchResult, undefined, "A ayaktayken mac bitti");
+    assert.equal(room.bases.get("p2").destroyed, false);
+    // A'nin ussu dustu: oynayan kimse kalmadi.
+    room.bases.get("p1").hp = 1;
+    room.spawnEnemy();
+    const enemy = [...room.enemies.values()].at(-1);
+    Object.assign(enemy, { type: "grunt", movementKind: "ground" });
+    leakInto(room, enemy, room.bases.get("p1"));
+    assert.equal(room.bases.get("p1").destroyed, true);
+    assert.equal(room.matchResult, "defeat", "kimse oynamiyorken mac surdu");
+  } finally {
+    cleanup(room);
+  }
+
+  const second_ = await coopRoom();
+  try {
+    const { room: other, clients: [a, b] } = second_;
+    send(other, a, "base:place", (() => { const v = freeVertex(other, "p1", { col: 5, row: 8 }); return vertex(other, v.col, v.row); })());
+    send(other, b, "base:place", (() => { const v = freeVertex(other, "p2", { col: 11, row: 16 }); return vertex(other, v.col, v.row); })());
+    send(other, a, "wave:continue");
+    send(other, b, "wave:continue");
+    // A elendi ve cikti; B oynuyor.
+    other.bases.get("p1").hp = 1;
+    other.spawnEnemy();
+    const enemy = [...other.enemies.values()].at(-1);
+    Object.assign(enemy, { type: "grunt", movementKind: "ground" });
+    leakInto(other, enemy, other.bases.get("p1"));
+    await other.onLeave(a, true);
+    assert.equal(other.matchResult, undefined);
+    // Yeni gelen elenmis yuvayi almiyor: kendi koltugu ve kendi ussu.
+    const newcomer = fakeClient("p3");
+    other.clients.push(newcomer);
+    other.onJoin(newcomer, { playerName: "p3", characterId: "mage" });
+    assert.ok(other.state.players.has("p3"), "yeni gelen kendi koltugunu almadi");
+    assert.equal(other.isPlayerEliminated("p3"), false);
+    assert.ok(other.bases.get("p3") && !other.bases.get("p3").destroyed, "eski istemciye us kurulmadi");
+    assert.equal(other.bases.get("p1").destroyed, true, "elenmis yuva devredildi");
+  } finally {
+    cleanup(second_.room);
+  }
 });

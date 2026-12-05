@@ -148,13 +148,15 @@ export type BasePlacementContext = {
   isCellBlocked: (col: number, row: number) => boolean;
   /** Ayakta olsun olmasin oteki usler (kalinti da yer kapliyor). */
   others: readonly BaseFootprint[];
+  /** Kenar payi; verilmezse `getBaseEdgeMargin`. Sunucunun son care yerlesimi 0 veriyor. */
+  margin?: number;
 };
 
 /** Us buraya kurulabilir mi; kurulamazsa ilk sebep. */
 export function getBasePlacementIssue(base: BaseFootprint, context: BasePlacementContext): BasePlacementIssue | undefined {
   const rect = getBaseRect(base);
   if (rect.colMin < 0 || rect.rowMin < 0 || rect.colMax >= context.cols || rect.rowMax >= context.rows) return "outside";
-  const margin = getBaseEdgeMargin(context.cols, context.rows);
+  const margin = context.margin ?? getBaseEdgeMargin(context.cols, context.rows);
   if (rect.colMin < margin || rect.rowMin < margin || rect.colMax > context.cols - 1 - margin || rect.rowMax > context.rows - 1 - margin) {
     return "edge";
   }
@@ -176,8 +178,9 @@ export function getBasePlacementIssue(base: BaseFootprint, context: BasePlacemen
  * Haritanin ortasindan baslayip halka halka disari tariyor; ilk uygun yer.
  * Yuva numarasi baslangici kaydiriyor: cok oyunculuda ayni anda kurulan
  * usler ust uste binmeyi denemesin (yine de `others` kurali tutuyor).
- * Hicbir yer uymazsa (cok kucuk harita) kenar kuralini gevseterek bir daha
- * bakiyor; o da olmazsa `undefined`.
+ * Hicbir yer uymazsa (cok kucuk ya da dolu harita) yalnizca kenar payini
+ * kaldirip bir daha bakiyor -- dolu kare ve oteki us kurali yine gecerli; o
+ * da olmazsa `undefined`.
  */
 export function findDefaultBaseFootprint(context: BasePlacementContext & { slot?: number }): BaseFootprint | undefined {
   const centre = {
@@ -191,13 +194,13 @@ export function findDefaultBaseFootprint(context: BasePlacementContext & { slot?
   const start = { col: centre.col + offset.col, row: centre.row + offset.row };
   const maxRadius = Math.max(context.cols, context.rows);
   const tryRing = (relaxed: boolean) => {
+    const check = relaxed ? { ...context, margin: 0 } : context;
     for (let radius = 0; radius <= maxRadius; radius += 1) {
       for (let dr = -radius; dr <= radius; dr += 1) {
         for (let dc = -radius; dc <= radius; dc += 1) {
           if (Math.max(Math.abs(dc), Math.abs(dr)) !== radius) continue;
           const candidate = { col: start.col + dc, row: start.row + dr };
-          const issue = getBasePlacementIssue(candidate, context);
-          if (!issue || (relaxed && issue === "edge")) return candidate;
+          if (!getBasePlacementIssue(candidate, check)) return candidate;
         }
       }
     }
