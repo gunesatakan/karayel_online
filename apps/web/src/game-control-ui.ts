@@ -51,6 +51,21 @@ const WAVE_PATTERN_LABEL_KEYS: Record<WavePatternId, { name: MessageKey; hint: M
   airMixed: { name: "hud.forecast.pattern.airMixed", hint: "hud.forecast.patternHint.airMixed" }
 };
 
+/** Kenarin kutudaki adi; sira teldeki kenar numarasi (0 ust, 1 sag, 2 alt, 3 sol). */
+const FORECAST_EDGE_KEYS: readonly MessageKey[] = ["hud.forecast.edge.0", "hud.forecast.edge.1", "hud.forecast.edge.2", "hud.forecast.edge.3"];
+
+/** "0,1" -> [0, 1]: yalnizca 0-3, tekrarsiz, sira korunuyor. */
+export function parseForecastEdges(key: string | undefined): number[] {
+  if (!key) return [];
+  const edges: number[] = [];
+  for (const part of key.split(",")) {
+    if (part.trim() === "") continue;
+    const edge = Number(part);
+    if (Number.isInteger(edge) && edge >= 0 && edge <= 3 && !edges.includes(edge)) edges.push(edge);
+  }
+  return edges;
+}
+
 /**
  * Kilidi kartlardan zaten gelen esyanin etiketi (vitrin ve envanter).
  * Satin almayi engellemiyor; yalnizca bir sey eklemeyecegini soyluyor.
@@ -272,6 +287,12 @@ type ControlState = {
     selectedTowerCardIds: string[];
     selectedTowerItemIds: string[];
   };
+  /**
+   * Yerel oyuncunun ussu dustu (elendi): Kuleler ve Beceriler cekmeceleri
+   * kapali, dugmeleri soluk. Sunucu elenenin kurma ve beceri komutlarini
+   * yok sayiyor; kuleleri sahada ates etmeyi suruyor.
+   */
+  eliminated?: boolean;
 };
 
 type ControlAction = {
@@ -1922,27 +1943,32 @@ export function setupGameControlUi(game: Phaser.Game) {
   };
 
   const buildLauncher = (state: ControlState) => {
-    const makeLaunchButton = (label: string, id: DrawerId) => {
+    const makeLaunchButton = (label: string, id: DrawerId, locked = false) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = `game-controls__launch${openDrawer === id ? " game-controls__launch--open" : ""}`;
+      button.className = `game-controls__launch${openDrawer === id ? " game-controls__launch--open" : ""}${locked ? " game-controls__launch--locked" : ""}`;
       button.textContent = label;
+      // Elenen oyuncu: kurma ve beceri cekmeceleri kapali (dugme soluk).
+      button.disabled = locked;
       // Brifing (tutorial.ts) dugmeyi etiketinden bagimsiz bulsun.
       button.dataset.launch = id;
-      button.addEventListener("pointerup", () => toggleDrawer(id));
+      button.addEventListener("pointerup", () => {
+        if (!button.disabled) toggleDrawer(id);
+      });
       return button;
     };
 
     const total = (state.inventory?.items ?? []).reduce((sum, entry) => sum + entry.count, 0);
+    const eliminated = state.eliminated === true;
     // Ulti dugmesi Beceriler cekmecesinin icinde; cekmece kapaliyken "hazir"
     // bilgisi ancak buradan gorunuyor. Kenar rengi kalici, atim bir kez.
-    const skillsButton = makeLaunchButton(t("controls.launch.skills"), "skills");
-    if (state.ultimate?.ready) {
+    const skillsButton = makeLaunchButton(t("controls.launch.skills"), "skills", eliminated);
+    if (state.ultimate?.ready && !eliminated) {
       skillsButton.classList.add("game-controls__launch--ult-ready");
       applyUltimateReadyPulse(skillsButton, state.ultimate.readyPulseAt);
     }
     const buttons = [
-      makeLaunchButton(t("controls.launch.towers"), "towers"),
+      makeLaunchButton(t("controls.launch.towers"), "towers", eliminated),
       skillsButton,
       makeLaunchButton(t("controls.launch.worker"), "worker"),
       makeLaunchButton(t("controls.launch.inventory", { count: total }), "inventory")
@@ -1988,6 +2014,8 @@ export function setupGameControlUi(game: Phaser.Game) {
     // Hedef bekleyen iscinin seridi Isci cekmecesinin yerinde duruyor; serit
     // gorunmeden secim acik kalirsa haritaya dokunuslar sessizce yutulurdu.
     if (state.workerRoster?.picking) openDrawer = "worker";
+    // Elenen oyuncu: acik Kuleler/Beceriler cekmecesi kapaniyor.
+    if (state.eliminated && (openDrawer === "towers" || openDrawer === "skills")) openDrawer = undefined;
     // Bolum secimi maca ait: yeni mac varsayilandan baslar.
     if (!state.visible) workerTab = undefined;
 
@@ -2453,6 +2481,16 @@ export type HudState = {
    * ve kisa ipucunu yaziyor. Yoksa satir gizli.
    */
   forecastPattern?: WavePatternId;
+  /**
+   * Us duzeni: siradaki dalganin acik kenarlari, acilis sirasiyla ("0,1";
+   * 0 ust, 1 sag, 2 alt, 3 sol). Kutu "Geliş: üstten, sağdan" yaziyor; yoksa
+   * satir gizli. Dizgi: ayni deger her snapshot'ta yeniden yayinlanmasin.
+   */
+  forecastEdges?: string;
+  /** `forecastEdges`ten bu dalgada ilk kez acilanlar ("(yeni)"). */
+  forecastNewEdges?: string;
+  /** Us ilk dalgaya kadar tasinabilir: kutunun son satirinda "Üssü taşı". */
+  baseMovable?: boolean;
   /** Siradaki dalgada ucan var ve oyuncunun hicbir kulesi havayi vuramiyor. */
   airWarning: boolean;
   /**
@@ -2530,7 +2568,9 @@ export function setupGameHudUi(game: Phaser.Game) {
     <div class="game-hud__forecast" data-hud-forecast hidden>
       <p class="game-hud__forecast-line"><b data-hud-forecast-count>0</b><em class="game-hud__heavy" data-hud-forecast-heavy hidden></em><em class="game-hud__air" data-hud-forecast-air hidden></em></p>
       <p class="game-hud__forecast-pattern" data-hud-forecast-pattern hidden><b data-hud-forecast-pattern-name></b><span data-hud-forecast-pattern-hint></span></p>
+      <p class="game-hud__forecast-edges" data-hud-forecast-edges hidden></p>
       <p class="game-hud__forecast-warning" data-hud-forecast-warning hidden></p>
+      <p class="game-hud__forecast-base" data-hud-forecast-base hidden><button type="button" data-hud="move-base"></button></p>
     </div>
     <div class="game-hud__atlas" data-hud-atlas role="img" hidden><span class="game-hud__atlas-level" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>ATLAS</b></div>
     <div data-hud-popups></div>
@@ -2563,6 +2603,9 @@ export function setupGameHudUi(game: Phaser.Game) {
   const forecastPatternNode = root.querySelector<HTMLElement>("[data-hud-forecast-pattern]")!;
   const forecastPatternNameNode = root.querySelector<HTMLElement>("[data-hud-forecast-pattern-name]")!;
   const forecastPatternHintNode = root.querySelector<HTMLElement>("[data-hud-forecast-pattern-hint]")!;
+  const forecastEdgesNode = root.querySelector<HTMLElement>("[data-hud-forecast-edges]")!;
+  const forecastBaseNode = root.querySelector<HTMLElement>("[data-hud-forecast-base]")!;
+  const moveBaseButton = forecastBaseNode.querySelector<HTMLButtonElement>("button")!;
   const stripDynamicNode = root.querySelector<HTMLElement>("[data-hud-strip-dynamic]")!;
   const xpChipNode = root.querySelector<HTMLElement>("[data-hud-xp]")!;
   const xpValueNode = root.querySelector<HTMLElement>("[data-hud-xp-value]")!;
@@ -2633,6 +2676,7 @@ export function setupGameHudUi(game: Phaser.Game) {
     forecastPreNode.data = pre;
     forecastPostNode.data = post;
     setText(forecastWarningNode, t("hud.forecast.airWarning"));
+    setText(moveBaseButton, t("hud.forecast.moveBase"));
     atlasNode.setAttribute("aria-label", t(atlasSpeaker === "vesayet" ? "hud.vesayet.speaking" : "hud.atlas.speaking"));
   };
   let atlasSpeaker: "atlas" | "vesayet" = "atlas";
@@ -2712,12 +2756,33 @@ export function setupGameHudUi(game: Phaser.Game) {
     setClass(forecastAirNode, airClass);
     setText(forecastAirNode, air === "mixed" ? t("hud.airMixed") : t("hud.air"));
     setHidden(forecastWarningNode, !next.airWarning);
+    // Us duzeni: siradaki dalganin acik kenarlari, acilis sirasiyla; ilk kez
+    // acilan "(yeni)". Eski sunucuda alan yok, satir gizli.
+    const edges = parseForecastEdges(next.forecastEdges);
+    setHidden(forecastEdgesNode, edges.length === 0);
+    if (edges.length > 0) {
+      const fresh = parseForecastEdges(next.forecastNewEdges);
+      const list = edges.map((edge) => {
+        const word = t(FORECAST_EDGE_KEYS[edge]);
+        return fresh.includes(edge) ? t("hud.forecast.edgeNew", { edge: word }) : word;
+      }).join(", ");
+      setText(forecastEdgesNode, t("hud.forecast.edges", { list }));
+    }
+    // "Üssü taşı": ilk dalgaya kadar; kutunun tek dokunulabilir yeri.
+    setHidden(forecastBaseNode, !next.baseMovable);
+    // Kutunun altina inen toast'lar ve ATLAS gostergesi kutunun boyu kadar
+    // asagida (CSS `--hud-forecast-drop`): tek satir ~26 px, her ek satir ~16,
+    // dugme satiri ~28; ustune 12 px pay.
+    const lines = (pattern ? 1 : 0) + (next.airWarning ? 1 : 0) + (edges.length > 0 ? 1 : 0);
+    const drop = `${38 + lines * 16 + (next.baseMovable ? 28 : 0)}px`;
+    if (root.style.getPropertyValue("--hud-forecast-drop") !== drop) root.style.setProperty("--hud-forecast-drop", drop);
   };
 
   root.querySelectorAll<HTMLElement>("[data-hud]").forEach((element) => element.addEventListener("pointerup", (event) => {
     event.stopPropagation();
     const action = element.dataset.hud;
     if (action === "continue") dispatch("continueWave");
+    if (action === "move-base") dispatch("moveBase");
     if (action === "perf") dispatch("togglePerfHud");
     if (action === "menu") dispatch("toggleAudioHud");
     if (action === "stats") dispatch("toggleStatsHud");

@@ -82,12 +82,12 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   "archer-4": {
     name: "Bond of the Dead",
     role: "Execute and soul bond",
-    description: "Binds to an enemy and holds the bond until that enemy dies or reaches the nexus. When the target's health drops below the execute threshold, it drags it straight into the realm of the dead; the enemy dies regardless of remaining health. The longer the bond lasts, the higher the threshold, so the longer it holds a target, the earlier it executes it. Each enemy it drags grants DualiTemp approval or stress depending on mode."
+    description: "Binds to an enemy and holds the bond until that enemy dies or reaches a base. When the target's health drops below the execute threshold, it drags it straight into the realm of the dead; the enemy dies regardless of remaining health. The longer the bond lasts, the higher the threshold, so the longer it holds a target, the earlier it executes it. Each enemy it drags grants DualiTemp approval or stress depending on mode."
   },
   "archer-5": {
     name: "Broken Mirror",
     role: "Delayed burst",
-    description: "Deals almost no damage itself; it stores part of the damage dealt by DualiTemp towers within the 8 neighboring tiles. When its store is full, it releases the stored damage in one burst with a multiplier between 1.10 and 2.00 depending on level. So the stronger the towers around it, the bigger the blast. Picks targets by mood: in approval the enemy nearest the exit, in balance the highest-health enemy, in stress a random enemy."
+    description: "Deals almost no damage itself; it stores part of the damage dealt by DualiTemp towers within the 8 neighboring tiles. When its store is full, it releases the stored damage in one burst with a multiplier between 1.10 and 2.00 depending on level. So the stronger the towers around it, the bigger the blast. Picks targets by mood: in approval the enemy nearest a base, in balance the highest-health enemy, in stress a random enemy."
   },
   "archer-6": {
     name: "Whisper Choir",
@@ -175,7 +175,7 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   "wall-1": {
     name: "Wall",
     role: "Routing",
-    description: "Does not take up a tile; it sits on the line between two tiles and closes that crossing. It turns horizontal if the edge it is brought to is horizontal, vertical if vertical. Enemies do not know the map: they walk toward the exit, and on hitting a wall they go around it looking for an open passage. If the line is walled off end to end, they stop circling and break the wall in front of them. Thickening raises its health and so how long it holds them. A destroyed wall does not come back on its own; repairing costs less than a full rebuild."
+    description: "Does not take up a tile; it sits on the line between two tiles and closes that crossing. It turns horizontal if the edge it is brought to is horizontal, vertical if vertical. Enemies do not know the map: they walk toward the nearest base, and on hitting a wall they go around it looking for an open passage. If the line is walled off end to end, they stop circling and break the wall in front of them. Thickening raises its health and so how long it holds them. A destroyed wall does not come back on its own; repairing costs less than a full rebuild."
   },
   "warehouse-1": { name: "Material Warehouse", role: "Raw material storage", description: "Gatherers deposit all raw materials except energy here. Carriers assigned to production buildings collect the required input. Upgrades increase storage capacity." },
   "repair-depot-1": {
@@ -202,14 +202,14 @@ export const enCharacters: Readonly<Record<string, { role: string; theme?: strin
     theme: "A synergy game built on isolating, marking and linking tower placements.",
     summary: "Its towers are not strong one by one; its power comes from placement. Its passive makes towers standing alone work more efficiently, enemies marked by Tracker take more damage from the whole team, and Server links two towers to share their range and cooling, learning from their kills to strengthen them against each enemy type. A well-built modular line multiplies raw power.",
     passive: "Solitary Productivity: If all eight tiles around it are empty, an AttackLord tower works more efficiently: range x1.5, damage x1.5, fire rate unchanged — x1.5 DPS in total. Solitude is measured by tower adjacency: any tower on an adjacent tile breaks it, regardless of whose tower it is or whether it is a Server. Walls do not break it; a wall is not a tower, and walling a tower in does not turn the passive off. Server itself does not get this bonus. Rewards spreading towers along the line instead of stacking them in one spot.",
-    ultimate: "Full Automation: On press, choose Attack or Repair mode and the energy is spent at once. Every AttackLord tower launches a mini drone. In Attack mode the drone goes to the nearest enemy and deals 110 damage — enough to one-shot the toughest enemy of the first wave; a tower with no enemy in range launches no drone. In Repair mode each drone restores 3 health to the nexus. Damage does not scale with waves: to grow it you must upgrade ultimate power with gold, and each tier doubles the damage. In return, AttackLord's ultimate bar fills 3 times slower, and after the drones launch every AttackLord tower stays Exhausted for 3 seconds, meaning it cannot fire."
+    ultimate: "Full Automation: On press, choose Attack or Repair mode and the energy is spent at once. Every AttackLord tower launches a mini drone. In Attack mode the drone goes to the nearest enemy and deals 110 damage — enough to one-shot the toughest enemy of the first wave; a tower with no enemy in range launches no drone. In Repair mode each drone restores 3 health to your base. Damage does not scale with waves: to grow it you must upgrade ultimate power with gold, and each tier doubles the damage. In return, AttackLord's ultimate bar fills 3 times slower, and after the drones launch every AttackLord tower stays Exhausted for 3 seconds, meaning it cannot fire."
   },
   archer: {
     role: "Evolution Specialist",
     theme: "A pressure game that turns the balance of approval and stress into tower evolution.",
     summary: "At every moment it decides for itself whether to put the points earned from kill streaks toward approval or stress. Approval strengthens its first three towers, stress buys evolutions; since the leading side erodes every wave, settling on either one is impossible. A player who turns the bar at the right time reaches both strong towers and evolutions.",
     passive: "You're Super: DualiTemp earns points from consecutive kill streaks and chooses whether to put them toward approval or stress. Approval boosts the damage and fire rate of the first three favorite towers it builds; stress is the currency for buying evolutions with Lethal Stress. A wave passed without a streak adds stress, and at the end of every wave the leading side erodes a little: neither extreme is a parking spot.",
-    ultimate: "Gothic Nightmare: The map's entrances and exits close for 9 seconds. No new enemies spawn, and enemies inside cannot reach the nexus. For the duration, DualiTemp towers switch to true damage that ignores armor and gain 50% damage and 25% fire rate. Used to clear a wave trapped on the field."
+    ultimate: "Gothic Nightmare: The map's entrances and exits close for 9 seconds. No new enemies spawn, and enemies inside cannot reach the bases. For the duration, DualiTemp towers switch to true damage that ignores armor and gain 50% damage and 25% fire rate. Used to clear a wave trapped on the field."
   },
   mage: {
     role: "AOE",
@@ -249,7 +249,7 @@ export const enSkills: Readonly<Record<string, { name: string; description: stri
   },
   "zeynep-skill-3": {
     name: "Slow Them Down",
-    description: "A command that spends Prestige. Applies a timed slow to every enemy on the map. Three tiers; if it closes a chain, it grows stronger by the Chain Quality. Used to buy time against a wave nearing the nexus."
+    description: "A command that spends Prestige. Applies a timed slow to every enemy on the map. Three tiers; if it closes a chain, it grows stronger by the Chain Quality. Used to buy time against a wave nearing your base."
   },
 
   // ------------------------------------------------------------ AttackLord

@@ -28,6 +28,8 @@ const enCore: Partial<Record<MessageKey, string>> = {
   "tutorial.closed": "LOG CLOSED",
   "tutorial.skip": "SKIP",
   "tutorial.ack": "GOT IT",
+  "tutorial.base.title": "SET UP YOUR BASE",
+  "tutorial.base.body": "Tap a spot on the map away from the edges: your base lands there. Enemies come in from the edges and march on it; you can move it until the first wave.",
   "tutorial.tower.title": "BUILD A TOWER",
   "tutorial.tower.body": "Open Towers, hold Alignment Order and drag it onto an empty tile on the map. Once it stands, the first enemies walk in slowly.",
   "tutorial.wall.title": "DRAW A WALL",

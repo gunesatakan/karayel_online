@@ -28,12 +28,16 @@ import { ammoTypeLabels } from "./codex";
  *
  * "Yapildi" bilgisi sunucudan geliyor (`tutorial:progress`): sunucu izlenen
  * istegin gercekten is yapip yapmadigini olcuyor, reddedilen istek adimi
- * gecirmiyor. Sahne mesaji `game:tutorial-progress` olarak yayinliyor;
+ * gecirmiyor. Ilk adim (us) istisna: kurulan us snapshot'ta, sahne onu
+ * oyunun halinde (`tutorialFacts.base`) veriyor; reddedilen yerlesim ussu
+ * snapshot'a koymuyor. Sahne mesaji `game:tutorial-progress` olarak yayinliyor;
  * motorun istekleri (`prepare`, `continue`, `complete`) `game:tutorial-command`
  * ile sahneye gidiyor. Normal maclarda motor hic gorunmuyor.
  */
 
 export const TUTORIAL_STEPS = [
+  // Us duzeni: once us (haritaya dokun); dusmanlar kenarlardan usse yuruyor.
+  "base",
   "tower",
   "wall",
   "settings",
@@ -92,6 +96,11 @@ export type TutorialRun = { step: number; done: boolean; page?: number };
  * beceri, ulti) icin durum yok.
  */
 export type TutorialFacts = {
+  /**
+   * Oyuncunun ussu kurulu mu (snapshot'taki `bases`). Us adimi bununla
+   * geciyor: sunucunun ayrica olcmesine gerek yok, us snapshot'ta.
+   */
+  base?: boolean;
   /** Oyuncunun ayakta duran yapilarinin tanim kimlikleri. */
   definitionIds: readonly string[];
   /** Seviyesi 1'in ustunde bir yapisi var mi. */
@@ -220,6 +229,8 @@ export function isTutorialStepSatisfied(id: TutorialStepId, facts: TutorialFacts
   const build = BUILD_STEPS[id];
   if (build) return facts.definitionIds.some((definitionId) => classifyTutorialBuild(definitionId) === build);
   switch (id) {
+    case "base":
+      return facts.base === true;
     case "hire":
       return facts.hired > 0;
     case "assign":
@@ -325,6 +336,8 @@ export function getTutorialStepPrepare(id: TutorialStepId): TutorialPrepareId {
  * (`data-launch`, `data-worker-tab`, sinif adlari).
  */
 export const TUTORIAL_TARGETS: Readonly<Record<TutorialStepId, readonly string[]>> = {
+  // Us kurma kipinin ustteki seridi (GameScene); kutu onun altinda.
+  base: [".map-pick-banner--base"],
   tower: [".game-controls__tower-grid", '[data-launch="towers"]'],
   wall: [".game-controls__tower-grid", '[data-launch="towers"]'],
   // Ayarlar kule panelinin "Ayarlar" bolumunde; kaydirilmadiysa panelin kendisi.

@@ -1,4 +1,5 @@
 import { GOLEM_PETRIFY, HARVESTER_QUOTA } from "@karayel/shared";
+import { BASE_MAX_HP, createBuildZoneLookup, getBaseCenter, getBaseEdgeMargin, isCellInBase, type ArenaEdge, type BasePlacementIssue, type BaseSnapshot } from "@karayel/shared";
 import { SwitchSurface } from "../vfx/switch-surface";
 import type { OverlayMode } from "../render3d/overlay-3d";
 import { buildWorkerRoster, findTappedWorker, getWorkerRosterRole, isWorkerPostTower, listResourceNodes, resolveWorkerMapTarget, type WorkerPick, type WorkerRosterState } from "../worker-roster";
@@ -468,6 +469,20 @@ import { MatchEndStage } from "../vfx/match-end-stage";
 import { MATCH_END_HUSK_TINT, MATCH_END_POWERED_DOWN_TINT } from "../vfx/match-end-vfx";
 import { MATCH_END_TIMING, getAtlasLineSeconds, shouldPlayMatchEndSequence, type MatchEndStructure } from "../match-end-sequence";
 import { drawBuildZoneReliefs, drawBuildZones, getBuildZoneRenderKey, isPlacementBlockedByBuildZone } from "../vfx/build-zones";
+import {
+  ArenaEdgeView,
+  BasePickView,
+  PlayerBaseView,
+  getArenaBounds,
+  getArenaEdgeMidpoint,
+  getBaseLightColor,
+  isBaseMovable,
+  isBasePlacementIssue,
+  pickMatchEndBase,
+  resolveBasePlacement,
+  sanitizeArenaEdges,
+  type PlayerBaseEvent
+} from "../vfx/player-bases";
 import type { BuildZoneMap } from "@karayel/shared";
 import { CHARACTER_CLASS_COLORS, getCharacterColorCss, getCharacterColorValue } from "../character-colors";
 import { isTelemetryActive, reportTelemetryError, runTelemetry } from "../telemetry";
@@ -578,6 +593,7 @@ type ControlActionDetail = {
     | "setTargeting"
     | "toggleAbartiOrientation"
     | "continueWave"
+    | "moveBase"
     | "togglePerfHud"
     | "toggleStatsHud"
     | "setStatsTab"
@@ -1058,6 +1074,20 @@ type TapLogEntry = {
  * altinda: yaniliyorsa kisa surede kendini toparliyor.
  */
 const LOCAL_ECHO_TIMEOUT_MS = 2500;
+/**
+ * Us isteginin yankisi en fazla bu kadar (oynatma gecikmesine ek). Sunucu
+ * ne kurdu ne reddettiyse (paket kaybi, kopma) yanki gidiyor ve kurma kipi
+ * yeniden dokunus bekliyor.
+ */
+const BASE_ECHO_TIMEOUT_MS = 6000;
+/** Us yerlesiminin red sebebi -> oyuncuya giden kisa metin. */
+const BASE_ISSUE_KEYS = {
+  outside: "scene.base.issue.outside",
+  edge: "scene.base.issue.edge",
+  blocked: "scene.base.issue.blocked",
+  base: "scene.base.issue.base",
+  locked: "scene.base.issue.locked"
+} as const satisfies Record<BasePlacementIssue, MessageKey>;
 /**
  * Atakan ultisinde sok dalgasi drone'larin kalktigi kulelerde; kalabalik bir
  * kurulumda hepsine halka cizmek dalgayi gurultuye cevirirdi.
@@ -2033,6 +2063,44 @@ export class GameScene extends Phaser.Scene {
   private latestPerfSnapshot?: GameSnapshot;
   private latestServerPerf?: ServerPerfSnapshot;
   private pendingShopPlacement?: "bariyer" | "ziftli-zemin";
+  /**
+   * Us duzeni (`vfx/player-bases.ts`): usler, acik kenarlarin isareti ve us
+   * kurma kipinin cizimi. Kurallar paylasilan modulde, sunucu yetkili.
+   */
+  private playerBaseView?: PlayerBaseView;
+  private arenaEdgeView?: ArenaEdgeView;
+  private basePickView?: BasePickView;
+  /** Oynatilan son snapshot'in usleri; yoksa eski kural (ya da henuz kimse kurmadi). */
+  private basesSnapshot?: BaseSnapshot[];
+  /** Oynatilan son snapshot'in acik kenarlari (kurulumda siradaki dalganinki). */
+  private waveEdges: ArenaEdge[] = [];
+  /**
+   * Us kurma ya da tasima kipi: haritaya dokunus ussu oraya kuruyor. Ussu
+   * olmayan oyuncuda kendiliginden aciliyor; tasima ilk dalgaya kadar.
+   */
+  private basePick?: { mode: "place" | "move"; banner: HTMLElement };
+  /**
+   * Gonderilen us istegi: sunucu onaylayana (snapshot'ta us o yerde) ya da
+   * reddedene kadar soluk yankisi yerinde, dokunuslar bekliyor.
+   */
+  private pendingBase?: { col: number; row: number; until: number };
+  /** Ussu olmayan oyuncu (kurma kipi gerekli): kule kuramiyor. */
+  private localBaseMissing = false;
+  /** Sunucu "kilitli" dedi ya da ilk dalga basladi: us artik tasinmiyor. */
+  private baseMoveLocked = false;
+  /**
+   * Sunucu us duzeninde mi: arena kurulur kurulmaz telde acik kenarlar
+   * (`team.edges`) ya da usler var. Eski sunucu ikisini de yollamiyor; o
+   * zaman kurma kipi yok, eski kural. Ilk snapshot'a kadar bilinmiyor.
+   */
+  private baseServer?: boolean;
+  /** Yerel oyuncunun ussu dustu: elendi (izleyici; kuleleri ates etmeyi suruyor). */
+  private localEliminated = false;
+  private eliminationBanner?: HTMLElement;
+  /** En son dusen ussun sahibi: mac sonu sahnesinin patlama noktasi. */
+  private lastFallenBaseOwnerId?: string;
+  /** `drawMap`in cizdigi duzen: us duzeninde eski ust/alt kenar cizgileri yok. */
+  private mapDrawnBaseLayout = false;
   /** Isci yol yasagi kipi acik mi; acikken haritaya basmak kare kapatir. */
   private workerBanMode = false;
   /**
@@ -2114,6 +2182,8 @@ export class GameScene extends Phaser.Scene {
     // Zemin dunya kadar: yukseklik cihaza gore degistigi icin sabit bir
     // dikdortgen uzun ekranlarda altta bosluk birakirdi.
     this.backdrop = this.add.rectangle(world.width / 2, world.height / 2, world.width, world.height, 0x000000);
+    // Us duzeni yeni macta bastan; harita cizimi duzeni okuyor.
+    this.resetBaseState();
     this.drawMap();
     this.configureArenaCamera();
     this.createPlacementGrid();
@@ -2278,6 +2348,16 @@ export class GameScene extends Phaser.Scene {
       // Is isini egik gorunumde 3D: modelin govdesinden yapinin ya da dusmanin govdesine.
       beamSurface: () => this.angledOverlay("operator.beam", "link")
     });
+    // Us duzeni: yeni macta usler, kenarlar ve kurma kipi bastan.
+    this.playerBaseView?.destroy();
+    this.playerBaseView = new PlayerBaseView(this, {
+      reducedMotion: () => this.feedback?.reducedMotion ?? false,
+      flash: this.flashPool
+    });
+    this.arenaEdgeView?.destroy();
+    this.arenaEdgeView = new ArenaEdgeView(this, { reducedMotion: () => this.feedback?.reducedMotion ?? false });
+    this.basePickView?.destroy();
+    this.basePickView = new BasePickView(this, { reducedMotion: () => this.feedback?.reducedMotion ?? false });
     this.shieldDrawn = false;
     this.shieldGesture = undefined;
     this.shieldEcho = undefined;
@@ -2369,6 +2449,13 @@ export class GameScene extends Phaser.Scene {
       this.skillGestureGuidanceShown = false;
       this.operatorBodyView?.destroy();
       this.operatorBodyView = undefined;
+      this.resetBaseState();
+      this.playerBaseView?.destroy();
+      this.playerBaseView = undefined;
+      this.arenaEdgeView?.destroy();
+      this.arenaEdgeView = undefined;
+      this.basePickView?.destroy();
+      this.basePickView = undefined;
       this.clearPendingPlacement();
       this.shieldDrawn = false;
       this.shieldGesture = undefined;
@@ -2481,6 +2568,7 @@ export class GameScene extends Phaser.Scene {
     this.tickWallLine(now);
     this.renderMapPickFrame(now);
     this.renderWorkerPickMarks(now);
+    this.tickPlayerBases(now);
   }
 
   /**
@@ -2551,12 +2639,22 @@ export class GameScene extends Phaser.Scene {
     graphics.lineStyle(1, 0x38bdf8, 0.34);
     graphics.lineBetween(origin.x, origin.y, origin.x, origin.y + arenaHeight);
     graphics.lineBetween(origin.x + arenaWidth, origin.y, origin.x + arenaWidth, origin.y + arenaHeight);
-    // Dogum ve nexus satirlari boyanmiyor (sahibin istegi): yalnizca en ust ve
-    // en alt kenar kendi renginde, kareler zeminle ayni kaliyor.
-    graphics.lineStyle(2, 0x67e8f9, 0.75);
-    graphics.lineBetween(origin.x, origin.y, origin.x + arenaWidth, origin.y);
-    graphics.lineStyle(2, 0xf9a8d4, 0.75);
-    graphics.lineBetween(origin.x, origin.y + arenaHeight, origin.x + arenaWidth, origin.y + arenaHeight);
+    const baseLayout = this.isBaseLayout();
+    this.mapDrawnBaseLayout = baseLayout;
+    if (baseLayout) {
+      // Us duzeni: dusman dort kenardan gelebiliyor, ust ve alt kenar ayri
+      // renkte degil. Dort kenar ayni ince cizgi; acik kenarlari tehlike
+      // seridi isaretliyor (`ArenaEdgeView`).
+      graphics.lineBetween(origin.x, origin.y, origin.x + arenaWidth, origin.y);
+      graphics.lineBetween(origin.x, origin.y + arenaHeight, origin.x + arenaWidth, origin.y + arenaHeight);
+    } else {
+      // Dogum ve nexus satirlari boyanmiyor (sahibin istegi): yalnizca en ust ve
+      // en alt kenar kendi renginde, kareler zeminle ayni kaliyor.
+      graphics.lineStyle(2, 0x67e8f9, 0.75);
+      graphics.lineBetween(origin.x, origin.y, origin.x + arenaWidth, origin.y);
+      graphics.lineStyle(2, 0xf9a8d4, 0.75);
+      graphics.lineBetween(origin.x, origin.y + arenaHeight, origin.x + arenaWidth, origin.y + arenaHeight);
+    }
     this.syncTerrain3d();
   }
 
@@ -2612,6 +2710,17 @@ export class GameScene extends Phaser.Scene {
       return isPlacementBlockedByBuildZone(zones, board, { segments });
     }
     return isPlacementBlockedByBuildZone(zones, board, { footprint: this.getTowerPreviewFootprintCells(x, y) });
+  }
+
+  /**
+   * Hayaletin ayak izi bir ussun (ayakta ya da kalinti) karesine degiyor mu.
+   * Sunucudaki kuralla ayni; kenar yapilari kare kaplamadigi icin muaf.
+   */
+  private isPreviewOnBase(x: number, y: number) {
+    const bases = this.basesSnapshot;
+    if (!bases || bases.length === 0) return false;
+    if (this.isEdgePlacedDefinition(this.draggedTowerDefinition?.id ?? this.selectedTowerDefinition.id)) return false;
+    return this.getTowerPreviewFootprintCells(x, y).some((cell) => bases.some((base) => isCellInBase(base, cell.col, cell.row)));
   }
 
   /**
@@ -3270,7 +3379,7 @@ export class GameScene extends Phaser.Scene {
     return !this.room || this.creativeMode || this.matchResultShown || Boolean(
       this.pendingAction || this.isGuidanceDragging || this.draggedTowerDefinition || this.workerPick
       || this.pendingUltimateColumn || this.pendingShopPlacement || this.workerBanMode
-      || this.performanceSliderDragging || this.cardChoiceRoot
+      || this.performanceSliderDragging || this.cardChoiceRoot || this.basePick || this.localEliminated
     );
   }
 
@@ -3464,6 +3573,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   private startTowerDragAt(tower: TowerDefinition, previewPoint: { x: number; y: number }, client?: { x: number; y: number }) {
+    // Ussu olmayan oyuncu (kurma kipi) ve elenen oyuncu kule kuramiyor; sunucu
+    // da reddediyor. Surukleme hic baslamiyor, sebep bildirimde.
+    if (this.isBuildBlockedByBase()) {
+      this.showNotice(t(this.localEliminated ? "scene.base.eliminatedNotice" : "scene.base.needed"));
+      return;
+    }
+    // Tasima kipindeyken kule almak kipi kapatiyor: us yerinde kaliyor.
+    if (this.basePick?.mode === "move") this.endBasePick();
     this.cancelExecuteTargeting();
     this.cancelWallHandleDrag();
     this.hideWallHandles();
@@ -3611,6 +3728,9 @@ export class GameScene extends Phaser.Scene {
         const [placed] = this.getAbartiEdgeSegments(cell.x, cell.y, orientation, 1);
         if (placed) this.queueWallHandles(placed);
       }
+    } else if (this.isPreviewOnBase(cell.x, cell.y)) {
+      // Ussun (ayakta ya da kalinti) ustune yapi kurulmuyor: sebep ayrica.
+      this.showNotice(t("scene.place.onBase"));
     } else {
       // Yasak bolgede neden kurulamadigi ayrica soyleniyor.
       this.showNotice(t(this.isPreviewInBuildZone(cell.x, cell.y) ? "scene.place.forbiddenZone" : "scene.place.blocked"));
@@ -3818,6 +3938,10 @@ export class GameScene extends Phaser.Scene {
       case "continueWave":
         this.room?.send("wave:continue");
         this.ignoreMapPointerUntil = performance.now() + 220;
+        break;
+      case "moveBase":
+        // Kurulum kutusundaki "Üssü taşı": ilk dalgaya kadar.
+        if (this.canMoveLocalBase()) this.startBasePick("move");
         break;
       case "togglePerfHud":
         this.togglePerfPopup();
@@ -4300,16 +4424,16 @@ export class GameScene extends Phaser.Scene {
       return this.canPlaceEdgePreview(x, y, this.getPlacementOrientation(definitionId, x, y), ignoreTowerId, definitionId);
     }
 
+    // Ayak izi harita disina tasiyorsa bos donuyor (`getTowerFootprintCells`);
+    // eskiden ayrica yalnizca alt kenar sinaniyordu, o bu kuralin alt kumesiydi.
     const footprint = this.getTowerPreviewFootprintCells(x, y);
     if (footprint.length === 0) {
       return false;
     }
 
-    for (const cell of footprint) {
-      const world = gridToWorld(cell.col, cell.row, this.selectedMapData);
-      if (world.y + this.getMapCellSize() / 2 > getMapWorldBounds(this.selectedMapData).bottom) {
-        return false;
-      }
+    // Ussun (ayakta ya da kalinti) karesine yapi kurulmuyor (sunucudaki kural).
+    if (this.isPreviewOnBase(x, y)) {
+      return false;
     }
 
     const occupiedCells = new Set(footprint.map((cell) => `${cell.col}:${cell.row}`));
@@ -4549,6 +4673,8 @@ export class GameScene extends Phaser.Scene {
     const ownDrones = (this.workerRosterSource?.drones ?? []).filter((drone) => drone.ownerId === this.localSessionId);
     const nodes = listResourceNodes(this.workerRosterSource?.crystalNodes, this.workerRosterSource?.ammoNodes);
     return {
+      // Us kuruldu (eski sunucuda us yok: adim beklemiyor).
+      base: Boolean(this.getLocalBase()) || this.baseServer === false,
       definitionIds: ownTowers.map((tower) => tower.definitionId),
       upgraded: ownTowers.some((tower) => (tower.level ?? 1) > 1),
       hired: this.localPlayerSnapshot?.hiredWorkers?.length ?? 0,
@@ -5869,13 +5995,15 @@ export class GameScene extends Phaser.Scene {
    * Haritada baska bir eylem bekliyor ya da suruyor mu. Bunlarin her birinin
    * harita dokunusunda kendi anlami var ve hepsi kalkan jestinden once gelir:
    * cekmeceden kule surukleme, Yonlendirme / Execute hedeflemesi, isci hedefi,
-   * ulti sutunu, esya yerlestirme, isci yasagi, performans kolu, kart perdesi.
+   * ulti sutunu, esya yerlestirme, isci yasagi, performans kolu, kart perdesi,
+   * us kurma kipi. Elenen oyuncunun becerisi yok (sunucu komutunu yok sayiyor).
    */
   private isShieldGestureBlocked() {
     return Boolean(
       this.pendingAction || this.isGuidanceDragging || this.draggedTowerDefinition || this.workerPick
       || this.pendingUltimateColumn || this.pendingShopPlacement || this.workerBanMode
       || this.performanceSliderDragging || this.cardChoiceRoot || this.cardTargetPick
+      || this.basePick || this.localEliminated
     ) || performance.now() < this.ignoreMapPointerUntil;
   }
 
@@ -6413,6 +6541,11 @@ export class GameScene extends Phaser.Scene {
     if (!this.room) {
       return;
     }
+    // Elenen oyuncunun ultisi yok: sunucu komutunu yok sayiyor.
+    if (this.localEliminated) {
+      this.showNotice(t("scene.base.eliminatedNotice"));
+      return;
+    }
 
     this.cancelExecuteTargeting();
     this.clearPlacedTowerSelection();
@@ -6490,6 +6623,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleMapPointerDown(pointer: Phaser.Input.Pointer) {
+    // Us kurma kipi: parmagin altinda hayalet; birakis ussu kuruyor
+    // (`resolveBasePickTap`). Jestler ve tutamaclar bu kipte kapali.
+    if (this.basePick) {
+      if (this.isBattlePointer(pointer)) this.previewBasePick(pointer.worldX, pointer.worldY);
+      return;
+    }
     // Ikinci temas: suren tutamac surukleme geri alinir, temas yutulur.
     if (this.wallHandleDrag) {
       this.cancelWallHandleDrag();
@@ -6526,6 +6665,7 @@ export class GameScene extends Phaser.Scene {
    * sey olmadi" sikayetinin sebebini cihazda tek satirda gormek.
    */
   private describeTapOutcome(pointer: Phaser.Input.Pointer) {
+    if (this.basePick) return this.isBattlePointer(pointer) ? "us kurma" : "US: ARENA DISI";
     if (this.workerPick && this.isBattlePointer(pointer)) return "isci atama";
     if (this.hitSellButton(pointer)) return "sat dugmesi";
     if (this.draggedTowerDefinition) return "YARIM SURUKLEME";
@@ -6541,6 +6681,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   private handleMapPointerMove(pointer: Phaser.Input.Pointer) {
+    // Us kurma kipi: farede hayalet imleci izliyor, dokunmatikte parmagi.
+    if (this.basePick) {
+      if (this.isBattlePointer(pointer)) this.previewBasePick(pointer.worldX, pointer.worldY);
+      else this.basePickView?.hideGhost();
+      return;
+    }
     if (this.moveWallHandleDrag(pointer)) {
       return;
     }
@@ -6776,6 +6922,12 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     this.logTap(pointer, this.describeTapOutcome(pointer));
+    // Us kurma kipi: dokunus yalnizca ussun yerini seciyor (kule secmez,
+    // isci almaz). Ussu olmayan oyuncu baska bir sey yapamiyor.
+    if (this.basePick) {
+      this.resolveBasePickTap(pointer);
+      return;
+    }
     // Hedef bekleyen isci varken haritaya dokunus atamadir: kule secmez,
     // satmaz, yerlestirmez.
     if (this.workerPick && this.isBattlePointer(pointer)) {
@@ -6861,6 +7013,12 @@ export class GameScene extends Phaser.Scene {
         return;
       }
     }
+    // Ilk dalgadan once kendi ussune dokunus tasima kipini aciyor (HUD'daki
+    // "Üssü taşı" ile ayni). Ussun karesinde kule olmadigi icin secimle carpismiyor.
+    if (!this.pendingAction && this.canMoveLocalBase() && this.isOnLocalBase(pointer.worldX, pointer.worldY)) {
+      this.startBasePick("move");
+      return;
+    }
 
     const tower = this.findTowerAt(pointer.worldX, pointer.worldY);
     if (tower) {
@@ -6878,6 +7036,11 @@ export class GameScene extends Phaser.Scene {
 
   private handleSkillButton(index: number) {
     if (!this.room) {
+      return;
+    }
+    // Elenen oyuncunun becerisi yok: sunucu komutunu yok sayiyor.
+    if (this.localEliminated) {
+      this.showNotice(t("scene.base.eliminatedNotice"));
       return;
     }
 
@@ -8014,6 +8177,8 @@ export class GameScene extends Phaser.Scene {
     this.syncBackgroundMusic(snapshot);
     // `renderHud` asagida alt barin durumunu yayinliyor; kadro o durumda.
     this.workerRosterSource = snapshot;
+    // Usler kurulum kutusundan ve HUD'dan once: ikisi de ussu okuyor.
+    this.syncPlayerBases(snapshot);
     this.renderSetupPhase(snapshot);
     this.syncBattleCamera(Boolean(snapshot.setupPhase));
     this.zeynepCommandEffects = snapshot.zeynepCommands;
@@ -8335,6 +8500,12 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       this.cancelExecuteTargeting();
       this.showNotice(message.itemId === "bariyer" ? t("scene.shop.pickBarrierTile") : t("scene.shop.pickTarTile"));
     });
+    // Us duzeni: yerlesim reddi yalnizca isteyene; dusus herkese (son dusen us
+    // mac sonu sahnesinin patlama noktasi). Eleme ve bildirim snapshot'tan.
+    room.onMessage("base:rejected", (message: { reason?: unknown }) => this.receiveBaseRejected(message));
+    room.onMessage("base:destroyed", (message: { ownerId?: unknown }) => {
+      if (typeof message?.ownerId === "string") this.lastFallenBaseOwnerId = message.ownerId;
+    });
     // Sunucu bu onaylari yalnizca yapan oyuncuya yolluyor; hepsi ayni
     // yoldan geciyor: toast, yonetmen sesi, kule varsa atim.
     room.onMessage("shop:purchased", (message: ShopPurchasedMessage) => this.confirmServerAction(getShopPurchaseCue(message, {
@@ -8544,6 +8715,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     this.matchEndReport = { result, summary };
     this.hideArenaHudOverlays();
     this.hideCardChoices();
+    this.closeBaseOverlays();
     // Acik kademe secimi (ZentaX) ve halkasi sahnenin ustunde kalmasin.
     this.hideZeynepTierChoicesIfOpen();
     this.cancelTowerDrag();
@@ -8574,7 +8746,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const plan = stage.play({
       kind: result,
       structures,
-      nexus: this.getMatchEndNexus(),
+      nexus: this.getMatchEndNexus(result),
       nexusSize: cellSize * 2,
       enemies,
       skyY: getMapWorldBounds(this.selectedMapData).top - cellSize * 8,
@@ -8608,8 +8780,14 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     if (pending) this.openRunReport(pending.result, pending.summary);
   }
 
-  /** Nexus kareleri ortasi; harita nexus'suzsa alt kenarin ortasi. */
-  private getMatchEndNexus() {
+  /**
+   * Sahnenin "nexus"u. Us duzeninde ussun ortasi: zaferde ayakta us (once
+   * yerel), yenilgide yerel oyuncunun ussu, o yoksa son dusen us. Eski
+   * kuralda nexus kareleri ortasi; harita nexus'suzsa alt kenarin ortasi.
+   */
+  private getMatchEndNexus(result: "victory" | "defeat") {
+    const base = pickMatchEndBase(this.basesSnapshot, this.localSessionId, this.lastFallenBaseOwnerId, result);
+    if (base) return getBaseCenter(base, this.getMapCellSize(), getMapOrigin(this.selectedMapData));
     const points = getMapPoints(this.selectedMapData, "nexus");
     if (points.length === 0) {
       const bounds = getMapWorldBounds(this.selectedMapData);
@@ -8678,6 +8856,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     // Acik bir kart perdesi raporun altinda kalip zamanlayicilarini
     // surdurmesin; mac bitti, secim artik bir sey degistirmiyor.
     this.hideCardChoices();
+    this.closeBaseOverlays();
     const stage = this.roomStage ?? summary.stage;
     const tutorial = summary.tutorial === true || this.isTutorialRun();
     const creative = summary.creative === true || summary.run?.creative === true || this.creativeMode || tutorial;
@@ -9727,10 +9906,12 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     // etiketi o sirada dalga numarasinin yaninda duruyor, yani gorunur kaliyor.
     const localPlayer = snapshot.players.find((player) => player.id === this.localSessionId);
     const choosingCard = this.cardChoiceRoot !== undefined;
-    const forecastVisible = active && !choosingCard && !this.isGoldShopOpen(snapshot, localPlayer);
-    const airWarning = active && Boolean(localPlayer?.noAirDefense);
+    // Us kurma kipinde kutu yok: ustteki serit ayni yerde. Elenen oyuncu
+    // kurulumda bir sey yapmiyor (sunucu onu beklemiyor), kutu ve Devam yok.
+    const forecastVisible = active && !choosingCard && !this.isGoldShopOpen(snapshot, localPlayer) && !this.basePick && !this.localEliminated;
+    const airWarning = active && Boolean(localPlayer?.noAirDefense) && !this.localEliminated;
     const hudPatch: Partial<HudState> = {
-      continueVisible: active,
+      continueVisible: active && !this.localEliminated,
       continueWaiting: localReady,
       waveAirMode: snapshot.team.waveAirMode,
       forecastEnemyCount: forecastVisible ? snapshot.team.waveEnemyCount ?? 0 : 0,
@@ -9738,11 +9919,19 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       forecastHpStep: forecastVisible ? getHeavyWaveHpStep(snapshot.team.wave) : undefined,
       // Siradaki dalganin paterni (sunucunun plani): "Sürü", "Zırhlı kol".
       forecastPattern: forecastVisible ? snapshot.team.wavePattern : undefined,
+      // Siradaki dalganin acik kenarlari ("Geliş: üstten, sağdan"); ilk kez
+      // acilanlar ayrica. Telde yalnizca us duzeninde var.
+      forecastEdges: forecastVisible ? sanitizeArenaEdges(snapshot.team.edges).join(",") || undefined : undefined,
+      forecastNewEdges: forecastVisible ? sanitizeArenaEdges(snapshot.team.newEdges).join(",") || undefined : undefined,
+      // "Üssü taşı": ilk dalgaya kadar (kutunun son satiri).
+      baseMovable: forecastVisible && this.canMoveLocalBase(snapshot),
       airWarning
     };
     if (active) {
       const readyCount = snapshot.setupReadyPlayerIds?.length ?? 0;
-      hudPatch.status = t("scene.status.setup", { ready: readyCount, total: snapshot.players.length });
+      // Elenen oyuncu beklenmiyor: sayac ayakta kalanlardan.
+      const fallen = new Set((this.basesSnapshot ?? []).filter((base) => base.destroyed).map((base) => base.ownerId));
+      hudPatch.status = t("scene.status.setup", { ready: readyCount, total: snapshot.players.filter((player) => !fallen.has(player.id)).length });
       this.setupStatusText = hudPatch.status;
     } else if (this.setupStatusText !== undefined && this.hudState.status === this.setupStatusText) {
       // On ek yerine yazilan metin: "Kurulum" dile gore degisiyor.
@@ -9981,6 +10170,380 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     }
   }
 
+  // ---------------------------------------------------------------- Us duzeni
+
+  /** Yeni mac ya da sahne kapanisi: usler, kip, afisler ve bayraklar bastan. */
+  private resetBaseState() {
+    this.basePick?.banner.remove();
+    this.basePick = undefined;
+    this.pendingBase = undefined;
+    this.basesSnapshot = undefined;
+    this.waveEdges = [];
+    this.localBaseMissing = false;
+    this.baseMoveLocked = false;
+    this.baseServer = undefined;
+    this.localEliminated = false;
+    this.eliminationBanner?.remove();
+    this.eliminationBanner = undefined;
+    this.lastFallenBaseOwnerId = undefined;
+    this.playerBaseView?.clear();
+    this.arenaEdgeView?.clear();
+    this.basePickView?.hide();
+    this.syncMapBannerClass();
+  }
+
+  /**
+   * Ustte us seridi (kurma/tasima ya da eleme) varken govdede sinif: ATLAS
+   * gostergesi ve takim toast'lari seridin altina iniyor (CSS).
+   */
+  private syncMapBannerClass() {
+    if (typeof document === "undefined") return;
+    document.body.classList.toggle("has-map-banner", Boolean(this.basePick || this.eliminationBanner));
+  }
+
+  /**
+   * Us duzeni gorunumu: sunucu us duzeninde (kenarlar ya da usler telde) ya
+   * da kurma kipi acik. Eski sunucuda haritanin ust/alt kenar renkleri yerinde.
+   */
+  private isBaseLayout() {
+    return this.baseServer === true || Boolean(this.basesSnapshot && this.basesSnapshot.length > 0) || Boolean(this.basePick) || Boolean(this.pendingBase);
+  }
+
+  /** Yerel oyuncunun ussu (ayakta ya da kalinti); yoksa `undefined`. */
+  private getLocalBase() {
+    const id = this.localSessionId;
+    return id ? this.basesSnapshot?.find((base) => base.ownerId === id) : undefined;
+  }
+
+  /** Nokta yerel oyuncunun ayakta ussunun karelerinden birinde mi. */
+  private isOnLocalBase(x: number, y: number) {
+    const base = this.getLocalBase();
+    if (!base || base.destroyed) return false;
+    const origin = getMapOrigin(this.selectedMapData);
+    const cellSize = this.getMapCellSize();
+    return isCellInBase(base, Math.floor((x - origin.x) / cellSize), Math.floor((y - origin.y) / cellSize));
+  }
+
+  /** Us tasinabilir mi: kurulumda, ilk dalgadan once, ayakta ve kilitsiz. */
+  private canMoveLocalBase(snapshot: Pick<GameSnapshot, "setupPhase" | "team"> | undefined = this.latestPerfSnapshot) {
+    return Boolean(this.room) && !this.matchResultShown && isBaseMovable({
+      setupPhase: Boolean(snapshot?.setupPhase),
+      wave: snapshot?.team.wave ?? 0,
+      base: this.getLocalBase(),
+      locked: this.baseMoveLocked
+    });
+  }
+
+  /** Kule kurulamaz: us henuz yok (kurma kipi) ya da us dustu (elendi). */
+  private isBuildBlockedByBase() {
+    return this.localEliminated || this.localBaseMissing;
+  }
+
+  /**
+   * Oynatilan snapshot'in usleri: cizim, kurma kipi, yanki, kilit ve eleme.
+   * Kurulum kutusu ve HUD ayni snapshot'i okudugu icin onlardan once.
+   */
+  private syncPlayerBases(snapshot: HydratedGameSnapshot) {
+    const now = performance.now();
+    const bases = Array.isArray(snapshot.bases) ? snapshot.bases : undefined;
+    this.basesSnapshot = bases;
+    this.waveEdges = sanitizeArenaEdges(snapshot.team.edges);
+    const live = !snapshot.result && !this.matchResultShown && !this.matchEndReport;
+    // Arena kurulur kurulmaz acik kenarlar telde (us yokken de): sunucu us
+    // duzeninde. Eski sunucu ikisini de yollamiyor; kurma kipi yok.
+    this.baseServer = Array.isArray(snapshot.team.edges) || Array.isArray(bases);
+    const local = this.getLocalBase();
+    // Ilk dalga basladi: sunucu usleri kilitledi (ogretici kuruluma donse de).
+    if (local && !snapshot.setupPhase) this.baseMoveLocked = true;
+    // Yanki: us istenen yerde belirdi.
+    const pending = this.pendingBase;
+    if (pending && local && local.col === pending.col && local.row === pending.row) {
+      this.pendingBase = undefined;
+      this.basePickView?.hideEcho();
+      if (this.basePick) this.endBasePick();
+    }
+    const localPresent = Boolean(this.localSessionId) && snapshot.players.some((player) => player.id === this.localSessionId);
+    this.localBaseMissing = live && localPresent && !local && this.baseServer;
+    const eliminated = local?.destroyed === true;
+    if (eliminated !== this.localEliminated) this.setLocalEliminated(eliminated, live);
+    // Kurma kipi ussu olmayan oyuncuda kendiliginden; kart perdesi acikken bekliyor.
+    if (this.localBaseMissing && !this.basePick && !this.cardChoiceRoot && !this.cardTargetPick) {
+      this.startBasePick("place");
+    } else if (this.basePick && (!live || eliminated || !this.baseServer
+      || (this.basePick.mode === "place" && local)
+      || (this.basePick.mode === "move" && !this.pendingBase && !this.canMoveLocalBase(snapshot)))) {
+      this.endBasePick();
+    }
+    const map = this.selectedMapData;
+    const cellSize = this.getMapCellSize();
+    const origin = getMapOrigin(map);
+    const events = this.playerBaseView?.sync({
+      bases,
+      cellSize,
+      origin,
+      now,
+      colorOf: (ownerId) => {
+        const owner = snapshot.players.find((player) => player.id === ownerId);
+        return getBaseLightColor(ownerId === this.localSessionId, owner ? getCharacterColorValue(owner.characterId) : undefined);
+      }
+    }) ?? [];
+    this.handleBaseEvents(events, snapshot);
+    this.arenaEdgeView?.render({
+      cols: map.cols,
+      rows: map.rows,
+      cellSize,
+      origin,
+      edges: this.waveEdges,
+      newEdges: sanitizeArenaEdges(snapshot.team.newEdges),
+      setup: Boolean(snapshot.setupPhase),
+      newLabel: t("scene.base.edgeNew")
+    });
+    if (this.isBaseLayout() !== this.mapDrawnBaseLayout) this.drawMap();
+  }
+
+  /**
+   * Ussun dustugu an: son dusen kaydi (mac sonu sahnesi), kendi ussunde kisa
+   * bir sarsinti, takim arkadasininkinde onun renginde tek bildirim. Ilk
+   * gorulen kalinti (katilma, yeniden baglanma) an degil.
+   */
+  private handleBaseEvents(events: readonly PlayerBaseEvent[], snapshot: GameSnapshot) {
+    for (const event of events) {
+      if (event.kind !== "destroyed") continue;
+      this.lastFallenBaseOwnerId = event.ownerId;
+      if (this.matchResultShown || this.matchEndReport || snapshot.result) continue;
+      if (event.ownerId === this.localSessionId) {
+        this.feedback?.shakeCamera({ own: true, priority: 0, px: 5, durationMs: 220 });
+        continue;
+      }
+      const owner = snapshot.players.find((player) => player.id === event.ownerId);
+      const name = owner ? characters.find((candidate) => candidate.id === owner.characterId)?.displayName : undefined;
+      const toast: TeamNoticeToast = {
+        title: t("scene.base.teammateLost", { name: name ?? t("scene.teammate") }),
+        detail: t("scene.base.teammateLostDetail"),
+        color: getCharacterColorCss(owner?.characterId)
+      };
+      this.game.events.emit("game:hud-team-notice", toast);
+    }
+  }
+
+  /**
+   * Kare basina: ussun nabzi ve sarsintisi, kenar nabzi, yanki. Cevapsiz
+   * kalan istegin yankisi suresi dolunca gidiyor; kip acik, yeniden dokunulabilir.
+   */
+  private tickPlayerBases(now: number) {
+    this.playerBaseView?.tick(now);
+    this.arenaEdgeView?.tick(now);
+    this.basePickView?.tick(now);
+    if (!this.pendingBase || now < this.pendingBase.until) return;
+    this.pendingBase = undefined;
+    this.basePickView?.hideEcho();
+  }
+
+  /**
+   * Us kurma (`place`) ya da tasima (`move`) kipi: ustte serit, zeminde us
+   * kurulamayan kenar kusagi, haritada hayalet. Acik kipler kapaniyor.
+   */
+  private startBasePick(mode: "place" | "move") {
+    if (this.basePick?.mode === mode) return;
+    if (this.basePick) this.endBasePick();
+    this.cancelTowerDrag();
+    this.cancelExecuteTargeting();
+    this.cancelShieldGesture();
+    this.hideWallHandles();
+    this.workerPick = undefined;
+    const banner = document.createElement("div");
+    banner.className = "map-pick-banner map-pick-banner--base";
+    banner.setAttribute("role", "status");
+    const text = document.createElement("span");
+    text.className = "map-pick-banner__text";
+    const tag = document.createElement("small");
+    tag.textContent = t(mode === "move" ? "scene.base.moveTag" : "scene.base.pickTag");
+    const title = document.createElement("strong");
+    title.textContent = t(mode === "move" ? "scene.base.moveTitle" : "scene.base.pickTitle");
+    text.append(tag, title);
+    banner.append(text);
+    if (mode === "move") {
+      // Tasimadan vazgecmek: us yerinde kaliyor.
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.textContent = t("scene.base.cancel");
+      cancel.addEventListener("click", () => this.endBasePick());
+      banner.append(cancel);
+    }
+    document.body.append(banner);
+    this.basePick = { mode, banner };
+    this.syncMapBannerClass();
+    // Kipi acan dokunus (kendi ussun, HUD dugmesi) haritaya dusmesin.
+    this.ignoreMapPointerUntil = performance.now() + 200;
+    const map = this.selectedMapData;
+    this.basePickView?.showBand({ cols: map.cols, rows: map.rows, cellSize: this.getMapCellSize(), origin: getMapOrigin(map) }, getBaseEdgeMargin(map.cols, map.rows));
+    if (this.isBaseLayout() !== this.mapDrawnBaseLayout) this.drawMap();
+    this.refreshSetupForecast();
+    this.emitControlState();
+  }
+
+  private endBasePick() {
+    const pick = this.basePick;
+    if (!pick) return;
+    this.basePick = undefined;
+    this.pendingBase = undefined;
+    pick.banner.remove();
+    this.syncMapBannerClass();
+    this.basePickView?.hide();
+    if (this.isBaseLayout() !== this.mapDrawnBaseLayout) this.drawMap();
+    this.refreshSetupForecast();
+    this.emitControlState();
+  }
+
+  /**
+   * Hayaletin yeri ve rengi: sunucunun kuralinin aynasi. Dolu sayilan
+   * kareler sunucudaki gibi kaynak yataklari, yasak bolge ve yapilarin
+   * (yikik olanlar da) kareleri; oteki usler ayakta ya da kalinti.
+   */
+  private getBasePlacementPreview(x: number, y: number) {
+    const map = this.selectedMapData;
+    const blocked = new Set<number>();
+    const mark = (col: number, row: number) => {
+      if (col >= 0 && row >= 0 && col < map.cols && row < map.rows) blocked.add(row * map.cols + col);
+    };
+    for (const node of listResourceNodes(this.workerRosterSource?.crystalNodes, this.workerRosterSource?.ammoNodes)) {
+      const cell = worldToGrid(node.x, node.y, map);
+      mark(cell.col, cell.row);
+    }
+    for (const tower of this.towerSnapshots.values()) {
+      if (this.isEdgePlacedDefinition(tower.definitionId)) continue;
+      for (const cell of this.getTowerFootprintCells(tower.x, tower.y, tower.definitionId, tower.orientation)) mark(cell.col, cell.row);
+    }
+    const zones = createBuildZoneLookup(this.getActiveBuildZones(), map.cols, map.rows);
+    const localId = this.localSessionId;
+    return resolveBasePlacement(x, y, {
+      cols: map.cols,
+      rows: map.rows,
+      cellSize: this.getMapCellSize(),
+      origin: getMapOrigin(map),
+      isCellBlocked: (col, row) => blocked.has(row * map.cols + col) || zones.has(col, row),
+      others: (this.basesSnapshot ?? []).filter((base) => base.ownerId !== localId)
+    });
+  }
+
+  /** Hayalet parmagin (farede imlecin) altinda; istek yoldayken yanki duruyor. */
+  private previewBasePick(x: number, y: number) {
+    if (!this.basePick || this.pendingBase) return;
+    const preview = this.getBasePlacementPreview(x, y);
+    this.basePickView?.showGhost({ preview, cellSize: this.getMapCellSize(), reason: preview.issue ? t(BASE_ISSUE_KEYS[preview.issue]) : undefined });
+  }
+
+  /**
+   * Kurma kipinde birakis: yer uygunsa istek gidiyor (dokunulan noktanin
+   * kosesi; sunucu ayni koseye oturtuyor), uygun degilse hayalet kirmizi ve
+   * sebep yaziyor, kip acik kaliyor.
+   */
+  private resolveBasePickTap(pointer: Phaser.Input.Pointer) {
+    if (!this.basePick || this.pendingBase || performance.now() < this.ignoreMapPointerUntil || !this.isBattlePointer(pointer)) return;
+    const preview = this.getBasePlacementPreview(pointer.worldX, pointer.worldY);
+    const cellSize = this.getMapCellSize();
+    if (preview.issue) {
+      const reason = t(BASE_ISSUE_KEYS[preview.issue]);
+      this.basePickView?.showGhost({ preview, cellSize, reason });
+      this.showNotice(reason);
+      return;
+    }
+    if (!this.room) return;
+    this.feedback?.unlockAudio();
+    this.room.send("base:place", { x: preview.center.x, y: preview.center.y });
+    this.pendingBase = { col: preview.footprint.col, row: preview.footprint.row, until: performance.now() + BASE_ECHO_TIMEOUT_MS + this.playbackDelayMs };
+    this.basePickView?.hideGhost();
+    this.basePickView?.showEcho(preview.center, cellSize);
+  }
+
+  /** Sunucu yerlesimi reddetti (`base:rejected`): yanki gidiyor, sebep yaziyor, kip acik. */
+  private receiveBaseRejected(message: { reason?: unknown } | undefined) {
+    const raw = message?.reason;
+    const reason: BasePlacementIssue = isBasePlacementIssue(raw) ? raw : "blocked";
+    this.pendingBase = undefined;
+    this.basePickView?.hideEcho();
+    if (reason === "locked") {
+      // Ilk dalga basladi: tasima bir daha onerilmiyor.
+      this.baseMoveLocked = true;
+      if (this.basePick?.mode === "move") this.endBasePick();
+      this.refreshSetupForecast();
+    }
+    if (!this.matchResultShown) this.showNotice(t(BASE_ISSUE_KEYS[reason]));
+  }
+
+  /**
+   * Yerel oyuncu elendi (ussu dustu) ya da (yeni arenada) geri dondu. Acik
+   * kipler kapaniyor; kule, beceri ve ulti yok; ustte kalici serit.
+   */
+  private setLocalEliminated(eliminated: boolean, live: boolean) {
+    this.localEliminated = eliminated;
+    if (eliminated) {
+      this.cancelTowerDrag();
+      this.cancelExecuteTargeting();
+      this.cancelShieldGesture();
+      this.hideWallHandles();
+      this.hideUltimateChoices();
+      this.hideZeynepTierChoicesIfOpen();
+      if (this.pendingUltimateColumn) {
+        this.pendingUltimateColumn = false;
+        this.clearUltimateColumnPreview();
+      }
+      if (this.pendingAction?.type === "guidance") {
+        this.pendingAction = undefined;
+        this.isGuidanceDragging = false;
+        this.clearGuidancePreview();
+      }
+      if (live) this.showEliminationBanner();
+    } else {
+      this.hideEliminationBanner();
+    }
+    this.emitControlState();
+  }
+
+  /** Kalici serit: "Üssün düştü: elendin. Takımın savaşı sürdürüyor." */
+  private showEliminationBanner() {
+    if (this.eliminationBanner || this.matchResultShown || this.matchEndReport) return;
+    const banner = document.createElement("div");
+    banner.className = "map-pick-banner map-pick-banner--eliminated";
+    banner.setAttribute("role", "status");
+    const text = document.createElement("span");
+    text.className = "map-pick-banner__text";
+    const tag = document.createElement("small");
+    tag.textContent = t("scene.base.eliminatedTag");
+    const title = document.createElement("strong");
+    title.textContent = t("scene.base.eliminatedTitle");
+    text.append(tag, title);
+    banner.append(text);
+    document.body.append(banner);
+    this.eliminationBanner = banner;
+    this.syncMapBannerClass();
+  }
+
+  private hideEliminationBanner() {
+    this.eliminationBanner?.remove();
+    this.eliminationBanner = undefined;
+    this.syncMapBannerClass();
+  }
+
+  /** Mac bitti: kurma kipi ve eleme seridi sahnenin ve raporun ustunde kalmasin. */
+  private closeBaseOverlays() {
+    this.endBasePick();
+    this.basePickView?.hide();
+    this.hideEliminationBanner();
+  }
+
+  /**
+   * HUD'un "Üs canı": us duzeninde yerel oyuncunun kendi ussu (takimin cani
+   * artik butun uslerin toplami, eski istemciler icin). Us henuz kurulmadiysa
+   * kurulacak ussun dolu cani; eski kuralda takimin cani.
+   */
+  private getHealthView(snapshot: GameSnapshot) {
+    const local = this.getLocalBase();
+    if (local) return { health: local.destroyed ? 0 : local.hp, maxHealth: local.maxHp };
+    if (this.isBaseLayout()) return { health: BASE_MAX_HP, maxHealth: BASE_MAX_HP };
+    return { health: snapshot.team.health, maxHealth: snapshot.team.maxHealth };
+  }
+
   private renderMelisNightmareMapLocks(active: boolean) {
     const graphics = this.melisNightmareMapGraphics ?? this.add.graphics().setDepth(9.4);
     this.melisNightmareMapGraphics = graphics;
@@ -9989,12 +10552,30 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       return;
     }
 
+    const cellSize = this.getMapCellSize();
+    const now = performance.now();
+    const bases = this.basesSnapshot;
+    if (bases && bases.length > 0) {
+      // Us duzeni: kapanan girisler acik kenarlar, korunan cikislar ayakta
+      // usler. Her ussun ustunde ve acik her kenarin ortasinda tek kilit.
+      const origin = getMapOrigin(this.selectedMapData);
+      for (const base of bases) {
+        if (base.destroyed) continue;
+        const center = getBaseCenter(base, cellSize, origin);
+        this.drawMelisNightmareLock(graphics, center.x, center.y, Math.max(34, cellSize * 2.2), now + base.col * 41 + base.row * 67);
+      }
+      const bounds = getArenaBounds({ cols: this.selectedMapData.cols, rows: this.selectedMapData.rows, cellSize, origin });
+      for (const edge of this.waveEdges) {
+        const point = getArenaEdgeMidpoint(edge, bounds, cellSize * 0.9);
+        this.drawMelisNightmareLock(graphics, point.x, point.y, Math.max(34, cellSize * 1.7), now + edge * 113);
+      }
+      return;
+    }
+
     const points = [
       ...getMapPoints(this.selectedMapData, "spawn"),
       ...getMapPoints(this.selectedMapData, "nexus")
     ];
-    const cellSize = this.getMapCellSize();
-    const now = performance.now();
 
     for (const point of points) {
       const world = gridToWorld(point.col, point.row, this.selectedMapData);
@@ -10074,14 +10655,16 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
           { label: t("scene.resource.stress"), icon: "☹", value: `${Math.round(stress)}` }
         ]
         : [];
-    const hudKey = `${gold}|${experience}|${Math.round(snapshot.team.health)}|${snapshot.team.wave}|${snapshot.team.enemiesLeft}|${charge}|${reputation}|${authorityChain}|${authorityQuality}|${approval}|${stress}|${Math.floor(snapshot.team.energy ?? 0)}|${snapshot.team.maxEnergy ?? 0}|${Math.floor(ammunition.bullet)}|${Math.floor(ammunition.auraCrystal)}|${Math.floor(ammunition.powerCrystal)}`;
+    // "Üs canı": us duzeninde kendi ussun, eski kuralda takimin cani.
+    const health = this.getHealthView(snapshot);
+    const hudKey = `${gold}|${experience}|${Math.round(health.health)}|${health.maxHealth}|${snapshot.team.wave}|${snapshot.team.enemiesLeft}|${charge}|${reputation}|${authorityChain}|${authorityQuality}|${approval}|${stress}|${Math.floor(snapshot.team.energy ?? 0)}|${snapshot.team.maxEnergy ?? 0}|${Math.floor(ammunition.bullet)}|${Math.floor(ammunition.auraCrystal)}|${Math.floor(ammunition.powerCrystal)}`;
     if (this.lastHudKey !== hudKey) {
       this.emitHudState({
         stats: {
           gold,
           experience,
-          health: snapshot.team.health,
-          maxHealth: snapshot.team.maxHealth,
+          health: health.health,
+          maxHealth: health.maxHealth,
           wave: snapshot.team.wave,
           enemiesLeft: snapshot.team.enemiesLeft,
           energy: snapshot.team.energy ?? 0,
@@ -14592,6 +15175,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         open: false
       },
       creative: this.getCreativeControlState(),
+      // Ussu dusen oyuncu: kule ve beceri cekmeceleri kapali (sunucu komutlarini yok sayiyor).
+      eliminated: this.localEliminated,
       // Ogretici adim motoru (tutorial.ts) yalnizca bu bayrak acikken calisiyor.
       tutorial: this.tutorialMode,
       tutorialRoomId: this.tutorialMode ? this.room?.roomId : undefined,

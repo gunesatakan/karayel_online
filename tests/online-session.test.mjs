@@ -3,8 +3,9 @@
  *
  * Kilitlenen sozler:
  *   1. Her oda girisi (`create`, `joinById`, `join`, `joinOrCreate`) tel
- *      surumunu (`wireDelta`) bildiriyor; bildirmeyen eski istemci sayiliyor ve
- *      oyuncu/isci kayitlarini tam aliyor.
+ *      surumunu (`wireDelta`) ve us surumunu (`bases`) bildiriyor; bildirmeyen
+ *      eski istemci sayiliyor: oyuncu/isci kayitlarini tam aliyor, ussunu
+ *      sunucu kuruyor.
  *   2. Solo oda kurulurken rastgele bir sahip sirri uretiliyor, yeniden
  *      baglanma kaydina yaziliyor ve gec donus onu gonderiyor.
  *   3. Menuye donuste odadan izinli cikiliyor; cikis kisa ve en iyi caba,
@@ -15,7 +16,7 @@ import test from "node:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { WIRE_DELTA_PROTOCOL } from "../packages/shared/dist/index.js";
+import { BASE_PROTOCOL, WIRE_DELTA_PROTOCOL } from "../packages/shared/dist/index.js";
 import { importWebModule } from "./helpers/web-module.mjs";
 
 const session = await importWebModule("apps/web/src/online-session.ts");
@@ -30,12 +31,15 @@ function webSources(dir = join(root, "apps/web/src")) {
   });
 }
 
-test("tel surumu secenegi: withWireCaps secenekleri bozmadan wireDelta ekliyor", () => {
+test("tel surumu secenegi: withWireCaps secenekleri bozmadan wireDelta ve us surumunu ekliyor", () => {
   const options = { playerName: "A", characterId: "warrior" };
   const result = session.withWireCaps(options);
-  assert.deepEqual(result, { playerName: "A", characterId: "warrior", wireDelta: WIRE_DELTA_PROTOCOL });
+  // `bases`: istemci ussunu kendisi kuruyor; bildirmeyenin ussunu sunucu kuruyor.
+  assert.deepEqual(result, { playerName: "A", characterId: "warrior", wireDelta: WIRE_DELTA_PROTOCOL, bases: BASE_PROTOCOL });
   assert.equal(WIRE_DELTA_PROTOCOL, 2);
+  assert.equal(BASE_PROTOCOL, 1);
   assert.equal("wireDelta" in options, false, "girdi nesnesi degistirildi");
+  assert.equal("bases" in options, false, "girdi nesnesi degistirildi");
 });
 
 test("istemcinin her oda girisi tel surumunu bildiriyor", () => {

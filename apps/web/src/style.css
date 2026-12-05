@@ -108,6 +108,23 @@ canvas {
   font-weight: 800;
 }
 
+/*
+ * Us kurma kipi: ayni serit, ussun yerel isik renginde (camgobegi, yere
+ * indirilmis). Ilk kurulumda dugme yok (ussu olmayan oyuncu kule de
+ * kuramiyor, vazgecilecek bir sey yok); tasimada "Vazgeç".
+ */
+.map-pick-banner--base { --pick-color: #4fb8c8; }
+
+/*
+ * Eleme: kalici, dugmesiz serit; kirmizi kenar. Dokunusu tutmuyor, alttaki
+ * haritaya (kule secimi, kule paneli) gecis serbest.
+ */
+.map-pick-banner--eliminated {
+  --pick-color: #b8402f;
+  padding: 7px 12px;
+  pointer-events: none;
+}
+
 .card-draft__veil {
   position: absolute;
   inset: 0;
@@ -1185,6 +1202,8 @@ button.wave-report:active { transform: scale(0.99); }
   border-color: rgba(250, 204, 21, 0.75);
   color: #fde68a;
 }
+/* Elenen oyuncu: Kuleler ve Beceriler kapali (soluk hal `:disabled`'dan). */
+.game-controls button.game-controls__launch--locked { cursor: not-allowed; }
 .game-controls__launch.is-ult-pulse,
 .game-controls__action--ultimate.is-ult-pulse {
   animation: ult-ready-pulse 900ms ease-out;
@@ -5332,13 +5351,12 @@ button.wave-report:active { transform: scale(0.99); }
 /*
  * Kurulumda ongoru kutusu ayni satirda (cubugun hemen alti); takim
  * arkadasinin toast'u ve ulti cipi kutunun ustune binmesin, altina insin.
- * Kutu tek satirla ~26 px, hava uyarisiyla ~41 px; ustune 6 px pay ve bosluk.
+ * Kutu tek satirla ~26 px, her ek satir (patern, kenarlar, hava uyarisi)
+ * ~16 px, "Üssü taşı" satiri ~28 px; ustune 6 px pay ve bosluk. Satirlar
+ * birbirinden bagimsiz acildigi icin pay JS'te sayiliyor (`--hud-forecast-drop`,
+ * game-control-ui.ts); yoksa tek satirlik kutunun payi.
  */
-.game-hud__forecast:not([hidden]) ~ .game-hud__team-streaks { top: calc(100% + 38px); }
-.game-hud__forecast--danger:not([hidden]) ~ .game-hud__team-streaks { top: calc(100% + 54px); }
-/* Patern satiri bir satir daha (~15 px). */
-.game-hud__forecast--pattern:not([hidden]) ~ .game-hud__team-streaks { top: calc(100% + 54px); }
-.game-hud__forecast--pattern.game-hud__forecast--danger:not([hidden]) ~ .game-hud__team-streaks { top: calc(100% + 70px); }
+.game-hud__forecast:not([hidden]) ~ .game-hud__team-streaks { top: calc(100% + var(--hud-forecast-drop, 38px)); }
 
 /*
  * ATLAS telsiz gostergesi: konusurken cubugun hemen altinda, ortada. Ince
@@ -5400,10 +5418,14 @@ button.wave-report:active { transform: scale(0.99); }
   background: rgba(24, 4, 6, 0.9);
 }
 .game-hud__atlas--vesayet .game-hud__atlas-level i { background: #dc2626; }
-.game-hud__forecast:not([hidden]) ~ .game-hud__atlas { top: calc(100% + 38px); }
-.game-hud__forecast--danger:not([hidden]) ~ .game-hud__atlas { top: calc(100% + 54px); }
-.game-hud__forecast--pattern:not([hidden]) ~ .game-hud__atlas { top: calc(100% + 54px); }
-.game-hud__forecast--pattern.game-hud__forecast--danger:not([hidden]) ~ .game-hud__atlas { top: calc(100% + 70px); }
+.game-hud__forecast:not([hidden]) ~ .game-hud__atlas { top: calc(100% + var(--hud-forecast-drop, 38px)); }
+/*
+ * Us kurma ya da eleme seridi ekranda (`.map-pick-banner`, cubugun hemen
+ * altinda): ATLAS gostergesi ve takim toast'lari seridin altina iniyor.
+ * Macin basinda ATLAS'in karsilamasi tam serit acilirken konusuyordu.
+ */
+body.has-map-banner .game-hud__atlas,
+body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
 
 /*
  * Ulti karnesi: seridin %56'si, ortada; seri afisinin (%17) ve dalga
@@ -5584,6 +5606,22 @@ button.wave-report:active { transform: scale(0.99); }
 .game-hud__forecast-pattern { color: #94a3b8; }
 .game-hud__forecast-pattern b { color: #c4b5fd; font-weight: 800; }
 .game-hud__forecast-pattern span::before { content: " · "; }
+/* Us duzeni: dusmanin gelecegi kenarlar; haritadaki tehlike seridinin amber tonu. */
+.game-hud__forecast-edges { color: #d9a14a; font-weight: 700; }
+/*
+ * "Üssü taşı": kutunun tek dokunulabilir yeri (kutu dokunusu tutmuyor).
+ * Kucuk ama dokunulacak kadar: 26 px; cubugun dugmelerinden alcak.
+ */
+.game-hud__forecast .game-hud__forecast-base { margin-top: 3px; overflow: visible; }
+.game-hud .game-hud__forecast-base button {
+  min-height: 26px;
+  padding: 0 12px;
+  border-color: rgba(79, 184, 200, 0.6);
+  color: #d5eef2;
+  background: rgba(14, 39, 46, 0.95);
+  font-size: 11px;
+  pointer-events: auto;
+}
 
 /*
  * Ikincil serit: tasarsa kayar, sarmaz, ust satirin uzerine binmez.

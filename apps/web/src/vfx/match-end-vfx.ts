@@ -349,10 +349,11 @@ export class MatchEndVfx {
     if (debris > 0) {
       // Parcalar cekirdekte kume halinde dogmuyor: ~70 ms ileriden (zaten firlamis).
       drawDebris(body, x, y, still ? 0 : age + 70, {
-        // Nexus haritanin alt kenarinda: parcalar yukari yelpazede, bosluga dusmesin.
-        seed: seed + 3, count: debris, speed: size * (nexus ? 5.2 : 4.4), heading: nexus ? -Math.PI / 2 : undefined, fan: nexus ? 2.6 : 0, gravity: size * 10,
+        // Us haritanin icinde (eskiden nexus alt kenardaydi ve parcalar yukari
+        // yelpazeye aciliyordu): parcalar her yone, kuleler gibi zemine iniyor.
+        seed: seed + 3, count: debris, speed: size * (nexus ? 5.2 : 4.4), heading: undefined, fan: 0, gravity: size * 10,
         lifeMs: nexus ? 1800 : 1100, color: darken(STEEL, 0.25), edge: MATCH_END_EMBER, size: size * (nexus ? 0.14 : 0.12),
-        alpha: 0.95, floor: size * (nexus ? 0.15 : 0.45)
+        alpha: 0.95, floor: size * 0.45
       }, this.ground);
     }
 

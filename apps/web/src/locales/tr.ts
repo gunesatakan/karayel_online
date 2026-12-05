@@ -28,6 +28,8 @@ export const trCore = {
   "tutorial.closed": "KAYIT KAPANDI",
   "tutorial.skip": "GEÇ",
   "tutorial.ack": "ANLADIM",
+  "tutorial.base.title": "ÜSSÜNÜ KUR",
+  "tutorial.base.body": "Haritada kenarlardan uzak bir yere dokun: üssün oraya kurulur. Düşmanlar kenarlardan gelip üssüne yürür; ilk dalgaya kadar taşıyabilirsin.",
   "tutorial.tower.title": "KULE KUR",
   "tutorial.tower.body": "Kuleler'i aç, Hiza Emri'ni basılı tutup haritada boş bir kareye sürükle. Kule kurulunca ilk düşmanlar yavaşça gelir.",
   "tutorial.wall.title": "DUVAR ÇEK",

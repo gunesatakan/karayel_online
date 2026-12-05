@@ -18604,6 +18604,8 @@ export class MatchRoom extends Room<MatchState> {
   private creativeSpawnEnemies(client: Client, message: CreativeSpawnMessage) {
     if (!this.getCreativePlayer(client)) return;
     const count = Math.max(1, Math.min(CREATIVE_MAX_SPAWN_BURST, Math.round(isFiniteNumber(message.count) ? message.count : 1)));
+    // Dusman ussuz gelmesin (eski kurala dusmesin): kurmadiysa sunucu kuruyor.
+    this.ensurePlayerBase(client.sessionId);
     this.setupPhase = false;
     this.dropQueuedStructureRepairs();
     this.setupReadyPlayerIds.clear();

@@ -1,5 +1,5 @@
 import { Client, Room } from "colyseus.js";
-import { SERVER_FULL_MESSAGE, WIRE_DELTA_PROTOCOL } from "@karayel/shared";
+import { BASE_PROTOCOL, SERVER_FULL_MESSAGE, WIRE_DELTA_PROTOCOL } from "@karayel/shared";
 
 let sharedClient: Client | undefined;
 let activeLobbyRoom: Room | undefined;
@@ -11,9 +11,12 @@ let activeLobbyRoom: Room | undefined;
  * deltasini yalnizca bunu bildiren oturuma yolluyor, digerlerine (eski
  * istemci) o iki bolum tam gidiyor. `reconnect` secenek tasimiyor; sunucu
  * bayragi oturumun ilk girisinden hatirliyor.
+ *
+ * `bases`: istemci ussunu kendisi kuruyor (us kurma kipi). Bildirmeyen eski
+ * istemcinin ussunu sunucu mac baslarken kendisi kuruyor.
  */
-export function withWireCaps<T extends object>(options: T): T & { wireDelta: number } {
-  return { ...options, wireDelta: WIRE_DELTA_PROTOCOL };
+export function withWireCaps<T extends object>(options: T): T & { wireDelta: number; bases: number } {
+  return { ...options, wireDelta: WIRE_DELTA_PROTOCOL, bases: BASE_PROTOCOL };
 }
 
 /**

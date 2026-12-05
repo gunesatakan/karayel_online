@@ -5,6 +5,7 @@ import { darken, liftToWhite } from "../vfx/kit";
 import { assetUrl } from "../asset-url";
 import { listTieredTowerArt, listSupplyTowerArt } from "../tower-art";
 import { OPERATOR_BODY_TEXTURE_PATHS, getOperatorBodyTextureKey } from "../vfx/operator-bodies";
+import { PLAYER_BASE_TEXTURE_PATHS } from "../vfx/player-bases";
 import { WORKER_LOOKS, getWorkerPlusOutline, type WorkerLook } from "../worker-look";
 
 const ENEMY_RACE_TEXTURES = ["spaceBug", "fourthDimensional", "holyGuardian", "fallen", "golem"] as const;
@@ -47,6 +48,8 @@ export class PreloaderScene extends Phaser.Scene {
     for (const [characterId, path] of Object.entries(OPERATOR_BODY_TEXTURE_PATHS)) {
       if (path) this.load.image(getOperatorBodyTextureKey(characterId as keyof typeof OPERATOR_BODY_TEXTURE_PATHS), assetUrl(path));
     }
+    // Oyuncu ussu ve isik katmani (us duzeni): tepeden bakis, 512x512 saydam.
+    for (const [key, path] of Object.entries(PLAYER_BASE_TEXTURE_PATHS)) this.load.image(key, assetUrl(path));
     this.load.image("melis-creepy", assetUrl("images/melis-creepy.png"));
     this.load.image("melis-creepy-unstoppable", assetUrl("images/melis-creepy-unstoppable.png"));
     this.load.image("melis-creepy-legend", assetUrl("images/melis-creepy-legend.png"));

@@ -72,6 +72,8 @@ function allCopies(id) {
 
 /** Her adimi tamamlayan sinyal(ler) (ZentaX'in yapilariyla); cok sayfali adimda birden cok ANLADIM. */
 const COMPLETE = {
+  // Us adimi oyunun halinden: us snapshot'ta (sunucu olcumu yok).
+  base: state({ base: true }),
   tower: build("zeynep-1"),
   wall: build("wall-1"),
   settings: progress("settings"),
@@ -272,6 +274,7 @@ const NO_FACTS = { definitionIds: [], upgraded: false, hired: 0, manualAssignmen
 
 /** Her durum adimini saglayan hal; eylemle anlasilan adimlarda yok. */
 const SATISFIED = {
+  base: { base: true },
   tower: { definitionIds: ["zeynep-1"] },
   wall: { definitionIds: ["wall-1"] },
   energy: { definitionIds: ["zeynep-10"] },
