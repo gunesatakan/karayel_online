@@ -25,6 +25,9 @@ import {
   TUTORIAL_SPAWN_INTERVAL_MS,
   TUTORIAL_TRACKED_MESSAGES,
   TUTORIAL_WAVE_ENEMY_COUNT,
+  getBaseCenter,
+  getMapGridSize,
+  getMapOrigin,
   canRecordProgress
 } from "../packages/shared/dist/index.js";
 import { findBuildableSpot } from "./helpers/match-room-harness.mjs";
@@ -124,12 +127,18 @@ function startCombat(room, client) {
   assert.equal(room.setupPhase, false, "kurulum bitmedi");
 }
 
-/** Bir dusmani kacis dalindan nexus'a sokar. */
+/**
+ * Bir dusmani sizinti dalindan ussune sokar. Ogretici arenada: ussu bilmeyen
+ * (testin) istemcinin ussunu sunucu kuruyor, dusman ona yuruyor.
+ */
 function leak(room) {
   room.spawnEnemy();
   const enemy = [...room.enemies.values()].at(-1);
   Object.assign(enemy, { type: "grunt", movementKind: "ground" });
-  enemy.y = room.getArenaBottom() + room.getMapCellRadius() + 1;
+  const base = room.bases.get(enemy.targetBaseOwnerId);
+  const centre = getBaseCenter(base, getMapGridSize(room.activeMap), getMapOrigin(room.activeMap));
+  enemy.x = centre.x;
+  enemy.y = centre.y;
   room.updateEnemies(0.016);
   return enemy;
 }
@@ -230,12 +239,16 @@ test("nexus olmuyor: sizinti can aliyor ama tabanda kaliyor, yenilgi yok", async
   const { room, client } = await tutorialRoom();
   try {
     startCombat(room, client);
-    const before = room.teamHealth;
+    // Can oyuncunun ussunde (us duzeni).
+    const base = room.bases.get("solo");
+    assert.ok(base, "ogreticide us kurulmadi");
+    const before = base.hp;
     leak(room);
-    assert.ok(room.teamHealth < before, "sizinti nexusa hic vurmadi");
-    room.teamHealth = 2;
+    assert.ok(base.hp < before, "sizinti usse hic vurmadi");
+    base.hp = 2;
     for (let index = 0; index < 6; index += 1) leak(room);
-    assert.equal(room.teamHealth, TUTORIAL_NEXUS_FLOOR);
+    assert.equal(base.hp, TUTORIAL_NEXUS_FLOOR);
+    assert.equal(base.destroyed, false, "ogreticide us dustu");
     assert.equal(room.matchResult, undefined, "ogreticide yenilgi geldi");
   } finally {
     cleanup(room);

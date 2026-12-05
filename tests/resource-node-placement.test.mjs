@@ -23,6 +23,7 @@ import {
   RESOURCE_NODE_INITIAL_AMOUNT,
   createDefaultEditableMap,
   createOpenArenaMap,
+  getBaseCells,
   getMapGridSize,
   getMapOrigin,
   gridToWorld,
@@ -420,6 +421,8 @@ test("isciler her dugume yuruyup topluyor (her olcekte)", () => {
   for (const scale of SCALES) {
     for (const seed of [3, 58]) {
       const room = arena(scale, seed * 13 + scale);
+      // Arenada ekip ussuyle iniyor: once us.
+      room.ensurePlayerBase("p1");
       buildDepots(room);
       room.ensureLogisticsWorkers();
       const worker = room.drones.get("logistics-p1-crystalCollector");
@@ -438,6 +441,8 @@ test("isciler her dugume yuruyup topluyor (her olcekte)", () => {
 
 test("kule yerlesim kurallari degismedi: dolu kare ve haritadan tasan yapi reddediliyor, dugum karesi eskisi gibi serbest", () => {
   const room = arena(1, 2024);
+  // Arenada ekip ussuyle iniyor: once us (ortada; asagidaki karelere degmiyor).
+  room.ensurePlayerBase("p1");
   const cells = cellsOf(room);
   const { cols, rows } = room.activeMap;
   const gridSize = getMapGridSize(room.activeMap);
@@ -573,23 +578,29 @@ test("baslangic toplayicilari turlerinin usse en yakin dugumune gidiyor", () => 
   let sawSecondGunpowder = false;
   for (let seed = 1; seed <= 40; seed += 1) {
     const room = arena(1, seed);
+    // Arenada ekip ussuyle iniyor: once us (sunucunun kurdugu yer, ortada).
+    room.ensurePlayerBase("p1");
     const cells = cellsOf(room);
     room.ensureLogisticsWorkers();
     const energy = room.drones.get("logistics-p1-crystalCollector");
     const gunpowder = room.drones.get("logistics-p1-ammoCollector");
-    // Us alt satirin tamami: turun en alttaki dugumu; esitlikte toplayicinin
-    // dogdugu kareye yakin olan (kristal toplayici 1., barut toplayici 3.
-    // sutunda, sondan ikinci satirda), sonra kimlik sirasi. 1x'te iki takim:
-    // alti kristal, iki barut yatagi.
-    const nearest = (kind, spawnCol) => {
-      const spawn = { col: spawnCol, row: room.activeMap.rows - 2 };
+    // Us oyuncunun ussu (2x2): turun usse en yakin dugumu; esitlikte
+    // toplayicinin dogdugu kareye (ussun cevresinde) yakin olan, sonra kimlik
+    // sirasi. 1x'te iki takim: alti kristal, iki barut yatagi.
+    const baseCells = getBaseCells(room.bases.get("p1"));
+    const nearest = (kind, worker) => {
+      const spawn = worldToGrid(worker.x, worker.y, room.activeMap);
       return room.getEconomyNodes()
         .filter((node) => node.kind === kind)
-        .map(({ id }) => ({ id, base: (room.activeMap.rows - 1 - cells[id].row) ** 2, from: (cells[id].col - spawn.col) ** 2 + (cells[id].row - spawn.row) ** 2 }))
+        .map(({ id }) => ({
+          id,
+          base: Math.min(...baseCells.map((cell) => (cell.col - cells[id].col) ** 2 + (cell.row - cells[id].row) ** 2)),
+          from: (cells[id].col - spawn.col) ** 2 + (cells[id].row - spawn.row) ** 2
+        }))
         .sort((left, right) => left.base - right.base || left.from - right.from)[0].id;
     };
-    const expected = nearest("energy", 1);
-    const expectedGunpowder = nearest("gunpowder", 3);
+    const expected = nearest("energy", energy);
+    const expectedGunpowder = nearest("gunpowder", gunpowder);
     assert.equal(energy.assignment.nodeId, expected, `tohum ${seed}`);
     assert.equal(gunpowder.assignment.nodeId, expectedGunpowder, `tohum ${seed}: barut`);
     if (expected !== "crystal-1") sawOtherThanFirst = true;
@@ -603,6 +614,7 @@ test("baslangic toplayicilari turlerinin usse en yakin dugumune gidiyor", () => 
   assert.ok(sawSecondGunpowder, "en yakin barut her tohumda ammo-source-1: ikinci takim sinanmiyor");
 
   const room = arena(1, 7);
+  room.ensurePlayerBase("p1");
   room.ensureLogisticsWorkers();
   const worker = room.drones.get("logistics-p1-crystalCollector");
   room.assignWorker(client, { workerId: worker.id, nodeId: "iron-1" });

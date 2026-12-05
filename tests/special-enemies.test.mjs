@@ -817,6 +817,8 @@ test("duvarla kapalı enerji binası için yiyici duvarı kırıyor", () => {
 
 test("işçiler yıkılan enerji binasından sonra çökmeden diğer binaya dönüyor", () => {
   const room = oda(2);
+  // Arenada ekip ussuyle iniyor: once us (ortada).
+  room.ensurePlayerBase("p1");
   room.setupPhase = false;
   const ilk = kur(room, "warrior-8", 2, 9);
   const ikinci = kur(room, "warrior-8", 9, 9);

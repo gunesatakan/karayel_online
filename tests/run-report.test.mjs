@@ -494,7 +494,7 @@ test("bitmis maca giris yok: yeni oyuncu da devralma da reddediliyor, rapor oyna
   // Istemcinin ikinci hatti: rapor bir yoldan gelse de yuva 1'in satiri yok.
   const run = yayinlar.find((yayin) => yayin.type === "match:victory").payload.run;
   assert.equal(getRunRecordKey(run, { slot: 1, characterId: "mage" }), undefined, "yabanciya solo rekor yok");
-  assert.equal(getRunRecordKey(run, { slot: 0, characterId: "warrior" }), "1|warrior|1|arena@2", "oynayanin kaydi yerinde");
+  assert.equal(getRunRecordKey(run, { slot: 0, characterId: "warrior" }), "1|warrior|1|base@2", "oynayanin kaydi yerinde");
 });
 
 test("bitmis mac: bekleyen kart eli temizleniyor, geri donen oyuncuya gitmiyor", () => {

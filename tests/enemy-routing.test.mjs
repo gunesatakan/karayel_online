@@ -27,7 +27,7 @@ test("engelsiz haritada akış düşmanı aşağı, çıkışa doğru götürür
   const before = worldToGrid(enemy.x, enemy.y, room.activeMap);
   const route = room.findEnemyRoute(enemy);
 
-  assert.equal(route.reachedBottom, false);
+  assert.equal(route.reachedGoal, false);
   assert.equal(route.targetTower, undefined, "engelsiz haritada yapiya saldirmamali");
   assert.ok(route.cells[1], "akis bir sonraki hucreyi vermeli");
   assert.ok(route.cells[1].row > before.row, "akis nexusa dogru inmeli");

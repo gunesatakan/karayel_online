@@ -493,12 +493,22 @@ const roundWire = (value) => Math.round(value * 10) / 10;
  */
 function clientMirror() {
   const cache = new Map();
+  // Dogum kaydi (`enemy:spawn`): istemci onu statik kayitlara yaziyor ve
+  // snapshot'i onunla birlestiriyor (`hydrateWireSnapshot`). Us duzeninde
+  // dusman dogarken ussune bakiyor ve yon tohumu (`hx`, `hy`) bu kayitta.
+  const statics = new Map();
   const tracker = new bodies.EnemyHeadingTracker();
   return {
     tracker,
+    addStatic(record) {
+      statics.set(record.id, record);
+    },
     receive(frame) {
       if (frame.wireFull) cache.clear();
-      const enemies = mergeDynamicEnemySnapshots(cache, frame.enemies);
+      const enemies = mergeDynamicEnemySnapshots(cache, frame.enemies).map((enemy) => {
+        const seed = statics.get(enemy.id);
+        return seed && seed.hx !== undefined && enemy.hx === undefined ? { ...enemy, hx: seed.hx, hy: seed.hy } : enemy;
+      });
       pruneStaticSnapshotCache(cache, frame.enemies.map((enemy) => enemy.id));
       tracker.note(enemies, frame.serverTime);
       return enemies;
@@ -528,13 +538,15 @@ function liveRoom({ seed = 7, stage = 1, characterId = "warrior" } = {}) {
   try {
     const room = new MatchRoom();
     room.setSimulationInterval = () => {};
-    room.broadcast = () => {};
+    const mirror = clientMirror();
+    room.broadcast = (type, payload) => {
+      if (type === "enemy:spawn") mirror.addStatic(payload);
+    };
     room.setupRoom({ autoStart: true, stage, characterId, playerName: "P1" });
     const frames = [];
     const peer = { sessionId: "s1", ref: { bufferedAmount: 0 }, send(type, payload) { if (type === "snapshot") frames.push(payload); }, leave() {} };
     room.clients.push(peer);
     room.onJoin(peer, { autoStart: true, stage, characterId, playerName: "P1" });
-    const mirror = clientMirror();
     let read = 0;
     /** Bir tik; gelen snapshot istemcide; sunucunun govdeleri istemcinin iziyle karsilastiriliyor. */
     const tick = (label) => {
@@ -999,6 +1011,11 @@ test("yon: kaydedilmis bir bot macinin yeniden oynatilan tel snapshot'lari (delt
         beforeTick(room) {
           if (wrapped === room) return;
           wrapped = room;
+          const broadcast = room.broadcast.bind(room);
+          room.broadcast = (type, payload, ...rest) => {
+            if (type === "enemy:spawn") mirror.addStatic(payload);
+            return broadcast(type, payload, ...rest);
+          };
           const send = room.sendSnapshotWithBackpressure.bind(room);
           room.sendSnapshotWithBackpressure = (wire, full) => {
             const sent = send(wire, full);

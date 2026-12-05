@@ -239,9 +239,14 @@ export type RunSummaryContext = {
  * haritalar 2026-12-05'te iki katina cikinca yeni 1x eski 2x'in aynisi oldu
  * ("arena@2"), yeni 2x eski 4x'in ("arena@4"). Ayni arenanin rekorlari
  * suruyor; eski 1x ve 3x'in rekorlari artik oynanmayan arenalarda kaliyor.
+ *
+ * 2026-12-06'da oyun us duzenine gecti: dusmanlar artik ust kenardan alt
+ * satira degil, oyuncunun kurdugu usse dort kenardan geliyor. Baska bir
+ * oyun: anahtar "base@2" / "base@4". Eski "arena@" rekorlari silinmiyor,
+ * yalnizca yeni kosularla yarismiyor.
  */
 export function getRunMapKey(mapScale: number) {
-  return `arena@${getArenaSize(Math.round(mapScale))}`;
+  return `base@${getArenaSize(Math.round(mapScale))}`;
 }
 
 /** Kosu kimligi: zaman ve rastgele kuyruk; ayni odanin iki kosusu da ayrisiyor. */

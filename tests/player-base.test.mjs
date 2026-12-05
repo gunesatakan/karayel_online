@@ -1,0 +1,418 @@
+/**
+ * Us duzeni (gercek oda).
+ *
+ * Oyuncu mac basinda kendi ussunu kuruyor; dusmanlar dalganin acik
+ * kenarlarindan dogup en yakin ayakta usse yuruyor ve icine girince o ussun
+ * canindan payini alip kayboluyor. Ussu dusen oyuncu eleniyor, mac kalanlarla
+ * suruyor; hepsi dusunce yenilgi. Kurallarin saf parcasi `packages/shared/src/base`.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { MatchRoom } from "../apps/server/dist/rooms/MatchRoom.js";
+import "./helpers/match-room-harness.mjs";
+import {
+  BASE_MAX_HP,
+  BASE_PROTOCOL,
+  getBaseCenter,
+  getBaseEdgeMargin,
+  getBaseRect,
+  getCellEdges,
+  getMapGridSize,
+  getMapOrigin,
+  getNewWaveEdges,
+  getRunMapKey,
+  getStageEdgeOrder,
+  getWaveEdgeCount,
+  getWaveEdges,
+  gridToWorld,
+  worldToGrid
+} from "../packages/shared/dist/index.js";
+
+MatchRoom.maxConcurrentRooms = 1000;
+let roomCounter = 0;
+
+function fakeClient(sessionId) {
+  const client = { sessionId, ref: { bufferedAmount: 0 }, sent: [], send(type, payload) { client.sent.push({ type, payload }); } };
+  return client;
+}
+
+function send(room, client, type, payload = {}) {
+  room.messageBuckets?.clear();
+  const handler = room.onMessageHandlers[type];
+  assert.ok(handler, `${type} kayitli degil`);
+  handler.callback(client, payload);
+}
+
+function cleanup(room) {
+  MatchRoom.rooms?.delete(room.roomId);
+  MatchRoom.publicRooms?.delete(room.roomId);
+}
+
+/** Solo oda: varsayilan ussu bilen istemci; `legacy` eski istemci (`bases` secenegi yok). */
+async function soloRoom({ legacy = false, characterId = "warrior" } = {}) {
+  const room = new MatchRoom();
+  room.roomId = `us-solo-${roomCounter += 1}`;
+  room.setSimulationInterval = () => {};
+  const broadcasts = [];
+  room.broadcast = (type, payload) => broadcasts.push({ type, payload });
+  room.allowReconnection = () => Promise.reject(new Error("yok"));
+  await room.onCreate({ roomName: "Us", mapScale: 1, autoStart: true });
+  const client = fakeClient("solo");
+  room.clients.push(client);
+  room.onJoin(client, { playerName: "solo", characterId, autoStart: true, ...(legacy ? {} : { bases: BASE_PROTOCOL }) });
+  assert.equal(room.gameStarted, true);
+  return { room, client, broadcasts };
+}
+
+/** Lobiden baslayan iki kisilik oda, ikisi de ussu biliyor. */
+async function coopRoom() {
+  const room = new MatchRoom();
+  room.roomId = `us-ekip-${roomCounter += 1}`;
+  room.setSimulationInterval = () => {};
+  const broadcasts = [];
+  room.broadcast = (type, payload) => broadcasts.push({ type, payload });
+  room.allowReconnection = () => Promise.reject(new Error("yok"));
+  await room.onCreate({ roomName: "Ekip", mapScale: 1 });
+  const clients = ["warrior", "zeynep"].map((characterId, index) => {
+    const client = fakeClient(`p${index + 1}`);
+    room.clients.push(client);
+    room.onJoin(client, { playerName: client.sessionId, characterId, bases: BASE_PROTOCOL });
+    return client;
+  });
+  for (const client of clients) send(room, client, "lobby:setReady", { ready: true });
+  send(room, clients[0], "lobby:start");
+  assert.equal(room.gameStarted, true);
+  return { room, clients, broadcasts };
+}
+
+/** Izgara kosesinin dunya noktasi (us bu noktayi ortaliyor). */
+function vertex(room, col, row) {
+  const gridSize = getMapGridSize(room.activeMap);
+  const origin = getMapOrigin(room.activeMap);
+  return { x: origin.x + col * gridSize, y: origin.y + row * gridSize };
+}
+
+/** Hedefe en yakin, odanin kendi kuralina gore kurulabilen kose. */
+function freeVertex(room, ownerId, target) {
+  for (let radius = 0; radius < 12; radius += 1) {
+    for (let dr = -radius; dr <= radius; dr += 1) {
+      for (let dc = -radius; dc <= radius; dc += 1) {
+        if (Math.max(Math.abs(dc), Math.abs(dr)) !== radius) continue;
+        const col = target.col + dc;
+        const row = target.row + dr;
+        if (room.getBasePlacementIssueFor({ col: col - 1, row: row - 1 }, ownerId) === undefined) return { col, row };
+      }
+    }
+  }
+  throw new Error("kurulabilir kose yok");
+}
+
+const rejections = (client) => client.sent.filter((entry) => entry.type === "base:rejected").map((entry) => entry.payload.reason);
+
+/** Dusmani ussunun ortasina koyup bir tik yurutur: sizinti. */
+function leakInto(room, enemy, base) {
+  const centre = getBaseCenter(base, getMapGridSize(room.activeMap), getMapOrigin(room.activeMap));
+  enemy.x = centre.x;
+  enemy.y = centre.y;
+  room.updateEnemies(0.016);
+}
+
+test("kenar plani: 1-4 tek, 5-9 iki, 10-14 uc, 15'ten sonra dort kenar; acilan kapanmiyor, tohumdan", () => {
+  const counts = Array.from({ length: 20 }, (_, index) => getWaveEdgeCount(index + 1));
+  assert.deepEqual(counts, [1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4]);
+  for (const seed of [1, 77, 123456789]) {
+    for (const stage of [1, 3, 5]) {
+      const order = getStageEdgeOrder(seed, stage);
+      assert.deepEqual([...order].sort(), [0, 1, 2, 3], "dort farkli kenar");
+      assert.deepEqual(getStageEdgeOrder(seed, stage), order, "ayni tohum ayni sira");
+      for (let wave = 1; wave <= 20; wave += 1) {
+        const edges = getWaveEdges(seed, stage, wave);
+        assert.deepEqual(edges, order.slice(0, counts[wave - 1]));
+        const opened = getNewWaveEdges(seed, stage, wave);
+        const previous = wave > 1 ? getWaveEdges(seed, stage, wave - 1) : [];
+        assert.deepEqual(opened, edges.filter((edge) => !previous.includes(edge)), `${wave}. dalganin yeni kenari`);
+      }
+    }
+  }
+  // Tohum gercekten karistiriyor: ilk kenar her tohumda ayni degil.
+  const firsts = new Set(Array.from({ length: 40 }, (_, seed) => getStageEdgeOrder(seed, 1)[0]));
+  assert.ok(firsts.size >= 3, `ilk kenar ${[...firsts]}`);
+});
+
+test("rekor anahtari us duzeninin: base@2 ve base@4", () => {
+  assert.deepEqual([1, 2].map((scale) => getRunMapKey(scale)), ["base@2", "base@4"]);
+});
+
+test("us kurma: en yakin koseye oturuyor; kenar payi, dolu kare ve baska us reddediliyor; ilk dalgadan sonra tasinmiyor", async () => {
+  const { room, client } = await soloRoom();
+  try {
+    assert.equal(room.bases.size, 0, "ussu bilen istemcinin ussunu sunucu kurdu");
+    const { cols, rows } = room.activeMap;
+    const margin = getBaseEdgeMargin(cols, rows);
+    assert.equal(margin, 4, "1x arenada kenar payi");
+    const gridSize = getMapGridSize(room.activeMap);
+
+    // Kenara cok yakin: sol kenardan 2 kare.
+    send(room, client, "base:place", vertex(room, 2, 12));
+    assert.deepEqual(rejections(client), ["edge"]);
+    assert.equal(room.bases.size, 0);
+
+    // Ortaya yakin uygun kose; dokunus kosenin biraz yaninda, en yakin koseye oturuyor.
+    const spot = freeVertex(room, "solo", { col: 8, row: 12 });
+    const point = vertex(room, spot.col, spot.row);
+    send(room, client, "base:place", { x: point.x + gridSize * 0.3, y: point.y - gridSize * 0.4 });
+    const base = room.bases.get("solo");
+    assert.ok(base, "us kurulmadi");
+    assert.deepEqual({ col: base.col, row: base.row }, { col: spot.col - 1, row: spot.row - 1 });
+    assert.equal(base.hp, BASE_MAX_HP);
+    assert.equal(base.auto, undefined);
+
+    // Ussun karesine kule kurulmuyor; hemen yanina kuruluyor.
+    const inside = gridToWorld(base.col, base.row, room.activeMap);
+    assert.equal(room.canPlaceTower(inside.x, inside.y, "warrior-1", "horizontal"), false, "ussun ustune kule");
+
+    // Yapi olan kareye us tasinmiyor.
+    const towerSpot = freeVertex(room, "solo", { col: spot.col + 4, row: spot.row });
+    const towerAt = gridToWorld(towerSpot.col - 1, towerSpot.row - 1, room.activeMap);
+    room.placeTower(client, { x: towerAt.x, y: towerAt.y, definitionId: "warrior-1" });
+    assert.ok([...room.towers.values()].some((tower) => tower.x === towerAt.x && tower.y === towerAt.y), "kule kurulamadi");
+    send(room, client, "base:place", vertex(room, towerSpot.col, towerSpot.row));
+    assert.equal(rejections(client).at(-1), "blocked");
+    assert.deepEqual({ col: room.bases.get("solo").col, row: room.bases.get("solo").row }, { col: spot.col - 1, row: spot.row - 1 }, "us yapinin ustune tasindi");
+
+    // Ilk dalgadan once tasinabiliyor.
+    const moved = freeVertex(room, "solo", { col: spot.col - 3, row: spot.row + 3 });
+    send(room, client, "base:place", vertex(room, moved.col, moved.row));
+    assert.deepEqual({ col: room.bases.get("solo").col, row: room.bases.get("solo").row }, { col: moved.col - 1, row: moved.row - 1 });
+
+    // Dalga basladi: artik tasinmiyor.
+    send(room, client, "wave:continue");
+    assert.equal(room.setupPhase, false, "dalga baslamadi");
+    const again = freeVertex(room, "solo", { col: moved.col + 3, row: moved.row - 3 });
+    send(room, client, "base:place", vertex(room, again.col, again.row));
+    assert.equal(rejections(client).at(-1), "locked");
+    assert.deepEqual({ col: room.bases.get("solo").col, row: room.bases.get("solo").row }, { col: moved.col - 1, row: moved.row - 1 });
+  } finally {
+    cleanup(room);
+  }
+});
+
+test("eski istemci ussunu kuramiyor: sunucu mac baslarken kuruyor (kenarlardan uzak, dugumsuz)", async () => {
+  const { room } = await soloRoom({ legacy: true });
+  try {
+    const base = room.bases.get("solo");
+    assert.ok(base, "eski istemcinin ussu kurulmadi");
+    assert.equal(base.auto, true);
+    assert.equal(room.getBasePlacementIssueFor(base, "solo"), undefined, "sunucunun kurdugu us kurala uymuyor");
+    // Ekip ussuyle iniyor: isciler ussun dibinde.
+    room.ensureLogisticsWorkers();
+    const workers = [...room.drones.values()].filter((drone) => drone.id.startsWith("logistics-solo-"));
+    assert.ok(workers.length >= 4, `${workers.length} isci`);
+    const centre = getBaseCenter(base, getMapGridSize(room.activeMap), getMapOrigin(room.activeMap));
+    for (const worker of workers) {
+      assert.ok(Math.hypot(worker.x - centre.x, worker.y - centre.y) <= getMapGridSize(room.activeMap) * 2.5, `${worker.id} ussun dibinde degil`);
+    }
+  } finally {
+    cleanup(room);
+  }
+});
+
+test("ussunu kurmadan hazir diyen oyuncunun ussunu sunucu kuruyor; dalga ussuz baslamiyor", async () => {
+  const { room, client } = await soloRoom();
+  try {
+    assert.equal(room.bases.size, 0);
+    send(room, client, "wave:continue");
+    const base = room.bases.get("solo");
+    assert.ok(base, "hazir diyen oyuncunun ussu kurulmadi");
+    assert.equal(base.auto, true);
+    assert.equal(room.setupPhase, false);
+  } finally {
+    cleanup(room);
+  }
+});
+
+test("dogumlar yalnizca dalganin acik kenarlarindan; dusman ussune bakarak doguyor ve ona yuruyor", async () => {
+  const { room, client } = await soloRoom();
+  try {
+    const spot = freeVertex(room, "solo", { col: 8, row: 12 });
+    send(room, client, "base:place", vertex(room, spot.col, spot.row));
+    // Sizintilar dogum sayilirken maci bitirmesin.
+    room.bases.get("solo").hp = 1e9;
+    // 10. dalga: uc kenar acik.
+    room.wave = 10;
+    room.planWaveSpawns(10);
+    const edges = room.getCurrentWaveEdges();
+    assert.equal(edges.length, 3);
+    const spawned = [];
+    const spawn = room.spawnEnemy.bind(room);
+    room.spawnEnemy = (...args) => {
+      const before = new Set(room.enemies.keys());
+      spawn(...args);
+      for (const [id, enemy] of room.enemies) {
+        if (!before.has(id)) spawned.push({ id, x: enemy.x, y: enemy.y, target: enemy.targetBaseOwnerId, hx: enemy.body.headingX, hy: enemy.body.headingY });
+      }
+    };
+    send(room, client, "wave:continue");
+    for (let step = 0; step < 60 * 40 && spawned.length < 24 && !room.matchResult; step += 1) room.update(1000 / 60);
+    assert.ok(spawned.length >= 24, `${spawned.length} dogum`);
+    const base = room.bases.get("solo");
+    const centre = getBaseCenter(base, getMapGridSize(room.activeMap), getMapOrigin(room.activeMap));
+    const seen = new Set();
+    for (const entry of spawned) {
+      const cell = worldToGrid(entry.x, entry.y, room.activeMap);
+      const cellEdges = getCellEdges(cell.col, cell.row, room.activeMap.cols, room.activeMap.rows);
+      const used = cellEdges.filter((edge) => edges.includes(edge));
+      assert.ok(used.length > 0, `${entry.id} (${cell.col},${cell.row}) acik kenarda dogmadi (acik: ${edges})`);
+      for (const edge of used) seen.add(edge);
+      assert.equal(entry.target, "solo");
+      const length = Math.hypot(centre.x - entry.x, centre.y - entry.y);
+      const dot = (entry.hx * (centre.x - entry.x) + entry.hy * (centre.y - entry.y)) / length;
+      assert.ok(dot > 0.999, `${entry.id} ussune bakmiyor`);
+    }
+    assert.deepEqual([...seen].sort(), [...edges].sort(), "acik kenarlarin hepsi kullanilmadi");
+  } finally {
+    cleanup(room);
+  }
+});
+
+test("acik arenada kara dusmani ussune capraz yuruyup sizar; can ussun canindan", async () => {
+  const { room, client } = await soloRoom();
+  try {
+    const spot = freeVertex(room, "solo", { col: 8, row: 12 });
+    send(room, client, "base:place", vertex(room, spot.col, spot.row));
+    room.resourceNodesSolid = false;
+    room.spawnEnemy();
+    const enemy = [...room.enemies.values()].at(-1);
+    Object.assign(enemy, { type: "grunt", movementKind: "ground", speed: 120 });
+    const corner = gridToWorld(0, 0, room.activeMap);
+    enemy.x = corner.x;
+    enemy.y = corner.y;
+    room.syncEnemyBody?.(enemy);
+    const base = room.bases.get("solo");
+    const before = base.hp;
+    let diagonal = 0;
+    let previous = worldToGrid(enemy.x, enemy.y, room.activeMap);
+    for (let step = 0; step < 4000 && room.enemies.has(enemy.id); step += 1) {
+      room.updateEnemies(0.02);
+      const cell = worldToGrid(enemy.x, enemy.y, room.activeMap);
+      if (cell.col !== previous.col && cell.row !== previous.row) diagonal += 1;
+      previous = cell;
+    }
+    assert.equal(room.enemies.has(enemy.id), false, "dusman ussune varmadi");
+    assert.ok(base.hp < before, "sizinti ussun canindan dusmedi");
+    assert.equal(room.teamHealth, 100, "eski takim cani kullanildi");
+    assert.ok(diagonal >= 4, `capraz adim yok (${diagonal})`);
+  } finally {
+    cleanup(room);
+  }
+});
+
+test("telde usler ve dalganin kenarlari", async () => {
+  const { room, client } = await soloRoom();
+  try {
+    assert.equal(room.getSnapshot().bases, undefined, "us yokken anahtar var");
+    const spot = freeVertex(room, "solo", { col: 8, row: 12 });
+    send(room, client, "base:place", vertex(room, spot.col, spot.row));
+    const snapshot = room.getSnapshot();
+    assert.deepEqual(snapshot.bases, [{ ownerId: "solo", col: spot.col - 1, row: spot.row - 1, hp: BASE_MAX_HP, maxHp: BASE_MAX_HP }]);
+    assert.deepEqual(snapshot.team.edges, room.getCurrentWaveEdges());
+    // 1. dalga: tek kenar ve ilk kez aciliyor.
+    assert.equal(snapshot.team.edges.length, 1);
+    assert.deepEqual(snapshot.team.newEdges, snapshot.team.edges);
+    assert.equal(snapshot.team.health, BASE_MAX_HP);
+    assert.equal(snapshot.team.maxHealth, BASE_MAX_HP);
+  } finally {
+    cleanup(room);
+  }
+});
+
+test("ekip: herkes kendi ussunu kuruyor, usler birbirine yapismiyor; dusen ussun sahibi eleniyor, dusmanlar oteki usse donuyor, hepsi dusunce yenilgi", async () => {
+  const { room, clients, broadcasts } = await coopRoom();
+  const [first, second] = clients;
+  try {
+    assert.equal(room.bases.size, 0);
+    const a = freeVertex(room, "p1", { col: 5, row: 8 });
+    send(room, first, "base:place", vertex(room, a.col, a.row));
+    const baseA = room.bases.get("p1");
+    assert.ok(baseA);
+    // Baska ussun ustune (ya da dibine) ikinci us olmuyor. Ayni kose: kareleri
+    // dugumsuz oldugu kesin (A oraya kuruldu), sebep yalnizca oteki us.
+    send(room, second, "base:place", vertex(room, a.col, a.row));
+    assert.equal(rejections(second).at(-1), "base");
+    assert.equal(room.bases.has("p2"), false);
+    const b = freeVertex(room, "p2", { col: 11, row: 16 });
+    send(room, second, "base:place", vertex(room, b.col, b.row));
+    const baseB = room.bases.get("p2");
+    assert.ok(baseB);
+
+    // Her oyuncunun cani kendi ussunde; telde takimin cani toplam.
+    assert.equal(room.getSnapshot().team.maxHealth, 2 * BASE_MAX_HP);
+    send(room, first, "wave:continue");
+    send(room, second, "wave:continue");
+    assert.equal(room.setupPhase, false, "dalga baslamadi");
+
+    room.spawnEnemy();
+    const hitter = [...room.enemies.values()].at(-1);
+    Object.assign(hitter, { type: "grunt", movementKind: "ground" });
+    leakInto(room, hitter, baseA);
+    assert.ok(baseA.hp < BASE_MAX_HP, "A'nin cani dusmedi");
+    assert.equal(baseB.hp, BASE_MAX_HP, "B'nin cani da dustu");
+
+    // A'ya yuruyen bir dusman; A dusunce B'ye donuyor.
+    room.spawnEnemy();
+    const walker = [...room.enemies.values()].at(-1);
+    walker.targetBaseOwnerId = "p1";
+    baseA.hp = 1;
+    room.spawnEnemy();
+    const finisher = [...room.enemies.values()].at(-1);
+    Object.assign(finisher, { type: "grunt", movementKind: "ground" });
+    leakInto(room, finisher, baseA);
+    assert.equal(baseA.destroyed, true, "A dusmedi");
+    assert.ok(broadcasts.some((entry) => entry.type === "base:destroyed" && entry.payload.ownerId === "p1"), "dusus yayinlanmadi");
+    assert.equal(room.isPlayerEliminated("p1"), true);
+    assert.equal(room.matchResult, undefined, "tek us dustu, mac bitti");
+    assert.equal(room.getEnemyTargetBase(walker), baseB, "A'ya yuruyen dusman B'ye donmedi");
+
+    // Elenen oyuncunun mac komutu islemiyor.
+    const towersBefore = room.towers.size;
+    const free = freeVertex(room, "p2", { col: 8, row: 4 });
+    const at = gridToWorld(free.col - 1, free.row - 1, room.activeMap);
+    send(room, first, "placeTower", { x: at.x, y: at.y, definitionId: "warrior-1" });
+    assert.equal(room.towers.size, towersBefore, "elenen oyuncu kule kurdu");
+
+    // B de duserse yenilgi.
+    baseB.hp = 1;
+    room.spawnEnemy();
+    const last = [...room.enemies.values()].at(-1);
+    Object.assign(last, { type: "grunt", movementKind: "ground" });
+    leakInto(room, last, baseB);
+    assert.equal(baseB.destroyed, true);
+    assert.equal(room.matchResult, "defeat");
+  } finally {
+    cleanup(room);
+  }
+});
+
+test("can etkileri kullananin ussune: sifaci becerisi yalnizca kendi ussunu iyilestiriyor", async () => {
+  const { room, clients } = await coopRoom();
+  try {
+    send(room, clients[0], "base:place", (() => { const v = freeVertex(room, "p1", { col: 5, row: 8 }); return vertex(room, v.col, v.row); })());
+    send(room, clients[1], "base:place", (() => { const v = freeVertex(room, "p2", { col: 11, row: 16 }); return vertex(room, v.col, v.row); })());
+    const baseA = room.bases.get("p1");
+    const baseB = room.bases.get("p2");
+    baseA.hp = 50;
+    baseB.hp = 50;
+    room.useSecondSkill("healer", "p2");
+    assert.equal(baseA.hp, 50, "baskasinin ussu iyilesti");
+    assert.equal(baseB.hp, 64);
+  } finally {
+    cleanup(room);
+  }
+});
+
+test("kenar payi uslerin dikdortgeninde: 2x arenada 6 kare", async () => {
+  const rect = getBaseRect({ col: 6, row: 6 });
+  assert.deepEqual(rect, { colMin: 6, colMax: 7, rowMin: 6, rowMax: 7 });
+  assert.equal(getBaseEdgeMargin(24, 36), 6);
+  assert.equal(getBaseEdgeMargin(16, 24), 4);
+});

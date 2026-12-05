@@ -411,8 +411,8 @@ test("ulasilabilir: Baransel meteoru, Omer kilidi ve Ulku can dalgasi sunucunun 
   const wastedWatch = liveWatch();
   wastedWatch.noteUltimate(wasted);
   assert.equal(wastedWatch.getFlags().fullHeal, false);
-  // Sunucunun sabiti nisanin sabitiyle ayni.
-  assert.match(readSource("apps/server/src/rooms/MatchRoom.ts"), new RegExp(`this\\.teamHealth \\+ ${FULL_HEAL_WAVE_HP}\\)`));
+  // Sunucunun sabiti nisanin sabitiyle ayni (can, ultiyi kullananin havuzuna: us duzeninde kendi ussu).
+  assert.match(readSource("apps/server/src/rooms/MatchRoom.ts"), new RegExp(`pool\\.hp \\+ ${FULL_HEAL_WAVE_HP}\\)`));
 });
 
 test("ulasilabilir: Zeynep sutunu en kalabalik sutuna inince Mükemmel Sütun", () => {

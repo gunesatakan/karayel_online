@@ -10,6 +10,8 @@ import { createResourceLayoutRandom, getMapResourceNodes, type MapResourceNodeDe
 import { BUILD_ZONE_TERRAIN_SPEED_MULTIPLIER, createBuildZoneHillLookup, createBuildZoneLookup, createBuildZoneRandom, generateBuildZones, isEdgeTouchingBuildZone, isFootprintInBuildZone, isLineBlockedByHill, type BuildZoneHillLookup, type BuildZoneLayout, type BuildZoneLookup } from "@karayel/shared";
 import { getTowerMaxLevel, getResourceProviderCapacity, getAmmoFactoryProductionRate } from "@karayel/shared";
 import { clipCounterSurgeLane, getWavePatternDelayMs, getWavePatternEntryColumns, getWavePatternSlotType, planWavePattern, type WavePatternPlan } from "@karayel/shared";
+// Us: oyuncu mac basinda kendi ussunu kuruyor, dusmanlar dort kenardan geliyor.
+import { BASE_MAX_HP, BASE_PROTOCOL, findDefaultBaseFootprint, getBaseCells, getBaseCenter, getBaseFootprintAt, getBasePlacementIssue, getBaseRect, getBaseWorldRect, getCellDistanceToRect, getEdgeCell, getEdgeLength, getNewWaveEdges, getWaveEdges, isCellInBase, type ArenaEdge, type BaseFootprint, type BasePlacementIssue, type BaseSnapshot } from "@karayel/shared";
 // Ogretici asamasi (Eğitim): yavas, seyrek dusman; olmeyen nexus; adim olcumu.
 import { TUTORIAL_ENEMY_SPEED_MULTIPLIER, TUTORIAL_EXPERIENCE_FLOOR, TUTORIAL_GOLD_FLOOR, TUTORIAL_NEXUS_FLOOR, TUTORIAL_REPUTATION, TUTORIAL_SPAWN_INTERVAL_MS, TUTORIAL_TRACKED_MESSAGES, TUTORIAL_WAVE_ENEMY_COUNT, isTutorialPrepareId, type TutorialActionId, type TutorialProgressMessage } from "@karayel/shared";
 import { Client, Protocol, Room, ServerError, getMessageBytes, type AuthContext } from "colyseus";
@@ -219,8 +221,12 @@ import {
   selectTowerTarget,
   SpatialGrid,
   getPlacementFootprint,
+  BLIND_DIRECTIONS,
+  BLIND_DOWN_GOAL,
   createBlindNavigatorState,
+  createBlindRectGoal,
   stepBlindNavigator,
+  type BlindGoal,
   type BlindHand,
   type BlindNavigatorState,
   getEdgeSegments,
@@ -1385,6 +1391,11 @@ type JoinOptions = {
    */
   wireDelta?: number;
   /**
+   * Istemcinin anladigi us surumu (`BASE_PROTOCOL`). Yoksa eski istemci:
+   * ussunu kuramiyor, sunucu mac baslarken onun yerine kuruyor.
+   */
+  bases?: number;
+  /**
    * Solo odanin sahip sirri: kurulumda istemcinin urettigi rastgele metin.
    * Pencereden sonra kimlikle geri donus bunu gostermek zorunda.
    */
@@ -1639,6 +1650,12 @@ type EnemyModel = {
    */
   navigatorHandHint?: BlindHand;
   /**
+   * Yuruyulen us (sahibinin oturum kimligi). Dogumda en yakin ayakta us;
+   * o us duserse ayakta kalan en yakinina donuyor. Us yokken (eski kural)
+   * bos: dusman alt satira yuruyor.
+   */
+  targetBaseOwnerId?: string;
+  /**
    * Takilma bekcisi: dusmanin son anlamli konumu ve o konumdan beri
    * kimildamadan gecen oyun saniyesi (bkz. `watchEnemyStall`).
    */
@@ -1887,11 +1904,44 @@ type SpecialSpawnOptions = {
 /** Ozel dusman yol karari; `findEnemyRoute`un donusuyle ayni sekil, arti emme. */
 type SpecialEnemyRoute = {
   cells: Array<{ col: number; row: number }>;
-  reachedBottom: false;
+  reachedGoal: false;
   targetTower: TowerModel | undefined;
   exitPoint: undefined;
   /** Enerji yiyici hedefine vardi: bunu emiyor. */
   drainTower?: TowerModel;
+  /** Ozel dusman kendi yol alanindayken usse varmiyor (varinca normal yola dusuyor). */
+  reachedBase?: undefined;
+};
+
+/**
+ * Oyuncunun ussu (`base/`). Konum sol ust kare; can ussun kendi cani.
+ * Dusen us yerinde kalinti olarak kaliyor: ustune yapi kurulmuyor, dusman
+ * artik ona gitmiyor.
+ */
+type PlayerBaseModel = BaseFootprint & {
+  ownerId: string;
+  hp: number;
+  maxHp: number;
+  destroyed: boolean;
+  /** Sunucu kurdu (eski istemci ya da kurmadan hazir diyen oyuncu). */
+  auto?: boolean;
+  /** Yon bulucunun hedefi: ussun dikdortgeni. Konum degisince yeniden. */
+  goal: BlindGoal;
+};
+
+/** Can havuzu: us duzeninde oyuncunun ussu, eski kuralda takimin tek cani. */
+type HealthPool = { hp: number; maxHp: number };
+
+/** Dusmanin bu tick'teki yol karari (`findEnemyRoute`). */
+type EnemyRoute = {
+  cells: Array<{ col: number; row: number }>;
+  /** Hedefe vardi: sizinti (us duzeninde `reachedBase`e, eski kuralda takima). */
+  reachedGoal: boolean;
+  targetTower: TowerModel | undefined;
+  /** Hucre adimi yerine yurunecek nokta (cikis, ussun ortasi, ucanin hedefi). */
+  exitPoint?: { x: number; y: number };
+  /** Girilen ayakta us (us duzeni). */
+  reachedBase?: PlayerBaseModel;
 };
 
 const SPECIAL_ROUTE_COL_STEPS = [0, -1, 1, 0] as const;
@@ -2486,6 +2536,8 @@ type MessageRate = { burst: number; perSecond: number };
 
 /** Kimlik ve secim metinleri kisa; uzunu gecersiz sayiliyor, kirpilmiyor. */
 const MESSAGE_STRING_MAX_LENGTH = 80;
+/** Elenen oyuncunun hala gonderebildigi mac mesajlari: yalnizca bakmak (kule paneli). */
+const ELIMINATED_PLAYER_MESSAGES: ReadonlySet<string> = new Set(["tower:stats", "tower:preview"]);
 /**
  * Mesaj turu basina varsayilan kova. Elle oynayan bir oyuncu buna hic
  * dokunmuyor; amac dongude gonderen istemcinin isini sinirlamak.
@@ -2554,6 +2606,8 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   "melis:stance": { phase: "match", fields: { stance: "string" } },
   "tower:targeting": { phase: "match", fields: { towerId: "string", mode: "string" } },
   "shop:place": { phase: "match", fields: { itemId: "string", x: "number", y: "number" } },
+  // Ussun ortasi (dunya); sunucu en yakin izgara kosesine oturtuyor. Ilk dalgaya kadar tasinabiliyor.
+  "base:place": { phase: "match", fields: { x: "number", y: "number" } },
   "worker:banCell": { phase: "match", fields: { x: "number", y: "number" } },
   "creative:sync": { phase: "match", creative: true, fields: {} },
   "creative:tower": { phase: "match", creative: true, fields: { definitionId: "string", x: "number", y: "number", orientation: "string" } },
@@ -3183,7 +3237,33 @@ export class MatchRoom extends Room<MatchState> {
    */
   private pendingOrbitHit?: { towerId: string; enemyId: string };
   private nextKillEventId = 1;
-  private teamHealth = MAX_TEAM_HEALTH;
+  /**
+   * Eski kuralin tek cani (us yokken: test duzenegi, eski harita). Us
+   * duzeninde her oyuncunun cani kendi ussunde (`bases`); bu havuz o zaman
+   * kullanilmiyor. `teamHealth` ona acilan eski ad.
+   */
+  private teamPool: HealthPool = { hp: MAX_TEAM_HEALTH, maxHp: MAX_TEAM_HEALTH };
+  private get teamHealth() {
+    return this.teamPool.hp;
+  }
+  private set teamHealth(value: number) {
+    this.teamPool.hp = value;
+  }
+  /**
+   * Oyuncu usleri (sahibin oturum kimligi -> us). Bos: eski kural, dusman
+   * alt satira yuruyor. Arenada her oyuncu mac basinda kendi ussunu kuruyor
+   * (`placeBase`); kurmayanin ussunu sunucu kuruyor (`ensurePlayerBase`).
+   */
+  private bases = new Map<string, PlayerBaseModel>();
+  /** Ussu bilen istemcilerin oturumlari (`bases` katilim secenegi). */
+  private baseAwareSessionIds = new Set<string>();
+  /** Ilk dalga basladi: usler artik tasinmiyor. */
+  private basesLocked = false;
+  /**
+   * Arena kuruldu (`configureArenaForScale`). Sunucunun kendi kurdugu us
+   * yalnizca arenada: test duzeneginin eski haritasi eski kuralla oynuyor.
+   */
+  private arenaBuilt = false;
   private wave = 1;
   private kills = 0;
   private waveSpawned = 0;
@@ -3724,6 +3804,7 @@ export class MatchRoom extends Room<MatchState> {
    * Esitlikte satir-oncelikli dusuk indeks kazanir, boylece uyari belirlenimli.
    */
   private findMainGateCell() {
+    if (this.isBaseMode()) return this.findBaseModeMainGateCell();
     const visits = new Map<string, { col: number; row: number; count: number }>();
     const exitRow = this.activeMap.rows - 1;
     const limit = this.activeMap.cols * this.activeMap.rows;
@@ -3759,6 +3840,67 @@ export class MatchRoom extends Room<MatchState> {
     for (const entry of [...visits.values()].sort((a, b) => (a.row - b.row) || (a.col - b.col))) {
       if (entry.count > bestCount) {
         bestCount = entry.count;
+        best = { col: entry.col, row: entry.row };
+      }
+    }
+    return best;
+  }
+  /**
+   * Us duzeninde surunun yogunlastigi hucre.
+   *
+   * Yuruyusler siradaki (kurulumda) ya da suregiden dalganin acik
+   * kenarlarinin her hucresinden, iki elle, o hucreye en yakin usse; dusmanin
+   * kendi kurali (capraz adim dahil). Bos haritada da yollar ussun onunde
+   * birlesiyor -- o huni oyuncunun kurdugu bir sey degil. Bu yuzden ayni
+   * yuruyusler yapisiz haritada da kosuluyor ve uyari farka bakiyor: bir
+   * hucre bos haritadakinden el sayisindan fazla cignendiyse orasi oyuncunun
+   * huni agzi. Esitlikte satir-oncelikli dusuk indeks (belirlenimli).
+   */
+  private findBaseModeMainGateCell() {
+    const { cols, rows } = this.activeMap;
+    const limit = cols * rows;
+    const hands: BlindHand[] = ["left", "right"];
+    const starts: Array<{ col: number; row: number }> = [];
+    for (const edge of this.getCurrentWaveEdges()) {
+      const length = getEdgeLength(edge, cols, rows);
+      for (let index = 0; index < length; index += 1) starts.push(getEdgeCell(edge, index, cols, rows));
+    }
+    const walk = (isOpen: (from: { col: number; row: number }, col: number, row: number) => boolean) => {
+      const visits = new Map<string, { col: number; row: number; count: number }>();
+      for (const start of starts) {
+        const centre = gridToWorld(start.col, start.row, this.activeMap);
+        const base = this.pickNearestBase(centre.x, centre.y);
+        if (!base) continue;
+        for (const hand of hands) {
+          let cell = start;
+          let state = createBlindNavigatorState(hand);
+          for (let step = 0; step < limit; step += 1) {
+            if (base.goal.distance(cell.col, cell.row) === 0) break;
+            if (step > 0) {
+              const key = `${cell.col}:${cell.row}`;
+              const entry = visits.get(key) ?? { col: cell.col, row: cell.row, count: 0 };
+              entry.count += 1;
+              visits.set(key, entry);
+            }
+            const from = cell;
+            const result = stepBlindNavigator(from, state, (c, r) => isOpen(from, c, r), () => hand, base.goal,
+              (c, r) => isOpen(from, c, from.row) && isOpen(from, from.col, r) && isOpen({ col: c, row: from.row }, c, r) && isOpen({ col: from.col, row: r }, c, r));
+            state = result.state;
+            if (result.kind !== "move" || (result.col === from.col && result.row === from.row)) break;
+            cell = { col: result.col, row: result.row };
+          }
+        }
+      }
+      return visits;
+    };
+    const actual = walk((from, col, row) => this.isCellWalkable(from, col, row));
+    const open = walk((_from, col, row) => col >= 0 && col < cols && row >= 0 && row < rows);
+    let best: { col: number; row: number } | undefined;
+    let bestExcess = hands.length;
+    for (const entry of [...actual.values()].sort((a, b) => (a.row - b.row) || (a.col - b.col))) {
+      const excess = entry.count - (open.get(`${entry.col}:${entry.row}`)?.count ?? 0);
+      if (excess > bestExcess) {
+        bestExcess = excess;
         best = { col: entry.col, row: entry.row };
       }
     }
@@ -4213,6 +4355,7 @@ export class MatchRoom extends Room<MatchState> {
     this.onMessage("melis:stance", (client, message: SetMelisStanceMessage) => this.setMelisStance(client, message));
     this.onMessage("tower:targeting", (client, message: SetTowerTargetingMessage) => this.setTowerTargeting(client, message));
     this.onMessage("shop:place", (client, message: PlaceShopMapItemMessage) => this.placeShopMapItem(client, message));
+    this.onMessage("base:place", (client, message: { x?: number; y?: number }) => this.placeBase(client, message));
     this.onMessage("worker:banCell", (client, message: WorkerBanCellMessage) => this.toggleWorkerBannedCell(client, message));
 
     this.onMessage("creative:sync", (client) => {
@@ -4307,6 +4450,7 @@ export class MatchRoom extends Room<MatchState> {
     this.planWaveSpawns(this.wave);
     this.spawnCooldownMs = TUTORIAL_SPAWN_INTERVAL_MS;
     this.teamHealth = MAX_TEAM_HEALTH;
+    for (const base of this.bases.values()) if (!base.destroyed) base.hp = base.maxHp;
     this.resetTowerHeatAfterWave();
   }
 
@@ -4413,6 +4557,8 @@ export class MatchRoom extends Room<MatchState> {
         if (rule?.phase === "match" && !this.gameStarted) return;
         if (rule?.creative && !this.creativeMode) return;
         if (rule?.tutorial && !this.tutorialMode) return;
+        // Ussu dusen oyuncu elendi: mac komutu yok, yalnizca bakabiliyor.
+        if (rule?.phase === "match" && this.isPlayerEliminated(client.sessionId) && !ELIMINATED_PLAYER_MESSAGES.has(type)) return;
         // Kurali olmayan tur alan tasimiyor: yeni bir mesaj tabloya yazilmadan
         // govdesini okuyamaz. Test bunu her kayitli tur icin ayrica soruyor.
         const message = sanitizeMessagePayload(raw, rule?.fields ?? {});
@@ -4509,6 +4655,7 @@ export class MatchRoom extends Room<MatchState> {
     this.messageBuckets.delete(sessionId);
     this.wireSyncedSessionIds.delete(sessionId);
     this.wireDeltaSessionIds.delete(sessionId);
+    this.baseAwareSessionIds.delete(sessionId);
     for (const [key, entry] of this.latestMessageStash) {
       if (entry.sessionId === sessionId) this.latestMessageStash.delete(key);
     }
@@ -4569,9 +4716,14 @@ export class MatchRoom extends Room<MatchState> {
     // Katilim secenekleri de istemciden: sekli tutmayan alan yok sayiliyor.
     const options: JoinOptions = typeof rawOptions === "object" && rawOptions !== null ? rawOptions : {};
     const at = this.runtime.beginScope("join", client.sessionId);
+    // Us bayragi giristen once: solo oda arenayi giriste kuruyor ve eski
+    // istemcinin ussunu (kendisi kuramiyor) orada sunucu kuruyor.
+    if (typeof options.bases === "number" && options.bases >= BASE_PROTOCOL) this.baseAwareSessionIds.add(client.sessionId);
+    else this.baseAwareSessionIds.delete(client.sessionId);
     try {
       this.admitClient(client, options);
     } catch (error) {
+      this.baseAwareSessionIds.delete(client.sessionId);
       // Red odaya dokunmadan firlatiyor: kayitta govdesiz iz.
       this.recorder?.join(client, options, at, false);
       throw error;
@@ -4616,6 +4768,7 @@ export class MatchRoom extends Room<MatchState> {
       player.ready = true;
       this.configureArenaForScale();
       this.gameStarted = true;
+      this.placeLegacyClientBases();
       client.send("match:map", this.activeMap);
       this.syncRoomRegistry();
       return;
@@ -4695,9 +4848,382 @@ export class MatchRoom extends Room<MatchState> {
   private getActivePlayerCount() {
     let count = 0;
     for (const sessionId of this.state.players.keys()) {
-      if (!this.departedSessionIds.has(sessionId)) count += 1;
+      if (!this.departedSessionIds.has(sessionId) && !this.isPlayerEliminated(sessionId)) count += 1;
     }
     return Math.max(1, count);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Us                                                                  */
+  /* ------------------------------------------------------------------ */
+
+  /** Us duzeni: en az bir us var. Yoksa eski kural (dusman alt satira yuruyor). */
+  private isBaseMode() {
+    return this.bases.size > 0;
+  }
+
+  /** Oyuncu elendi mi: ussu dustu. */
+  private isPlayerEliminated(playerId: string) {
+    return this.bases.get(playerId)?.destroyed === true;
+  }
+
+  /** Oyuncunun ayakta ussu (yoksa ya da dustuyse `undefined`). */
+  private getLivingBase(playerId: string | undefined) {
+    const base = playerId ? this.bases.get(playerId) : undefined;
+    return base && !base.destroyed ? base : undefined;
+  }
+
+  private getLivingBases() {
+    const living: PlayerBaseModel[] = [];
+    for (const base of this.bases.values()) if (!base.destroyed) living.push(base);
+    return living;
+  }
+
+  /**
+   * Oyuncunun can havuzu: us duzeninde kendi ayakta ussu, eski kuralda
+   * takimin tek cani. Ussu dusmus (elenmis) oyuncunun havuzu yok: iyilesme
+   * ve can bedeli ona islemiyor.
+   */
+  private getHealthPoolFor(playerId: string | undefined): HealthPool | undefined {
+    if (!this.isBaseMode()) return this.teamPool;
+    return this.getLivingBase(playerId);
+  }
+
+  /** Telde ve gunlukte takimin toplam cani: us duzeninde butun uslerin toplami. */
+  private getTeamHealthTotals() {
+    if (!this.isBaseMode()) return { health: this.teamPool.hp, maxHealth: this.teamPool.maxHp };
+    let health = 0;
+    let maxHealth = 0;
+    for (const base of this.bases.values()) {
+      health += base.destroyed ? 0 : base.hp;
+      maxHealth += base.maxHp;
+    }
+    return { health, maxHealth };
+  }
+
+  /** Mac bitti mi (can): us duzeninde butun usler dustu, eski kuralda takim cani bitti. */
+  private isTeamOutOfHealth() {
+    return this.isBaseMode() ? this.getLivingBases().length === 0 : this.teamPool.hp <= 0;
+  }
+
+  /** Yerlesimin bu kareyi kapatan bir seyi var mi: kaynak dugumu, yasak bolge, yapi. */
+  private isBaseCellBlocked(col: number, row: number) {
+    if (this.isResourceNodeCell(col, row)) return true;
+    if (this.getBuildZoneLookup().has(col, row)) return true;
+    return this.getTowerCellIndex().has(`${col}:${row}`);
+  }
+
+  private getBasePlacementIssueFor(footprint: BaseFootprint, ownerId: string): BasePlacementIssue | undefined {
+    const others: PlayerBaseModel[] = [];
+    for (const base of this.bases.values()) if (base.ownerId !== ownerId) others.push(base);
+    return getBasePlacementIssue(footprint, {
+      cols: this.activeMap.cols,
+      rows: this.activeMap.rows,
+      isCellBlocked: (col, row) => this.isBaseCellBlocked(col, row),
+      others
+    });
+  }
+
+  /**
+   * Oyuncu ussunu kuruyor ya da (ilk dalgaya kadar) tasiyor.
+   *
+   * Dokunulan nokta en yakin izgara kosesine oturuyor, us o koseyi ortaliyor
+   * (2x2 kulelerle ayni kural). Reddedilirse sebep istemciye gidiyor.
+   */
+  private placeBase(client: Client, message: { x?: number; y?: number }) {
+    if (!this.gameStarted || this.matchResult || !this.arenaBuilt) return;
+    if (!this.state.players.has(client.sessionId)) return;
+    const existing = this.bases.get(client.sessionId);
+    if (existing?.destroyed) return;
+    if (existing && this.basesLocked) {
+      client.send("base:rejected", { reason: "locked" satisfies BasePlacementIssue });
+      return;
+    }
+    if (typeof message.x !== "number" || typeof message.y !== "number") return;
+    const footprint = getBaseFootprintAt(message.x, message.y, getMapGridSize(this.activeMap), getMapOrigin(this.activeMap));
+    const issue = this.getBasePlacementIssueFor(footprint, client.sessionId);
+    if (issue) {
+      client.send("base:rejected", { reason: issue });
+      return;
+    }
+    this.setPlayerBase(client.sessionId, footprint, false);
+  }
+
+  private setPlayerBase(ownerId: string, footprint: BaseFootprint, auto: boolean) {
+    const existing = this.bases.get(ownerId);
+    const base: PlayerBaseModel = existing ?? {
+      ownerId,
+      col: footprint.col,
+      row: footprint.row,
+      hp: BASE_MAX_HP,
+      maxHp: BASE_MAX_HP,
+      destroyed: false,
+      goal: BLIND_DOWN_GOAL
+    };
+    base.col = footprint.col;
+    base.row = footprint.row;
+    base.goal = createBlindRectGoal(getBaseRect(footprint));
+    if (auto) base.auto = true;
+    else delete base.auto;
+    this.bases.set(ownerId, base);
+    // Us tasindi (ilk dalgadan once): ekip de yeni yere iniyor.
+    if (existing) {
+      let index = 0;
+      for (const drone of this.drones.values()) {
+        if (drone.ownerId !== ownerId || !drone.id.startsWith("logistics-")) continue;
+        const spot = this.getWorkerHomeSpot(base, index);
+        index += 1;
+        drone.x = spot.x;
+        drone.y = spot.y;
+      }
+    }
+    // Hedefler degisti: sahadaki dusmanlar (yaratici, ogretici) yeni hedefe
+    // gore yeniden yonlensin; yerlesim hafizasi da yeniden kurulsun.
+    for (const enemy of this.enemies.values()) {
+      enemy.targetBaseOwnerId = undefined;
+      this.resetEnemyNavigation(enemy);
+    }
+    this.markNavigationDirty();
+  }
+
+  /**
+   * Ussu yoksa sunucu kurar: eski istemci (kendisi kuramiyor) ya da kurmadan
+   * hazir diyen oyuncu. Ortaya en yakin uygun yer, yuvaya gore kaydirilmis.
+   * Yalnizca arenada: test duzeneginin eski haritasi eski kuralla oynuyor.
+   */
+  private ensurePlayerBase(playerId: string) {
+    if (!this.arenaBuilt || this.bases.has(playerId)) return;
+    const player = this.state.players.get(playerId);
+    if (!player) return;
+    const footprint = findDefaultBaseFootprint({
+      cols: this.activeMap.cols,
+      rows: this.activeMap.rows,
+      isCellBlocked: (col, row) => this.isBaseCellBlocked(col, row),
+      others: Array.from(this.bases.values()),
+      slot: player.slot
+    });
+    if (footprint) this.setPlayerBase(playerId, footprint, true);
+  }
+
+  /**
+   * Iscinin ussun cevresindeki yeri: ussun ortasindan altin aciyla donen bir
+   * sarmal (isciler ust uste binmiyor, ilk alti ussun hemen dibinde). Harita
+   * icinde kaliyor.
+   */
+  private getWorkerHomeSpot(base: BaseFootprint, index: number) {
+    const gridSize = getMapGridSize(this.activeMap);
+    const centre = this.getBaseCenterWorld(base);
+    const angle = index * 2.399963;
+    const radius = gridSize * (1.5 + 0.35 * Math.floor(index / 6));
+    const bounds = this.getActiveWorldBounds();
+    const margin = gridSize * 0.5;
+    return {
+      x: Math.max(bounds.left + margin, Math.min(bounds.right - margin, centre.x + Math.cos(angle) * radius)),
+      y: Math.max(bounds.top + margin, Math.min(bounds.bottom - margin, centre.y + Math.sin(angle) * radius))
+    };
+  }
+
+  /** Ussu bilmeyen (eski) istemcilerin ussu: mac baslarken sunucu kuruyor. */
+  private placeLegacyClientBases() {
+    for (const playerId of this.state.players.keys()) {
+      if (!this.baseAwareSessionIds.has(playerId)) this.ensurePlayerBase(playerId);
+    }
+  }
+
+  /**
+   * Us dustu: sahibi elendi.
+   *
+   * Kuleleri yerinde kaliyor ve ates etmeyi suruyor; o usse yuruyen dusmanlar
+   * ayakta kalan en yakin usse donuyor. Butun usler dusunce yenilgi.
+   */
+  private destroyBase(base: PlayerBaseModel) {
+    if (base.destroyed) return;
+    base.destroyed = true;
+    base.hp = 0;
+    for (const enemy of this.enemies.values()) {
+      if (enemy.targetBaseOwnerId !== base.ownerId) continue;
+      enemy.targetBaseOwnerId = undefined;
+      this.resetEnemyNavigation(enemy);
+    }
+    this.sealedCells.clear();
+    this.setupReadyPlayerIds.delete(base.ownerId);
+    this.pendingCardChoices.delete(base.ownerId);
+    // Elenen oyuncunun bedeni de is yapmiyor (kuyrugu iade).
+    this.releaseOperatorBodyFor(base.ownerId);
+    this.broadcast("base:destroyed", { ownerId: base.ownerId });
+    if (this.getLivingBases().length === 0) {
+      if (!this.tutorialMode) this.finishMatch("defeat");
+      return;
+    }
+    // Kurulumda dusebilir (Kan Bankasi, Riskli Yatirim): kalanlar hazirsa dalga baslasin.
+    this.tryFinishSetupPhase();
+  }
+
+  /**
+   * Dusmanin yuruyecegi us. Hedefi dustuyse (ya da hic yoksa) ayakta kalan en
+   * yakin us; hedef degisince gezinme sifirlaniyor (eski hedefin duvar turu
+   * yeni hedefe gore anlamsiz). Us yokken `undefined`: eski kural.
+   */
+  private getEnemyTargetBase(enemy: EnemyModel) {
+    if (this.bases.size === 0) return undefined;
+    const current = enemy.targetBaseOwnerId ? this.bases.get(enemy.targetBaseOwnerId) : undefined;
+    if (current && !current.destroyed) return current;
+    const next = this.pickNearestBase(enemy.x, enemy.y);
+    if (next?.ownerId !== enemy.targetBaseOwnerId) {
+      if (enemy.targetBaseOwnerId !== undefined) this.resetEnemyNavigation(enemy);
+      enemy.targetBaseOwnerId = next?.ownerId;
+    }
+    return next;
+  }
+
+  /** En yakin ayakta us (kare cinsinden Manhattan); esitlikte once kurulan. */
+  private pickNearestBase(x: number, y: number) {
+    const cell = worldToGrid(x, y, this.activeMap);
+    let best: PlayerBaseModel | undefined;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const base of this.bases.values()) {
+      if (base.destroyed) continue;
+      const distance = getCellDistanceToRect(getBaseRect(base), cell.col, cell.row);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = base;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Dusmanin ilerlemesi: buyuk olan hedefine daha yakin ("ilk" hedefleme,
+   * onden vuran beceriler). Eski kuralda yurudugu yol (`pathDistance`):
+   * herkes ust satirdan basladigi icin derinlikle ayni sey. Us duzeninde
+   * dusmanlar dort kenardan geliyor, yurunen yol yakinligi soylemiyor:
+   * ilerleme hedef usse kalan duz uzakligin tersi (haritanin kosegeninden
+   * cikarilmis, hep pozitif).
+   */
+  private getEnemyProgress(enemy: EnemyModel) {
+    if (this.bases.size === 0) return enemy.pathDistance;
+    const base = (enemy.targetBaseOwnerId ? this.getLivingBase(enemy.targetBaseOwnerId) : undefined)
+      ?? this.pickNearestBase(enemy.x, enemy.y);
+    if (!base) return enemy.pathDistance;
+    const gridSize = getMapGridSize(this.activeMap);
+    const rect = getBaseWorldRect(base, gridSize, getMapOrigin(this.activeMap));
+    const dx = Math.max(rect.left - enemy.x, 0, enemy.x - rect.right);
+    const dy = Math.max(rect.top - enemy.y, 0, enemy.y - rect.bottom);
+    const bounds = this.getActiveWorldBounds();
+    return Math.hypot(bounds.width, bounds.height) - Math.hypot(dx, dy);
+  }
+
+  /** Dusmanin govdesi (merkezi) bir ayakta ussun icine girdi mi: sizinti. */
+  private findReachedBase(enemy: EnemyModel) {
+    const gridSize = getMapGridSize(this.activeMap);
+    const origin = getMapOrigin(this.activeMap);
+    for (const base of this.bases.values()) {
+      if (base.destroyed) continue;
+      const rect = getBaseWorldRect(base, gridSize, origin);
+      if (enemy.x >= rect.left && enemy.x <= rect.right && enemy.y >= rect.top && enemy.y <= rect.bottom) return base;
+    }
+    return undefined;
+  }
+
+  private getBaseCenterWorld(base: BaseFootprint) {
+    return getBaseCenter(base, getMapGridSize(this.activeMap), getMapOrigin(this.activeMap));
+  }
+
+  /**
+   * Gotik Kabus suresince ussun esigine varan dusman sizmiyor: ussun hemen
+   * disinda (en yakin kenarin otesinde) tutuluyor. Eski kuralda ayni is alt
+   * satirin ustunde yapiliyordu.
+   */
+  private holdEnemyOutsideBase(enemy: EnemyModel, base: PlayerBaseModel) {
+    const gridSize = getMapGridSize(this.activeMap);
+    const rect = getBaseWorldRect(base, gridSize, getMapOrigin(this.activeMap));
+    const pad = gridSize * 0.35;
+    const left = rect.left - pad;
+    const right = rect.right + pad;
+    const top = rect.top - pad;
+    const bottom = rect.bottom + pad;
+    if (enemy.x <= left || enemy.x >= right || enemy.y <= top || enemy.y >= bottom) return;
+    const exits = [
+      { depth: enemy.x - left, x: left, y: enemy.y },
+      { depth: right - enemy.x, x: right, y: enemy.y },
+      { depth: enemy.y - top, x: enemy.x, y: top },
+      { depth: bottom - enemy.y, x: enemy.x, y: bottom }
+    ];
+    const exit = exits.reduce((best, candidate) => (candidate.depth < best.depth ? candidate : best));
+    enemy.x = exit.x;
+    enemy.y = exit.y;
+  }
+
+  /**
+   * Sizintiyi tutacak nexus kalkani sarji. Us duzeninde once ussun sahibininki
+   * (herkes once kendi ussunu koruyor), yoksa bir takim arkadasininki; eski
+   * kuralda herhangi birininki.
+   */
+  private findLeakShieldOwner(baseOwnerId?: string) {
+    const owner = baseOwnerId ? this.state.players.get(baseOwnerId) : undefined;
+    if (owner && owner.nexusShieldCharges > 0) return owner;
+    return Array.from(this.state.players.values()).find((player) => player.nexusShieldCharges > 0);
+  }
+
+  /**
+   * Us duzeninde dogum yeri: dalganin acik kenarlarindan biri, yapisiz bir
+   * kare. Dogumlar acik kenarlara sirayla dagiliyor; dalga paterninin giris
+   * kurali (serit, kanat) her kenarin kendi uzunluguna uygulaniyor. `random`
+   * tek kez cekiliyor (eski kuralla ayni sayida zar).
+   */
+  private pickBaseModeSpawnPoint(random: () => number, slot: number, pattern?: WavePatternPlan, edges = this.getCurrentWaveEdges()) {
+    const { cols, rows } = this.activeMap;
+    const edgeList = edges.length > 0 ? edges : [0 as ArenaEdge];
+    const edge = edgeList[Math.max(0, Math.floor(slot)) % edgeList.length];
+    const length = getEdgeLength(edge, cols, rows);
+    const open: number[] = [];
+    for (let index = 0; index < length; index += 1) {
+      const cell = getEdgeCell(edge, index, cols, rows);
+      const tower = this.getTowerAtCell(cell.col, cell.row);
+      if ((!tower || tower.hp <= 0) && !this.isResourceNodeCell(cell.col, cell.row)) open.push(index);
+    }
+    let candidates = open;
+    if (pattern && pattern.entry !== "spread") {
+      // Her kenar kendi sirasinda: kanat ve serit gruplari kenar basina ilerliyor.
+      const range = getWavePatternEntryColumns(pattern, Math.floor(slot / edgeList.length), length);
+      const preferred = open.filter((index) => index >= range.from && index <= range.to);
+      if (preferred.length > 0) candidates = preferred;
+    }
+    const index = candidates[Math.floor(random() * Math.max(1, candidates.length))] ?? Math.floor(length / 2);
+    const cell = getEdgeCell(edge, index, cols, rows);
+    return gridToWorld(cell.col, cell.row, this.activeMap);
+  }
+
+  /**
+   * Oyuncunun "evi": isciler, operator bedeni, tamir dronlari buradan cikiyor
+   * ve buraya donuyor. Us duzeninde oyuncunun ussu (dustuyse ayakta kalan en
+   * yakin us); eski kuralda nexus noktasi.
+   */
+  private getHomePoint(playerId: string | undefined) {
+    if (this.isBaseMode()) {
+      const own = this.getLivingBase(playerId) ?? (playerId ? this.bases.get(playerId) : undefined);
+      const base = own ?? this.getLivingBases()[0] ?? this.bases.values().next().value;
+      if (base) return this.getBaseCenterWorld(base);
+    }
+    return this.activePaths[0]?.points.at(-1) ?? this.getNearestNexusPoint(0, 0);
+  }
+
+  /** Kurulumda siradaki, dalgada suregiden dalganin acik kenarlari. */
+  private getCurrentWaveEdges(): ArenaEdge[] {
+    return getWaveEdges(this.wavePatternSeed ?? 0, this.stage, this.wave);
+  }
+
+  /** Telde us kayitlari; us yokken `undefined` (anahtar hic yazilmiyor). */
+  private getBasesWire(): BaseSnapshot[] | undefined {
+    if (this.bases.size === 0) return undefined;
+    return Array.from(this.bases.values(), (base) => ({
+      ownerId: base.ownerId,
+      col: base.col,
+      row: base.row,
+      hp: Math.max(0, Math.ceil(base.hp)),
+      maxHp: base.maxHp,
+      ...(base.destroyed ? { destroyed: true as const } : {})
+    }));
   }
 
   private joinStartedMatch(client: Client, options: JoinOptions) {
@@ -4749,6 +5275,9 @@ export class MatchRoom extends Room<MatchState> {
     player.slot = this.getFreePlayerSlot();
     this.initializeMelisSpectrum(player);
     this.state.players.set(client.sessionId, player);
+    // Eski istemci ussunu kuramiyor; yenisi kendisi kuruyor (o kurana kadar
+    // dusman ona gitmiyor, kule de kuramiyor).
+    if (!this.baseAwareSessionIds.has(client.sessionId)) this.ensurePlayerBase(client.sessionId);
     this.sendLobbyState(client);
     client.send("match:map", this.activeMap);
     client.send("lobby:started", { roomId: this.roomId });
@@ -4815,6 +5344,19 @@ export class MatchRoom extends Room<MatchState> {
 
     if (this.hostSessionId === previousSessionId) {
       this.hostSessionId = nextSessionId;
+    }
+
+    // Us oyuncuyla birlikte yeni oturuma geciyor; ona yuruyen dusmanlar da.
+    const base = this.bases.get(previousSessionId);
+    if (base) {
+      this.bases.delete(previousSessionId);
+      base.ownerId = nextSessionId;
+      this.bases.set(nextSessionId, base);
+      for (const enemy of this.enemies.values()) {
+        if (enemy.targetBaseOwnerId === previousSessionId) enemy.targetBaseOwnerId = nextSessionId;
+      }
+      // Kapali cikis hafizasi hedef (us sahibi) basina; eski anahtarlar bos kalmasin.
+      this.sealedCells.clear();
     }
 
     for (const tower of this.towers.values()) {
@@ -5047,6 +5589,7 @@ export class MatchRoom extends Room<MatchState> {
 
     this.configureArenaForScale();
     this.gameStarted = true;
+    this.placeLegacyClientBases();
     this.setupPhase = true;
     this.setupSession += 1;
     this.setupReadyPlayerIds.clear();
@@ -5298,10 +5841,21 @@ export class MatchRoom extends Room<MatchState> {
     }
     if (this.waveSpawned === 1) {
       const count = getHarvesterRaidCount(this.wave);
+      const raidEdges = this.isBaseMode() ? this.getCurrentWaveEdges() : [];
       for (let i = 0; i < count; i++) {
-        const row = 1 + (Math.floor(i / 2) * 3) % Math.max(1, this.activeMap.rows - 5);
-        this.spawnEnemy(undefined, { kind: "harvester", type: "brute", healthMultiplier: 1, armorMultiplier: 1,
-          start: gridToWorld(i % 2 === 0 ? 0 : this.activeMap.cols - 1, row, this.activeMap) });
+        let start: { x: number; y: number };
+        if (raidEdges.length > 0) {
+          // Us duzeni: akin acik kenarlara sirayla, kenar boyunca araliklarla.
+          const edge = raidEdges[i % raidEdges.length];
+          const length = getEdgeLength(edge, this.activeMap.cols, this.activeMap.rows);
+          const index = 1 + (Math.floor(i / raidEdges.length) * 3) % Math.max(1, length - 2);
+          const cell = getEdgeCell(edge, index, this.activeMap.cols, this.activeMap.rows);
+          start = gridToWorld(cell.col, cell.row, this.activeMap);
+        } else {
+          const row = 1 + (Math.floor(i / 2) * 3) % Math.max(1, this.activeMap.rows - 5);
+          start = gridToWorld(i % 2 === 0 ? 0 : this.activeMap.cols - 1, row, this.activeMap);
+        }
+        this.spawnEnemy(undefined, { kind: "harvester", type: "brute", healthMultiplier: 1, armorMultiplier: 1, start });
       }
     }
     this.waveSpawned += 1;
@@ -5364,8 +5918,15 @@ export class MatchRoom extends Room<MatchState> {
     });
   }
 
-  /** Ust kenarda bos bir hucre (normal dogumla ayni kural, ozel zarla). */
+  /**
+   * Ust kenarda bos bir hucre (normal dogumla ayni kural, ozel zarla). Us
+   * duzeninde dalganin acik kenarlarindan biri.
+   */
   private pickSpecialTopSpawn(random: () => number) {
+    if (this.isBaseMode()) {
+      const edges = this.getCurrentWaveEdges();
+      return this.pickBaseModeSpawnPoint(random, Math.floor(random() * edges.length), undefined, edges);
+    }
     const open: number[] = [];
     for (let col = 0; col < this.activeMap.cols; col += 1) {
       if (!this.getTowerAtCell(col, 0)) open.push(col);
@@ -5380,6 +5941,10 @@ export class MatchRoom extends Room<MatchState> {
    * dogdugu yerde nexusa dusmesin.
    */
   private pickSpecialSideSpawn(random: () => number) {
+    // Us duzeninde yiyici dort kenarin herhangi birinden sizabiliyor -- acik
+    // olmayan kenardan da: beklenmedik yonden gelmesi onun isi. Usler
+    // kenarlardan uzakta, dogdugu yerde usse dusmuyor.
+    if (this.isBaseMode()) return this.pickBaseModeSpawnPoint(random, 0, undefined, [Math.floor(random() * 4) as ArenaEdge]);
     const sideCol = random() < 0.5 ? 0 : this.activeMap.cols - 1;
     const lastRow = Math.max(1, this.activeMap.rows - 1 - ENERGY_EATER_SPAWN_BOTTOM_MARGIN_ROWS);
     const rows: Array<{ col: number; row: number }> = [];
@@ -6298,7 +6863,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private updateSpawning(deltaTime: number) {
-    if (this.state.players.size === 0 || this.teamHealth <= 0 || this.matchResult) {
+    if (this.state.players.size === 0 || this.isTeamOutOfHealth() || this.matchResult) {
       return;
     }
 
@@ -6414,6 +6979,10 @@ export class MatchRoom extends Room<MatchState> {
   private configureArenaForScale(dimensions: { cols: number; rows: number } = getArenaDimensions(this.mapScale)) {
     this.activeMap = createOpenArenaMap(dimensions.cols, dimensions.rows);
     this.activePaths = buildRuntimePaths(this.activeMap);
+    // Yeni arena: eski usler (baska olcunun kareleri) gecersiz; herkes yeniden kuruyor.
+    this.arenaBuilt = true;
+    this.bases.clear();
+    this.basesLocked = false;
     this.markNavigationDirty();
     // Arena yeniden kuruldu: eski haritanin seritleri (geometri, ilerleme) gecersiz.
     this.clearCounterSurges();
@@ -6623,7 +7192,9 @@ export class MatchRoom extends Room<MatchState> {
    * kareleri; esitlikte iscinin dogdugu kareye yakin olan.
    */
   private getDefaultGatherNodeId(kind: ResourceKind, spawnX: number, spawnY: number) {
-    const nexusCells = getMapPoints(this.activeMap, "nexus");
+    // Us duzeninde iscinin dogdugu yerin ussu; eski kuralda nexus satiri.
+    const homeBase = this.isBaseMode() ? this.pickNearestBase(spawnX, spawnY) : undefined;
+    const nexusCells = homeBase ? getBaseCells(homeBase) : getMapPoints(this.activeMap, "nexus");
     return getNearestResourceNodeId({
       nodes: getResourceNodeGroups(this.mapScale).all,
       cells: this.getResourceNodeCells(),
@@ -6638,15 +7209,20 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
     const player = this.state.players.get(client.sessionId);
-    if (!player || !player.connected) {
+    if (!player || !player.connected || this.isPlayerEliminated(client.sessionId)) {
       return;
     }
+    // Ussunu kurmadan hazir diyen oyuncunun ussunu sunucu kuruyor (ortaya en
+    // yakin uygun yer): dalga ussuz baslamasin.
+    this.ensurePlayerBase(client.sessionId);
     this.setupReadyPlayerIds.add(client.sessionId);
     this.tryFinishSetupPhase();
   }
 
   private offerWaveCards() {
     for (const [playerId, player] of this.state.players.entries()) {
+      // Elenen oyuncu kart secmiyor: kurulumu beklemesin.
+      if (this.isPlayerEliminated(playerId)) continue;
       // Yeni el, yeni hak: onceki elin yenilemesi buraya tasinmiyor.
       this.cardRerollsUsed.delete(playerId);
       const choices = this.drawWaveCards(playerId, player);
@@ -6790,10 +7366,15 @@ export class MatchRoom extends Room<MatchState> {
     if (!this.setupPhase) {
       return;
     }
+    // Elenen oyuncu beklenmiyor: hazir diyemez.
     const connectedPlayerIds = Array.from(this.state.players.entries())
-      .filter(([, player]) => player.connected)
+      .filter(([id, player]) => player.connected && !this.isPlayerEliminated(id))
       .map(([id]) => id);
     if (connectedPlayerIds.length > 0 && connectedPlayerIds.every((id) => this.setupReadyPlayerIds.has(id))) {
+      // Dalga ussuz baslamaz: bagli herkesin ussu var (hazir diyen zaten kurdu,
+      // bu emniyet). Ilk dalgayla usler yerine oturuyor, artik tasinmiyor.
+      for (const playerId of connectedPlayerIds) this.ensurePlayerBase(playerId);
+      if (this.bases.size > 0) this.basesLocked = true;
       this.setupPhase = false;
       this.dropQueuedStructureRepairs();
       this.setupReadyPlayerIds.clear();
@@ -6801,7 +7382,8 @@ export class MatchRoom extends Room<MatchState> {
       this.chargeBloodBanks();
       for (const playerId of this.state.players.keys()) {
         if (this.playerHasUnlock(playerId, "nexus:mend")) {
-          this.teamHealth = Math.min(MAX_TEAM_HEALTH, this.teamHealth + NEXUS_MEND_HEAL);
+          const pool = this.getHealthPoolFor(playerId);
+          if (pool) pool.hp = Math.min(pool.maxHp, pool.hp + NEXUS_MEND_HEAL);
         }
       }
     }
@@ -6829,8 +7411,10 @@ export class MatchRoom extends Room<MatchState> {
 
   private payBloodBank(tower: TowerModel, copies: number) {
     const cost = copies * BLOOD_BANK_NEXUS_COST;
-    if (this.teamHealth > cost) {
-      this.teamHealth -= cost;
+    // Bedel kulenin sahibinin ussunden (us duzeni); eski kuralda takim canindan.
+    const pool = this.getHealthPoolFor(tower.ownerId);
+    if (pool && pool.hp > cost) {
+      pool.hp -= cost;
       tower.bloodBankIdleWave = undefined;
     } else {
       tower.bloodBankIdleWave = this.wave;
@@ -7051,8 +7635,21 @@ export class MatchRoom extends Room<MatchState> {
       } : {}),
       ...(special ? { special: { kind: special.kind, ...(special.kind === "harvester" ? { harvest: { home: { ...start }, cargo: {}, total: 0, returning: false } } : {}), ...(special.budget ? { budget: special.budget } : {}) } } : {})
     });
-    this.assignRaceTrait(this.enemies.get(id)!, Boolean(champion), Boolean(special));
-    this.broadcastEnemySpawn(this.enemies.get(id)!);
+    const spawned = this.enemies.get(id)!;
+    // Us duzeni: en yakin ayakta usse yuruyor ve dogarken ona bakiyor (yan ve
+    // alt kenardan dogan dusman bir kare boyunca ters bakmasin).
+    const targetBase = this.isBaseMode() ? this.pickNearestBase(start.x, start.y) : undefined;
+    if (targetBase) {
+      spawned.targetBaseOwnerId = targetBase.ownerId;
+      const centre = this.getBaseCenterWorld(targetBase);
+      const length = Math.hypot(centre.x - start.x, centre.y - start.y);
+      if (length > 0.001) {
+        spawned.body.headingX = (centre.x - start.x) / length;
+        spawned.body.headingY = (centre.y - start.y) / length;
+      }
+    }
+    this.assignRaceTrait(spawned, Boolean(champion), Boolean(special));
+    this.broadcastEnemySpawn(spawned);
   }
 
   /**
@@ -7061,6 +7658,7 @@ export class MatchRoom extends Room<MatchState> {
    * aralik tamamen doluysa butun satir.
    */
   private pickNormalSpawnPoint(pattern?: WavePatternPlan, slot = 0) {
+    if (this.isBaseMode()) return this.pickBaseModeSpawnPoint(this.runtime.random, slot, pattern);
     const openSpawnColumns = Array.from({ length: this.activeMap.cols }, (_, col) => col)
       .filter((col) => !this.getTowerAtCell(col, 0));
     let columns = openSpawnColumns;
@@ -8571,7 +9169,7 @@ export class MatchRoom extends Room<MatchState> {
         width: this.scaleWorldDistance(ZEYNEP_SHOWCASE_BEAM_RADIUS),
         canHitAir: this.canTowerHitAir(tower)
       }, enemies);
-      const score = targets.length * 100000 + targets.reduce((total, target) => total + target.pathDistance, 0);
+      const score = targets.length * 100000 + targets.reduce((total, target) => total + this.getEnemyProgress(target), 0);
       if (!best || score > best.score) {
         best = { endX: finalEndX, endY: finalEndY, targets, score, abartiLevel };
       }
@@ -9426,7 +10024,7 @@ export class MatchRoom extends Room<MatchState> {
       const triangle = this.kinShowcaseTriangle;
       if (!writeKinShowcaseTriangle(triangle, x1, y1, x2, y2, width)) continue;
       const targets = pool.filter((candidate) => isBodyInTriangle(candidate.body, triangle));
-      const score = targets.length * 100000 + targets.reduce((total, candidate) => total + candidate.pathDistance, 0);
+      const score = targets.length * 100000 + targets.reduce((total, candidate) => total + this.getEnemyProgress(candidate), 0);
       if (!best || score > best.score) {
         best = { x1, y1, x2, y2, width, targets, score, abartiLevel };
       }
@@ -9446,7 +10044,7 @@ export class MatchRoom extends Room<MatchState> {
     const targets = this.getEnemiesNear(tower.x, tower.y, range)
       .filter((enemy) => this.canTowerTargetEnemy(tower, enemy) && distanceSq(tower.x, tower.y, enemy.x, enemy.y) <= this.getTowerRange(tower) * this.getTowerRange(tower)
         && !this.isEnemyBehindAegis(tower, enemy))
-      .sort((a, b) => b.pathDistance - a.pathDistance)
+      .sort((a, b) => this.getEnemyProgress(b) - this.getEnemyProgress(a))
       .slice(0, 2);
     const damage = this.getTowerDamage(tower);
     const speed = Math.max(1, tower.definition.projectileSpeed + tower.level * 22);
@@ -10519,8 +11117,10 @@ export class MatchRoom extends Room<MatchState> {
         continue;
       }
 
-      const dx = nexusX - drone.x;
-      const dy = nexusY - drone.y;
+      // Tamir dronu sahibinin ussune donuyor (us duzeni); eski kuralda nexusa.
+      const home = this.isBaseMode() ? this.getHomePoint(drone.ownerId) : { x: nexusX, y: nexusY };
+      const dx = home.x - drone.x;
+      const dy = home.y - drone.y;
       const length = Math.max(1, Math.hypot(dx, dy));
       const speed = this.scaleWorldSpeed(ATAKAN_DRONE_REPAIR_SPEED);
       drone.vx = (dx / length) * speed;
@@ -10529,13 +11129,14 @@ export class MatchRoom extends Room<MatchState> {
       drone.y += drone.vy * seconds;
 
       const repairRadius = this.scaleWorldDistance(18);
-      if (distanceSq(drone.x, drone.y, nexusX, nexusY) <= repairRadius * repairRadius) {
-        const healthBefore = this.teamHealth;
-        this.teamHealth = Math.min(MAX_TEAM_HEALTH, this.teamHealth + drone.repairAmount);
+      if (distanceSq(drone.x, drone.y, home.x, home.y) <= repairRadius * repairRadius) {
+        const pool = this.getHealthPoolFor(drone.ownerId);
+        const healthBefore = pool?.hp ?? 0;
+        if (pool) pool.hp = Math.min(pool.maxHp, pool.hp + drone.repairAmount);
         // Karneye usse gercekten donen can: tavanda kirpilan kisim yazilmiyor.
         const report = this.findDroneUltimateReport(id);
         if (report) {
-          report.heal = (report.heal ?? 0) + (this.teamHealth - healthBefore);
+          report.heal = (report.heal ?? 0) + ((pool?.hp ?? 0) - healthBefore);
         }
         this.drones.delete(id);
       }
@@ -10699,15 +11300,19 @@ export class MatchRoom extends Room<MatchState> {
       }
       const specialRoute = special && special.kind !== "heater" ? this.findSpecialEnemyRoute(enemy, special.kind) : undefined;
       const route = specialRoute ?? this.findEnemyRoute(enemy);
-      if (route.reachedBottom) {
+      if (route.reachedGoal) {
         if (this.melisGothicNightmareUntil > now) {
-          enemy.y = Math.min(enemy.y, TOWER_BUILD_BOTTOM - 1);
+          // Kabus: sizinti yok, dusman hedefinin esiginde tutuluyor.
+          if (route.reachedBase) this.holdEnemyOutsideBase(enemy, route.reachedBase);
+          else enemy.y = Math.min(enemy.y, TOWER_BUILD_BOTTOM - 1);
           this.syncEnemyBody(enemy);
           if (enemy.special?.drainId) this.stopEnergyDrain(enemy.special);
         } else {
           this.runEnemyEscapeTriggers(enemy, now);
           this.enemies.delete(id);
-          const healthBefore = this.teamHealth;
+          // Can hedefin: us duzeninde girdigi ussun, eski kuralda takimin.
+          const pool: HealthPool = route.reachedBase ?? this.teamPool;
+          const healthBefore = pool.hp;
           // Sampiyon yerine gectigi dogumlar kadar birim: her birim kendi
           // kalkan sarjini yiyor ya da kendi payini vuruyor. Tek birim gibi
           // davransaydi bir kalkan sarji bes dusmanlik sizintiyi yutardi.
@@ -10719,13 +11324,13 @@ export class MatchRoom extends Room<MatchState> {
           // kaybettiyse sizinti kalkanda kalmadi.
           let absorbedParts = 0;
           for (const part of leakParts) {
-            const shieldOwner = Array.from(this.state.players.values()).find((player) => player.nexusShieldCharges > 0);
+            const shieldOwner = this.findLeakShieldOwner(route.reachedBase?.ownerId);
             if (shieldOwner) {
               shieldOwner.nexusShieldCharges -= 1;
               absorbedParts += 1;
             } else {
               // Ogreticide nexus olmuyor: sizinti can aliyor ama tabanin altina inmiyor.
-              this.teamHealth = Math.max(this.tutorialMode ? TUTORIAL_NEXUS_FLOOR : 0, this.teamHealth - part);
+              pool.hp = Math.max(this.tutorialMode ? TUTORIAL_NEXUS_FLOOR : 0, pool.hp - part);
             }
           }
           // Kalkanin tuttugu dusman da sizinti: temiz dalga ve yildiz candan
@@ -10735,10 +11340,12 @@ export class MatchRoom extends Room<MatchState> {
           this.runLedger.recordLeak({
             air: enemy.movementKind === "air",
             absorbed: absorbedParts === leakParts.length,
-            hpLost: healthBefore - this.teamHealth
+            hpLost: healthBefore - pool.hp
           });
-          if (this.teamHealth === 0 && !this.tutorialMode) {
-            this.finishMatch("defeat");
+          if (pool.hp === 0 && !this.tutorialMode) {
+            // Us duzeninde yalnizca o us dusuyor; butun usler dusunce yenilgi (`destroyBase`).
+            if (route.reachedBase) this.destroyBase(route.reachedBase);
+            else this.finishMatch("defeat");
           }
         }
         continue;
@@ -11041,22 +11648,22 @@ export class MatchRoom extends Room<MatchState> {
     if (standing && standing.hp > 0) {
       // Yapinin ustunde duruyor (ustune kuruldu): hedefse ona, degilse kirarak.
       return (kind === "eater" || kind === "bomber") && field.target[index]
-        ? { cells: [start], reachedBottom: false, targetTower: undefined, exitPoint: undefined, drainTower: standing }
-        : { cells: [start], reachedBottom: false, targetTower: standing, exitPoint: undefined };
+        ? { cells: [start], reachedGoal: false, targetTower: undefined, exitPoint: undefined, drainTower: standing }
+        : { cells: [start], reachedGoal: false, targetTower: standing, exitPoint: undefined };
     }
     const nextIndex = field.next[index];
     if (!Number.isFinite(field.cost[index]) || nextIndex < 0) return undefined;
     const nextCell = { col: nextIndex % field.cols, row: Math.floor(nextIndex / field.cols) };
     const edge = this.getEdgeStructure(start, nextCell);
     if (edge && edge.hp > 0) {
-      return { cells: [start], reachedBottom: false, targetTower: edge, exitPoint: undefined };
+      return { cells: [start], reachedGoal: false, targetTower: edge, exitPoint: undefined };
     }
     const occupant = this.getTowerAtCell(nextCell.col, nextCell.row);
     if (occupant && occupant.hp > 0) {
       if ((kind === "eater" || kind === "bomber") && field.target[nextIndex]) {
-        return { cells: [start], reachedBottom: false, targetTower: undefined, exitPoint: undefined, drainTower: occupant };
+        return { cells: [start], reachedGoal: false, targetTower: undefined, exitPoint: undefined, drainTower: occupant };
       }
-      return { cells: [start], reachedBottom: false, targetTower: occupant, exitPoint: undefined };
+      return { cells: [start], reachedGoal: false, targetTower: occupant, exitPoint: undefined };
     }
     // Alan hucre merkezinden merkeze kuruluyor; dusman ise hucrenin
     // herhangi bir yerinde. Duz yolu bir Metal Kalkan'i kesiyorsa once kendi
@@ -11066,10 +11673,10 @@ export class MatchRoom extends Room<MatchState> {
       const target = gridToWorld(nextCell.col, nextCell.row, this.activeMap);
       if (this.isShieldBlockingSegment(enemy.x, enemy.y, target.x, target.y)) {
         enemy.shieldTouched = true;
-        return { cells: [start, start], reachedBottom: false, targetTower: undefined, exitPoint: undefined };
+        return { cells: [start, start], reachedGoal: false, targetTower: undefined, exitPoint: undefined };
       }
     }
-    return { cells: [start, nextCell], reachedBottom: false, targetTower: undefined, exitPoint: undefined };
+    return { cells: [start, nextCell], reachedGoal: false, targetTower: undefined, exitPoint: undefined };
   }
 
   /**
@@ -12871,6 +13478,9 @@ export class MatchRoom extends Room<MatchState> {
     const origin = getMapOrigin(this.activeMap);
     const { gridSize } = getMapMetrics(this.activeMap);
     for (const ownerId of this.state.players.keys()) {
+      // Arenada ekip ussuyle birlikte iniyor: ussu olmayan oyuncunun (henuz
+      // kurmadi) iscisi yok. Eski haritada (test duzenegi) eskisi gibi.
+      if (this.arenaBuilt && !this.bases.has(ownerId)) continue;
       const player = this.state.players.get(ownerId);
       // Temel dort isciden sonrakiler: magazadan gelen besinci ve altinla
       // alinanlar. Her birinin anahtari ayri olmali, yoksa ayni rolu iki kez
@@ -12900,8 +13510,10 @@ export class MatchRoom extends Room<MatchState> {
           if (respawnAt > now) continue;
           this.workerRespawnAt.delete(id);
         }
-        const spawnX = origin.x + gridSize * (1.5 + index);
-        const spawnY = origin.y + gridSize * (this.activeMap.rows - 1.5);
+        const homeBase = this.bases.get(ownerId);
+        const spawnAt = homeBase ? this.getWorkerHomeSpot(homeBase, index) : undefined;
+        const spawnX = spawnAt?.x ?? origin.x + gridSize * (1.5 + index);
+        const spawnY = spawnAt?.y ?? origin.y + gridSize * (this.activeMap.rows - 1.5);
         // Elle atama varsa o; yoksa varsayilan is (toplayicinin varsayilani
         // turunun usse en yakin dugumu: dugumler rastgele yerlestigi icin
         // sabit "1 numara" uzakta kalabilirdi). Yeni alinan isci bosta.
@@ -13636,7 +14248,9 @@ export class MatchRoom extends Room<MatchState> {
     const player = this.state.players.get(client.sessionId);
     const item = message.itemId ? getShopItem(message.itemId) : undefined;
     if (!player || !item || !(this.setupPhase || this.tutorialMode) || !player.shopOffers.some(({ id }) => id === item.id)) return;
-    if (item.id === "riskli-yatirim" && (this.teamHealth <= RISKY_INVESTMENT_NEXUS_COST || this.riskyInvestmentWave === this.wave)) return;
+    // Bedel alanin ussunden (us duzeni); eski kuralda takim canindan.
+    const riskPool = this.getHealthPoolFor(client.sessionId);
+    if (item.id === "riskli-yatirim" && (!riskPool || riskPool.hp <= RISKY_INVESTMENT_NEXUS_COST || this.riskyInvestmentWave === this.wave)) return;
     const price = getShopItemPrice(item, player.ownedShopItemIds, this.getPlayerShopLoadout(client.sessionId, player));
     if (player.gold < price) return;
     player.gold -= price;
@@ -13665,9 +14279,9 @@ export class MatchRoom extends Room<MatchState> {
       this.shopPlacementCharges.set(client.sessionId, charges);
       client.send("shop:placement-required", { itemId: item.id });
     }
-    if (item.id === "riskli-yatirim" && this.teamHealth > RISKY_INVESTMENT_NEXUS_COST) {
+    if (item.id === "riskli-yatirim" && riskPool && riskPool.hp > RISKY_INVESTMENT_NEXUS_COST) {
       this.riskyInvestmentWave = this.wave;
-      this.teamHealth -= RISKY_INVESTMENT_NEXUS_COST;
+      riskPool.hp -= RISKY_INVESTMENT_NEXUS_COST;
       player.gold += RISKY_INVESTMENT_GOLD;
       // Takimin vitrinlerinden de duser; herkese kimin aldigi soyleniyor.
       for (const other of this.state.players.values()) {
@@ -14258,8 +14872,9 @@ export class MatchRoom extends Room<MatchState> {
    */
   /** Tamircinin siradaki isi icin gereken parca; is yoksa sinirsiz (en az yuk gecerli). */
   private getRepairWorkerNeedParts(worker: DroneModel) {
-    if (this.hasWorkerSkill(worker, "repair-nexus-watch") && this.teamHealth <= MAX_TEAM_HEALTH * 0.4) {
-      return (MAX_TEAM_HEALTH - this.teamHealth) / REPAIR_HP_PER_PART;
+    const pool = this.getHealthPoolFor(worker.ownerId);
+    if (this.hasWorkerSkill(worker, "repair-nexus-watch") && pool && pool.hp <= pool.maxHp * 0.4) {
+      return (pool.maxHp - pool.hp) / REPAIR_HP_PER_PART;
     }
     const target = this.getRepairWorkerTarget(worker);
     return target ? Math.max(0, target.maxHp - target.hp) / REPAIR_HP_PER_PART : Number.POSITIVE_INFINITY;
@@ -14288,11 +14903,13 @@ export class MatchRoom extends Room<MatchState> {
       worker.cargo = load;
       return;
     }
-    if (this.hasWorkerSkill(worker, "repair-nexus-watch") && this.teamHealth <= MAX_TEAM_HEALTH * 0.4) {
-      const nexus = this.activePaths[0]?.points.at(-1);
+    // Nexus nobeti: sahibinin ussu (us duzeni) ya da takim cani (eski kural) %40'in altinda.
+    const nexusPool = this.getHealthPoolFor(worker.ownerId);
+    if (this.hasWorkerSkill(worker, "repair-nexus-watch") && nexusPool && nexusPool.hp <= nexusPool.maxHp * 0.4) {
+      const nexus = this.isBaseMode() ? this.getHomePoint(worker.ownerId) : this.activePaths[0]?.points.at(-1);
       if (nexus && this.moveLogisticsWorker(worker, nexus.x, nexus.y, seconds)) {
-        const healed = Math.min(MAX_TEAM_HEALTH - this.teamHealth, WORKER_NEXUS_REPAIR_PER_SECOND * seconds, (worker.cargo ?? 0) * REPAIR_HP_PER_PART);
-        this.teamHealth += healed;
+        const healed = Math.min(nexusPool.maxHp - nexusPool.hp, WORKER_NEXUS_REPAIR_PER_SECOND * seconds, (worker.cargo ?? 0) * REPAIR_HP_PER_PART);
+        nexusPool.hp += healed;
         this.spendRepairCargo(worker, healed);
         worker.repairing = true;
       }
@@ -14584,32 +15201,46 @@ export class MatchRoom extends Room<MatchState> {
    * iki hucre arasindaki gecisi kapatir. Alan hucre tabanli oldugu icin bu
    * durum adim atilirken ayrica kontrol ediliyor.
    */
-  private findEnemyRoute(enemy: EnemyModel) {
+  private findEnemyRoute(enemy: EnemyModel): EnemyRoute {
     const start = worldToGrid(enemy.x, enemy.y, this.activeMap);
-    if (start.row === this.activeMap.rows - 1) {
+    const base = this.getEnemyTargetBase(enemy);
+    if (base) {
+      // Us duzeni: dusman ayakta bir ussun icine girince sizinti -- hedefi
+      // olmasa da (yolu ustundeki baska bir us). Alt satirin artik ozel bir
+      // anlami yok, orasi da bir kenar.
+      const reached = this.findReachedBase(enemy);
+      if (reached) {
+        enemy.structureTargetId = undefined;
+        return { cells: [start], reachedGoal: true, reachedBase: reached, targetTower: undefined, exitPoint: undefined };
+      }
+      // Ucanlar yapilari yok sayip ussun ortasina ucuyor; duvar meta'sinin karsi-oyunu ayni.
+      if (enemy.movementKind === "air") {
+        return { cells: [start], reachedGoal: false, targetTower: undefined, exitPoint: this.getBaseCenterWorld(base) };
+      }
+    } else if (start.row === this.activeMap.rows - 1) {
       const exitPoint = { x: enemy.x, y: this.getArenaBottom() + this.getMapCellRadius() };
       enemy.structureTargetId = undefined;
       return {
         cells: [start],
-        reachedBottom: enemy.y >= exitPoint.y - 0.01,
+        reachedGoal: enemy.y >= exitPoint.y - 0.01,
         targetTower: undefined,
         exitPoint
       };
     }
 
-    // Ucanlar akis alanini tumden yok sayar ve nexusa dogru ucar. Duvar
-    // meta'sinin ana karsi-oyunu bu: yerde ne kadar kalin ordu olursa olsun
-    // havadan gelen dusman onu gormez. Yapiya saldirmazlar da.
+    // Eski kural (us yok). Ucanlar akis alanini tumden yok sayar ve nexusa
+    // dogru ucar. Duvar meta'sinin ana karsi-oyunu bu: yerde ne kadar kalin
+    // ordu olursa olsun havadan gelen dusman onu gormez. Yapiya saldirmazlar da.
     //
     // Hedef en yakin nexus karesi. Eskiden `activePaths[0]`in son noktasiydi:
     // acik arenada bu ilk dogum noktasindan en yakin nexus karesi, yani sol
     // alt kose -- butun hava dalgalari tek koseye akiyordu. En yakin kare
     // acik arenada dusmanin tam altindaki nexus karesi: hava dogumlari ust
     // satira nasil yayiliyorsa nexusa da oyle iniyor.
-    if (enemy.movementKind === "air") {
+    if (!base && enemy.movementKind === "air") {
       return {
         cells: [start],
-        reachedBottom: false,
+        reachedGoal: false,
         targetTower: undefined,
         exitPoint: this.getNearestNexusPoint(enemy.x, enemy.y)
       };
@@ -14618,7 +15249,7 @@ export class MatchRoom extends Room<MatchState> {
     const startTower = this.getTowerCellIndex().get(`${start.col}:${start.row}`);
     if (startTower && startTower.hp > 0) {
       // Yapinin ustunde duruyor: onu kirmadan ilerlemek yok.
-      return { cells: [start], reachedBottom: false, targetTower: startTower };
+      return { cells: [start], reachedGoal: false, targetTower: startTower };
     }
     // Yikilan yapinin hucresi artik bos: dusman ne saldirir ne de orada donar.
 
@@ -14627,7 +15258,7 @@ export class MatchRoom extends Room<MatchState> {
     // Araya Metal Kalkan girdiyse kilit dusuyor: kalkanin arkasindaki yapiya vurulamaz.
     if (locked && locked.hp > 0 && this.isStructureAdjacent(start, locked)
       && (this.metalShields.length === 0 || !this.isShieldBlockingSegment(enemy.x, enemy.y, locked.x, locked.y))) {
-      return { cells: [start], reachedBottom: false, targetTower: locked };
+      return { cells: [start], reachedGoal: false, targetTower: locked };
     }
     enemy.structureTargetId = undefined;
 
@@ -14641,8 +15272,11 @@ export class MatchRoom extends Room<MatchState> {
     // bir adim varsayiyor; karari saklamak o varsayimi geri veriyor.
     const committed = enemy.navigatorStep;
     if (committed && committed.fromCol === start.col && committed.fromRow === start.row) {
-      if (this.isEnemyStepOpen(enemy, start, committed.toCol, committed.toRow)) {
-        return { cells: [start, { col: committed.toCol, row: committed.toRow }], reachedBottom: false, targetTower: undefined, exitPoint: undefined };
+      const diagonal = committed.toCol !== start.col && committed.toRow !== start.row;
+      if (diagonal
+        ? this.isEnemyDiagonalOpen(enemy, start, committed.toCol, committed.toRow)
+        : this.isEnemyStepOpen(enemy, start, committed.toCol, committed.toRow)) {
+        return { cells: [start, { col: committed.toCol, row: committed.toRow }], reachedGoal: false, targetTower: undefined, exitPoint: undefined };
       }
       // Oyuncu tam o araliga yapi kurmus (ya da kalkan cekmis): karar gecersiz.
       enemy.navigatorStep = undefined;
@@ -14650,25 +15284,29 @@ export class MatchRoom extends Room<MatchState> {
 
     // Bu hucrenin turu daha once kapanmissa dolasmanin anlami yok: onceki
     // dusman oradan cikis olmadigini ogrendi ve haber verdi.
-    if (this.sealedCells.has(`${start.col}:${start.row}`)) {
+    const goal = base?.goal ?? BLIND_DOWN_GOAL;
+    if (this.sealedCells.has(this.getSealedCellKey(enemy, start.col, start.row))) {
       enemy.navigatorStep = undefined;
-      return this.breakThrough(enemy, start, { col: start.col, row: start.row + 1 });
+      return this.breakThrough(enemy, start, this.getGoalStep(goal, start));
     }
 
-    // Kor gezinme: dusman haritayi bilmiyor, cikisa dogru yuruyup onune
-    // cikani duvar tutarak dolasiyor.
+    // Kor gezinme: dusman haritayi bilmiyor, hedefe (ussune; eski kuralda
+    // asagi) dogru yuruyup onune cikani duvar tutarak dolasiyor. Us
+    // duzeninde onu bosken capraz da yuruyor: merdiven zikzaki cizmesin.
     enemy.navigator ??= createBlindNavigatorState(this.pickNavigatorHand());
     const result = stepBlindNavigator(
       start,
       enemy.navigator,
       (col, row) => this.isEnemyStepOpen(enemy, start, col, row),
-      () => this.takeNavigatorHand(enemy)
+      () => this.takeNavigatorHand(enemy),
+      goal,
+      base ? (col, row) => this.isEnemyDiagonalOpen(enemy, start, col, row) : undefined
     );
     enemy.navigator = result.state;
 
     if (result.kind === "move") {
       enemy.navigatorStep = { fromCol: start.col, fromRow: start.row, toCol: result.col, toRow: result.row };
-      return { cells: [start, { col: result.col, row: result.row }], reachedBottom: false, targetTower: undefined, exitPoint: undefined };
+      return { cells: [start, { col: result.col, row: result.row }], reachedGoal: false, targetTower: undefined, exitPoint: undefined };
     }
 
     // Cevrim kapandi ya da dort yan da kapali: bu yoldan cikis yok.
@@ -14679,8 +15317,41 @@ export class MatchRoom extends Room<MatchState> {
     // yoksa cevrim karari bayat (takip edilen duvar yikildi ya da satildi) ve
     // girisi kapali isaretlemek arkadan gelenleri bos zemine kilitlerdi.
     // Kalkan dururken eski davranis: dusman kalkanin kalkmasini bekler.
-    if (broken.targetTower || this.metalShields.length > 0) this.rememberSealedCell(closedTour);
+    if (broken.targetTower || this.metalShields.length > 0) this.rememberSealedCell(enemy, closedTour);
     return broken;
+  }
+
+  /** Hedefe dogru tek adim (en iyi yaklasan yon); eski kuralda bir alt hucre. */
+  private getGoalStep(goal: BlindGoal, cell: { col: number; row: number }) {
+    const heading = goal.toward(cell.col, cell.row)[0] ?? 0;
+    const direction = BLIND_DIRECTIONS[heading];
+    return { col: cell.col + direction.col, row: cell.row + direction.row };
+  }
+
+  /**
+   * Kapali cikis hafizasinin anahtari. Kapali olan "bu hucreden **bu hedefe**
+   * giden yol"; baska usse yuruyen dusman icin ayni hucre acik olabilir. Us
+   * duzeninde anahtar hedef ussun sahibini tasiyor; eski kuralda tek hedef.
+   */
+  private getSealedCellKey(enemy: EnemyModel, col: number, row: number) {
+    return enemy.targetBaseOwnerId === undefined ? `${col}:${row}` : `${enemy.targetBaseOwnerId}|${col}:${row}`;
+  }
+
+  /**
+   * Capraz adim acik mi (us duzeni, serbest yuruyus). Kose kesilmiyor: iki
+   * ara kare de yurunebilir ve ikisinden de capraz kareye gecilebiliyor
+   * olmali; kenar yapisi (duvar) koseye degiyorsa ara yollardan biri kapali
+   * cikar. Metal Kalkan sahadayken capraz yok: kalkan kurali hucre
+   * merkezleri arasindaki duz adimlar icin kurulu.
+   */
+  private isEnemyDiagonalOpen(enemy: EnemyModel, from: { col: number; row: number }, col: number, row: number) {
+    if (this.metalShields.length > 0) return false;
+    const sideA = { col, row: from.row };
+    const sideB = { col: from.col, row };
+    return this.isEnemyStepOpen(enemy, from, sideA.col, sideA.row)
+      && this.isEnemyStepOpen(enemy, from, sideB.col, sideB.row)
+      && this.isCellWalkable(sideA, col, row)
+      && this.isCellWalkable(sideB, col, row);
   }
 
   /**
@@ -14694,7 +15365,7 @@ export class MatchRoom extends Room<MatchState> {
     if (this.metalShields.length > 0) return this.breakThroughAroundShield(enemy, start, ahead);
     const blocker = this.getBlockingTowerBetween(start, ahead)
       ?? this.getTowerCellIndex().get(`${ahead.col}:${ahead.row}`)
-      ?? this.findCheapestAdjacentStructure(start);
+      ?? this.findCheapestAdjacentStructure(start, this.getEnemyTargetBase(enemy)?.goal);
     const target = blocker && blocker.hp > 0 ? blocker : undefined;
     if (target) {
       enemy.structureTargetId = target.id;
@@ -14705,7 +15376,7 @@ export class MatchRoom extends Room<MatchState> {
       // kadar durur (dalga bitmez). Arama kipine donup yeniden yurusun.
       this.forceEnemyReroute(enemy, start);
     }
-    return { cells: [start], reachedBottom: false, targetTower: target, exitPoint: undefined };
+    return { cells: [start], reachedGoal: false, targetTower: target, exitPoint: undefined };
   }
 
   /**
@@ -14724,7 +15395,7 @@ export class MatchRoom extends Room<MatchState> {
     let target = reachable(this.getBlockingTowerBetween(start, ahead))
       ?? reachable(this.getTowerCellIndex().get(`${ahead.col}:${ahead.row}`));
     if (!target) {
-      for (const neighbor of this.getGridNeighbors(start.col, start.row)) {
+      for (const neighbor of this.getGridNeighbors(start.col, start.row, this.getEnemyTargetBase(enemy)?.goal)) {
         target = reachable(this.getTowerCellIndex().get(`${neighbor.col}:${neighbor.row}`) ?? this.getBlockingTowerBetween(start, neighbor));
         if (target) break;
       }
@@ -14733,7 +15404,7 @@ export class MatchRoom extends Room<MatchState> {
       enemy.structureTargetId = target.id;
       if (enemy.shieldTouched) enemy.shieldBreachLock = true;
     }
-    return { cells: [start], reachedBottom: false, targetTower: target, exitPoint: undefined };
+    return { cells: [start], reachedGoal: false, targetTower: target, exitPoint: undefined };
   }
 
   /**
@@ -14847,7 +15518,9 @@ export class MatchRoom extends Room<MatchState> {
     if (this.deadEndCells.has(key)) {
       return true;
     }
-    if (row === this.activeMap.rows - 1) {
+    // Hedefin kendisi cikmaz sokak sayilmaz: us duzeninde uslerin kareleri,
+    // eski kuralda cikis satiri.
+    if (this.isBaseMode() ? this.isCellInLivingBase(col, row) : row === this.activeMap.rows - 1) {
       return false;
     }
     const cell = { col, row };
@@ -14889,7 +15562,7 @@ export class MatchRoom extends Room<MatchState> {
    */
   private forceEnemyReroute(enemy: EnemyModel, cell = worldToGrid(enemy.x, enemy.y, this.activeMap)) {
     const hand = enemy.navigator?.hand;
-    this.sealedCells.delete(`${cell.col}:${cell.row}`);
+    this.sealedCells.delete(this.getSealedCellKey(enemy, cell.col, cell.row));
     this.resetEnemyNavigation(enemy);
     if (hand) enemy.navigatorHandHint = hand === "left" ? "right" : "left";
     enemy.stallAnchorX = enemy.x;
@@ -14933,10 +15606,26 @@ export class MatchRoom extends Room<MatchState> {
    * arkadan gelenler ayni turu bastan atmaz. Oyuncu hatti acinca hafiza
    * temizlenir ve dusmanlar yeniden iki yana esit dagilir.
    */
-  private rememberSealedCell(state: BlindNavigatorState) {
+  private rememberSealedCell(enemy: EnemyModel, state: BlindNavigatorState) {
     if (state.mode === "wall" && state.entryCol >= 0 && state.entryRow >= 0) {
-      this.sealedCells.add(`${state.entryCol}:${state.entryRow}`);
+      this.sealedCells.add(this.getSealedCellKey(enemy, state.entryCol, state.entryRow));
     }
+  }
+
+  /** Hucre bir ussun (ayakta ya da kalinti) icinde mi. */
+  private isCellInAnyBase(col: number, row: number) {
+    for (const base of this.bases.values()) {
+      if (isCellInBase(base, col, row)) return true;
+    }
+    return false;
+  }
+
+  /** Hucre ayakta bir ussun icinde mi. */
+  private isCellInLivingBase(col: number, row: number) {
+    for (const base of this.bases.values()) {
+      if (!base.destroyed && isCellInBase(base, col, row)) return true;
+    }
+    return false;
   }
 
   private isStructureAdjacent(cell: { col: number; row: number }, tower: TowerModel) {
@@ -14951,8 +15640,8 @@ export class MatchRoom extends Room<MatchState> {
    * hangi yapinin secildigi belirlenimli olmak zorunda, aksi halde cok
    * oyunculuda iki sunucu ayni durumdan farkli sonuca gider.
    */
-  private findCheapestAdjacentStructure(cell: { col: number; row: number }) {
-    for (const neighbor of this.getGridNeighbors(cell.col, cell.row)) {
+  private findCheapestAdjacentStructure(cell: { col: number; row: number }, goal?: BlindGoal) {
+    for (const neighbor of this.getGridNeighbors(cell.col, cell.row, goal)) {
       const tower = this.getTowerCellIndex().get(`${neighbor.col}:${neighbor.row}`)
         ?? this.getBlockingTowerBetween(cell, neighbor);
       if (tower && tower.hp > 0) return tower;
@@ -14974,13 +15663,30 @@ export class MatchRoom extends Room<MatchState> {
     return route.reverse();
   }
 
-  private getGridNeighbors(col: number, row: number) {
-    return [
+  /**
+   * Komsular sabit sirada: asagi, sol, sag, yukari. Hedef verilirse (us
+   * duzeni) once hedefe yaklastiranlar: tikanan dusman once onundeki yapiyi
+   * kiriyor. Eski kuralda hedef asagi, sira ayni.
+   */
+  private getGridNeighbors(col: number, row: number, goal?: BlindGoal) {
+    const neighbors = [
       { col, row: row + 1 },
       { col: col - 1, row },
       { col: col + 1, row },
       { col, row: row - 1 }
-    ].filter((cell) => isInsideMap(this.activeMap, cell.col, cell.row));
+    ];
+    if (goal && goal !== BLIND_DOWN_GOAL) {
+      const toward = goal.toward(col, row);
+      const rank = (cell: { col: number; row: number }) => {
+        const index = toward.findIndex((heading) => {
+          const direction = BLIND_DIRECTIONS[heading];
+          return cell.col - col === direction.col && cell.row - row === direction.row;
+        });
+        return index < 0 ? toward.length : index;
+      };
+      neighbors.sort((left, right) => rank(left) - rank(right));
+    }
+    return neighbors.filter((cell) => isInsideMap(this.activeMap, cell.col, cell.row));
   }
 
   /**
@@ -16557,7 +17263,10 @@ export class MatchRoom extends Room<MatchState> {
     const nexus = this.activePaths[0]?.points.at(-1);
     const bounds = this.getActiveWorldBounds();
     const slot = player.slot ?? this.operatorBodies.size;
-    const near = {
+    // Us duzeninde beden oyuncunun ussunun hemen ustunde bekliyor.
+    const homeBase = this.getLivingBase(sessionId);
+    const homeCentre = homeBase ? this.getBaseCenterWorld(homeBase) : undefined;
+    const near = homeCentre ? { x: homeCentre.x, y: homeCentre.y - gridSize * 1.6 } : {
       x: (nexus?.x ?? bounds.left + bounds.width / 2) + (slot - 1.5) * gridSize * 1.4,
       y: (nexus?.y ?? bounds.bottom - gridSize / 2) - gridSize * 1.6
     };
@@ -18027,7 +18736,8 @@ export class MatchRoom extends Room<MatchState> {
     } else if (characterId === "mage") {
       this.damageAllEnemies(50, 0, ownerId);
     } else if (characterId === "healer") {
-      this.teamHealth = Math.min(MAX_TEAM_HEALTH, this.teamHealth + 14);
+      const pool = this.getHealthPoolFor(ownerId);
+      if (pool) pool.hp = Math.min(pool.maxHp, pool.hp + 14);
       this.slowAllEnemies(1300);
     } else if (characterId === "tank") {
       this.damageAllEnemies(28, 2100, ownerId);
@@ -18177,7 +18887,7 @@ export class MatchRoom extends Room<MatchState> {
     const radius = this.scaleWorldDistance(MELIS_BULLY_RADIUS);
     const target = Array.from(this.enemies.values())
       .filter((enemy) => enemy.type === "brute" && enemy.dominatedUntil <= this.runtime.now() && distanceSq(enemy.x, enemy.y, message.x!, message.y!) <= radius * radius)
-      .sort((a, b) => b.maxHp - a.maxHp || b.pathDistance - a.pathDistance)[0];
+      .sort((a, b) => b.maxHp - a.maxHp || this.getEnemyProgress(b) - this.getEnemyProgress(a))[0];
     if (!target) {
       return false;
     }
@@ -18289,7 +18999,8 @@ export class MatchRoom extends Room<MatchState> {
       if (player) {
         player.gold += 20;
       }
-      this.teamHealth = Math.min(MAX_TEAM_HEALTH, this.teamHealth + 25);
+      const pool = this.getHealthPoolFor(ownerId);
+      if (pool) pool.hp = Math.min(pool.maxHp, pool.hp + 25);
       this.slowAllEnemies(1600);
     } else if (characterId === "tank") {
       this.damageAllEnemies(45, 3200, ownerId);
@@ -18341,10 +19052,11 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     if (player.characterId === "healer") {
-      const healthBefore = this.teamHealth;
-      this.teamHealth = Math.min(MAX_TEAM_HEALTH, this.teamHealth + 28);
+      const pool = this.getHealthPoolFor(client.sessionId);
+      const healthBefore = pool?.hp ?? 0;
+      if (pool) pool.hp = Math.min(pool.maxHp, pool.hp + 28);
       // Tavanda kirpilan can karneye yazilmiyor: usse donmeyen can soylenmemeli.
-      report.heal = this.teamHealth - healthBefore;
+      report.heal = (pool?.hp ?? 0) - healthBefore;
       for (const enemy of this.enemies.values()) {
         const duration = applyStatusResistance(1800, enemy.statusResistances.slow);
         this.extendFlatSlow(enemy, this.runtime.now() + scaleGameDuration(duration), this.runtime.now(), "ultimate:healer");
@@ -18707,7 +19419,7 @@ export class MatchRoom extends Room<MatchState> {
       return undefined;
     }
 
-    const nexus = this.activePaths[0]?.points.at(-1);
+    const nexus = repairNexus && this.isBaseMode() ? this.getHomePoint(tower.ownerId) : this.activePaths[0]?.points.at(-1);
     const bounds = this.getActiveWorldBounds();
     const targetX = repairNexus ? nexus?.x ?? bounds.left + bounds.width / 2 : target?.x ?? tower.x;
     const targetY = repairNexus ? nexus?.y ?? bounds.bottom - getMapGridSize(this.activeMap) / 2 : target?.y ?? tower.y;
@@ -18899,6 +19611,10 @@ export class MatchRoom extends Room<MatchState> {
     }
     // Kurulum yasak bolge: ayak izinin tek karesi bile bolgedeyse ret.
     if (isFootprintInBuildZone(this.getBuildZoneLookup(), footprint)) {
+      return false;
+    }
+    // Ussun ustune yapi kurulmuyor; dusen ussun kalintisi da yer kapliyor.
+    if (this.bases.size > 0 && footprint.some((cell) => this.isCellInAnyBase(cell.col, cell.row))) {
       return false;
     }
     const otherTowers = Array.from(this.towers.values()).filter((tower) => tower.id !== ignoreTowerId);
@@ -19102,7 +19818,7 @@ export class MatchRoom extends Room<MatchState> {
     if (isGuidedHit) {
       const guidedTarget = Array.from(this.enemies.values())
         .filter((enemy) => this.canTowerTargetEnemy(tower, enemy) && this.isEnemyInProjectileGuidance(enemy, now) && !this.isEnemyBehindAegis(tower, enemy))
-        .sort((a, b) => b.pathDistance - a.pathDistance)[0];
+        .sort((a, b) => this.getEnemyProgress(b) - this.getEnemyProgress(a))[0];
       if (guidedTarget) {
         return guidedTarget;
       }
@@ -19217,7 +19933,7 @@ export class MatchRoom extends Room<MatchState> {
       random: options.random ?? this.runtime.random
     }, enemies.map((enemy) => ({
       id: enemy.id,
-      progress: enemy.pathDistance,
+      progress: this.getEnemyProgress(enemy),
       health: enemy.hp + enemy.shield,
       strength: options.strength?.(enemy) ?? enemy.maxHp + enemy.maxShield,
       distance: Math.hypot(enemy.x - tower.x, enemy.y - tower.y),
@@ -20634,7 +21350,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private damageFrontEnemies(count: number, damage: number, slowMs: number, ownerId = "") {
-    for (const enemy of Array.from(this.enemies.values()).sort((a, b) => b.pathDistance - a.pathDistance).slice(0, count)) {
+    for (const enemy of Array.from(this.enemies.values()).sort((a, b) => this.getEnemyProgress(b) - this.getEnemyProgress(a)).slice(0, count)) {
       this.damageEnemy(enemy, damage, slowMs, "skill", ownerId);
     }
   }
@@ -20987,7 +21703,7 @@ export class MatchRoom extends Room<MatchState> {
         enemy.melisWhisperTurnedUntil <= now &&
         distanceSq(source.x, source.y, enemy.x, enemy.y) <= rangeSq
       ))
-      .sort((a, b) => b.pathDistance - a.pathDistance)[0];
+      .sort((a, b) => this.getEnemyProgress(b) - this.getEnemyProgress(a))[0];
   }
 
   private getBlockingMelisWhisperTurned(enemy: EnemyModel) {
@@ -21353,7 +22069,7 @@ export class MatchRoom extends Room<MatchState> {
     const rangeSq = range * range;
     return this.getEnemiesNear(source.x, source.y, range)
       .filter((enemy) => enemy.id !== source.id && enemy.melisUndeadUntil <= now && enemy.dominatedUntil <= now && enemy.melisWhisperTurnedUntil <= now && distanceSq(source.x, source.y, enemy.x, enemy.y) <= rangeSq)
-      .sort((a, b) => a.pathDistance - b.pathDistance)[0];
+      .sort((a, b) => this.getEnemyProgress(a) - this.getEnemyProgress(b))[0];
   }
 
   private getBlockingMelisUndead(enemy: EnemyModel) {
@@ -21538,6 +22254,12 @@ export class MatchRoom extends Room<MatchState> {
     }
     const normalAirMode = getWaveAirMode(this.wave);
     const waveAirMode = normalAirMode === "all" && getHarvesterRaidCount(this.wave) > 0 ? "mixed" : normalAirMode;
+    // Us duzeninde takimin cani uslerin toplami (eski istemcinin HUD'u bunu
+    // okuyor); her ussun kendi cani `bases`ta. Acik kenarlar kurulumda
+    // siradaki, dalgada suregiden dalganin.
+    const teamHealth = this.getTeamHealthTotals();
+    const waveEdges = this.isBaseMode() ? this.getCurrentWaveEdges() : undefined;
+    const newWaveEdges = waveEdges ? getNewWaveEdges(this.wavePatternSeed ?? 0, this.stage, this.wave) : [];
     // Hava uyarisi yalnizca kurulumda: oyuncunun kule kurup esya takarak
     // cevap verebildigi tek an o. Kurulumda `this.wave` siradaki dalga.
     const checkAirDefense = this.setupPhase && waveAirMode !== "none";
@@ -21813,10 +22535,12 @@ export class MatchRoom extends Room<MatchState> {
       ...(this.mekaShields.length > 0 ? { mshields: this.getMekaShieldsWire(now) } : {}),
       // Operator bedenleri: yalnizca varken, her karede tam (en fazla dort).
       ...(this.operatorBodies.size > 0 ? { bodies: this.getOperatorBodiesWire() } : {}),
+      // Usler: yalnizca us duzeninde; her karede tam (en fazla dort kayit).
+      ...(this.bases.size > 0 ? { bases: this.getBasesWire() } : {}),
       setupReadyPlayerIds: Array.from(this.setupReadyPlayerIds),
       team: {
-        health: this.teamHealth,
-        maxHealth: MAX_TEAM_HEALTH,
+        health: teamHealth.health,
+        maxHealth: teamHealth.maxHealth,
         energy: Math.floor(teamResources.energy),
         maxEnergy: teamResources.maxEnergy,
         ammunition: {
@@ -21833,6 +22557,8 @@ export class MatchRoom extends Room<MatchState> {
         waveAirMode: waveAirMode === "none" ? undefined : waveAirMode,
         // Ongoru kutusunun patern satiri ("Sürü", "Zırhlı kol").
         wavePattern: this.getActiveWavePattern()?.pattern,
+        ...(waveEdges ? { edges: waveEdges } : {}),
+        ...(newWaveEdges.length > 0 ? { newEdges: newWaveEdges } : {}),
         enemiesLeft: Math.max(0, this.waveTarget - this.waveSpawned) + this.enemies.size + (this.waveSpawned <= 1 ? getHarvesterRaidCount(this.wave) : 0),
         kills: this.kills
       }
@@ -24607,7 +25333,7 @@ export class MatchRoom extends Room<MatchState> {
       zones: this.zeynepRays.size + this.kinWaves.size + this.burnZones.size + this.melisCursePools.size,
       shields: this.metalShields.length + this.mekaShields.length,
       surges: this.counterSurges.length,
-      teamHealth: this.teamHealth,
+      teamHealth: this.getTeamHealthTotals().health,
       kills: this.kills
     };
   }
@@ -24633,6 +25359,9 @@ export class MatchRoom extends Room<MatchState> {
    */
   getDebugFingerprint(): string {
     const parts: string[] = [`r=${this.matchResult ?? ""};w=${this.wave};h=${this.teamHealth};k=${this.kills};s=${this.setupPhase ? 1 : 0};c=${this.waveClearedAt}`];
+    for (const [ownerId, base] of this.bases) {
+      parts.push(`b${ownerId}:${base.col},${base.row}:${base.hp}:${base.destroyed ? 1 : 0}`);
+    }
     for (const [id, player] of this.state.players) {
       parts.push(`p${id}:${player.characterId}:${player.gold}:${player.goldSpent}:${player.experience}:${player.ownedCardIds.join(",")}:${player.ownedShopItemIds.join(",")}`);
     }

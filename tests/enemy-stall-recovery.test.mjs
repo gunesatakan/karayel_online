@@ -139,7 +139,7 @@ test("yalnizca emniyet agi da ayni donmayi cozer", () => {
   const reroute = room.forceEnemyReroute.bind(room);
   let netResets = 0;
   room.breakThrough = function (target, start) {
-    return { cells: [start], reachedBottom: false, targetTower: undefined, exitPoint: undefined };
+    return { cells: [start], reachedGoal: false, targetTower: undefined, exitPoint: undefined };
   };
   room.forceEnemyReroute = (...args) => { netResets += 1; return reroute(...args); };
   const result = driveRealtime(room, enemy, 120);
@@ -156,7 +156,7 @@ test("emniyet agi: kimildamayan dusmanin gezinmesi 6 oyun saniyesinde sifirlanir
   enemy.navigator = { mode: "wall", hand: "left", heading: 0, entryCol: 4, entryRow: 9, entryHeading: 0, seen: new Set() };
   const original = room.findEnemyRoute.bind(room);
   room.findEnemyRoute = (target) => target.navigator?.mode === "wall"
-    ? { cells: [worldToGrid(target.x, target.y, room.activeMap)], reachedBottom: false, targetTower: undefined, exitPoint: undefined }
+    ? { cells: [worldToGrid(target.x, target.y, room.activeMap)], reachedGoal: false, targetTower: undefined, exitPoint: undefined }
     : original(target);
 
   const random = Math.random;

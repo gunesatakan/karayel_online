@@ -998,6 +998,14 @@ export type TeamSnapshot = {
    * "Zırhlı kol" yaziyor. Plan yoksa (eski sunucu, test duzenegi) alan yok.
    */
   wavePattern?: import("./waves/wave-patterns.js").WavePatternId;
+  /**
+   * `wave` dalgasinin acik kenarlari (`base/getWaveEdges`): kurulumda
+   * siradaki dalganinki, dalgada suregidenin. Yalnizca us duzeninde (us
+   * varken); eski kuralda dusman hep ust kenardan geliyordu ve alan yok.
+   */
+  edges?: import("./base/index.js").ArenaEdge[];
+  /** `edges`ten bu dalgada ilk kez acilanlar; yoksa alan yok. */
+  newEdges?: import("./base/index.js").ArenaEdge[];
   enemiesLeft: number;
   kills: number;
   energy: number;
@@ -1091,6 +1099,11 @@ export type GameSnapshot = {
    * karede tam (en fazla dort kayit), yeni katilan da ilk karede goruyor.
    */
   bodies?: import("./operator-body/index.js").OperatorBodySnapshot[];
+  /**
+   * Oyuncu usleri (`base/`). Her karede tam (en fazla dort kayit); us yokken
+   * (eski kural, test duzenegi) anahtar yok.
+   */
+  bases?: import("./base/index.js").BaseSnapshot[];
   perf?: ServerPerfSnapshot;
 };
 
@@ -2429,12 +2442,14 @@ export function canRefundTowerPurchase(
 
 export {
   BLIND_DIRECTIONS,
-
+  BLIND_DOWN_GOAL,
   BLIND_PREFERRED_HEADING,
   createBlindNavigatorState,
+  createBlindRectGoal,
   stepBlindNavigator
 } from "./navigation/index.js";
-export type { BlindHand, BlindHeading, BlindNavigatorState, BlindStepResult } from "./navigation/index.js";
+export type { BlindGoal, BlindHand, BlindHeading, BlindNavigatorState, BlindStepResult } from "./navigation/index.js";
+export * from "./base/index.js";
 export * from "./defense-insights.js";
 export * from "./worker-skills.js";
 export * from "./synergy/index.js";
