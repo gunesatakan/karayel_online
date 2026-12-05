@@ -47,7 +47,7 @@ Original generated images remain in the Codex generated-images directory for thi
 
 ## Node placement
 
-The map always has the same seven nodes with the same ids and kinds: `crystal-1..3` (energy), `ammo-source-1` (gunpowder), `ammo-source-2` (mystic essence), `ammo-source-3` (power crystal) and `iron-1`. Their **positions are rolled once per match on the server**, when the arena is built at match start (`rollResourceLayout` in `MatchRoom.ts`), and never change during the match. Nodes are shared by the whole team at every map scale; there are no per-player or mirrored copies.
+Nodes come in sets of seven with the same ids and kinds: `crystal-1..3` (energy), `ammo-source-1` (gunpowder), `ammo-source-2` (mystic essence), `ammo-source-3` (power crystal) and `iron-1`; further sets continue the numbering (`getMapResourceNodes`). The arena size sets how many sets a match has (`ARENA_SCALES` in `packages/shared/src/map.ts`): 1x is 16×24 tiles with two sets (14 nodes) and twice the base enemy count, 2x is 24×36 with four sets (28 nodes) and four times the enemies. Maps doubled on 2026-12-05 (owner's request): the new 1x is the old 2x, the new 2x the old 4x; the old 12×18 and 20×30 arenas are gone. Their **positions are rolled once per match on the server**, when the arena is built at match start (`rollResourceLayout` in `MatchRoom.ts`), and never change during the match. Nodes are shared by the whole team at every map scale; there are no per-player or mirrored copies.
 
 The rules live in a pure shared function, `placeResourceNodes` (`packages/shared/src/resource-layout.ts`):
 

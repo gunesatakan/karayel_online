@@ -173,6 +173,7 @@ import {
   TOWER_TURN_RATE_RADIANS_PER_SECOND,
   createDefaultEditableMap,
   createOpenArenaMap,
+  getArenaDimensions,
   GAME_SPEED_MULTIPLIER,
   GLOBAL_TOWER_RANGE_MULTIPLIER,
   SYMPATHY_BLEED_DURATION_MS,
@@ -6398,26 +6399,19 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   /**
-   * Arena olculeri: her kademe ayni en/boy oraninda.
+   * Arena olculeri: her olcek ayni en/boy oraninda (2:3).
    *
    * Kamera haritayi ekrana sigdirirken iki kisittan dar olani baglar; artan pay
-   * obur eksende bosluga gider. 12x18 (2:3) tuvalin kaplamalardan artan seridiyle
-   * neredeyse birebir ayni oranda oldugu icin 1x ekrani iki yandan tam dolduruyor,
-   * oysa eski 15x27 (5:9) belirgin olarak daha uzundu: yukseklik bagliyor ve
-   * harita iki yanindan 32'ser piksel iceri cekiliyordu. Oran her kademede ayni
-   * tutulunca buyuk haritalar da kucugu gibi oturuyor.
+   * obur eksende bosluga gider. 2:3 tuvalin kaplamalardan artan seridiyle
+   * neredeyse birebir ayni oranda oldugu icin harita ekrani iki yandan tam
+   * dolduruyor. Olculer paylasilan tabloda (`ARENA_SCALES`): 2026-12-05'ten
+   * beri 1x 16x24 (eski 2x), 2x 24x36 (eski 4x); eski 12x18 ve 20x30 yok.
    *
-   * Sutun ve satirlar 12/18'in tam katlari: 16x24, 20x30, 24x36. Alanlar eski
-   * degerlere yakin (405 -> 384, 640 -> 600, 828 -> 864), yani kademelerin
-   * buyume hissi degismiyor.
+   * `dimensions` yalnizca testler icin: bir mekanigi sabit koordinatlarla
+   * deneyen test kendi arenasini (or. eski 12x18) ayni yoldan kurabilsin.
+   * Oyunda hic verilmiyor.
    */
-  private configureArenaForScale() {
-    const dimensions = [
-      { cols: 12, rows: 18 },
-      { cols: 16, rows: 24 },
-      { cols: 20, rows: 30 },
-      { cols: 24, rows: 36 }
-    ][this.mapScale - 1];
+  private configureArenaForScale(dimensions: { cols: number; rows: number } = getArenaDimensions(this.mapScale)) {
     this.activeMap = createOpenArenaMap(dimensions.cols, dimensions.rows);
     this.activePaths = buildRuntimePaths(this.activeMap);
     this.markNavigationDirty();

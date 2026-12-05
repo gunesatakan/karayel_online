@@ -19,7 +19,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MatchRoom } from "../apps/server/dist/rooms/MatchRoom.js";
 import {
-  MAP_RESOURCE_NODES,
   getMapResourceNodes,
   RESOURCE_NODE_INITIAL_AMOUNT,
   createDefaultEditableMap,
@@ -34,13 +33,17 @@ import { createRoom } from "./helpers/match-room-harness.mjs";
 MatchRoom.maxConcurrentRooms = 1000;
 
 const client = { sessionId: "p1", send() {} };
-const IDS = MAP_RESOURCE_NODES.map((node) => node.id);
-/** Odanin yayinladigi sira: once kristaller, sonra hammadde yataklari (olcek kadar takim). */
+/** Odanin yayinladigi sira: once kristaller, sonra hammadde yataklari (arena buyuklugu kadar takim). */
 const scaledEconomyOrder = (scale) => {
   const nodes = getMapResourceNodes(scale);
   return [...nodes.filter((node) => node.kind === "energy"), ...nodes.filter((node) => node.kind !== "energy")];
 };
-const ARENA_SIZES = { 1: [12, 18], 2: [16, 24], 3: [20, 30], 4: [24, 36] };
+/**
+ * Olcege gore arena (2026-12-05'ten beri `ARENA_SCALES`): 1x 16x24 ve 14
+ * dugum (eski 2x), 2x 24x36 ve 28 dugum (eski 4x). Eski 3x ve 4x 2x'e iniyor.
+ */
+const SCALES = [1, 2];
+const ARENA_SIZES = { 1: [16, 24], 2: [24, 36] };
 const OWNER_SECRET = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718";
 
 /** Acik arena, istenen olcek ve yerlesim tohumu. */
@@ -143,23 +146,33 @@ function broadcastFrame(room) {
 test("arena kurulmadan (lobi, test duzenegi) eski sabit yerlesim gecerli", () => {
   const room = createRoom("warrior");
   assert.equal(room.resourceLayout, undefined);
-  // 11x18 varsayilan harita, 34 birimlik kare, ust kenar 86.
+  // 11x18 varsayilan harita, 34 birimlik kare, ust kenar 86. Olcek 1x: iki
+  // takim (14 dugum). Ilk takim eski oranlarda; ikinci takim ic karelerden
+  // kullanilmislara en uzak olanlarda (sirayla, zarsiz).
   assert.deepEqual(room.getCrystalNodes(), [
     { id: "crystal-1", remaining: 3000, x: 85, y: 307 },
     { id: "crystal-2", remaining: 3000, x: 187, y: 477 },
-    { id: "crystal-3", remaining: 3000, x: 289, y: 307 }
+    { id: "crystal-3", remaining: 3000, x: 289, y: 307 },
+    { id: "crystal-4", remaining: 3000, x: 51, y: 171 },
+    { id: "crystal-5", remaining: 3000, x: 187, y: 613 },
+    { id: "crystal-6", remaining: 3000, x: 153, y: 171 }
   ]);
   assert.deepEqual(room.getMaterialNodes(), [
     { id: "ammo-source-1", kind: "gunpowder", remaining: 3000, x: 51, y: 511 },
     { id: "ammo-source-2", kind: "mystic", remaining: 3000, x: 221, y: 273 },
     { id: "ammo-source-3", kind: "plasma", remaining: 3000, x: 323, y: 511 },
-    { id: "iron-1", kind: "iron", remaining: 3000, x: 119, y: 375 }
+    { id: "iron-1", kind: "iron", remaining: 3000, x: 119, y: 375 },
+    { id: "ammo-source-4", kind: "gunpowder", remaining: 3000, x: 255, y: 171 },
+    { id: "ammo-source-5", kind: "mystic", remaining: 3000, x: 289, y: 409 },
+    { id: "ammo-source-6", kind: "plasma", remaining: 3000, x: 51, y: 613 },
+    { id: "iron-2", kind: "iron", remaining: 3000, x: 289, y: 613 }
   ]);
-  assert.deepEqual(room.getAmmoNodes().map((node) => node.id), ["ammo-source-1", "ammo-source-2", "ammo-source-3"]);
+  assert.deepEqual(room.getAmmoNodes().map((node) => node.id),
+    ["ammo-source-1", "ammo-source-2", "ammo-source-3", "ammo-source-4", "ammo-source-5", "ammo-source-6"]);
 });
 
 test("dugumler olcek kadar takim; kimlik ve tur sabit, yalnizca yerleri degisiyor", () => {
-  for (const scale of [1, 2, 3, 4]) {
+  for (const scale of SCALES) {
     const room = arena(scale, 4242 + scale);
     const nodes = room.getEconomyNodes();
     assert.deepEqual(nodes.map((node) => [node.id, node.kind]), scaledEconomyOrder(scale).map((node) => [node.id, node.kind]));
@@ -183,14 +196,18 @@ test("dugumler olcek kadar takim; kimlik ve tur sabit, yalnizca yerleri degisiyo
         assert.ok(distance >= 3, `${scale}x ${ids[a]} / ${ids[b]}: aralik ${distance}`);
       }
     }
+    // Adil baslangic turun herhangi bir dugumu icin: birden cok takimda usse
+    // baglanan dugum turunun dugumleri arasindan zarla seciliyor (1x'te iki
+    // barut yatagi var: ammo-source-1 ya da ammo-source-4).
     const lowerFirstRow = Math.ceil(rows * 0.4);
-    assert.ok(["crystal-1", "crystal-2", "crystal-3"].some((id) => cells[id].row >= lowerFirstRow), `${scale}x: alt %60'ta kristal yok`);
-    assert.ok(cells["ammo-source-1"].row >= lowerFirstRow, `${scale}x: barut alt %60'ta degil`);
+    const ofKind = (kind) => nodes.filter((node) => node.kind === kind).map((node) => node.id);
+    assert.ok(ofKind("energy").some((id) => cells[id].row >= lowerFirstRow), `${scale}x: alt %60'ta kristal yok`);
+    assert.ok(ofKind("gunpowder").some((id) => cells[id].row >= lowerFirstRow), `${scale}x: alt %60'ta barut yok`);
   }
 });
 
 test("farkli tohumlu iki oda farkli, ayni tohumlu iki oda ayni yerlesimde", () => {
-  for (const scale of [1, 2, 3, 4]) {
+  for (const scale of SCALES) {
     const first = arena(scale, 1001);
     const same = arena(scale, 1001);
     const other = arena(scale, 1002);
@@ -259,8 +276,9 @@ test("konumlar her snapshotta: tam karede de delta karede de", () => {
   const expected = room.getEconomyNodes().map((node) => ({ id: node.id, x: node.x, y: node.y }));
   const snapshot = room.getSnapshot();
   assert.deepEqual(snapshotNodes(snapshot), expected);
-  assert.deepEqual(snapshot.crystalNodes.map((node) => Object.keys(node)), Array(6).fill(["id", "remaining", "x", "y"]));
-  assert.deepEqual(snapshot.ammoNodes.map((node) => node.kind), ["gunpowder", "mystic", "plasma", "iron", "gunpowder", "mystic", "plasma", "iron"]);
+  // 2x: dort takim, 12 kristal ve 16 hammadde yatagi.
+  assert.deepEqual(snapshot.crystalNodes.map((node) => Object.keys(node)), Array(12).fill(["id", "remaining", "x", "y"]));
+  assert.deepEqual(snapshot.ammoNodes.map((node) => node.kind), Array(4).fill(["gunpowder", "mystic", "plasma", "iron"]).flat());
 
   // Delta yalnizca kule/dusman/oyuncu/isci kayitlarini kirpiyor; dugumler tam gidiyor.
   const first = room.applyWireDelta(snapshot);
@@ -329,7 +347,7 @@ test("co-op mac: herkes ayni konumlari goruyor; sonradan giren de", async () => 
 
     const frames = broadcastFrame(room);
     const expected = snapshotNodes(frames.get("a"));
-    assert.equal(expected.length, 14);
+    assert.equal(expected.length, 28);
     assert.deepEqual(snapshotNodes(frames.get("b")), expected);
 
     // Dugumler ortak: oyuncu basina ayri ya da aynali kopya yok.
@@ -399,7 +417,7 @@ function gatherFrom(room, worker, node) {
 }
 
 test("isciler her dugume yuruyup topluyor (her olcekte)", () => {
-  for (const scale of [1, 2, 3, 4]) {
+  for (const scale of SCALES) {
     for (const seed of [3, 58]) {
       const room = arena(scale, seed * 13 + scale);
       buildDepots(room);
@@ -428,7 +446,7 @@ test("kule yerlesim kurallari degismedi: dolu kare ve haritadan tasan yapi redde
   const isNodeCell = (col, row) => Object.values(cells).some((cell) => cell.col === col && cell.row === row);
 
   // Dugumler hareketi kapatmiyor: isci dugumun karesinden geciyor, orada yapi sayilan bir sey yok.
-  for (const id of IDS) {
+  for (const id of Object.keys(cells)) {
     assert.equal(room.isWorkerCellOpen(cells[id].col, cells[id].row), true, `${id} isciye kapali`);
     assert.equal(room.getTowerAtCell(cells[id].col, cells[id].row), undefined);
   }
@@ -480,29 +498,41 @@ test("dugum ayakta bir yapinin altina dagitilmiyor", () => {
     room.resourceLayoutSeed = seed;
     room.rollResourceLayout();
     const cells = cellsOf(room);
-    for (const id of IDS) {
+    for (const id of Object.keys(cells)) {
       assert.equal(room.getTowerAtCell(cells[id].col, cells[id].row), undefined, `tohum ${seed}: ${id} kulenin altinda`);
     }
   }
 });
 
 test("haritanin acikca verdigi dugum konumlari aynen kaliyor ve dugum zari atilmiyor", async () => {
+  // 1x arenasi (16x24) olcusunde harita, 1x'in butun dugumleri (iki takim,
+  // 14 dugum) acik konumda; sira odanin yayinladigi sira.
   const explicit = [
     { id: "crystal-1", col: 1, row: 3 },
     { id: "crystal-2", col: 5, row: 3 },
     { id: "crystal-3", col: 9, row: 3 },
+    { id: "crystal-4", col: 13, row: 3 },
+    { id: "crystal-5", col: 2, row: 9 },
+    { id: "crystal-6", col: 10, row: 9 },
     { id: "ammo-source-1", col: 2, row: 14 },
     { id: "ammo-source-2", col: 6, row: 14 },
     { id: "ammo-source-3", col: 10, row: 14 },
-    { id: "iron-1", col: 6, row: 9 }
+    { id: "iron-1", col: 6, row: 9 },
+    { id: "ammo-source-4", col: 14, row: 14 },
+    { id: "ammo-source-5", col: 4, row: 19 },
+    { id: "ammo-source-6", col: 8, row: 19 },
+    { id: "iron-2", col: 14, row: 9 }
   ];
-  const room = await realRoom({ roomName: "Harita", mapScale: 1, autoStart: true, mapData: { ...createOpenArenaMap(12, 18), resourceNodes: explicit } });
-  const partial = await realRoom({ roomName: "Kismi", mapScale: 1, autoStart: true, mapData: { ...createOpenArenaMap(12, 18), resourceNodes: [explicit[0], explicit[6]] } });
+  assert.deepEqual(explicit.map((node) => node.id), scaledEconomyOrder(1).map((node) => node.id));
+  const pinnedIds = ["crystal-1", "iron-1"];
+  const room = await realRoom({ roomName: "Harita", mapScale: 1, autoStart: true, mapData: { ...createOpenArenaMap(16, 24), resourceNodes: explicit } });
+  const partial = await realRoom({ roomName: "Kismi", mapScale: 1, autoStart: true, mapData: { ...createOpenArenaMap(16, 24), resourceNodes: explicit.filter((node) => pinnedIds.includes(node.id)) } });
   // Baska olcude harita (11x18 duzenlenebilir harita): konum arenaya oranla tasiniyor.
   const projected = await realRoom({ roomName: "Olcek", mapScale: 1, autoStart: true, mapData: { ...createDefaultEditableMap(1), resourceNodes: [{ id: "iron-1", col: 10, row: 9 }] } });
   try {
     const random = seededRandom(1);
     withMathRandom(random, () => joinClient(room, "p", { characterId: "warrior" }));
+    assert.deepEqual([room.activeMap.cols, room.activeMap.rows], [16, 24]);
     // Tek cekim: kurulum yasak bolgelerin tohumu (bolge her haritada var).
     // Dugum zari bu tohumdan turuyor ama acik yerlesim onu hic kullanmiyor.
     assert.equal(random.calls, 1, "acik yerlesim zar atti");
@@ -510,7 +540,7 @@ test("haritanin acikca verdigi dugum konumlari aynen kaliyor ve dugum zari atilm
     assert.equal(room.resourceLayoutSeed, Math.floor(seededRandom(1)() * 0x1_0000_0000));
     assert.ok(room.buildZones.cells.length > 0);
     // Acik dugum konumlari bolgeye girmiyor.
-    for (const node of explicit) assert.equal(room.buildZones.cells.includes(node.row * 12 + node.col), false, `${node.id} bolgede`);
+    for (const node of explicit) assert.equal(room.buildZones.cells.includes(node.row * room.activeMap.cols + node.col), false, `${node.id} bolgede`);
     assert.deepEqual(cellsOf(room), Object.fromEntries(explicit.map((node) => [node.id, { col: node.col, row: node.row }])));
     assert.deepEqual(snapshotNodes(room.getSnapshot()).map((node) => worldToGrid(node.x, node.y, room.activeMap)), explicit.map((node) => ({ col: node.col, row: node.row })));
 
@@ -522,15 +552,16 @@ test("haritanin acikca verdigi dugum konumlari aynen kaliyor ve dugum zari atilm
       const cells = cellsOf(partial);
       assert.deepEqual(cells["crystal-1"], { col: 1, row: 3 });
       assert.deepEqual(cells["iron-1"], { col: 6, row: 9 });
-      for (const id of IDS.filter((entry) => entry !== "crystal-1" && entry !== "iron-1")) {
-        for (const pinned of ["crystal-1", "iron-1"]) {
+      for (const id of Object.keys(cells).filter((entry) => !pinnedIds.includes(entry))) {
+        for (const pinned of pinnedIds) {
           assert.ok(Math.max(Math.abs(cells[id].col - cells[pinned].col), Math.abs(cells[id].row - cells[pinned].row)) >= 3, `${id} acik konuma yapisik`);
         }
       }
     }
 
     joinClient(projected, "p", { characterId: "warrior" });
-    assert.deepEqual(cellsOf(projected)["iron-1"], { col: 11, row: 9 });
+    // 11x18 -> 16x24: kare merkezinin orani korunuyor (10.5/11, 9.5/18).
+    assert.deepEqual(cellsOf(projected)["iron-1"], { col: 15, row: 12 });
     assert.equal(projected.resourceLayout.source, "random");
   } finally {
     cleanup(room, partial, projected);
@@ -539,26 +570,37 @@ test("haritanin acikca verdigi dugum konumlari aynen kaliyor ve dugum zari atilm
 
 test("baslangic toplayicilari turlerinin usse en yakin dugumune gidiyor", () => {
   let sawOtherThanFirst = false;
+  let sawSecondGunpowder = false;
   for (let seed = 1; seed <= 40; seed += 1) {
     const room = arena(1, seed);
     const cells = cellsOf(room);
     room.ensureLogisticsWorkers();
     const energy = room.drones.get("logistics-p1-crystalCollector");
     const gunpowder = room.drones.get("logistics-p1-ammoCollector");
-    // Us alt satirin tamami: en yakin, en alttaki kristal; esitlikte toplayicinin dogdugu kareye (1, 16) yakin olan.
-    const spawn = { col: 1, row: room.activeMap.rows - 2 };
-    const expected = ["crystal-1", "crystal-2", "crystal-3"]
-      .map((id) => ({ id, base: (room.activeMap.rows - 1 - cells[id].row) ** 2, from: (cells[id].col - spawn.col) ** 2 + (cells[id].row - spawn.row) ** 2 }))
-      .sort((left, right) => left.base - right.base || left.from - right.from)[0].id;
+    // Us alt satirin tamami: turun en alttaki dugumu; esitlikte toplayicinin
+    // dogdugu kareye yakin olan (kristal toplayici 1., barut toplayici 3.
+    // sutunda, sondan ikinci satirda), sonra kimlik sirasi. 1x'te iki takim:
+    // alti kristal, iki barut yatagi.
+    const nearest = (kind, spawnCol) => {
+      const spawn = { col: spawnCol, row: room.activeMap.rows - 2 };
+      return room.getEconomyNodes()
+        .filter((node) => node.kind === kind)
+        .map(({ id }) => ({ id, base: (room.activeMap.rows - 1 - cells[id].row) ** 2, from: (cells[id].col - spawn.col) ** 2 + (cells[id].row - spawn.row) ** 2 }))
+        .sort((left, right) => left.base - right.base || left.from - right.from)[0].id;
+    };
+    const expected = nearest("energy", 1);
+    const expectedGunpowder = nearest("gunpowder", 3);
     assert.equal(energy.assignment.nodeId, expected, `tohum ${seed}`);
-    assert.equal(gunpowder.assignment.nodeId, "ammo-source-1");
+    assert.equal(gunpowder.assignment.nodeId, expectedGunpowder, `tohum ${seed}: barut`);
     if (expected !== "crystal-1") sawOtherThanFirst = true;
+    if (expectedGunpowder !== "ammo-source-1") sawSecondGunpowder = true;
     // Varsayilan is telde "otomatik" olarak isaretli; elle atama bayragi kaldiriyor ve yeniden dogumda korunuyor.
     const wire = room.getSnapshot().drones.find((drone) => drone.id === energy.id);
     assert.equal(wire.autoAssigned, true);
     assert.deepEqual(wire.assignment, { nodeId: expected });
   }
   assert.ok(sawOtherThanFirst, "en yakin kristal her tohumda crystal-1: test hicbir sey sinamiyor");
+  assert.ok(sawSecondGunpowder, "en yakin barut her tohumda ammo-source-1: ikinci takim sinanmiyor");
 
   const room = arena(1, 7);
   room.ensureLogisticsWorkers();

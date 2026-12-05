@@ -1,5 +1,6 @@
 import { FINAL_WAVE, KILL_STREAK_RULES, getWaveAirMode, type KillStreakTier } from "../balance/index.js";
 import type { KillAssistKind } from "../feedback/assists.js";
+import { getArenaSize } from "../map.js";
 import type { CharacterId } from "../index.js";
 import { TOWER_TIER_3_LEVEL } from "../tower-stats/index.js";
 
@@ -233,9 +234,14 @@ export type RunSummaryContext = {
  * secili ozel harita oyuna girmiyor. Anahtar bu yuzden sunucudan geliyor ve
  * yalnizca olcege bakiyor. Ozel harita bir gun oyuna girerse anahtar onun
  * ozetini de tasimali, yoksa farkli yollar ayni rekoru paylasirdi.
+ *
+ * Anahtar arenanin buyuklugu (`getArenaSize`), olcek etiketi degil:
+ * haritalar 2026-12-05'te iki katina cikinca yeni 1x eski 2x'in aynisi oldu
+ * ("arena@2"), yeni 2x eski 4x'in ("arena@4"). Ayni arenanin rekorlari
+ * suruyor; eski 1x ve 3x'in rekorlari artik oynanmayan arenalarda kaliyor.
  */
 export function getRunMapKey(mapScale: number) {
-  return `arena@${Math.round(mapScale)}`;
+  return `arena@${getArenaSize(Math.round(mapScale))}`;
 }
 
 /** Kosu kimligi: zaman ve rastgele kuyruk; ayni odanin iki kosusu da ayrisiyor. */

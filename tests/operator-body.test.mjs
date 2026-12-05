@@ -42,8 +42,13 @@ function fakeClient(sessionId) {
   return client;
 }
 
-/** Gercek oda: `onCreate`, katilim ve lobi baslangici; kurulum evresinde. */
-async function startedRoom(characterIds = ["warrior"], options = {}) {
+/**
+ * Gercek oda: `onCreate`, katilim ve lobi baslangici; kurulum evresinde.
+ * `arena` ({ cols, rows }) verilirse sabit olculu test arenasi: lobi
+ * baslangicinin kurdugu arena ayni yoldan bu olcuyle yeniden kuruluyor,
+ * beden ilk cagrida onun icinde doguyor.
+ */
+async function startedRoom(characterIds = ["warrior"], options = {}, arena = undefined) {
   const room = new MatchRoom();
   room.roomId = `beden-${roomCounter += 1}`;
   room.setSimulationInterval = () => {};
@@ -61,6 +66,10 @@ async function startedRoom(characterIds = ["warrior"], options = {}) {
     room.onMessageHandlers["lobby:start"].callback(clients[0]);
   }
   assert.equal(room.gameStarted, true);
+  if (arena) {
+    assert.equal(room.operatorBodies.size, 0, "beden sabit arenadan once kuruldu");
+    room.configureArenaForScale(arena);
+  }
   room.buildZones = undefined;
   return { room, clients, broadcasts };
 }
@@ -141,7 +150,9 @@ test("hiz: tipik yolculuk 0,5 sn'nin, butun harita 1 sn'nin cok altinda", () => 
   const gridSize = 34;
   // Tipik is: 5 kare.
   assert.ok(estimateOperatorBodyTravelSeconds(5 * gridSize) < 0.3, `5 kare ${estimateOperatorBodyTravelSeconds(5 * gridSize)}`);
-  // Arenanin kosegeni (en buyuk tek oyunculuk arena 12x18).
+  // Eski 1x arenanin (12x18) kosegeni: hiz sabitleri bu olcuyle ayarlandi.
+  // Haritalar 2026-12-05'te iki katina cikti; yeni 1x'in (16x24) kosegeni
+  // ~1,12 sn suruyor, bu sinirin uzerinde.
   const diagonal = Math.hypot(12 * gridSize, 18 * gridSize);
   assert.ok(estimateOperatorBodyTravelSeconds(diagonal) < 0.9, `kosegen ${estimateOperatorBodyTravelSeconds(diagonal)}`);
   assert.ok(OPERATOR_BODY_SPEED >= 900);
@@ -180,7 +191,10 @@ test("park yeri: dusman seridinde degil, dusmandan uzak; yapi kareleri tercih", 
 // ---------------------------------------------------------------- kurulum
 
 test("kurulum: bedel komutta ayriliyor, kule beden varinca; uc komut sirayla", async () => {
-  const { room, clients: [client] } = await startedRoom(["warrior"]);
+  // Sabit test arenasi: kareler ve ilk kulenin 500 ms siniri 12x18 icin
+  // yazildi (oyunun 1x'i artik 16x24). Olcu acikca veriliyor, arena oyunun
+  // kendi yolundan kuruluyor.
+  const { room, clients: [client] } = await startedRoom(["warrior"], {}, { cols: 12, rows: 18 });
   const clock = withClock();
   try {
     const player = room.state.players.get("p1");

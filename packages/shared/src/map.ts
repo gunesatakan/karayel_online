@@ -26,7 +26,12 @@ export type EditableMapData = {
 /** Bir haritanin tasiyabilecegi en fazla acik dugum konumu (gecersiz/siskin veri kirpilir). */
 export const MAX_MAP_RESOURCE_NODES = 32;
 
-export type MapScale = 1 | 2 | 3 | 4;
+/**
+ * Harita olcegi: 1x (normal) ya da 2x. Eski 3x ve 4x kalkti (sahibin istegi
+ * 2026-12-05); eski istemciden ya da kayittan gelen 3 ve 4 2x'e iniyor
+ * (`normalizeMapScale`).
+ */
+export type MapScale = 1 | 2;
 
 export type GridPoint = {
   col: number;
@@ -49,7 +54,41 @@ const GAME_HEIGHT = 698;
 const GRID_TOP = 86;
 const GRID_SIZE = 34;
 export const DEFAULT_MAP_SCALE: MapScale = 1;
-export const MAX_MAP_SCALE: MapScale = 4;
+export const MAX_MAP_SCALE: MapScale = 2;
+
+/**
+ * Arenanin olcege gore olculeri ve buyuklugu.
+ *
+ * Sahibin istegi (2026-12-05): haritalar iki katina. Yeni 1x eski 2x'in
+ * aynisi, yeni 2x eski 4x'in: kare sayisi, dusman sayisi ve kaynak dugumu
+ * birlikte. `size` arenanin buyuklugu: dalga dusman sayisinin carpani
+ * (`getArenaWaveEnemyCount`) ve kaynak dugumu takimi (`getMapResourceNodes`,
+ * takim basina 7 dugum). Kayit anahtari da ondan (`getRunMapKey`), yani eski
+ * 2x'in rekorlari yeni 1x'te, eski 4x'inkiler yeni 2x'te suruyor.
+ *
+ * Her olcek ayni en/boy oraninda (2:3): kamera haritayi ekrana sigdirirken
+ * buyuk harita da kucugu gibi oturuyor.
+ */
+export const ARENA_SCALES: Readonly<Record<MapScale, { cols: number; rows: number; size: number }>> = {
+  1: { cols: 16, rows: 24, size: 2 },
+  2: { cols: 24, rows: 36, size: 4 }
+};
+
+/** Olcekteki arenanin sutun ve satir sayisi. */
+export function getArenaDimensions(mapScale: number | undefined) {
+  const { cols, rows } = ARENA_SCALES[getArenaScale(mapScale)];
+  return { cols, rows };
+}
+
+/** Olcekteki arenanin buyuklugu: dusman carpani ve kaynak takimi sayisi. */
+export function getArenaSize(mapScale: number | undefined) {
+  return ARENA_SCALES[getArenaScale(mapScale)].size;
+}
+
+/** Kesirli olcek en yakin tama yuvarlaniyor: bunu okuyan her kural ayni arenayi gorsun. */
+function getArenaScale(mapScale: number | undefined): MapScale {
+  return getMapScale(typeof mapScale === "number" && Number.isFinite(mapScale) ? Math.round(mapScale) : undefined);
+}
 const DEFAULT_PATH = [
   { x: 34, y: 104 },
   { x: 326, y: 104 },
@@ -476,5 +515,6 @@ function distanceToSegment(px: number, py: number, x1: number, y1: number, x2: n
 }
 
 function normalizeMapScale(scale: unknown): MapScale {
-  return scale === 2 || scale === 3 || scale === 4 ? scale : 1;
+  // Eski 3x ve 4x (eski istemci, kayitli harita, oda kurma) en buyuk olcege.
+  return scale === 2 || scale === 3 || scale === 4 ? 2 : 1;
 }

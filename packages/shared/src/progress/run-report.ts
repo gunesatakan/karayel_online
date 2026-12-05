@@ -703,7 +703,7 @@ export const QUICK_START_VERSION = 1;
 export const QUICK_START_MAX_AGE_MS = 120_000;
 /** Saat kaymasina pay: gelecekten gelen niyet ancak bu kadar ileride olabilir. */
 const QUICK_START_CLOCK_SKEW_MS = 5_000;
-const QUICK_START_MAP_SCALES: readonly MapScale[] = [1, 2, 3, 4];
+const QUICK_START_MAP_SCALES: readonly MapScale[] = [1, 2];
 
 /** `solo` ve `creative` menuden hemen basliyor; `online` oda kurma ekranini aciyor. */
 export type QuickStartMode = "solo" | "creative" | "online";

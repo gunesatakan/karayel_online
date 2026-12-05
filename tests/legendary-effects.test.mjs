@@ -486,6 +486,11 @@ test("Hasar Bagi: iki yonlu pay, geri yansima yok", (t) => {
 test("Kutle Cekim Capasi: yakindakileri sinirli hizla cekiyor, sampiyonu cekmiyor, yapinin icine sokmuyor", (t) => {
   const clock = saat(t);
   const room = oda();
+  // Cekim sabit karelerde olculuyor. Oda arena kurmuyor: kaynak dugumleri
+  // yedek yerlesimde ve sayilari olcekle buyuyor (2026-12-05'ten beri 1x'te
+  // 14); biri cekilen dusmanla capanin arasina dusup cekimi durduruyordu.
+  // Dugumlerin engel olmasi ayri testte (resource-node-terrain).
+  room.resourceNodesSolid = false;
   const tower = kur(room);
   esyaTak(room, tower, itemFor("gravity"));
   const cell = getMapGridSize(room.activeMap);

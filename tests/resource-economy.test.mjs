@@ -100,7 +100,12 @@ test("collector chooses each resource and deposits it only into the appropriate 
   const warehouse = build(room, "warehouse-1");
   room.moveLogisticsWorker = () => true;
   const unit = worker(room, "crystalCollector", {});
+  // Arena oncesi yerlesimde 1x'in iki takimi var (14 dugum, alti kristal).
+  // Seviye 1 enerji binasi 20 enerji tutuyor ve dort teslimatta doluyor; yeri
+  // olan enerji binasi yokken toplayici hic toplamiyor (ayri kural). Bina her
+  // dugumden once bosaltiliyor: sinanan, yukun dogru binaya gitmesi.
   for (const node of room.getEconomyNodes()) {
+    energy.energy = 0;
     unit.assignment = { nodeId: node.id }; unit.cargo = 0; unit.cargoResource = undefined;
     room.updateAssignedWorker(unit, 100);
     assert.equal(unit.cargoResource, node.kind);

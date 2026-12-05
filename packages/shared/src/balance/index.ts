@@ -1,4 +1,5 @@
 import { lt, ltFixed } from "../i18n/index.js";
+import { getArenaSize } from "../map.js";
 import type { EnemyType } from "../index.js";
 
 export const FINAL_WAVE = 20;
@@ -111,10 +112,14 @@ export function getWaveEnemyCount(wave: number) {
   return Math.max(1, Math.round(BASE_WAVE_ENEMY_COUNT * ENEMY_COUNT_WAVE_MULTIPLIER ** Math.max(0, wave - 1)));
 }
 
+/**
+ * Arenadaki dalga dusman sayisi: taban egri x arena buyuklugu (`getArenaSize`:
+ * 1x'te 2, 2x'te 4; haritalar 2026-12-05'te iki katina cikti, yeni 1x eski
+ * 2x'in sayisini aliyor) x co-op carpani.
+ */
 export function getArenaWaveEnemyCount(wave: number, mapScale: number, playerCount: number) {
-  const safeMapScale = Math.max(1, Math.min(4, Math.round(mapScale)));
   const multiplayerMultiplier = 1 + Math.max(0, Math.round(playerCount) - 1) * 0.35;
-  return Math.max(1, Math.round(getWaveEnemyCount(wave) * safeMapScale * multiplayerMultiplier));
+  return Math.max(1, Math.round(getWaveEnemyCount(wave) * getArenaSize(mapScale) * multiplayerMultiplier));
 }
 
 /**

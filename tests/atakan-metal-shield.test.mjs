@@ -73,7 +73,9 @@ function oda(characterId = "warrior", stage = 2) {
   room.broadcast = (type, payload) => sent.push({ type, payload });
   room.clients = [client];
   room.mapScale = 1;
-  room.configureArenaForScale();
+  // Sabit test arenasi: koordinatlar 12x18 icin yazildi (oyunun 1x'i artik
+  // 16x24). Olcu acikca veriliyor, arena oyunun kendi yolundan kuruluyor.
+  room.configureArenaForScale({ cols: 12, rows: 18 });
   // Sabit karelere yapi kuruluyor; yasak bolgeler ayri testte.
   clearBuildZones(room);
   room.stage = stage;

@@ -109,6 +109,11 @@ function isabetOrani(itemIds, { seed = 3, seconds = 40, type = "runner", speed =
   Math.random = () => { value = (value * 1664525 + 1013904223) >>> 0; return value / 4294967296; };
   try {
     const room = oda();
+    // Akis kaynak dugumlerinden bagimsiz: oda arena kurmuyor, dugumler yedek
+    // yerlesimde ve sayilari olcekle buyuyor (2026-12-05'ten beri 1x'te 14).
+    // Engel olunca kosucularin yolunu, yani olcumu degistiriyorlardi.
+    // Dugumlerin engel olmasi ayri testte (resource-node-terrain).
+    room.resourceNodesSolid = false;
     room.lastSnapshotBroadcastAt = Infinity;
     room.lastPerfBroadcastAt = Infinity;
     const tower = kur(room, "warrior-1");

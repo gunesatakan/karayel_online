@@ -1301,8 +1301,6 @@ function renderOnline(
             <div class="scale-picker__buttons">
               <button class="scale-chip ${selectedMapScale === 1 ? "is-active" : ""}" data-map-scale="1">1x</button>
               <button class="scale-chip ${selectedMapScale === 2 ? "is-active" : ""}" data-map-scale="2">2x</button>
-              <button class="scale-chip ${selectedMapScale === 3 ? "is-active" : ""}" data-map-scale="3">3x</button>
-              <button class="scale-chip ${selectedMapScale === 4 ? "is-active" : ""}" data-map-scale="4">4x</button>
             </div>
           </div>
           <p class="online-note">${t("menu.online.scaleNote")}</p>
@@ -2435,9 +2433,10 @@ function replaceTileKind(map: EditableMapData, from: MapTileKind, to: MapTileKin
   map.tiles = map.tiles.map((tile) => tile === from ? to : tile);
 }
 
+/** 1x ya da 2x; eski 3x ve 4x (2026-12-05'te kalkti) 2x'e iner. */
 function parseMapScale(value: string | undefined): MapScale {
   const scale = Number(value);
-  return scale === 2 || scale === 3 || scale === 4 ? scale : 1;
+  return scale === 2 || scale === 3 || scale === 4 ? 2 : 1;
 }
 
 function getMapCounts(map: EditableMapData) {

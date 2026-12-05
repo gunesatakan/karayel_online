@@ -27,7 +27,9 @@ function arena() {
   room.clients = [client];
   room.client = client;
   room.mapScale = 1;
-  room.configureArenaForScale();
+  // Sabit test arenasi: elle yazilan tepe ve cukur 12x18 icin (oyunun 1x'i
+  // artik 16x24). Olcu acikca veriliyor, arena oyunun kendi yolundan kuruluyor.
+  room.configureArenaForScale({ cols: COLS, rows: ROWS });
   clearBuildZones(room);
   room.stage = 3;
   room.wave = 8;

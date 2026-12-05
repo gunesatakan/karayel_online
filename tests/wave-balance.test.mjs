@@ -175,11 +175,17 @@ test("dalga canı hiçbir dalgada geriye gitmez", () => {
 });
 
 test("düşman sayısı harita ölçeği ve oyuncu sayısıyla çarpılır", () => {
-  assert.equal(getArenaWaveEnemyCount(1, 1, 1), 10);
-  assert.equal(getArenaWaveEnemyCount(1, 2, 1), 20);
-  assert.equal(getArenaWaveEnemyCount(1, 3, 1), 30);
+  // Carpan arenanin buyuklugu (`ARENA_SCALES`): haritalar 2026-12-05'te iki
+  // katina cikti; 1x eski 2x'in sayisini (x2), 2x eski 4x'inkini (x4) aliyor.
+  assert.equal(getWaveEnemyCount(1), 10);
+  assert.equal(getArenaWaveEnemyCount(1, 1, 1), 20);
+  assert.equal(getArenaWaveEnemyCount(1, 2, 1), 40);
+  // Eski 3x ve 4x 2x'e iniyor.
+  assert.equal(getArenaWaveEnemyCount(1, 3, 1), 40);
   assert.equal(getArenaWaveEnemyCount(1, 4, 1), 40);
-  assert.equal(getArenaWaveEnemyCount(1, 4, 4), 82);
+  // Co-op: her ek oyuncu icin +%35 (4 oyuncu: x2,05).
+  assert.equal(getArenaWaveEnemyCount(1, 1, 4), 41);
+  assert.equal(getArenaWaveEnemyCount(1, 2, 4), 82);
 });
 
 test("dalga ekonomisini ve rejenerasyon ölçeklemesini sabitler", () => {

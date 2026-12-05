@@ -66,7 +66,9 @@ function simulatorFreezeLayout() {
   room.mapScale = 1;
   room.stage = 1;
   room.resourceLayoutSeed = 1;
-  room.configureArenaForScale();
+  // Sabit test arenasi: simulatordeki 12x18 (oyunun 1x'i artik 16x24). Olcu
+  // acikca veriliyor, arena oyunun kendi yolundan kuruluyor.
+  room.configureArenaForScale({ cols: 12, rows: 18 });
   clearBuildZones(room);
   unlockCapacity(room);
   const size = getMapGridSize(room.activeMap);

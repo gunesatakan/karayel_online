@@ -1,29 +1,18 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import {
+  ARENA_SCALES,
   createOpenArenaMap,
   getMapGridSize,
   getMapOrigin,
   getMapWorldBounds,
 } from "../../packages/shared/src/map.ts";
 
-// Read dimensions from the real server; never execute or connect to MatchRoom.
-const source = readFileSync(
-  new URL("../../apps/server/src/rooms/MatchRoom.ts", import.meta.url),
-  "utf8",
-);
-const dimensions = source.match(
-  /const dimensions = \[([\s\S]*?)\]\[this\.mapScale - 1\]/,
-)?.[1];
-if (!dimensions)
-  throw new Error(
-    "Live arena dimensions could not be read; update the preview adapter explicitly.",
-  );
-const presets = [
-  ...dimensions.matchAll(/\{\s*cols:\s*(\d+),\s*rows:\s*(\d+)\s*\}/g),
-].map((match, index) => {
-  const map = createOpenArenaMap(Number(match[1]), Number(match[2]));
+// Arena sizes come from the shared table the server builds arenas from
+// (`ARENA_SCALES`, used by MatchRoom.configureArenaForScale).
+const presets = Object.entries(ARENA_SCALES).map(([scale, size]) => {
+  const map = createOpenArenaMap(size.cols, size.rows);
   return {
-    scale: index + 1,
+    scale: Number(scale),
     cols: map.cols,
     rows: map.rows,
     cellSize: getMapGridSize(map),
@@ -31,10 +20,10 @@ const presets = [
     bounds: getMapWorldBounds(map),
   };
 });
-if (presets.length !== 4) throw new Error("Expected four arena sizes.");
+if (presets.length === 0) throw new Error("No arena sizes in ARENA_SCALES.");
 const result =
   JSON.stringify(
-    { source: "MatchRoom.configureArenaForScale + shared/map.ts", presets },
+    { source: "shared/map.ts ARENA_SCALES (MatchRoom.configureArenaForScale)", presets },
     null,
     2,
   ) + "\n";

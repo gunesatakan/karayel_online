@@ -1,3 +1,4 @@
+import { getArenaSize } from "./map.js";
 import type { ResourceKind } from "./resource-economy.js";
 
 /**
@@ -41,17 +42,18 @@ export const MAP_RESOURCE_NODES: readonly MapResourceNodeDefinition[] = [
 /**
  * Haritanin olcusune gore dugumler.
  *
- * Dusman sayisi harita olcegiyle (1-4) dogrusal buyuyor
- * (`getArenaWaveEnemyCount`); dugumler eskiden her olcekte ayni yediydi ve
- * buyuk haritada ekonomi dusmanin gerisinde kaliyordu. Simdi olcek kadar
- * takim: 1. olcekte 7, 2.'de 14, 3.'te 21, 4.'te 28 dugum, her turden ayni
- * oranda. Ilk takim eski kimlikleri tasiyor ("crystal-1".."iron-1"); sonraki
+ * Dusman sayisi arena buyukluguyle dogrusal buyuyor (`getArenaWaveEnemyCount`);
+ * dugumler eskiden her olcekte ayni yediydi ve buyuk haritada ekonomi
+ * dusmanin gerisinde kaliyordu. Simdi buyukluk kadar takim (`getArenaSize`):
+ * 1x'te 2 takim (14 dugum), 2x'te 4 takim (28 dugum), her turden ayni oranda
+ * (haritalar 2026-12-05'te iki katina cikti; eski 1x'in tek takimi yok).
+ * Ilk takim eski kimlikleri tasiyor ("crystal-1".."iron-1"); sonraki
  * takimlar numarayi suruyor: enerji `crystal-4`.., muhimmat hammaddeleri
  * ayni tur sirasiyla `ammo-source-4` (barut), `-5` (mistik oz), `-6` (guc
  * kristali).., demir `iron-2`.. Kimlik sirasi turun kadro numarasi.
  */
 export function getMapResourceNodes(mapScale: number): readonly MapResourceNodeDefinition[] {
-  const sets = Math.max(1, Math.min(4, Math.round(Number.isFinite(mapScale) ? mapScale : 1)));
+  const sets = getArenaSize(Number.isFinite(mapScale) ? Math.round(mapScale) : 1);
   if (sets === 1) return MAP_RESOURCE_NODES;
   const cached = SCALED_RESOURCE_NODES.get(sets);
   if (cached) return cached;

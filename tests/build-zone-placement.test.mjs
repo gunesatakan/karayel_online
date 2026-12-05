@@ -58,7 +58,8 @@ function withoutZones(room, run) {
 const rejections = (fake) => fake.sent.filter((message) => message.type === "placement:rejected");
 
 test("her olcekte ve 1. asamada bolge var; tohum belirliyor, yeniden kurulum ayni bolgeyi veriyor", () => {
-  for (const scale of [1, 2, 3, 4]) {
+  // Iki olcek var (2026-12-05): 1x 16x24, 2x 24x36; eski 3x/4x 2x'in aynisi.
+  for (const scale of [1, 2]) {
     for (const stage of [1, 2]) {
       const room = arena(scale, 500 + scale, stage);
       assert.ok(room.buildZones, `${scale}x ${stage}. asama: bolge yok`);
@@ -79,7 +80,7 @@ test("her olcekte ve 1. asamada bolge var; tohum belirliyor, yeniden kurulum ayn
 });
 
 test("kaynak dugumleri bolgeye dusmuyor", () => {
-  for (const scale of [1, 2, 3, 4]) {
+  for (const scale of [1, 2]) {
     for (let seed = 0; seed < 25; seed += 1) {
       const room = arena(scale, seed);
       const lookup = lookupOf(room);
@@ -293,7 +294,8 @@ test("tel: bolgeler yalnizca tam statik goruntude; sonradan giren ve yeniden bag
     assert.equal(room.gameStarted, true);
 
     const expected = { cols: room.activeMap.cols, rows: room.activeMap.rows, cells: [...room.buildZones.cells] };
-    assert.deepEqual([expected.cols, expected.rows], [16, 24]);
+    // 2x arena (2026-12-05'ten beri eski 4x'in olcusu).
+    assert.deepEqual([expected.cols, expected.rows], [24, 36]);
     const fullA = requestFull(room, a);
     assert.deepEqual(fullA.buildZones, expected);
     assert.deepEqual(requestFull(room, b).buildZones, expected);
