@@ -13,6 +13,17 @@ import "./helpers/match-room-harness.mjs";
 import {
   BASE_MAX_HP,
   BASE_PROTOCOL,
+  BUG_BURROWER,
+  COUNTER_SURGE_KIND_TABLE,
+  COUNTER_SURGE_TRAVEL_CODES,
+  FOURTH_FOLD_JUMP,
+  createSpecialRandom,
+  decodeCounterSurgeTravel,
+  getCounterSurgeGeometry,
+  getCounterSurgeTravelAxis,
+  pickBurrowEmergenceToward,
+  pickFoldDestination,
+  planCounterSurges,
   getBaseCenter,
   getBaseEdgeMargin,
   getBaseRect,
@@ -415,4 +426,83 @@ test("kenar payi uslerin dikdortgeninde: 2x arenada 6 kare", async () => {
   assert.deepEqual(rect, { colMin: 6, colMax: 7, rowMin: 6, rowMax: 7 });
   assert.equal(getBaseEdgeMargin(24, 36), 6);
   assert.equal(getBaseEdgeMargin(16, 24), 4);
+});
+
+test("karsi atak us duzeninde dalganin acik kenarlarindan giriyor; capraz kenarin kosesinden; yukari yollar dogru", () => {
+  const inward = { 0: "down", 1: "left", 2: "up", 3: "right" };
+  const corners = { 0: ["downRight", "downLeft"], 1: ["downLeft", "upLeft"], 2: ["upRight", "upLeft"], 3: ["downRight", "upRight"] };
+  const cols = 16;
+  const rows = 24;
+  let seen = 0;
+  const travels = new Set();
+  for (let seed = 1; seed <= 300; seed += 1) {
+    const edges = getWaveEdges(seed, 4, 12);
+    const random = createSpecialRandom(seed, 12);
+    const plan = planCounterSurges({ stage: 4, wave: 12, spawnCount: 40, cols, rows, random, edges });
+    for (const surge of plan) {
+      seen += 1;
+      travels.add(surge.travel);
+      const route = COUNTER_SURGE_KIND_TABLE[surge.kind].route;
+      const allowed = route === "diagonal" ? edges.flatMap((edge) => corners[edge]) : edges.map((edge) => inward[edge]);
+      assert.ok(allowed.includes(surge.travel), `tohum ${seed}: ${surge.kind} ${surge.travel} acik kenarlardan (${edges}) degil`);
+      const axis = getCounterSurgeTravelAxis(surge.travel);
+      if (axis !== "diagonal") {
+        const across = axis === "rows" ? rows : cols;
+        assert.ok(surge.lane >= 0 && surge.lane + surge.width <= across, `tohum ${seed}: serit haritadan tasiyor`);
+      }
+    }
+  }
+  assert.ok(seen > 200, `${seen} serit`);
+  assert.ok(travels.has("up") && travels.has("left") && travels.has("right"), `yollar: ${[...travels]}`);
+
+  // Geometri: alttan yukari ve alt koselerden capraz.
+  const origin = { x: 10, y: 20 };
+  const grid = 34;
+  const up = getCounterSurgeGeometry("up", 3, 2, origin, grid, cols, rows);
+  assert.deepEqual([up.dirX, up.dirY, up.originY, up.length], [0, -1, origin.y + rows * grid, rows * grid]);
+  assert.equal(up.originX, origin.x + 3 * grid + grid);
+  const upRight = getCounterSurgeGeometry("upRight", 0, 3, origin, grid, cols, rows);
+  assert.ok(upRight.dirX > 0 && upRight.dirY < 0);
+  assert.equal(upRight.originX, origin.x);
+  assert.equal(upRight.originY, origin.y + rows * grid);
+  const upLeft = getCounterSurgeGeometry("upLeft", 0, 3, origin, grid, cols, rows);
+  assert.ok(upLeft.dirX < 0 && upLeft.dirY < 0);
+  assert.equal(upLeft.originX, origin.x + cols * grid);
+
+  // Tel kodlari: sekiz yol gidip donuyor; bilinmeyen kod eski serit (asagi).
+  for (const [travel, code] of Object.entries(COUNTER_SURGE_TRAVEL_CODES)) assert.equal(decodeCounterSurgeTravel(code), travel);
+  assert.equal(decodeCounterSurgeTravel(99), "down");
+});
+
+test("kazici us duzeninde ussune dogru kaziyor ve hicbir ussun dibinde cikmiyor; katlanma ussun dibine sicramiyor", () => {
+  const goal = { colMin: 7, colMax: 8, rowMin: 11, rowMax: 12 };
+  const other = { colMin: 2, colMax: 3, rowMin: 4, rowMax: 5 };
+  const distance = (rect, col, row) => Math.max(rect.colMin - col, 0, col - rect.colMax) + Math.max(rect.rowMin - row, 0, row - rect.rowMax);
+  for (const start of [{ col: 0, row: 0 }, { col: 15, row: 23 }, { col: 0, row: 12 }, { col: 15, row: 5 }, { col: 7, row: 1 }]) {
+    let seed = start.col * 31 + start.row + 1;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const cell = pickBurrowEmergenceToward({ col: start.col, row: start.row, goal, avoid: [goal, other], cols: 16, rows: 24, random, isFree: () => true });
+      assert.ok(cell, `${start.col},${start.row}: cikis yok`);
+      assert.ok(cell.col >= 1 && cell.col <= 14 && cell.row >= 1 && cell.row <= 22, "kenar payi");
+      assert.ok(distance(goal, cell.col, cell.row) > BUG_BURROWER.nexusClearRows, "ussun dibinde cikti");
+      assert.ok(distance(other, cell.col, cell.row) > BUG_BURROWER.nexusClearRows, "oteki ussun dibinde cikti");
+      if (distance(goal, start.col, start.row) > BUG_BURROWER.emergeMaxRows + 4) {
+        assert.ok(distance(goal, cell.col, cell.row) < distance(goal, start.col, start.row), `${start.col},${start.row}: usse yaklasmadi`);
+      }
+    }
+  }
+  // Katlanma: hedef ussun dibindeyse kisaltiyor; hic olmuyorsa yok.
+  const clear = (col, row) => distance(goal, col, row) > FOURTH_FOLD_JUMP.nexusClearRows;
+  const jump = pickFoldDestination({ col: 7, row: 6, dc: 0, dr: 1, cols: 16, rows: 24, isFree: () => true, crossesShield: () => false, isClear: clear });
+  assert.deepEqual(jump, { col: 7, row: 9 });
+  // (7,8)'den: 3 ve 2 hucre ussun icine/dibine dusuyor, 1 hucre (7,9) uygun: kisaltiyor.
+  const short = pickFoldDestination({ col: 7, row: 8, dc: 0, dr: 1, cols: 16, rows: 24, isFree: () => true, crossesShield: () => false, isClear: clear });
+  assert.deepEqual(short, { col: 7, row: 9 });
+  // (7,9)'dan: uc aday da ussun icinde ya da dibinde: sicrama yok.
+  const none = pickFoldDestination({ col: 7, row: 9, dc: 0, dr: 1, cols: 16, rows: 24, isFree: () => true, crossesShield: () => false, isClear: clear });
+  assert.equal(none, undefined, "ussun dibine sicradi");
 });

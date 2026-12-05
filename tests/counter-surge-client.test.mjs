@@ -112,11 +112,17 @@ test("çerçeve her çeşit ve yönde paylaşılan geometriyle bire bir; genişl
   assert.ok(Math.abs(end.x - (ORIGIN.x + W)) < 1e-6 && Math.abs(end.y - (ORIGIN.y + H)) < 1e-6);
 });
 
-test("çerçeve bozuk ya da çelişen telde güvenli: bilinmeyen çeşit band, yönsüz süpürme sağa, ustten çeşide yan yön yok", () => {
+test("çerçeve bozuk ya da çelişen telde güvenli: bilinmeyen çeşit band; çapraz ile çaprazsız karışmıyor; üs düzeninde perde yandan, süpürme üstten gelebiliyor", () => {
   assert.equal(band("band", { k: 42 }).kind, "band");
-  assert.equal(band("sweep", { d: undefined }).travel, "right");
-  assert.equal(band("band", { d: 1 }).travel, "down");
+  // Us duzeninde serit dalganin acik kenarindan giriyor: yon kodu ne diyorsa o.
+  assert.equal(band("sweep", { d: undefined }).travel, "down");
+  assert.equal(band("band", { d: 1 }).travel, "right");
+  assert.equal(band("band", { d: 5 }).travel, "up");
+  // Capraz olmayan cesit capraz yol alamaz, capraz cesit duz yol alamaz.
+  assert.equal(band("band", { d: 3 }).travel, "down");
+  assert.equal(band("sweep", { d: 6 }).travel, "right");
   assert.equal(band("slash", { d: 1 }).travel, "downRight");
+  assert.equal(band("slash", { d: 7 }).travel, "upLeft");
   const wide = band("wall", { col: 40, w: 99 });
   assert.ok(wide.baseX + wide.width <= ORIGIN.x + W + 1e-9, "serit haritadan tasti");
   const out = surgeVfx.createCounterSurgeBand();

@@ -71,6 +71,7 @@ import {
   getSoulDrawerMultipliers,
   hashRaceTraitSeed,
   pickBurrowEmergence,
+  pickBurrowEmergenceToward,
   pickFoldDestination,
   rollRaceTrait,
   type MekaShieldBlockMessage,
@@ -627,6 +628,7 @@ import {
   SURGE_BLOCK_MESSAGE_INTERVAL_MS,
   getAegisCrossMs,
   getCounterSurgeGeometry,
+  getCounterSurgeTravelAxis,
   getCounterSurgeKindDamageRatio,
   getSurgeBandSpan,
   getSurgeFrontCrossing,
@@ -1758,6 +1760,12 @@ type EnemyModel = {
   melisUndeadUntil: number;
   melisUndeadAttackCooldownMs: number;
   melisUndeadSourceTowerId: string;
+  /**
+   * Us duzeninde dirilen nisancinin yolu: sahibinin ussunun dibinden en yakin
+   * acik kenara (geriye yuruyor, `pathDistance` 0'da kenarda kayboluyor).
+   * Eski kuralda yok: nexustan dogum noktasina `activePaths` boyunca.
+   */
+  melisUndeadPath?: RuntimePath;
   melisUnderworldVulnerableUntil: number;
   melisUnderworldDamageTakenMultiplier: number;
   activeMarkId: string;
@@ -5802,7 +5810,9 @@ export class MatchRoom extends Room<MatchState> {
       champion: champion ? { replaced: champion.replaced, slot: champion.slot } : undefined,
       cols: this.activeMap.cols,
       rows: this.activeMap.rows,
-      random
+      random,
+      // Us duzeni: karsi atak dalganin acik kenarlarindan.
+      ...(this.isBaseMode() ? { edges: getWaveEdges(this.wavePatternSeed ?? 0, this.stage, wave) } : {})
     });
     this.specialRandom = random;
   }
@@ -11806,10 +11816,12 @@ export class MatchRoom extends Room<MatchState> {
     const map = this.activeMap;
     const width = Math.max(1, Math.floor(planned.width));
     const band = getCounterSurgeGeometry(planned.travel, planned.lane, width, getMapOrigin(map), getMapGridSize(map), map.cols, map.rows);
-    const route = spec.route;
-    // Caprazda indeks ana kosegene gore kaydirma (ceyrek hucre); geometri ayni sayiyi okuyor.
-    const col = route === "diagonal" ? clipCounterSurgeLane(planned.kind, map.cols, map.rows, planned.lane, width).lane
-      : Math.max(0, Math.min((route === "side" ? map.rows : map.cols) - width, Math.floor(planned.lane)));
+    // Serit ekseni yoldan: dikeyde sutun, yatayda satir (us duzeninde perde
+    // yandan da gelebiliyor). Caprazda indeks ana kosegene gore kaydirma
+    // (ceyrek hucre); geometri ayni sayiyi okuyor.
+    const axis = getCounterSurgeTravelAxis(planned.travel);
+    const col = axis === "diagonal" ? clipCounterSurgeLane(planned.kind, map.cols, map.rows, planned.lane, width).lane
+      : Math.max(0, Math.min((axis === "rows" ? map.rows : map.cols) - width, Math.floor(planned.lane)));
     const crossGameMs = spec.crossMs > 0 ? spec.crossMs : getAegisCrossMs(band.length, this.getAegisSpeed());
     const surge: CounterSurgeModel = {
       id: this.nextCounterSurgeId++,
@@ -12425,8 +12437,13 @@ export class MatchRoom extends Room<MatchState> {
   private updateBurrower(enemy: EnemyModel, state: RaceTraitState, now: number) {
     if (state.burrowPhase === 2) return false;
     if (state.burrowPhase === 0) {
-      const row = worldToGrid(enemy.x, enemy.y, this.activeMap).row;
-      if (row < BUG_BURROWER.digRow && now < state.spawnedAt + scaleGameDuration(BUG_BURROWER.digDelayMs)) return false;
+      const cell = worldToGrid(enemy.x, enemy.y, this.activeMap);
+      const row = cell.row;
+      // Ilk satira varinca (us duzeninde: dogdugu kenari terk edince) ya da sure dolunca.
+      const onSpawnEdge = this.isBaseMode()
+        ? cell.col <= 0 || cell.row <= 0 || cell.col >= this.activeMap.cols - 1 || cell.row >= this.activeMap.rows - 1
+        : row < BUG_BURROWER.digRow;
+      if (onSpawnEdge && now < state.spawnedAt + scaleGameDuration(BUG_BURROWER.digDelayMs)) return false;
       // Kazamadiysa (ileride yer yok) evre 2: normal yurumeye devam.
       return this.startBurrow(enemy, state, row, now);
     }
@@ -12447,9 +12464,30 @@ export class MatchRoom extends Room<MatchState> {
 
   private startBurrow(enemy: EnemyModel, state: RaceTraitState, row: number, now: number) {
     const map = this.activeMap;
-    const cell = pickBurrowEmergence({ row, cols: map.cols, rows: map.rows, random: state.random, isFree: (col, candidateRow) => this.isRaceLandingFree(col, candidateRow) });
+    const target = this.getEnemyTargetBase(enemy);
+    let cell: { col: number; row: number } | undefined;
+    if (target) {
+      // Us duzeni: ileri, ussune dogru; hicbir ayakta ussun dibinde cikmiyor.
+      const from = worldToGrid(enemy.x, enemy.y, map);
+      const goal = getBaseRect(target);
+      cell = pickBurrowEmergenceToward({
+        col: from.col,
+        row: from.row,
+        goal,
+        avoid: this.getLivingBases().map((base) => getBaseRect(base)),
+        cols: map.cols,
+        rows: map.rows,
+        random: state.random,
+        isFree: (col, candidateRow) => this.isRaceLandingFree(col, candidateRow)
+      });
+      // Usse yaklastirmayan cikis kazmaya degmez: normal yurumeye devam.
+      if (cell && getCellDistanceToRect(goal, cell.col, cell.row) >= getCellDistanceToRect(goal, from.col, from.row)) cell = undefined;
+    } else {
+      cell = pickBurrowEmergence({ row, cols: map.cols, rows: map.rows, random: state.random, isFree: (col, candidateRow) => this.isRaceLandingFree(col, candidateRow) });
+      if (cell && cell.row <= row) cell = undefined;
+    }
     // Ileride cikacak yer yoksa (kucuk harita, dolu tahta) hic kazmiyor.
-    if (!cell || cell.row <= row) {
+    if (!cell) {
       state.burrowPhase = 2;
       return false;
     }
@@ -12469,8 +12507,13 @@ export class MatchRoom extends Room<MatchState> {
     const map = this.activeMap;
     let cell = { col: state.emergeCol, row: state.emergeRow };
     if (!this.isRaceLandingFree(cell.col, cell.row)) {
-      const bounds = getBurrowEmergenceBounds(map.cols, map.rows);
-      cell = (bounds && findNearestFreeCell(cell.col, cell.row, bounds, (col, row) => this.isRaceLandingFree(col, row))) || cell;
+      // Us duzeninde butun harita (kenar payi icinde) ve ussun dibi haric.
+      const bounds = this.isBaseMode()
+        ? { minCol: BUG_BURROWER.edgeMarginCells, maxCol: map.cols - 1 - BUG_BURROWER.edgeMarginCells, minRow: BUG_BURROWER.edgeMarginCells, maxRow: map.rows - 1 - BUG_BURROWER.edgeMarginCells }
+        : getBurrowEmergenceBounds(map.cols, map.rows);
+      const clear = (col: number, row: number) => !this.isBaseMode()
+        || this.getLivingBases().every((base) => getCellDistanceToRect(getBaseRect(base), col, row) > BUG_BURROWER.nexusClearRows);
+      cell = (bounds && findNearestFreeCell(cell.col, cell.row, bounds, (col, row) => this.isRaceLandingFree(col, row) && clear(col, row))) || cell;
     }
     const point = gridToWorld(cell.col, cell.row, map);
     enemy.pathDistance += Math.hypot(point.x - enemy.x, point.y - enemy.y);
@@ -12504,7 +12547,14 @@ export class MatchRoom extends Room<MatchState> {
       if (now < state.foldAt - scaleGameDuration(FOURTH_FOLD_JUMP.warningMs)) return;
       const map = this.activeMap;
       const cell = worldToGrid(enemy.x, enemy.y, map);
-      const { dc, dr } = getFoldDirection(enemy.navigatorStep);
+      // Gezinme yonu; bilinmiyorsa eski kuralda asagi, us duzeninde ussune dogru.
+      const target = enemy.navigatorStep ? undefined : this.getEnemyTargetBase(enemy);
+      let { dc, dr } = getFoldDirection(enemy.navigatorStep);
+      if (target) {
+        const step = this.getGoalStep(target.goal, cell);
+        dc = step.col - cell.col;
+        dr = step.row - cell.row;
+      }
       const destination = pickFoldDestination({
         col: cell.col,
         row: cell.row,
@@ -12513,7 +12563,11 @@ export class MatchRoom extends Room<MatchState> {
         cols: map.cols,
         rows: map.rows,
         isFree: (col, row) => this.isRaceLandingFree(col, row),
-        crossesShield: (col, row) => this.isFoldLineShielded(enemy, col, row)
+        crossesShield: (col, row) => this.isFoldLineShielded(enemy, col, row),
+        ...(this.isBaseMode() ? {
+          isClear: (col: number, row: number) => this.getLivingBases()
+            .every((base) => getCellDistanceToRect(getBaseRect(base), col, row) > FOURTH_FOLD_JUMP.nexusClearRows)
+        } : {})
       });
       if (!destination) {
         state.foldAt += interval;
@@ -14376,6 +14430,8 @@ export class MatchRoom extends Room<MatchState> {
     if (!charges || !(charges[itemId] > 0)) return;
     const cell = worldToGrid(message.x, message.y, this.activeMap);
     if (!isInsideMap(this.activeMap, cell.col, cell.row) || getTile(this.activeMap, cell.col, cell.row) !== "road" || cell.row === 0 || cell.row === this.activeMap.rows - 1) return;
+    // Us duzeninde dort kenar da dogum yeri; ussun karesine de konmuyor.
+    if (this.isBaseMode() && (cell.col === 0 || cell.col === this.activeMap.cols - 1 || this.isCellInAnyBase(cell.col, cell.row))) return;
     // Bariyer bir yapi: kurulum yasak bolgeye konmuyor. Zift zemin etkisi,
     // yapi degil; bolgede de serilebiliyor.
     if (itemId === "bariyer" && this.getBuildZoneLookup().has(cell.col, cell.row)) {
@@ -21944,10 +22000,49 @@ export class MatchRoom extends Room<MatchState> {
     }
   }
 
+  /**
+   * Us duzeninde dirilen ordunun yolu: ussun dibinden en yakin acik kenara
+   * duz cizgi. Yol kenardan (0) usse (sonu) dogru tanimli; dirilen sondan
+   * geriye yuruyor, eski kuraldaki gibi.
+   */
+  private getMelisUndeadBasePath(ownerId: string): RuntimePath | undefined {
+    const base = this.getLivingBase(ownerId) ?? this.getLivingBases()[0];
+    if (!base) return undefined;
+    const gridSize = getMapGridSize(this.activeMap);
+    const centre = this.getBaseCenterWorld(base);
+    const bounds = this.getActiveWorldBounds();
+    const half = gridSize / 2;
+    const exits: Record<ArenaEdge, { x: number; y: number }> = {
+      0: { x: centre.x, y: bounds.top + half },
+      1: { x: bounds.right - half, y: centre.y },
+      2: { x: centre.x, y: bounds.bottom - half },
+      3: { x: bounds.left + half, y: centre.y }
+    };
+    let edge: ArenaEdge | undefined;
+    let best = Number.POSITIVE_INFINITY;
+    for (const candidate of this.getCurrentWaveEdges()) {
+      const point = exits[candidate];
+      const distance = Math.hypot(point.x - centre.x, point.y - centre.y);
+      if (distance < best) {
+        best = distance;
+        edge = candidate;
+      }
+    }
+    if (edge === undefined) return undefined;
+    const to = exits[edge];
+    const length = Math.hypot(to.x - centre.x, to.y - centre.y);
+    if (length < gridSize * 2) return undefined;
+    // Ussun dibinden (bir buvuk hucre disaridan) basliyor.
+    const start = { x: centre.x + (to.x - centre.x) / length * gridSize * 1.5, y: centre.y + (to.y - centre.y) / length * gridSize * 1.5 };
+    const segment = { from: to, to: start, length: Math.hypot(start.x - to.x, start.y - to.y) };
+    return { points: [to, start], segments: [segment], totalLength: segment.length };
+  }
+
   private spawnMelisUndeadShooter(tower: TowerModel, pathId: number, now: number) {
     const definition = getEnemyCombatDefinition("shooter");
     const race: EnemyRace = "fallen";
-    const path = this.activePaths[pathId] ?? this.activePaths[0];
+    const basePath = this.isBaseMode() ? this.getMelisUndeadBasePath(tower.ownerId) : undefined;
+    const path = basePath ?? this.activePaths[pathId] ?? this.activePaths[0];
     const pathDistance = Math.max(0, (path?.totalLength ?? totalPathLength) - 1);
     const point = getPointAlongRuntimePath(path, pathDistance);
     const waveScale = getWaveHpMultiplier(this.wave);
@@ -22017,6 +22112,7 @@ export class MatchRoom extends Room<MatchState> {
       activeMarkId: "",
       activeMarkAdd: 0,
       activeMarkUntil: 0,
+      ...(basePath ? { melisUndeadPath: basePath } : {}),
       pathId
     });
     this.broadcastEnemySpawn(this.enemies.get(id)!);
@@ -22058,7 +22154,7 @@ export class MatchRoom extends Room<MatchState> {
       this.enemies.delete(enemy.id);
       return;
     }
-    const point = getPointAlongRuntimePath(this.activePaths[enemy.pathId] ?? this.activePaths[0], enemy.pathDistance);
+    const point = getPointAlongRuntimePath(enemy.melisUndeadPath ?? this.activePaths[enemy.pathId] ?? this.activePaths[0], enemy.pathDistance);
     enemy.x = point.x;
     enemy.y = point.y;
     this.syncEnemyBody(enemy);
@@ -22256,9 +22352,10 @@ export class MatchRoom extends Room<MatchState> {
     const waveAirMode = normalAirMode === "all" && getHarvesterRaidCount(this.wave) > 0 ? "mixed" : normalAirMode;
     // Us duzeninde takimin cani uslerin toplami (eski istemcinin HUD'u bunu
     // okuyor); her ussun kendi cani `bases`ta. Acik kenarlar kurulumda
-    // siradaki, dalgada suregiden dalganin.
+    // siradaki, dalgada suregiden dalganin; arena kurulur kurulmaz telde:
+    // oyuncu ussunu secerken ilk dalganin kenarini goruyor.
     const teamHealth = this.getTeamHealthTotals();
-    const waveEdges = this.isBaseMode() ? this.getCurrentWaveEdges() : undefined;
+    const waveEdges = this.arenaBuilt || this.isBaseMode() ? this.getCurrentWaveEdges() : undefined;
     const newWaveEdges = waveEdges ? getNewWaveEdges(this.wavePatternSeed ?? 0, this.stage, this.wave) : [];
     // Hava uyarisi yalnizca kurulumda: oyuncunun kule kurup esya takarak
     // cevap verebildigi tek an o. Kurulumda `this.wave` siradaki dalga.

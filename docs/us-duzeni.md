@@ -1,0 +1,52 @@
+# Üs düzeni
+
+2026-12-06'dan beri oyunun temel akışı: oyuncu gezegene iniyor ve maç başında kendi üssünü kuruyor; düşmanlar haritanın dört kenarından gelip o üssü yok etmeye çalışıyor. Eskiden düşmanlar üst satırdan doğup alt satıra (nexus satırı) yürüyordu.
+
+Kuralların saf parçası `packages/shared/src/base/index.ts`, oda tarafı `apps/server/src/rooms/MatchRoom.ts` (`placeBase`, `ensurePlayerBase`, `destroyBase`, `getEnemyTargetBase`, `findReachedBase`).
+
+## Kurallar
+
+- **Her oyuncunun kendi üssü var.** Çok oyunculuda ortak üs yok; her üssün kendi canı (`BASE_MAX_HP` = 100).
+- **Üs 2×2 kare.** Dokunulan nokta en yakın ızgara köşesine oturuyor, üs o köşeyi ortalıyor (2×2 kulelerle aynı kural).
+- **Nereye:** kenarlara en az `getBaseEdgeMargin` kare uzakta (kısa kenarın dörtte biri: 1x arenada 4, 2x arenada 6). Kaynak düğümünün, yasak bölgenin, yapının ve başka bir üssün üstüne kurulamıyor; iki üs arasında en az bir boş kare kalmalı.
+- **İlk dalgaya kadar taşınabiliyor**, sonra kilitleniyor (`base:rejected` `locked`).
+- **Kenar planı:** 1–4. dalga tek kenar, 5–9. dalga iki, 10–14. dalga üç, 15'ten sonra dört kenar açık. Sıra oda tohumundan (`getStageEdgeOrder`); açılan kenar kapanmıyor, her dalga en fazla bir kenar ekliyor. Kurulumda sıradaki dalganın kenarları telde (`team.edges`, yeni açılan `team.newEdges`).
+- **Doğum:** normal ve şampiyon doğumlar açık kenarlara sırayla dağılıyor; dalga paterninin giriş kuralı (şerit, kanat) her kenarın kendi uzunluğuna uygulanıyor. Avcı, ısıtıcı ve bombacı açık kenarlardan; enerji yiyici dört kenarın herhangi birinden (beklenmedik yönden gelmesi onun işi). Hasatçı akını açık kenarlara sırayla.
+- **Hedef:** her düşman doğduğu yere en yakın ayakta üsse yürüyor ve doğarken ona bakıyor. Üssü düşerse ayakta kalan en yakın üsse dönüyor.
+- **Sızıntı:** düşmanın merkezi ayakta bir üssün içine girince (hedefi olmasa da) eskiden nexusa vardığı gibi çarpıp kayboluyor ve o üssün canından payını alıyor. Nexus kalkanı önce üssün sahibininkini, yoksa bir takım arkadaşınınkini harcıyor.
+- **Eleme:** canı biten üs düşüyor (`base:destroyed`), sahibi eleniyor: maç komutları işlemiyor (yalnızca `tower:stats`, `tower:preview`), kart ve hazırlık beklenmiyor, kuleleri yerinde kalıp ateş ediyor. Bütün üsler düşünce yenilgi. Öğreticide üs düşmüyor (taban `TUTORIAL_NEXUS_FLOOR`).
+- **Can etkileri kullananın üssüne:** Kan Bankası, Riskli Yatırım, tamirci nöbeti, AttackLord tamir dronları, şifacı becerisi ve ultisi, `nexus:mend`.
+- **İşçiler ve operatör bedeni** üssün dibinden çıkıyor; arenada ekip üsle birlikte iniyor (üssü olmayan oyuncunun işçisi yok).
+- **"İlk" hedefleme** üsse yakınlıkla (`getEnemyProgress`): düşmanlar dört kenardan geldiği için yürünen yol yakınlığı söylemiyor.
+
+## Yön bulma
+
+Düşman haritayı bilmiyor (`packages/shared/src/navigation`). Serbest yürüyüşte üssüne doğru gidiyor; iki eksende de uzaksa ve köşe kesilmiyorsa çapraz adım atıyor (merdiven zikzakı yok). Önüne bir şey çıkınca duvarı tutup dolaşıyor. Duvar turu eski kuralın turun ekseninde döndürülmüş hâli: eksen ilk temastaki yön; yana kaymak serbest, eksenin tersi en geride; düşman eksende takıldığı çizginin ötesine geçebildiği an duvarı bırakıyor. Dört tur üst üste yeni bir en iyi giriş olmadan geçerse kesin kurala geçiyor: duvarı yalnızca girişinden daha yakına bırakıyor ve saf el kuralıyla engele yapışık dolaşıyor. Kapalı bir halkada bu, halkayı dolaşıp yanındaki yapıyı kırmak demek.
+
+Kapalı çıkış hafızası hedef üs başına (`getSealedCellKey`), çıkmaz sokak hafızası ortak; üslerin kareleri hiçbir zaman çıkmaz sokak sayılmıyor. "Ana kapı kaydı" uyarısı (`flow:shift`) açık kenarlardan üsse yürüyüşle ve boş haritadaki doğal huniden farkla bulunuyor.
+
+## Irk becerileri ve karşı ataklar
+
+- **Kazıcı:** doğduğu kenarı terk edince (ya da 1,5 sn sonra) kazıyor; üssüne doğru 4–7 kare ileride, yola dik en fazla iki kare sapmayla çıkıyor; hiçbir ayakta üssün `nexusClearRows` kare yakınında çıkmıyor (`pickBurrowEmergenceToward`). Üsse yaklaştırmayan çıkış kazılmıyor.
+- **Katlanma:** gezinme yönünde (bilinmiyorsa üssüne doğru) sıçrıyor; üssün dibine sıçramıyor.
+- **Dirilen nişancı (Melis):** sahibinin üssünün dibinden en yakın açık kenara yürüyor.
+- **Karşı atak şeritleri:** dalganın açık kenarlarından birinden giriyor ve o kenardan içeri ilerliyor (`up`, alttan yukarı dahil); çapraz şerit o kenarın bir köşesinden karşı köşeye. Tel kodları `up` 5, `upRight` 6, `upLeft` 7.
+
+## Protokol
+
+- Katılım seçeneği `bases: BASE_PROTOCOL`. Bildirmeyen eski istemcinin üssünü sunucu maç başlarken kuruyor (ortaya en yakın uygun yer). Üssünü kurmadan hazır diyen oyuncunun üssünü de sunucu kuruyor; dalga üssüz başlamıyor.
+- `base:place {x, y}` (dünya noktası) → kurar ya da taşır; ret `base:rejected {reason}`: `outside`, `edge`, `blocked`, `base`, `locked`.
+- Telde `bases?: BaseSnapshot[]` (`ownerId`, `col`, `row`, `hp`, `maxHp`, `destroyed?`) her karede tam; `team.health/maxHealth` üslerin toplamı (eski istemcinin HUD'u).
+- Rekor anahtarı `base@2` / `base@4` (`getRunMapKey`); eski `arena@` rekorları silinmedi, yeni koşularla yarışmıyor.
+
+## Eski kural
+
+Hiç üs yokken (test düzeneğinin eski haritası, `createRoom`) oda eski kuralla oynuyor: düşmanlar üst satırdan doğup alt satıra yürüyor, sızıntı takımın tek canından. Yön bulucunun hedefi verilmezse eski "aşağı" kuralı birebir; eski testler bu yüzden değişmeden geçiyor. Sunucunun kendi kurduğu üs yalnızca arenada (`arenaBuilt`).
+
+## Açık işler
+
+- Kaynak düğümü ve yasak bölge yerleşimi hâlâ eski "alt taraf" adaletine göre (`resource-layout.ts`, `build-zones.ts`); üs düzenine göre dengelenebilir.
+- Bot simülatörünün yerleşim planı (`tools/sim/layout.mjs`) yukarıdan aşağı huni kuruyor; üssün çevresine halka kuran bir plana çevrilmeli. Botların üssünü bugün sunucu kuruyor.
+- Zeynep'in sütun ultisi dikey; yandan gelen düşmana daha az isabet ediyor.
+
+Testler: `tests/player-base.test.mjs`, `tests/blind-navigation-goal.test.mjs`.

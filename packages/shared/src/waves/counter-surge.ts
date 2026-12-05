@@ -1,4 +1,5 @@
 import { getSurgeBandSpan, getVerticalSurgeBand, projectOntoSurgeBand, type SurgeBandGeometry } from "./surge-absorption.js";
+import type { ArenaEdge } from "../base/index.js";
 
 /**
  * Karsi atak cesitleri: tablo, dalga plani, yon geometrisi ve tel kodlari.
@@ -20,8 +21,29 @@ export const COUNTER_SURGE_KINDS: readonly CounterSurgeKind[] = ["band", "lance"
  * Yol yonu: `down` ust kenardan asagi; `right` sol kenardan saga, `left` sag
  * kenardan sola; `downRight` sol ust koseden sag alt koseye, `downLeft` sag
  * ust koseden sol alt koseye (on cizgi yola dik).
+ *
+ * Us duzeninde dusmanlar dort kenardan geliyor ve serit de dalganin acik
+ * kenarlarindan biri: `up` alt kenardan yukari, `upRight` sol alt koseden
+ * sag ust koseye, `upLeft` sag alt koseden sol ust koseye.
  */
-export type CounterSurgeTravel = "down" | "right" | "left" | "downRight" | "downLeft";
+export type CounterSurgeTravel = "down" | "right" | "left" | "downRight" | "downLeft" | "up" | "upRight" | "upLeft";
+
+/** Yolun serit ekseni: dikey yolda serit sutun, yatayda satir, caprazda kaydirma. */
+export function getCounterSurgeTravelAxis(travel: CounterSurgeTravel): "cols" | "rows" | "diagonal" {
+  if (travel === "down" || travel === "up") return "cols";
+  if (travel === "left" || travel === "right") return "rows";
+  return "diagonal";
+}
+
+/** Us duzeni: kenardan iceri yol. */
+const EDGE_TRAVEL: Readonly<Record<ArenaEdge, CounterSurgeTravel>> = { 0: "down", 1: "left", 2: "up", 3: "right" };
+/** Us duzeni: kenarin iki kosesinden karsi koseye capraz yollar. */
+const EDGE_DIAGONALS: Readonly<Record<ArenaEdge, readonly [CounterSurgeTravel, CounterSurgeTravel]>> = {
+  0: ["downRight", "downLeft"],
+  1: ["downLeft", "upLeft"],
+  2: ["upRight", "upLeft"],
+  3: ["downRight", "upRight"]
+};
 
 export type CounterSurgeKindSpec = {
   /** Yon ailesi: ustten, yandan (zarla taraf) ya da caprazdan (zarla kose). */
@@ -246,7 +268,46 @@ export type CounterSurgePlanInput = {
   cols: number;
   rows: number;
   random: () => number;
+  /**
+   * Us duzeni: dalganin acik kenarlari. Verilirse serit bunlardan birinden
+   * giriyor (cesidin yolu ne olursa olsun kenardan iceri; capraz cesit o
+   * kenarin bir kosesinden) ve serit hattinin araligi butun eksen. Yoksa
+   * eski plan, zar sirasi dahil birebir.
+   */
+  edges?: readonly ArenaEdge[];
 };
+
+/** Us duzeni: eksene gore genislik (perde ve siper kucuk haritada yariya kirpiliyor). */
+function getAxisWidthCells(kind: CounterSurgeKind, axis: "cols" | "rows" | "diagonal", cols: number, rows: number) {
+  const spec = COUNTER_SURGE_KIND_TABLE[kind];
+  if (axis === "diagonal") return Math.max(1, Math.min(spec.widthCells, cols, rows));
+  const across = axis === "rows" ? rows : cols;
+  const limit = spec.halfMapClamp ? Math.max(1, Math.floor(across / 2)) : across;
+  return Math.max(1, Math.min(spec.widthCells, limit));
+}
+
+/** Us duzeni: eksendeki adil serit araligi (kenara tasan baslangic kirpiliyor) ve kirpma. */
+function getAxisLaneRange(axis: "cols" | "rows" | "diagonal", cols: number, rows: number, width: number) {
+  if (axis === "diagonal") {
+    const limit = getCounterSurgeDiagonalOffsetLimit(cols, rows, width);
+    return { min: -limit, max: limit };
+  }
+  const across = axis === "rows" ? rows : cols;
+  return { min: -(Math.max(1, Math.floor(width)) - 1), max: across - 1 };
+}
+
+function clipAxisLane(axis: "cols" | "rows" | "diagonal", cols: number, rows: number, start: number, width: number) {
+  const w = Math.max(1, Math.floor(width));
+  if (axis === "diagonal") {
+    const limit = getCounterSurgeDiagonalOffsetLimit(cols, rows, w);
+    return { lane: Math.max(-limit, Math.min(limit, quantizeDiagonalOffset(start))), width: w };
+  }
+  const across = axis === "rows" ? rows : cols;
+  const from = Math.max(0, Math.floor(start));
+  const to = Math.min(across - 1, Math.floor(start) + w - 1);
+  if (to < from) return { lane: Math.max(0, Math.min(across - 1, Math.floor(start))), width: 1 };
+  return { lane: from, width: to - from + 1 };
+}
 
 function pickWeighted(pool: readonly CounterSurgeKind[], random: () => number) {
   const total = pool.reduce((sum, kind) => sum + COUNTER_SURGE_KIND_TABLE[kind].weight, 0);
@@ -266,7 +327,8 @@ function pickTravel(kind: CounterSurgeKind, roll: number): CounterSurgeTravel {
 }
 
 const OPPOSITE_TRAVEL: Readonly<Record<CounterSurgeTravel, CounterSurgeTravel>> = {
-  down: "down", right: "left", left: "right", downRight: "downLeft", downLeft: "downRight"
+  down: "down", right: "left", left: "right", downRight: "downLeft", downLeft: "downRight",
+  up: "up", upRight: "upLeft", upLeft: "upRight"
 };
 
 /**
@@ -299,16 +361,26 @@ export function planCounterSurges(input: CounterSurgePlanInput): PlannedCounterS
     if (pool.length === 0) break;
     const kind = pickWeighted(pool, random);
     const travelRoll = random();
-    const travel = first && first.kind === kind ? OPPOSITE_TRAVEL[first.travel] : pickTravel(kind, travelRoll);
-    const fullWidth = getCounterSurgeWidthCells(kind, cols, rows);
-    const range = getCounterSurgeLaneRange(kind, cols, rows, fullWidth);
+    const edges = input.edges && input.edges.length > 0 ? input.edges : undefined;
+    let travel: CounterSurgeTravel;
+    if (edges) {
+      // Us duzeni: ayni zar kenari ve (caprazda) kosesini seciyor.
+      const scaled = travelRoll * edges.length;
+      const edge = edges[Math.min(edges.length - 1, Math.floor(scaled))];
+      travel = COUNTER_SURGE_KIND_TABLE[kind].route === "diagonal" ? EDGE_DIAGONALS[edge][scaled % 1 < 0.5 ? 0 : 1] : EDGE_TRAVEL[edge];
+    } else {
+      travel = first && first.kind === kind ? OPPOSITE_TRAVEL[first.travel] : pickTravel(kind, travelRoll);
+    }
+    const axis = getCounterSurgeTravelAxis(travel);
+    const fullWidth = edges ? getAxisWidthCells(kind, axis, cols, rows) : getCounterSurgeWidthCells(kind, cols, rows);
+    const range = edges ? getAxisLaneRange(axis, cols, rows, fullWidth) : getCounterSurgeLaneRange(kind, cols, rows, fullWidth);
     // Adil serit: kenara tasan baslangic kirpiliyor (bkz. `getCounterSurgeLaneRange`).
     // Caprazda kaydirma surekli (ceyrek hucreye yuvarli), digerlerinde tam sayi baslangic.
     const laneRoll = random();
-    const start = COUNTER_SURGE_KIND_TABLE[kind].route === "diagonal"
+    const start = axis === "diagonal"
       ? range.min + laneRoll * (range.max - range.min)
       : range.min + Math.floor(laneRoll * (range.max - range.min + 1));
-    const clipped = clipCounterSurgeLane(kind, cols, rows, start, fullWidth);
+    const clipped = edges ? clipAxisLane(axis, cols, rows, start, fullWidth) : clipCounterSurgeLane(kind, cols, rows, start, fullWidth);
     const lane = clipped.lane;
     const width = clipped.width;
     const [minShare, spanShare] = count === 1
@@ -357,17 +429,31 @@ export function getCounterSurgeGeometry(
     band.width = width;
     return band;
   }
-  if (travel === "downRight" || travel === "downLeft") {
+  if (travel === "downRight" || travel === "downLeft" || travel === "upRight" || travel === "upLeft") {
     const length = Math.hypot(mapWidth, mapHeight);
-    band.dirX = (travel === "downRight" ? mapWidth : -mapWidth) / length;
-    band.dirY = mapHeight / length;
+    const rightward = travel === "downRight" || travel === "upRight";
+    const downward = travel === "downRight" || travel === "downLeft";
+    band.dirX = (rightward ? mapWidth : -mapWidth) / length;
+    band.dirY = (downward ? mapHeight : -mapHeight) / length;
     // Kaydirma genislik ekseninde (dirY, -dirX): orta hat ana kosegene paralel
     // kayiyor, on cizgi ayni (haritanin yol eksenindeki izdusumu degismiyor).
     const limit = getCounterSurgeDiagonalOffsetLimit(c, r, widthCells);
     const offset = Number.isFinite(lane) ? Math.max(-limit, Math.min(limit, quantizeDiagonalOffset(lane))) * gridSize : 0;
-    band.originX = (travel === "downRight" ? origin.x : origin.x + mapWidth) + band.dirY * offset;
-    band.originY = origin.y - band.dirX * offset;
+    band.originX = (rightward ? origin.x : origin.x + mapWidth) + band.dirY * offset;
+    band.originY = (downward ? origin.y : origin.y + mapHeight) - band.dirX * offset;
     band.length = length;
+    band.width = width;
+    return band;
+  }
+  if (travel === "up") {
+    // Alt kenardan yukari: ustten gelen seridin aynasi.
+    const span = Math.max(1, Math.floor(widthCells));
+    const col = Math.max(0, Math.min(c - span, Math.floor(lane)));
+    band.originX = origin.x + col * gridSize + width / 2;
+    band.originY = origin.y + mapHeight;
+    band.dirX = 0;
+    band.dirY = -1;
+    band.length = mapHeight;
     band.width = width;
     return band;
   }
@@ -486,10 +572,10 @@ export function getAegisPostOutline(gridSize: number): number[] {
 /** Cesidin tel kodu (`k`): `band` 0 ve telde yazilmiyor (eski kayit = bugunku serit). */
 export const COUNTER_SURGE_KIND_CODES: Readonly<Record<CounterSurgeKind, number>> = { band: 0, lance: 1, wall: 2, sweep: 3, slash: 4, aegis: 5 };
 /** Yonun tel kodu (`d`): `down` 0 ve telde yazilmiyor. */
-export const COUNTER_SURGE_TRAVEL_CODES: Readonly<Record<CounterSurgeTravel, number>> = { down: 0, right: 1, left: 2, downRight: 3, downLeft: 4 };
+export const COUNTER_SURGE_TRAVEL_CODES: Readonly<Record<CounterSurgeTravel, number>> = { down: 0, right: 1, left: 2, downRight: 3, downLeft: 4, up: 5, upRight: 6, upLeft: 7 };
 
 const KIND_BY_CODE: readonly CounterSurgeKind[] = ["band", "lance", "wall", "sweep", "slash", "aegis"];
-const TRAVEL_BY_CODE: readonly CounterSurgeTravel[] = ["down", "right", "left", "downRight", "downLeft"];
+const TRAVEL_BY_CODE: readonly CounterSurgeTravel[] = ["down", "right", "left", "downRight", "downLeft", "up", "upRight", "upLeft"];
 
 /** Tel kodundan cesit; bilinmeyen ya da eksik kod bugunku serit (`band`). Tahsis yok. */
 export function decodeCounterSurgeKind(code: unknown): CounterSurgeKind {

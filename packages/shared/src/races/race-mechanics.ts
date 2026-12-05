@@ -254,6 +254,51 @@ export function pickBurrowEmergence(input: {
 }
 
 /**
+ * Us duzeninde kazicinin cikis hucresi.
+ *
+ * "Ileri" artik asagi degil, dusmanin yuruyecegi ussun ortasina dogru: kazdigi
+ * hucreden o yonde 4-7 hucre (zar), yola dik zarla en fazla iki hucre yana
+ * sapiyor. Kenarlardan payi kadar iceride; hicbir ayakta ussun
+ * `nexusClearRows` hucre yakininda cikmiyor (eski kuraldaki "nexus satirina
+ * yakin degil"in karsiligi). Hucre doluysa en yakin uygun bos hucre; hic
+ * yoksa `undefined`. Zar iki kez cekiliyor (eskisi gibi).
+ */
+export function pickBurrowEmergenceToward(input: {
+  col: number;
+  row: number;
+  /** Ussun dikdortgeni (dahil). */
+  goal: { colMin: number; colMax: number; rowMin: number; rowMax: number };
+  /** Yakinina cikilmayan usler (ayakta olanlar). */
+  avoid: readonly { colMin: number; colMax: number; rowMin: number; rowMax: number }[];
+  cols: number;
+  rows: number;
+  random: () => number;
+  isFree: (col: number, row: number) => boolean;
+}): RaceGridCell | undefined {
+  const margin = BUG_BURROWER.edgeMarginCells;
+  const bounds = { minCol: margin, maxCol: Math.floor(input.cols) - 1 - margin, minRow: margin, maxRow: Math.floor(input.rows) - 1 - margin };
+  if (bounds.maxCol < bounds.minCol || bounds.maxRow < bounds.minRow) return undefined;
+  const span = BUG_BURROWER.emergeMaxRows - BUG_BURROWER.emergeMinRows + 1;
+  const forward = BUG_BURROWER.emergeMinRows + Math.min(span - 1, Math.floor(input.random() * span));
+  const lateral = (input.random() * 2 - 1) * 2;
+  const centreCol = (input.goal.colMin + input.goal.colMax) / 2;
+  const centreRow = (input.goal.rowMin + input.goal.rowMax) / 2;
+  const dx = centreCol - input.col;
+  const dy = centreRow - input.row;
+  const length = Math.hypot(dx, dy) || 1;
+  const ux = dx / length;
+  const uy = dy / length;
+  const col = Math.max(bounds.minCol, Math.min(bounds.maxCol, Math.round(input.col + ux * forward - uy * lateral)));
+  const row = Math.max(bounds.minRow, Math.min(bounds.maxRow, Math.round(input.row + uy * forward + ux * lateral)));
+  const clear = (c: number, r: number) => input.avoid.every((rect) => {
+    const ddx = c < rect.colMin ? rect.colMin - c : c > rect.colMax ? c - rect.colMax : 0;
+    const ddy = r < rect.rowMin ? rect.rowMin - r : r > rect.rowMax ? r - rect.rowMax : 0;
+    return ddx + ddy > BUG_BURROWER.nexusClearRows;
+  });
+  return findNearestFreeCell(col, row, bounds, (c, r) => input.isFree(c, r) && clear(c, r));
+}
+
+/**
  * Sinirlar icinde en yakin bos hucre: once kendisi, sonra halka halka
  * (Chebyshev), halkada oklid mesafesine gore; esitlikte satir, sonra sutun
  * sirasi (belirlenimli).
@@ -355,8 +400,14 @@ export function pickFoldDestination(input: {
   rows: number;
   isFree: (col: number, row: number) => boolean;
   crossesShield: (toCol: number, toRow: number) => boolean;
+  /**
+   * Us duzeni: hedefin uygun mu (ayakta bir usse `nexusClearRows`dan yakin
+   * degil). Verilirse eski kuralin "nexus satirina yakin degil" siniri yerine
+   * bu soruluyor.
+   */
+  isClear?: (col: number, row: number) => boolean;
 }): RaceGridCell | undefined {
-  const maxRow = Math.floor(input.rows) - 1 - (FOURTH_FOLD_JUMP.nexusClearRows + 1);
+  const maxRow = input.isClear ? Math.floor(input.rows) - 1 : Math.floor(input.rows) - 1 - (FOURTH_FOLD_JUMP.nexusClearRows + 1);
   const full = { col: input.col + input.dc * FOURTH_FOLD_JUMP.distanceCells, row: input.row + input.dr * FOURTH_FOLD_JUMP.distanceCells };
   if (input.crossesShield(full.col, full.row)) return undefined;
   for (let distance = FOURTH_FOLD_JUMP.distanceCells; distance >= 1; distance -= 1) {
@@ -364,6 +415,7 @@ export function pickFoldDestination(input: {
     const row = input.row + input.dr * distance;
     if (col < 0 || col >= input.cols || row < 0 || row > maxRow) continue;
     if (!input.isFree(col, row)) continue;
+    if (input.isClear && !input.isClear(col, row)) continue;
     return { col, row };
   }
   return undefined;

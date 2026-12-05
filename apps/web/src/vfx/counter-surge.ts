@@ -7,6 +7,7 @@ import {
   decodeCounterSurgeTravel,
   decodeSurgeCuts,
   getCounterSurgeGeometry,
+  getCounterSurgeTravelAxis,
   getSurgeFrontSegments,
   type CounterSurgeBlockMessage,
   type CounterSurgeKind,
@@ -192,12 +193,19 @@ function getBandEnterAlong(band: CounterSurgeBand, a: number) {
   return t0;
 }
 
-/** Cesidin yolu ile tel yonunun uyumu: bozuk ya da celisen yon cesidin varsayilanina doner. */
+/**
+ * Cesidin yolu ile tel yonunun uyumu: celisen yon cesidin varsayilanina
+ * doner. Us duzeninde serit dalganin acik kenarindan giriyor: ustten gelen
+ * cesit (perde, mizrak, duvar, siper) yandan ve alttan da gelebiliyor,
+ * yandan gelen de ustten/alttan. Yalnizca capraz ile capraz olmayan
+ * karismiyor.
+ */
 function resolveTravel(kind: CounterSurgeKind, travel: CounterSurgeTravel): CounterSurgeTravel {
   const route = COUNTER_SURGE_KIND_TABLE[kind].route;
-  if (route === "side") return travel === "left" || travel === "right" ? travel : "right";
-  if (route === "diagonal") return travel === "downRight" || travel === "downLeft" ? travel : "downRight";
-  return "down";
+  const diagonal = getCounterSurgeTravelAxis(travel) === "diagonal";
+  if (route === "diagonal") return diagonal ? travel : "downRight";
+  if (diagonal) return route === "side" ? "right" : "down";
+  return travel;
 }
 
 /**
@@ -217,8 +225,8 @@ export function getCounterSurgeBand(
   const mapRows = Math.max(1, Math.floor(rows));
   const kind = decodeCounterSurgeKind(surge.k);
   const travel = resolveTravel(kind, decodeCounterSurgeTravel(surge.d));
-  const route = COUNTER_SURGE_KIND_TABLE[kind].route;
-  const limit = route === "side" ? mapRows : route === "diagonal" ? Math.min(mapCols, mapRows) : mapCols;
+  const axis = getCounterSurgeTravelAxis(travel);
+  const limit = axis === "rows" ? mapRows : axis === "diagonal" ? Math.min(mapCols, mapRows) : mapCols;
   const cells = Math.max(1, Math.min(limit, Math.floor(Number.isFinite(surge.w) ? surge.w : 1)));
   const geometry = getCounterSurgeGeometry(travel, Number.isFinite(surge.col) ? surge.col : 0, cells, origin, gridSize, mapCols, mapRows, GEOMETRY);
   const warn = surge.warn === true;
@@ -713,13 +721,18 @@ function drawTelegraph(
     bandLine(edge, band, band.width / 2, entry, band.width / 2, end);
   }
   if (band.diagonal && band.enter < gridSize * 0.5) {
-    // Kalkis kosesi: haritanin iki kenarinda koseli ayrac (yalnizca koseden giren serit).
-    const cornerX = band.travel === "downRight" ? band.minX : band.maxX;
-    const sign = band.travel === "downRight" ? 1 : -1;
+    // Kalkis kosesi: haritanin iki kenarinda koseli ayrac (yalnizca koseden giren
+    // serit). Us duzeninde alt koselerden de giriyor.
+    const rightward = band.travel === "downRight" || band.travel === "upRight";
+    const downward = band.travel === "downRight" || band.travel === "downLeft";
+    const cornerX = rightward ? band.minX : band.maxX;
+    const cornerY = downward ? band.minY : band.maxY;
+    const signX = rightward ? 1 : -1;
+    const signY = downward ? 1 : -1;
     const arm = gridSize * 2.2;
     edge.lineStyle(3, style.edge, 0.85 * pulse);
-    edge.lineBetween(cornerX, band.minY + 1.5, cornerX + sign * arm, band.minY + 1.5);
-    edge.lineBetween(cornerX + sign * 1.5, band.minY, cornerX + sign * 1.5, band.minY + arm);
+    edge.lineBetween(cornerX, cornerY + signY * 1.5, cornerX + signX * arm, cornerY + signY * 1.5);
+    edge.lineBetween(cornerX + signX * 1.5, cornerY, cornerX + signX * 1.5, cornerY + signY * arm);
   }
   // Sivri oklar: iki sira, yol yonune bakiyor; sirayla yaniyor (yuruyen ok).
   const arm = gridSize * 0.28;

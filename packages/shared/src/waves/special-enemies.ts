@@ -356,6 +356,8 @@ export type WaveSpecialPlanInput = {
   rows?: number;
   /** Tohumlu zar; plan bu sirayla tuketiyor. */
   random: () => number;
+  /** Us duzeni: dalganin acik kenarlari (karsi atak bunlardan giriyor). Yoksa eski plan. */
+  edges?: readonly import("../base/index.js").ArenaEdge[];
 };
 
 /**
@@ -469,7 +471,8 @@ export function planWaveSpecials(input: WaveSpecialPlanInput): WaveSpecialPlan |
     spawnCount,
     cols: input.cols,
     rows: input.rows ?? Math.round(input.cols * 1.5),
-    random
+    random,
+    ...(input.edges && input.edges.length > 0 ? { edges: input.edges } : {})
   });
 
   const usedReplaced = spawns.reduce((sum, spawn) => sum + spawn.replaced, 0);
