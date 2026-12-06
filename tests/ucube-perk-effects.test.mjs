@@ -24,6 +24,11 @@ function ucube(level, picks = {}) {
   const room = createRoom("warrior");
   room.broadcast = () => {};
   room.clients = [client];
+  // Kritik zari sabit: hicbir vurus kritik gelmiyor. Bu dosya Ucube'nin kendi
+  // etkilerini olcuyor; kulenin taban kritik sansi (zincir sicramasi da kendi
+  // zarini atiyor) olculen oranlari ara ara ikiye katliyordu (Zincir testi:
+  // seviye 4 sicrama orani 0,46 yerine 0,92).
+  room.towerCriticalRandom = () => 1;
   room.lastSnapshotBroadcastAt = Infinity;
   room.lastPerfBroadcastAt = Infinity;
   const spot = findBuildableSpot(room, "warrior-6");
