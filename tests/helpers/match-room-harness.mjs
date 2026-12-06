@@ -12,8 +12,11 @@
 import { MatchRoom } from "../../apps/server/dist/rooms/MatchRoom.js";
 import {
   characters,
+  createBuildZoneRandom,
+  generateBuildZones,
   getMapGridSize,
   getMapOrigin,
+  getMapPoints,
   getPointAlongRuntimePath,
   gridToWorld,
   worldToGrid
@@ -79,6 +82,33 @@ export function createRoom(characterId) {
  */
 export function syncEnemyBodies(room) {
   room.enemySpatialGrid.rebuild(room.enemies.values());
+}
+
+/**
+ * Arenaya tepe ve cukur (kurulum yasak bolgesi) koyar.
+ *
+ * Oyun 2026-12-06'dan beri arenayi bolgesiz kuruyor (sahibin istegi); bolge
+ * kurallari (insa yasagi, yavaslatma, tepenin gorusu kesmesi, tel) yerinde ve
+ * bolge geldiginde calisiyor. Onlari sinayan testler bolgeyi buradan, eski
+ * sunucunun yaptigi gibi paylasilan ureticiyle kuruyor. Eskiden dugumler
+ * bolgeden kaciniyordu; burada bolge dugumlerden kaciniyor.
+ */
+export function rollTestBuildZones(room, seed = room.resourceLayoutSeed ?? 1) {
+  const map = room.activeMap;
+  const blockedCells = (room.getEconomyNodes?.() ?? []).map((node) => worldToGrid(node.x, node.y, map));
+  for (const key of room.getTowerCellIndex().keys()) {
+    const [col, row] = key.split(":").map(Number);
+    blockedCells.push({ col, row });
+  }
+  room.buildZones = generateBuildZones({
+    cols: map.cols,
+    rows: map.rows,
+    spawnCells: getMapPoints(map, "spawn"),
+    nexusCells: getMapPoints(map, "nexus"),
+    blockedCells,
+    random: createBuildZoneRandom(seed)
+  });
+  return room.buildZones;
 }
 
 export function clearBuildZones(room) {

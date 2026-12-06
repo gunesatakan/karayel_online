@@ -15,7 +15,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MatchRoom } from "../apps/server/dist/rooms/MatchRoom.js";
 import { SERVER_TEXT, WALL_TOWER_ID, createBuildZoneLookup, getMapGridSize, getMapOrigin, gridToWorld, worldToGrid } from "../packages/shared/dist/index.js";
-import { createRoom } from "./helpers/match-room-harness.mjs";
+import { createRoom, rollTestBuildZones } from "./helpers/match-room-harness.mjs";
 
 MatchRoom.maxConcurrentRooms = 1000;
 
@@ -24,6 +24,11 @@ function fakeClient(sessionId) {
   return fake;
 }
 
+/**
+ * Bolgeli arena. Oyun arenayi 2026-12-06'dan beri tepe ve cukursuz kuruyor;
+ * bolge kurallari yerinde ve bu testler onlari sinamak icin bolgeyi kendisi
+ * koyuyor (`rollTestBuildZones`).
+ */
 function arena(scale = 1, seed = 11, stage = 1) {
   const room = createRoom("warrior");
   room.broadcast = () => {};
@@ -32,6 +37,7 @@ function arena(scale = 1, seed = 11, stage = 1) {
   room.stage = stage;
   room.resourceLayoutSeed = seed;
   room.configureArenaForScale();
+  rollTestBuildZones(room, seed);
   return room;
 }
 
@@ -57,39 +63,26 @@ function withoutZones(room, run) {
 
 const rejections = (fake) => fake.sent.filter((message) => message.type === "placement:rejected");
 
-test("her olcekte ve 1. asamada bolge var; tohum belirliyor, yeniden kurulum ayni bolgeyi veriyor", () => {
-  // Iki olcek var (2026-12-05): 1x 16x24, 2x 24x36; eski 3x/4x 2x'in aynisi.
+test("arena tepe ve cukursuz kuruluyor (2026-12-06, sahibin istegi): her olcekte ve asamada bolge yok", () => {
   for (const scale of [1, 2]) {
     for (const stage of [1, 2]) {
-      const room = arena(scale, 500 + scale, stage);
-      assert.ok(room.buildZones, `${scale}x ${stage}. asama: bolge yok`);
-      assert.equal(room.buildZones.source, "random");
-      assert.deepEqual([room.buildZones.cols, room.buildZones.rows], [room.activeMap.cols, room.activeMap.rows]);
-      const share = room.buildZones.cells.length / (room.activeMap.cols * (room.activeMap.rows - 2));
-      assert.ok(share >= 0.08 && share <= 0.12, `${scale}x: pay ${share}`);
-      assert.deepEqual(arena(scale, 500 + scale, stage).buildZones.cells, room.buildZones.cells, "ayni tohum farkli bolge");
-      const cells = room.buildZones.cells;
+      const room = createRoom("warrior");
+      room.broadcast = () => {};
+      room.clients = [];
+      room.mapScale = scale;
+      room.stage = stage;
+      room.resourceLayoutSeed = 500 + scale;
       room.configureArenaForScale();
-      assert.deepEqual(room.buildZones.cells, cells, "arena yeniden kurulunca bolge degisti");
+      assert.equal(room.buildZones, undefined, `${scale}x ${stage}. asama: bolge var`);
+      assert.equal(lookupOf(room).size, 0);
+      // Bolgesiz arenada hicbir kare bolge yasagina takilmiyor.
+      const centre = gridToWorld(Math.floor(room.activeMap.cols / 2), Math.floor(room.activeMap.rows / 3), room.activeMap);
+      assert.equal(room.isPlacementInBuildZone(centre.x, centre.y, "warrior-1", "horizontal"), false);
     }
-    assert.notDeepEqual(arena(scale, 1).buildZones.cells, arena(scale, 2).buildZones.cells);
   }
-  // Arena kurulmadan (lobi, test duzenegi) bolge yok; kurallar eskisi gibi.
+  // Arena kurulmadan (lobi, test duzenegi) de bolge yok.
   const plain = createRoom("warrior");
   assert.equal(plain.buildZones, undefined);
-});
-
-test("kaynak dugumleri bolgeye dusmuyor", () => {
-  for (const scale of [1, 2]) {
-    for (let seed = 0; seed < 25; seed += 1) {
-      const room = arena(scale, seed);
-      const lookup = lookupOf(room);
-      for (const node of room.getEconomyNodes()) {
-        const cell = worldToGrid(node.x, node.y, room.activeMap);
-        assert.equal(lookup.has(cell.col, cell.row), false, `${scale}x tohum ${seed}: ${node.id} bolgede`);
-      }
-    }
-  }
 });
 
 test("kule bolge karesine kurulamiyor; sunucu nedenini yolluyor", () => {
@@ -274,6 +267,8 @@ function handlerOf(room, type) {
 /** Istemcinin istedigi tam statik anlik goruntu (tel uzerinden gecmis hali). */
 function requestFull(room, fake) {
   const before = fake.sent.length;
+  // Hiz siniri (saniyede bir) testin konusu degil: her istek temiz kovayla.
+  room.messageBuckets?.clear();
   handlerOf(room, "snapshot:requestFull")(fake);
   const message = fake.sent.slice(before).find((entry) => entry.type === "snapshot:full");
   assert.ok(message, "tam statik goruntu gelmedi");
@@ -292,6 +287,12 @@ test("tel: bolgeler yalnizca tam statik goruntude; sonradan giren ve yeniden bag
     handlerOf(room, "lobby:setReady")(b, { ready: true });
     handlerOf(room, "lobby:start")(a);
     assert.equal(room.gameStarted, true);
+    // Arena bolgesiz kuruluyor (2026-12-06): tam goruntude anahtar yok.
+    assert.equal(room.buildZones, undefined);
+    assert.equal("buildZones" in requestFull(room, a), false);
+    // Bolge gelirse (kurallar yerinde) tel sozlesmesi: yalnizca tam statik goruntude.
+    rollTestBuildZones(room, 77);
+    assert.ok(room.buildZones.cells.length > 0);
 
     const expected = { cols: room.activeMap.cols, rows: room.activeMap.rows, cells: [...room.buildZones.cells] };
     // 2x arena (2026-12-05'ten beri eski 4x'in olcusu).
@@ -322,7 +323,7 @@ test("tel: bolgeler yalnizca tam statik goruntude; sonradan giren ve yeniden bag
   }
 });
 
-test("solo mac: bolge mac baslarken; tohumlu Math.random ile belirlenimci", async () => {
+test("solo mac tepe ve cukursuz basliyor; ayni tohum ayni kaynak yerlesimi", async () => {
   const start = async () => {
     const room = await realRoom({ roomName: "Solo", mapScale: 1, autoStart: true });
     room.resourceLayoutSeed = 12345;
@@ -332,9 +333,9 @@ test("solo mac: bolge mac baslarken; tohumlu Math.random ile belirlenimci", asyn
   const first = await start();
   const second = await start();
   try {
-    assert.ok(first.buildZones.cells.length > 0);
-    assert.deepEqual(second.buildZones.cells, first.buildZones.cells);
-    assert.deepEqual(requestFull(first, first.clients[0]).buildZones.cells, first.buildZones.cells);
+    assert.equal(first.buildZones, undefined);
+    assert.equal("buildZones" in requestFull(first, first.clients[0]), false);
+    assert.deepEqual(second.getEconomyNodes(), first.getEconomyNodes());
   } finally {
     cleanup(first, second);
   }

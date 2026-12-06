@@ -8,7 +8,7 @@ Kuralların saf parçası `packages/shared/src/base/index.ts`, oda tarafı `apps
 
 - **Her oyuncunun kendi üssü var.** Çok oyunculuda ortak üs yok; her üssün kendi canı (`BASE_MAX_HP` = 100).
 - **Üs 2×2 kare.** Dokunulan nokta en yakın ızgara köşesine oturuyor, üs o köşeyi ortalıyor (2×2 kulelerle aynı kural).
-- **Nereye:** kenarlara en az `getBaseEdgeMargin` kare uzakta (kısa kenarın dörtte biri: 1x arenada 4, 2x arenada 6). Kaynak düğümünün, yasak bölgenin, yapının ve başka bir üssün üstüne kurulamıyor; iki üs arasında en az bir boş kare kalmalı.
+- **Nereye:** kenarlara en az `getBaseEdgeMargin` kare uzakta (kısa kenarın dörtte biri: 1x arenada 4, 2x arenada 6). Kaynak düğümünün, yapının ve başka bir üssün üstüne kurulamıyor; iki üs arasında en az bir boş kare kalmalı.
 - **İlk dalgaya kadar taşınabiliyor**, sonra kilitleniyor (`base:rejected` `locked`).
 - **Kenar planı:** 1–4. dalga tek kenar, 5–9. dalga iki, 10–14. dalga üç, 15'ten sonra dört kenar açık. Sıra oda tohumundan (`getStageEdgeOrder`); açılan kenar kapanmıyor, her dalga en fazla bir kenar ekliyor. Kurulumda sıradaki dalganın kenarları telde (`team.edges`, yeni açılan `team.newEdges`).
 - **Doğum:** normal ve şampiyon doğumlar açık kenarlara sırayla dağılıyor; dalga paterninin giriş kuralı (şerit, kanat) her kenarın kendi uzunluğuna uygulanıyor. Avcı, ısıtıcı ve bombacı açık kenarlardan; enerji yiyici dört kenarın herhangi birinden (beklenmedik yönden gelmesi onun işi). Hasatçı akını açık kenarlara sırayla.
@@ -45,7 +45,11 @@ Hiç üs yokken (test düzeneğinin eski haritası, `createRoom`) oda eski kural
 
 ## Açık işler
 
-- Kaynak düğümü ve yasak bölge yerleşimi hâlâ eski "alt taraf" adaletine göre (`resource-layout.ts`, `build-zones.ts`); üs düzenine göre dengelenebilir.
+- Kaynak düğümü yerleşimi hâlâ eski "alt taraf" adaletine göre (`resource-layout.ts`); üs düzenine göre dengelenebilir.
+
+## Tepe ve çukurlar kaldırıldı
+
+2026-12-06'da sahibin isteğiyle arena tepe ve çukursuz (kurulum yasak bölgesiz) kuruluyor. Üretici (`packages/shared/src/build-zones.ts`, `generateBuildZones`) ve bölgeyi okuyan kurallar (inşa yasağı, %66 yavaşlatma, tepenin görüşü kesmesi, telde tam statik görüntü, istemci çizimi) yerinde duruyor; bölge yokken etkisizler. Testler bu kuralları bölgeyi kendileri kurarak sınıyor (`rollTestBuildZones`). Geri istenirse `configureArenaForScale` yeniden bölge üretmeye başlar.
 - Bot simülatörünün yerleşim planı (`tools/sim/layout.mjs`) yukarıdan aşağı huni kuruyor; üssün çevresine halka kuran bir plana çevrilmeli. Botların üssünü bugün sunucu kuruyor.
 - Zeynep'in sütun ultisi dikey; yandan gelen düşmana daha az isabet ediyor.
 

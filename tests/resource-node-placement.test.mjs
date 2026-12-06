@@ -236,15 +236,13 @@ test("tohum mac basinda Math.random'dan tek cekim; tohumlu Math.random ile mac b
     return { room, calls: random.calls };
   };
   // 1. asama: iki cekim: dalga paterni tohumu (ilk dalga planinda), sonra
-  // yerlesim tohumu. Ozel dusman tohumu hic cekilmiyor. Yerlesim tohumu
-  // kurulum yasak bolgeleri de belirliyor (ayri tuzlu bir akis): bolgeler
-  // ek bir `Math.random` cekimi istemiyor.
+  // yerlesim tohumu. Ozel dusman tohumu hic cekilmiyor. Tepe ve cukurlar
+  // 2026-12-06'dan beri yok; yerlesim tohumu yine ayni anda cekiliyor.
   const a = roll(9001, 1);
   const b = roll(9001, 1);
   const c = roll(9002, 1);
   assert.equal(a.calls, 2);
-  assert.deepEqual(b.room.buildZones, a.room.buildZones, "ayni tohum ayni yasak bolge");
-  assert.notDeepEqual(c.room.buildZones.cells, a.room.buildZones.cells);
+  assert.equal(a.room.buildZones, undefined, "arenada yasak bolge var");
   assert.equal(a.room.specialSeed, undefined);
   const first = seededRandom(9001);
   assert.equal(a.room.wavePatternSeed, Math.floor(first() * 0x1_0000_0000));
@@ -543,9 +541,8 @@ test("haritanin acikca verdigi dugum konumlari aynen kaliyor ve dugum zari atilm
     assert.equal(random.calls, 1, "acik yerlesim zar atti");
     assert.equal(room.resourceLayout.source, "explicit");
     assert.equal(room.resourceLayoutSeed, Math.floor(seededRandom(1)() * 0x1_0000_0000));
-    assert.ok(room.buildZones.cells.length > 0);
-    // Acik dugum konumlari bolgeye girmiyor.
-    for (const node of explicit) assert.equal(room.buildZones.cells.includes(node.row * room.activeMap.cols + node.col), false, `${node.id} bolgede`);
+    // Tepe ve cukur yok (2026-12-06): acik konumlar haritanin istedigi yerde.
+    assert.equal(room.buildZones, undefined);
     assert.deepEqual(cellsOf(room), Object.fromEntries(explicit.map((node) => [node.id, { col: node.col, row: node.row }])));
     assert.deepEqual(snapshotNodes(room.getSnapshot()).map((node) => worldToGrid(node.x, node.y, room.activeMap)), explicit.map((node) => ({ col: node.col, row: node.row })));
 

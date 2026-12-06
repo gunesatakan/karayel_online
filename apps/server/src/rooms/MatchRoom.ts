@@ -7,7 +7,7 @@ import { getWorkerJob, getWorkerJobMode, getWorkerPostKind, type WorkerPostKind 
 import { AMBUSH_RANGE_HOLD_MS, AMBUSH_RANGE_IDLE_MS, FOCUS_RANGE_GRACE_MS, KILL_RANGE_LONG_MAX_KILLS, NEIGHBOR_RANGE_MAX, RANGE_CONDITIONAL_CAP, getFocusRangeAdd, getHeatRangeAdd, getKillRangeAdd, getWallRangeAdd } from "@karayel/shared";
 import { getWarehouseCapacity, RESOURCE_NODE_INITIAL_AMOUNT, RESOURCE_KINDS, AMMO_RECIPES, ACTIVE_WORKER_ROLES, isResourceKind, REPAIR_HP_PER_PART, REPAIR_PART_ENERGY_COST, REPAIR_PART_IRON_COST, getRepairPartRate, type ResourceKind, type TransportProduct, type WorkerAssignment, type EconomyStock } from "@karayel/shared";
 import { createResourceLayoutRandom, getMapResourceNodes, type MapResourceNodeDefinition, getFixedResourceLayout, getNearestResourceNodeId, placeResourceNodes, projectMapResourceNodes, type MapResourceNode, type ResourceLayoutCell, type ResourceLayoutSource } from "@karayel/shared";
-import { BUILD_ZONE_TERRAIN_SPEED_MULTIPLIER, createBuildZoneHillLookup, createBuildZoneLookup, createBuildZoneRandom, generateBuildZones, isEdgeTouchingBuildZone, isFootprintInBuildZone, isLineBlockedByHill, type BuildZoneHillLookup, type BuildZoneLayout, type BuildZoneLookup } from "@karayel/shared";
+import { BUILD_ZONE_TERRAIN_SPEED_MULTIPLIER, createBuildZoneHillLookup, createBuildZoneLookup, isEdgeTouchingBuildZone, isFootprintInBuildZone, isLineBlockedByHill, type BuildZoneHillLookup, type BuildZoneLayout, type BuildZoneLookup } from "@karayel/shared";
 import { getTowerMaxLevel, getResourceProviderCapacity, getAmmoFactoryProductionRate } from "@karayel/shared";
 import { clipCounterSurgeLane, getWavePatternDelayMs, getWavePatternEntryColumns, getWavePatternSlotType, planWavePattern, type WavePatternPlan } from "@karayel/shared";
 // Us: oyuncu mac basinda kendi ussunu kuruyor, dusmanlar dort kenardan geliyor.
@@ -7029,48 +7029,16 @@ export class MatchRoom extends Room<MatchState> {
     this.planWaveSpawns(this.wave);
     // Dalga planindan sonra: ozel dusman tohumu (2. asama+) eskisiyle ayni
     // sirada cekiliyor, patern tohumu onun, yerlesim tohumu ikisinin ardindan.
-    // Yasak bolgeler dugumlerden once: dugum bolgeye dusmesin.
-    this.rollBuildZones();
-    this.rollResourceLayout();
-  }
-
-  /**
-   * Kurulum yasak bolgeleri bu macin arenasina dagitir (mac basina bir kez).
-   *
-   * Kurallar paylasilan pakette (`generateBuildZones`). Tohum yerlesim
-   * tohumu (`resourceLayoutSeed`), zar ondan kendi tuzuyla turuyor: ayni tohum
-   * ayni bolgeleri ve ayni dugumleri veriyor. Arena yeniden kurulursa
-   * (ayni olcu, ayni tohum) ayni bolgeler cikiyor; ayakta bir yapi varsa onun
-   * kareleri, duvarlarin iki yani ve haritanin acik dugum konumlari bolgeye
-   * girmiyor -- bolge hicbir zaman bir yapinin altina dusmuyor.
-   */
-  private rollBuildZones() {
-    const map = this.activeMap;
-    const blockedCells: ResourceLayoutCell[] = [];
-    for (const key of this.getTowerCellIndex().keys()) {
-      const [col, row] = key.split(":").map(Number);
-      blockedCells.push({ col, row });
-    }
-    for (const tower of this.towers.values()) {
-      if (!tower.definition.engine?.placement?.requiresEdge) continue;
-      for (const segment of this.getAbartiEdgeSegments(tower.x, tower.y, tower.orientation, this.getEdgeLength(tower.definition.id))) {
-        blockedCells.push({ col: segment.col, row: segment.row });
-        blockedCells.push(segment.orientation === "vertical" ? { col: segment.col - 1, row: segment.row } : { col: segment.col, row: segment.row - 1 });
-      }
-    }
-    const requested = this.requestedResourceNodes;
-    if (requested) {
-      for (const node of projectMapResourceNodes(requested.nodes, requested, map)) blockedCells.push({ col: node.col, row: node.row });
-    }
+    //
+    // Tepe ve cukurlar (kurulum yasak bolgeleri) 2026-12-06'da sahibin
+    // istegiyle kaldirildi: arena bolgesiz kuruluyor. Uretici paylasilan
+    // pakette (`generateBuildZones`) ve bolgeyi okuyan kurallar (insa yasagi,
+    // yavaslatma, tepenin gorusu kesmesi) yerinde; bolge yokken etkisizler.
+    // Yerlesim tohumu eskiden bolgelerle birlikte burada cekiliyordu; ayni anda
+    // cekilmeye devam ediyor ki sabit dugumlu haritada da zar dizisi kaymasin.
+    this.buildZones = undefined;
     this.resourceLayoutSeed ??= Math.floor(this.runtime.random() * 0x1_0000_0000);
-    this.buildZones = generateBuildZones({
-      cols: map.cols,
-      rows: map.rows,
-      spawnCells: getMapPoints(map, "spawn"),
-      nexusCells: getMapPoints(map, "nexus"),
-      blockedCells,
-      random: createBuildZoneRandom(this.resourceLayoutSeed)
-    });
+    this.rollResourceLayout();
   }
 
   /** Bu arenanin yasak bolge sorgusu; arena kurulmadiysa ya da olcu tutmuyorsa bos. */

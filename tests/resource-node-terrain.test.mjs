@@ -11,7 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MatchRoom } from "../apps/server/dist/rooms/MatchRoom.js";
 import { BUILD_ZONE_TERRAIN_SPEED_MULTIPLIER, gridToWorld, worldToGrid } from "../packages/shared/dist/index.js";
-import { createRoom } from "./helpers/match-room-harness.mjs";
+import { createRoom, rollTestBuildZones } from "./helpers/match-room-harness.mjs";
 
 MatchRoom.maxConcurrentRooms = 1000;
 
@@ -60,8 +60,19 @@ test("ucan dusman dugumun ustunden geciyor; kural kapatilinca kara dusmani da", 
   assert.equal(room.isStructurePassable({ col: node.col, row: node.row - 1 }, node.col, node.row), true);
 });
 
+/**
+ * Bolgeli arena. Oyun arenayi 2026-12-06'dan beri tepe ve cukursuz kuruyor;
+ * yavaslatma kurali yerinde ve bu testler onu sinamak icin bolgeyi kendisi
+ * koyuyor (`rollTestBuildZones`).
+ */
+function zonedArena(seed) {
+  const room = arena(seed);
+  rollTestBuildZones(room, seed);
+  return room;
+}
+
 test("yasak bolgede kara birligi 0,66 hizla; disinda ve havada tam hiz", () => {
-  const room = arena(55);
+  const room = zonedArena(55);
   const { cols } = room.buildZones;
   const zone = room.buildZones.cells.map((index) => ({ col: index % cols, row: Math.floor(index / cols) }));
   assert.ok(zone.length > 0);
@@ -76,7 +87,7 @@ test("yasak bolgede kara birligi 0,66 hizla; disinda ve havada tam hiz", () => {
 });
 
 test("dusman bolge karesinde ayni tikte 0,66 kadar yol aliyor", () => {
-  const room = arena(55);
+  const room = zonedArena(55);
   room.resourceNodesSolid = false;
   const { cols } = room.buildZones;
   const inZone = room.buildZones.cells.map((index) => ({ col: index % cols, row: Math.floor(index / cols) }))
@@ -97,7 +108,7 @@ test("dusman bolge karesinde ayni tikte 0,66 kadar yol aliyor", () => {
 });
 
 test("isci bolge karesinde 0,66 hizla yuruyor", () => {
-  const room = arena(55);
+  const room = zonedArena(55);
   const { cols } = room.buildZones;
   const cell = room.buildZones.cells.map((index) => ({ col: index % cols, row: Math.floor(index / cols) }))[0];
   const start = gridToWorld(cell.col, cell.row, room.activeMap);
