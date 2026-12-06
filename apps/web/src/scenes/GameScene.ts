@@ -2118,7 +2118,11 @@ export class GameScene extends Phaser.Scene {
   private ignoreMapPointerUntil = 0;
   private readonly playbackDelayMs = 500;
   private readonly playbackClock = new SnapshotPlaybackClock(this.playbackDelayMs);
-  private readonly dragPreviewOffsetY = 64;
+  /**
+   * Surukleme onizlemesinin parmagin/imlecin ustundeki payi, ekranda CSS
+   * pikseli: parmak yapiyi ortmesin. Dunya birimi `getDragPreviewOffsetWorld`.
+   */
+  private readonly dragPreviewOffsetCssPx = 64;
   private readonly controlTop = 698;
   private readonly skillRowY = 710;
   private readonly handleControlAction = (event: Event) => {
@@ -3223,9 +3227,16 @@ export class GameScene extends Phaser.Scene {
 
   // ------------------------------------------------------------ Duvar cizgisi
 
-  /** CSS pikselinin dunya birimi karsiligi (kamera yakinlastirmasi dahil). */
+  /**
+   * CSS pikselinin dunya birimi karsiligi (kamera yakinlastirmasi dahil).
+   *
+   * Olcu taze okunuyor (`getCanvasRect`; bozuksa son saglam olcu). Eskiden
+   * yalnizca onbellek okunuyordu ve onbellek haritaya ilk dokunusta doluyordu:
+   * cekmeceden yapilan ilk suruklemede (haritaya hic dokunulmadan) yuksek
+   * DPR'li ekranda oran 1 saniliyor, pay ve tutamak yaricapi yariya iniyordu.
+   */
   private getWorldPerCssPx() {
-    const rect = this.lastUsableCanvasRect;
+    const rect = this.getCanvasRect();
     const canvasPerCssPx = rect && rect.width > 0 ? this.game.canvas.width / rect.width : 1;
     return canvasPerCssPx / Math.max(0.0001, this.cameras.main.zoom);
   }
@@ -3877,10 +3888,23 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * Onizleme payi, dunya birimi: ekranda her boyda ayni 64 CSS pikseli.
+   *
+   * Eskiden pay 390 birimlik dunya genisliginde tanimliydi (`64 / fit`) ve
+   * tuval genisledikce buyuyordu: telefonda ~64 piksel, 1440 piksellik
+   * masaustunde ~236 piksel (yedi satir). Harita yukseklige sigdigi icin
+   * imlec pencerenin altina inse de onizleme alttaki satirlara inemiyordu.
+   * Telefonda pay eskisiyle ayni kaliyor.
+   */
+  private getDragPreviewOffsetWorld() {
+    return this.dragPreviewOffsetCssPx * this.getWorldPerCssPx();
+  }
+
   private getTowerDragPreviewPoint(pointer: Phaser.Input.Pointer) {
     return {
       x: pointer.worldX,
-      y: pointer.worldY - this.dragPreviewOffsetY / this.getArenaFitFactor()
+      y: pointer.worldY - this.getDragPreviewOffsetWorld()
     };
   }
 
@@ -3890,7 +3914,7 @@ export class GameScene extends Phaser.Scene {
       // Egik 3D gorunumde kamera donebiliyor: kule parmagin ekranda ustune
       // kaldiriliyor (2D'deki pay kadar), dunyanin kuzeyine degil. O ekran
       // noktasi egimden cozuluyor (render3d).
-      const lift = (this.dragPreviewOffsetY / this.getArenaFitFactor()) * this.cameras.main.zoom * (rect.height / Math.max(1, this.scale.gameSize.height));
+      const lift = this.dragPreviewOffsetCssPx;
       const lifted = this.untiltClient(rawClientX, rawClientY - lift);
       const flatX = ((lifted.x - rect.left) / rect.width) * this.cameras.main.width;
       const flatY = ((lifted.y - rect.top) / rect.height) * this.cameras.main.height;
@@ -3904,7 +3928,7 @@ export class GameScene extends Phaser.Scene {
     const world = this.cameras.main.getWorldPoint(screenX, screenY);
     return {
       x: world.x,
-      y: world.y - this.dragPreviewOffsetY / this.getArenaFitFactor()
+      y: world.y - this.getDragPreviewOffsetWorld()
     };
   }
 
@@ -10103,10 +10127,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     this.configureArenaCamera();
     // Gokyuzu kameranin gordugu alani kapliyor; o alan degistiyse yeniden cizilmeli.
     this.drawMap();
-  }
-
-  private getArenaFitFactor() {
-    return getArenaCameraView(this.selectedMapData, this.arenaChrome, this.getWorldSize()).fit;
   }
 
   /**
