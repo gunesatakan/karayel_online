@@ -266,9 +266,9 @@ export const trScene = {
   "scene.heat.noBrakeFixedInterval": "Isı freni yok (sabit atış aralığı)",
   "scene.heat.brakeFire": "Isı freni: sıcaklık {temp} üstünde atış hızı düşer (çubuktaki çizgi)",
   "scene.heat.brakeEffect": "Isı freni: sıcaklık {temp} üstünde etki hızı düşer (çubuktaki çizgi)",
-  "scene.overdrive.locked": "Overdrive: {unlock}. seviyede açılır; {twin}. seviyede sola ve sağa süpüren iki ışın",
-  "scene.overdrive.chain": "Overdrive: açık (zincir ışını); {twin}. seviyede sola ve sağa süpüren iki ışın",
-  "scene.overdrive.full": "Overdrive: açık (sola ve sağa süpüren iki ışın)"
+  "scene.overdrive.locked": "Overdrive: {unlock}. seviyede açılır (tam tur); {twin}. seviyede zıt yönlere dönen iki ışın",
+  "scene.overdrive.chain": "Overdrive: açık (tam tur atan ışın); {twin}. seviyede zıt yönlere dönen iki ışın",
+  "scene.overdrive.full": "Overdrive: açık (zıt yönlere tam tur atan iki ışın)"
 } as const;
 
 export const enScene: Readonly<Record<keyof typeof trScene, string>> = {
@@ -511,7 +511,7 @@ export const enScene: Readonly<Record<keyof typeof trScene, string>> = {
   "scene.heat.noBrakeFixedInterval": "No heat brake (fixed fire interval)",
   "scene.heat.brakeFire": "Heat brake: fire rate drops above {temp} temperature (line on the bar)",
   "scene.heat.brakeEffect": "Heat brake: effect rate drops above {temp} temperature (line on the bar)",
-  "scene.overdrive.locked": "Overdrive: unlocks at level {unlock}; at level {twin}, two beams sweeping left and right",
-  "scene.overdrive.chain": "Overdrive: active (chain beam); at level {twin}, two beams sweeping left and right",
-  "scene.overdrive.full": "Overdrive: active (two beams sweeping left and right)"
+  "scene.overdrive.locked": "Overdrive: unlocks at level {unlock} (full turn); at level {twin}, two beams turning in opposite directions",
+  "scene.overdrive.chain": "Overdrive: active (full-turn beam); at level {twin}, two beams turning in opposite directions",
+  "scene.overdrive.full": "Overdrive: active (two beams making full turns in opposite directions)"
 };

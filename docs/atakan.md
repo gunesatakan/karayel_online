@@ -249,10 +249,11 @@ Debug Lazer, dusmana mermi firlatmak yerine kule ile hedef arasinda lazer baglan
 
 - Overdrive 5. seviyede acilir; altinda isaretli oldurme siradan bir oldurmedir.
 - Debug Lazer (Lv5+), Takipte bir hedefi oldururse overdrive tetiklenir.
-- Overdrive suresi 2 saniyedir (oyun hizi dahil gercek 2.5 sn); Lv10'da 3 saniye (gercek 3.75 sn).
-- Zincir isini: kuleye en yakin dusmandan baslayip her dusmandan bir sonraki en yakina giden bir rota izler; surenin %75'inde geri doner ve ayni rotayi geri izler.
-- Zincir isininin donus hizi 30 derece/saniye ile sinirlidir.
-- Lv10: zincir isini yok; overdrive 3 saniye surer (gercek 3.75 sn) ve iki isin cikar. Vurulabilen dusmanlar soldan saga (x konumuna gore) siralanir; iki isin da ortadaki dusmandan baslar, biri soldaki son dusmana, digeri sagdaki son dusmana dogru siradaki dusmanlarin uzerinden supurur. Ileri giderken zincirle ayni hizda (30 derece/sn) ve dusmanlarda durmadan ilerler; kenardaki son dusmana varinca ya da surenin yarisi (1.5 sn) dolunca geri doner ve kalan surede ortadaki dusmana iner (1. saniyede varan isin kalan 2 saniyede doner). Normal lazer overdrive boyunca susar. Overdrive bitince son dilim bir kapanis vurusuyla kapatilir; namlu iki isinin bulustugu yerden devam eder.
+- Overdrive suresi 3 saniyedir (oyun hizi dahil gercek 3.75 sn); Lv10'da 4 saniye (gercek 5 sn). Sahibin istegi (2026-12-06): us haritanin ortasinda, dusman dort yandan geliyor; kiris tam tur atiyor (eskiden 2 ve 3 sn'lik zincir ve iki yana supurme).
+- Tam tur: kiris oldurulen isaretli dusmanin yonunden cikar, saat yonunde 360 derece doner ve basladigi yonde biter. Hizi yarim kosinus egrisiyle degisir (`getDebugLaserOverdriveTurn`): yavas baslar, ortada en hizli (ortalamanin pi/2 kati; Lv5-9'da ~150 derece/sn), sonda yavaslar. Yavas baslangic ve bitis oldurulen dusmanin yonune denk geldigi icin o yondeki dusmanlar en cok vurusu alir.
+- Lv10: tek kiris yerine iki isin; overdrive 4 saniye surer (gercek 5 sn). Ikisi de ayni yonden (oldurulen dusman) cikar, biri saat yonunde digeri tersine ayni egriyle tam tur atar; yarida arkada kesisir, sonda basladiklari yerde bulusur. Normal lazer overdrive boyunca susar.
+- Kapanis vurusu yok: tur sonda yavasladigi icin son atistan bitise donulen yay bir dereceden azdir. Overdrive bitince namlu turun basladigi yonden devam eder.
+- Ates edemedigi (enerji, mermi) karelerde kiris soner; o surede donulen yay sonradan vurulmaz.
 - Overdrive sirasinda:
   - Menzil harita sonuna kadar uzar.
   - Tick araligi normal lazer araligiyla aynidir (atis hizi carpanlari dahil).
@@ -631,7 +632,7 @@ Overdrive sirasinda (yalnizca Lv5+):
 - Tick hasari normal vurusun `getDebugLaserDamageMultiplier(level, true) / getDebugLaserDamageMultiplier(level, false)` kati: Lv1 x1.44, Lv5 x1.30, Lv10 x1.20.
 - Menzil harita sonuna kadar uzar.
 
-Kirisin altinda tutulan tek hedefe overdrive DPS'i bu yuzden normal DPS'in ayni katidir (Lv5 ~x1.30, Lv9 ~x1.22, Lv10 ~x1.20). Lv10'da zincirin yerini sola ve saga supuren iki isin alir ve overdrive 3 saniyeye uzar: tek hedefte Lv9'dan asagi dusmez (isinlar 3 saniye boyunca onun ustunde kalir), yana yayilmis bir kalabalikta ortadan iki yana supururek her dusmanin ustunden gidiste ve donuste gecer.
+Kirisin altinda kalan hedefe overdrive DPS'i bu yuzden normal DPS'in ayni katidir (Lv5 ~x1.30, Lv9 ~x1.22, Lv10 ~x1.20). Tam turda kiris her yonun ustunden bir kez gecer: ortadaki hizli kisimda dusman basina genellikle bir vurus, yavas baslangic ve bitiste (oldurulen dusmanin yonu) atis ritminde art arda vurus. Lv10'da iki isin ters yonlere doner ve overdrive 4 saniyeye uzar: her yon iki kez taranir, tek hedefte de cevredeki kalabalikta da Lv9'dan gucludur.
 
 ### Ucube - Level Statlari
 

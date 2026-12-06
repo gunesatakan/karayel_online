@@ -22,6 +22,8 @@ import {
   COMBO_STAMP_KINDS,
   COMBO_STAMP_MAX_LIVE,
   ComboStampGate,
+  DEBUG_LASER_OVERDRIVE_DURATION_MS,
+  GAME_SPEED_MULTIPLIER,
   ComboStampThrottle,
   FEEDBACK_KIND_RULES,
   ONUR_LUCKY_WINDOW_MS,
@@ -45,6 +47,9 @@ import {
   towerCatalog
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+
+/** Debug Lazer asiri yuklemesinin gercek suresi ve bitisi gormek icin pay. */
+const SWEEP_RUN_MS = DEBUG_LASER_OVERDRIVE_DURATION_MS / GAME_SPEED_MULTIPLIER + 100;
 
 const readSource = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const close = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-6, `${message ?? ""} ${actual} != ${expected}`);
@@ -344,7 +349,7 @@ test("isaretli oldurme asiri yuklemeyi acinca herkese tek damga; supurme bitince
     assert.deepEqual(of("p1"), [start], "kendi damgan");
     assert.deepEqual(of("p2"), [start], "takim arkadasi da goruyor (soluk)");
 
-    runTicks(room, advance, 2600);
+    runTicks(room, advance, SWEEP_RUN_MS);
     const swept = enemies.slice(1).filter((enemy) => !room.enemies.has(enemy.id)).length;
     assert.ok(swept >= 2, `supurme yeterince oldurmedi: ${swept}`);
     assert.deepEqual(of("p1", "sweepKills"), [{ kind: "sweepKills", ownerId: "p1", towerId: tower.id, x: Math.round(tower.x), y: Math.round(tower.y), kills: swept }]);
@@ -361,7 +366,7 @@ test("supurme tek oldurdu ya da hic: sonuc damgasi yok; ust uste tetik 4 sn icin
       { degrees: 0, distance: 120, hp: 1_000_000 }
     ]);
     triggerMarkedKill(room, tower, enemies[0]);
-    runTicks(room, advance, 2600);
+    runTicks(room, advance, SWEEP_RUN_MS);
     assert.equal(room.enemies.has(enemies[1].id), false, "supurme tek dusmani oldurdu");
     assert.equal(of("p1", "sweepKills").length, 0, "tek oldurme damga degil");
 

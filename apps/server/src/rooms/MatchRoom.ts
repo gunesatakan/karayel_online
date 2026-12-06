@@ -192,7 +192,10 @@ import {
   getDebugLaserDamageMultiplier,
   getDebugLaserFireInterval,
   getDebugLaserTwinBeamIds,
+  getDebugLaserOverdriveTurn,
   DEBUG_LASER_OVERDRIVE_UNLOCK_LEVEL,
+  DEBUG_LASER_OVERDRIVE_DURATION_MS,
+  DEBUG_LASER_TWIN_OVERDRIVE_DURATION_MS,
   DEBUG_LASER_BEAM_WIDTH,
   DEBUG_LASER_OVERDRIVE_BEAM_WIDTH,
   DEBUG_LASER_TWIN_OVERDRIVE_LEVEL,
@@ -1136,17 +1139,9 @@ const TRACKING_MARK_DURATION_MS = 6500;
 /** Termal Funye (`status:burn`): saniyede azami canin bu payi, bu kadar sure. */
 const THERMAL_FUSE_BURN_RATIO = 0.015;
 const THERMAL_FUSE_BURN_MS = 4000;
-const DEBUG_LASER_OVERDRIVE_DURATION_MS = 2000;
-/**
- * 10. seviyenin asiri yuklemesi: iki kiris ortadaki dusmandan sola ve saga
- * supuruyor. Surenin en fazla yarisi ileri gitmeye, kalani ortaya donmeye.
- */
-const DEBUG_LASER_TWIN_OVERDRIVE_DURATION_MS = 3000;
-/** Supuren kirisin ileri giderken donus hizi; zincir ve 10. seviyenin kirisleri ayni. */
-const DEBUG_LASER_MAX_SWEEP_RADIANS_PER_SECOND = degreesToRadians(30);
 const DEBUG_LASER_OVERDRIVE_BEAM_RADIUS = 12;
-/** Asiri yukleme bittikten sonra kapanis vurusunun yapilabildigi en gec an. */
-const DEBUG_LASER_CLOSING_PASS_WINDOW_MS = 250;
+/** Tam tur: asiri yukleme kirisi basladigi yone donuyor. */
+const DEBUG_LASER_OVERDRIVE_TURN_RADIANS = Math.PI * 2;
 const DEBUG_LASER_HEAT_WINDOW_MS = 20000;
 const DEBUG_LASER_HEAT_LIMIT_MS = 10000;
 const DEBUG_LASER_OVERHEAT_MS = 5000;
@@ -2262,38 +2257,23 @@ type TowerModel = EconomyStock & {
   overheatMs: number;
   offlineUntil: number;
   debugOverdriveUntil: number;
-  debugSweepRouteAngles?: number[];
   debugSweepStartedAt: number;
   /**
-   * Supurmenin ugrayacagi dusmanlar, kuleye yakinliga gore sirali.
-   *
-   * Once yol mesafesi tutuluyordu: kiris, olen hedefin yol uzerindeki
-   * noktasindan arkadaki dusmanin noktasina donuyordu. Dusmanlar sabit bir yol
-   * izlemeyi birakip korlemesine yurumeye baslayinca o mesafenin kime karsilik
-   * geldigi belirsizlesti ve kiris bosluga donmeye basladi. Artik zincir
-   * dusmanlarin kendisi.
+   * Asiri yukleme turunun basladigi aci: isaretli dusmani olduren vurusun
+   * yonu. Kiris(ler) buradan cikip tam tur atiyor ve buraya donuyor.
    */
-  debugSweepTargetIds: string[];
-  /**
-   * Kirisin en son **cizildigi** aci ve o anin zamani.
-   *
-   * Hedef acisini hesaplamak yetmiyor: zincirin acilari canli okundugu icin
-   * ilk halka olunce baslangic noktasi degisiyor ve hesaplanan aci bir karede
-   * siciriyordu. Donus hizi sinirini gercekten tutmak icin cizilen acinin
-   * kendisi hatirlanmali; sinir hesaplanan degere degil, ekranda goze gorunen
-   * harekete konuyor.
-   */
+  debugSweepOrigin: number;
+  /** 10. seviyenin turu: iki kiris, biri saat yonunde biri tersine. */
+  debugSweepTwin: boolean;
+  /** Saat yonunde donen kirisin en son cizildigi aci; bitiste namlu buradan devam ediyor. */
   debugSweepAngle: number;
-  debugSweepAngleAt: number;
-  /** Son hasar karesinde kirisin durdugu aci; taranan yayin bir ucu. */
-  debugSweepDamageAngle: number;
-  debugSweepDamageAngleAt: number;
-  debugSweepLastDamageAt: number;
   /**
-   * 10. seviyenin asiri yuklemesi: ortadaki dusmandan sola ve saga supuren
-   * iki kiris (zincir kirisi yok). Tanimsizsa 5-9. seviyenin zincir kirisi.
+   * Son hasar karesinde turun donulen payi (0..1); taranan yaylarin bir ucu.
+   * Negatifse yay yok: sonraki vurus yalnizca o anki acidaki kirisi tariyor
+   * (ates edemedigi karelerde donulen yay vurulmuyor).
    */
-  debugTwinSweep?: DebugLaserTwinSweep;
+  debugSweepDamageTurn: number;
+  debugSweepLastDamageAt: number;
   debugOverdriveHeatLastAt: number;
   debugOverdriveHeatSegments: DebugOverdriveHeatSegment[];
   /** Secilen seviye ozellikleri. */
@@ -2661,25 +2641,6 @@ type DebugOverdriveHeatSegment = {
   startedAt: number;
   endedAt: number;
 };
-
-/**
- * 10. seviyede supuren kirislerden biri: ortadaki dusmandan bir kenardaki son
- * dusmana giden rota ve kirisin o rotadaki yolculugu.
- */
-type DebugLaserTwinRoute = {
-  /** Ugrak sirasi: ortadaki dusman, sonra kenara dogru siradakiler. */
-  targetIds: string[];
-  /** Ugraklarin acilari, canli; olen dusmanin son acisi rotada kaliyor. */
-  angles: number[];
-  /** Geri donusun basladigi an ve o anda rotada kat edilmis aci; donene kadar tanimsiz. */
-  turnAt?: number;
-  turnDistance: number;
-  /** Son hasar karesinde kirisin acisi: taranan yayin bir ucu. */
-  damageAngle: number;
-};
-
-/** `getDebugLaserTwinBeamIds` sirasiyla: `-b` sola, `-c` saga supuren kiris. */
-type DebugLaserTwinSweep = { routes: [DebugLaserTwinRoute, DebugLaserTwinRoute] };
 
 /**
  * Mermi taramasinin cikisi (bkz. `findProjectileContact`): yon, temastaki
@@ -8427,6 +8388,8 @@ export class MatchRoom extends Room<MatchState> {
         if (tower.cooldownMs <= 0) {
           if (!this.canTowerFire(tower)) {
             this.deleteDebugLaserOverdriveBeams(tower);
+            // Kiris sondu: ates edemedigi surede donulen yay sonradan vurulmuyor.
+            tower.debugSweepDamageTurn = -1;
             continue;
           }
           this.consumeTowerResources(tower);
@@ -8442,23 +8405,21 @@ export class MatchRoom extends Room<MatchState> {
       }
 
       if (tower.definition.id === "warrior-5" && tower.debugSweepStartedAt > 0) {
-        // Asiri yukleme dogal sonuna vardi: ters donen kirislerin son
-        // vurustan bitise kadar taradigi yay burada kapatiliyor (yoksa son
-        // dilim, yani baslangic acisi, hic vurulmazdi), sonra her sey sifir.
-        this.finishDebugLaserOverdrive(tower, now);
-        // Kapanisin oldurmeleri de "Tarama: N öldü" sayisina girdi; kayit simdi kapaniyor.
+        // Asiri yukleme dogal sonuna vardi. Kapanis vurusu yok: tur sonda
+        // yavasladigi icin son atistan bitise donulen yay bir dereceden az ve
+        // o acidaki dusmanlar son atista zaten kirisin altindaydi.
         this.finishDebugSweepRun(tower.id);
-        // Normal lazer kirisin durdugu yerden devam ediyor: namlu asiri yukleme
-        // boyunca eski acisinda kaliyordu ve geri donerken kiris ~1 sn kayboluyordu.
-        if (Number.isFinite(tower.debugSweepAngle)) tower.facing = tower.debugSweepAngle;
+        // Normal lazer turun bittigi yerden, yani basladigi yonden devam
+        // ediyor: namlu asiri yukleme boyunca eski acisinda kaliyordu.
+        if (Number.isFinite(tower.debugSweepOrigin)) tower.facing = tower.debugSweepOrigin;
+        tower.debugSweepAngle = tower.facing;
         tower.debugSweepStartedAt = 0;
-        tower.debugSweepTargetIds = [];
-        tower.debugSweepAngleAt = 0;
+        tower.debugSweepTwin = false;
+        tower.debugSweepDamageTurn = -1;
         tower.debugSweepLastDamageAt = 0;
         tower.debugOverdriveHeatLastAt = 0;
-        tower.debugTwinSweep = undefined;
-        // Yalnizca donen kirisler kalkiyor; zincir kirisi omru dolana ya da
-        // normal lazerin kirisi onun yerine yazilana kadar kaliyor (bosluk yok).
+        // Yalnizca 10. seviyenin iki kirisi kalkiyor; tek kiris omru dolana ya
+        // da normal lazerin kirisi onun yerine yazilana kadar kaliyor (bosluk yok).
         for (const id of getDebugLaserTwinBeamIds(tower.id)) this.beams.delete(id);
       }
 
@@ -8955,60 +8916,35 @@ export class MatchRoom extends Room<MatchState> {
     this.setBeam(tower, target.x, target.y, false);
   }
 
+  /**
+   * Asiri yukleme turu (2026-12-06, sahibin istegi): us haritanin ortasinda,
+   * dusman dort yandan geliyor; kiris artik dusman zinciri izlemiyor, tam tur
+   * atiyor. Isaretli dusmani olduren vurusun yonunden cikiyor, saat yonunde
+   * donuyor; yavas basliyor, ortada hizlaniyor, sonda yavaslayip basladigi
+   * yone donuyor (`getDebugLaserOverdriveTurn`). 5-9. seviyede tek kiris 3 sn;
+   * 10. seviyede iki kiris 4 sn: ikisi de ayni yonden cikiyor, biri saat
+   * yonunde biri tersine tam tur atip basladiklari yerde bulusuyor.
+   */
   private startDebugLaserOverdrive(tower: TowerModel, target: EnemyModel, now: number) {
-    const fallbackAngle = Number.isFinite(target.x) && Number.isFinite(target.y)
+    const origin = Number.isFinite(target.x) && Number.isFinite(target.y)
       ? Math.atan2(target.y - tower.y, target.x - tower.x) : tower.facing;
     const twin = tower.level >= DEBUG_LASER_TWIN_OVERDRIVE_LEVEL;
     tower.debugSweepStartedAt = now;
-    tower.debugSweepRouteAngles = undefined;
+    tower.debugSweepOrigin = origin;
+    tower.debugSweepTwin = twin;
+    tower.debugSweepAngle = origin;
+    // Ilk vurus turun basindan o ana kadar donulen yayi tariyor.
+    tower.debugSweepDamageTurn = 0;
+    tower.debugSweepLastDamageAt = 0;
     if (twin) {
-      // 10. seviye: zincir kirisi yok, iki kiris ortadaki dusmandan sola ve saga.
-      tower.debugSweepTargetIds = [];
-      tower.debugTwinSweep = this.createDebugLaserTwinSweep(tower, fallbackAngle);
-      tower.debugSweepAngle = tower.debugTwinSweep.routes[0].angles[0];
-      // Oldurme atisinin normal kirisi de kalkiyor: supurme boyunca normal lazer yok.
+      // Oldurme atisinin normal kirisi kalkiyor: tur boyunca yalnizca iki kiris.
       this.beams.delete(`beam-${tower.id}`);
     } else {
-      tower.debugSweepTargetIds = this.getDebugLaserSweepTargetIds(tower);
-      tower.debugSweepRouteAngles = this.getDebugLaserSweepAngles(tower);
-      if (tower.debugSweepRouteAngles.length === 0) tower.debugSweepRouteAngles.push(fallbackAngle);
-      tower.debugTwinSweep = undefined;
       for (const id of getDebugLaserTwinBeamIds(tower.id)) this.beams.delete(id);
-      // Ilk kare bir donus degil, dogus: kiris zincirin basinda aciliyor.
-      tower.debugSweepAngle = this.getDebugLaserSweepAngles(tower)[0] ?? tower.facing;
     }
-    tower.debugSweepAngleAt = now;
-    tower.debugSweepDamageAngle = tower.debugSweepAngle;
-    tower.debugSweepDamageAngleAt = 0;
-    tower.debugSweepLastDamageAt = 0;
     tower.debugOverdriveHeatLastAt = now;
     tower.debugOverdriveUntil = now + scaleGameDuration(twin ? DEBUG_LASER_TWIN_OVERDRIVE_DURATION_MS : DEBUG_LASER_OVERDRIVE_DURATION_MS);
     this.updateDebugLaserSweep(tower);
-  }
-
-  /**
-   * 10. seviyenin iki rotasi. Vurulabilen dusmanlar soldan saga (sol ve sag
-   * kenara yakinliga gore) siralaniyor; ikisi de ortadaki dusmandan basliyor,
-   * `-b` oradan sola, `-c` saga gidiyor. Sira baslangicta bir kez kuruluyor:
-   * her karede yeniden siralamak, dusmanlar birbirini gectikce kirisi ileri
-   * geri sicratirdi.
-   */
-  private createDebugLaserTwinSweep(tower: TowerModel, fallbackAngle: number): DebugLaserTwinSweep {
-    const canHitAir = this.canTowerHitAir(tower);
-    const sorted = Array.from(this.enemies.values())
-      .filter((enemy) => enemy.hp > 0 && (canHitAir || enemy.movementKind !== "air"))
-      .sort((a, b) => a.x - b.x || a.id.localeCompare(b.id));
-    const middle = Math.floor(sorted.length / 2);
-    const route = (enemies: EnemyModel[]): DebugLaserTwinRoute => {
-      const angles = enemies.length > 0 ? enemies.map((enemy) => Math.atan2(enemy.y - tower.y, enemy.x - tower.x)) : [fallbackAngle];
-      return { targetIds: enemies.map((enemy) => enemy.id), angles, turnDistance: 0, damageAngle: angles[0] };
-    };
-    return {
-      routes: [
-        route(sorted.slice(0, middle + 1).reverse()),
-        route(sorted.slice(middle))
-      ]
-    };
   }
 
   /**
@@ -9030,7 +8966,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   /**
-   * Asiri yuklemenin butun kirislerini kaldirir: zincir kirisi (normal lazerin
+   * Asiri yuklemenin butun kirislerini kaldirir: tek kiris (normal lazerin
    * kirisine donmusse dokunulmuyor) ve 10. seviyenin iki ters donen kirisi.
    */
   private deleteDebugLaserOverdriveBeams(tower: TowerModel) {
@@ -10463,14 +10399,17 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   /**
-   * Asiri yukleme kirisi.
+   * Asiri yukleme kirisi: tam tur.
+   *
+   * Aci zamandan hesaplaniyor: turun donulen payi `getDebugLaserOverdriveTurn`
+   * (yavas baslangic, hizli orta, yavas bitis), kiris basladigi yonden saat
+   * yonunde o kadar donmus. 10. seviyede ikinci kiris ayni payla saat yonunun
+   * tersine donuyor. Kare atlansa da kiris sicramiyor.
    *
    * `firesThisTick` cagiran yerden gelir: kiris her karede ciziliyor ama hasar
-   * yalnizca ates sayacinin doldugu karede uygulaniyor. Iki kare arasinda
-   * taranan yay atlanmasin diye vurus testi onceki aciyla su anki aci arasini
-   * birlikte olcer.
-   *
-   * 10. seviyede zincir kirisine iki ters donen kiris ekleniyor. Uc kirisin
+   * yalnizca ates sayacinin doldugu karede uygulaniyor. Iki atis arasinda
+   * donulen yay atlanmasin diye vurus testi son vurustaki payla su anki pay
+   * arasini tariyor (hizli ortada bir atista ~25 derece). Iki kirisin
    * vuruslari ayni atista birlesiyor: dusman basina atis basina en fazla bir
    * vurus. Kaynak ve isi kule basina (atis basina bir tuketim, asiri yukleme
    * isi penceresi zamana gore), kiris basina degil. Havayi vuramayan lazer
@@ -10486,189 +10425,88 @@ export class MatchRoom extends Room<MatchState> {
       tower.debugSweepStartedAt = now;
     }
 
-    if (tower.debugTwinSweep) {
-      this.updateDebugLaserTwinSweep(tower, tower.debugTwinSweep, now, firesThisTick);
-      return;
+    const turn = this.getDebugLaserOverdriveTurnAt(tower, now);
+    const origin = tower.debugSweepOrigin;
+    const bounds = this.getActiveWorldBounds();
+    // Saat yonu ekranda aci artiyor (y asagi). Tek kiris `beam-<kule>`; 10.
+    // seviyede `-b` saat yonunun tersine, `-c` saat yonunde.
+    const beams = tower.debugSweepTwin
+      ? getDebugLaserTwinBeamIds(tower.id).map((id, index) => ({ id, direction: index === 0 ? -1 : 1 }))
+      : [{ id: `beam-${tower.id}`, direction: 1 }];
+    for (const beam of beams) {
+      const angle = origin + beam.direction * DEBUG_LASER_OVERDRIVE_TURN_RADIANS * turn;
+      const end = getRayAngleToWorldEdge(tower.x, tower.y, angle, bounds);
+      const scanPoint = getPointOnRay(tower.x, tower.y, angle, this.scaleWorldDistance(190));
+      this.setBeam(tower, end.x, end.y, true, scanPoint.x, scanPoint.y, beam.id);
     }
-
-    const elapsedSeconds = Math.max(0, (now - tower.debugSweepStartedAt) / 1000);
-    const sweepAngles = this.getDebugLaserSweepAngles(tower);
-    const durationSeconds = (tower.debugOverdriveUntil - tower.debugSweepStartedAt) / 1000;
-    const turnAt = durationSeconds * 0.75;
-    const routeSeconds = elapsedSeconds <= turnAt ? elapsedSeconds : Math.max(0, 2 * turnAt - elapsedSeconds);
-    const desiredAngle = getDebugLaserChainSweepAngle(sweepAngles, routeSeconds, tower.debugSweepAngle);
-
-    // Donus hizi tavani cizilen acinin uzerinde.
-    //
-    // Zincirin toplam yayini sureye gore kismak, kare basina hareketi kismiyor:
-    // acilar canli okundugu icin ilk halka oldugunde hesap bir anda zincirin
-    // ikinci halkasindan baslar ve kiris o farki tek karede kapatir. Sinir
-    // burada, gercekten donen sey uzerinde uygulaniyor -- altinda kalabilir,
-    // ustune cikamaz.
-    const previousAngle = tower.debugSweepAngleAt > 0 ? tower.debugSweepAngle : desiredAngle;
-    const sinceLastFrame = tower.debugSweepAngleAt > 0 ? Math.max(0, now - tower.debugSweepAngleAt) / 1000 : 0;
-    const currentAngle = rotateTowerTowards(previousAngle, desiredAngle, sinceLastFrame, DEBUG_LASER_MAX_SWEEP_RADIANS_PER_SECOND);
-    tower.debugSweepAngle = currentAngle;
-    tower.debugSweepAngleAt = now;
-    const end = getRayAngleToWorldEdge(tower.x, tower.y, currentAngle, this.getActiveWorldBounds());
-    const scanPoint = getPointOnRay(tower.x, tower.y, currentAngle, this.scaleWorldDistance(190));
-
-    this.setBeam(tower, end.x, end.y, true, scanPoint.x, scanPoint.y);
+    tower.debugSweepAngle = origin + DEBUG_LASER_OVERDRIVE_TURN_RADIANS * turn;
     if (!firesThisTick) {
       return;
     }
 
-    // Taranan yay artik yeniden hesaplanmiyor: kirisin bir onceki karede
-    // gercekten durdugu aci ile su anki acisi arasi. Hesaplanan degerden yay
-    // cikarmak, sinirin kirptigi hareketi de vurulmus saymak olurdu.
-    const sweptFromAngle = tower.debugSweepDamageAngleAt > 0 ? tower.debugSweepDamageAngle : previousAngle;
+    // Son vurustan beri donulen pay; ates edemedigi karelerden sonra yay yok.
+    const fromTurn = tower.debugSweepDamageTurn >= 0 ? Math.min(tower.debugSweepDamageTurn, turn) : turn;
     const hit = new Set<EnemyModel>();
-    this.collectDebugLaserArcHits(tower, sweptFromAngle, currentAngle, hit);
-    tower.debugSweepDamageAngle = currentAngle;
-    tower.debugSweepDamageAngleAt = now;
+    for (const beam of beams) {
+      this.collectDebugLaserArcHits(
+        tower,
+        origin + beam.direction * DEBUG_LASER_OVERDRIVE_TURN_RADIANS * fromTurn,
+        beam.direction * DEBUG_LASER_OVERDRIVE_TURN_RADIANS * (turn - fromTurn),
+        hit
+      );
+    }
+    tower.debugSweepDamageTurn = turn;
     this.damageDebugLaserSweepHits(tower, hit);
     tower.debugSweepLastDamageAt = now;
   }
 
-  /**
-   * 10. seviye: asiri yukleme dogal sonuna vardiktan sonraki ilk karede
-   * supuren kirislerin kapanis vurusu.
-   *
-   * Sweep yalnizca `debugOverdriveUntil > now` iken calisiyor, yani kirislerin
-   * son vurustan bitise kadar taradigi yay -- ortaya donusun son dilimi --
-   * hic vurulmuyordu. Burada bir kez, bitis anina kadar kapatiliyor (5-9.
-   * seviyenin zincir kirisinde kapanis yok: yerinde duruyor ve kapanisi ritim
-   * disi bir ekstra vurus olurdu). Kule ates edemiyorsa ya da bitisin ustunden
-   * uzun sure gectiyse (kule askida kaldi) kapanis yok. Bir atis sayiliyor:
-   * kaynak bir kez tukeniyor, hasar asiri yukleme carpaniyla, normal lazer bir
-   * aralik bekliyor.
-   */
-  private finishDebugLaserOverdrive(tower: TowerModel, now: number) {
-    const sweep = tower.debugTwinSweep;
-    if (!sweep) {
-      return;
-    }
-    const endedAt = tower.debugOverdriveUntil;
-    if (endedAt <= 0 || endedAt > now || now - endedAt > DEBUG_LASER_CLOSING_PASS_WINDOW_MS) {
-      return;
-    }
-    if (!this.canTowerFire(tower)) {
-      return;
-    }
-    const hit = new Set<EnemyModel>();
-    this.collectDebugLaserTwinHits(tower, sweep, this.getDebugLaserTwinAngles(tower, sweep, endedAt), hit);
-    if (hit.size === 0) {
-      return;
-    }
-    this.consumeTowerResources(tower);
-    tower.cooldownMs = Math.max(tower.cooldownMs, this.getTowerFireInterval(tower));
-    this.damageDebugLaserSweepHits(tower, hit);
+  /** Turun `time` anindaki donulen payi (0..1). */
+  private getDebugLaserOverdriveTurnAt(tower: TowerModel, time: number) {
+    const startedAt = tower.debugSweepStartedAt;
+    const duration = Math.max(1, tower.debugOverdriveUntil - startedAt);
+    return getDebugLaserOverdriveTurn((time - startedAt) / duration);
   }
 
   /**
-   * Supuren bir kirisin `from`dan `to`ya taradigi yaydaki dusmanlar: kirisin
-   * taradigi dilim (kiris yaricapi kadar sisirilmis) gorunen govdeye degiyor
-   * mu. Dilim kulenin merkezinden dunyanin en uzak kosesine kadar (kiris
-   * dunyanin kenarina gidiyor). Yonler cagri basina bir kez.
+   * Bir kirisin `from` acisindan `sweep` kadar (isaretli: arti saat yonu)
+   * donerken taradigi yaydaki dusmanlar: taranan dilim (kiris yaricapi kadar
+   * sisirilmis) gorunen govdeye degiyor mu. Dilim kulenin merkezinden dunyanin
+   * en uzak kosesine kadar (kiris dunyanin kenarina gidiyor). Sifir yay kirisin
+   * kendisi (kapsul). Genis yay ceyrek turluk dilimlere bolunuyor: dilim
+   * sorgusu yarim turdan genis kamayi tek parca olcmuyor.
    */
-  private collectDebugLaserArcHits(tower: TowerModel, from: number, to: number, hit: Set<EnemyModel>) {
+  private collectDebugLaserArcHits(tower: TowerModel, from: number, sweep: number, hit: Set<EnemyModel>) {
     const bounds = this.getActiveWorldBounds();
     const reach = Math.hypot(Math.max(tower.x - bounds.left, bounds.right - tower.x), Math.max(tower.y - bounds.top, bounds.bottom - tower.y));
     const beamRadius = this.scaleWorldDistance(DEBUG_LASER_OVERDRIVE_BEAM_RADIUS);
     const canHitAir = this.canTowerHitAir(tower);
-    const swept = getSignedShortestAngleDelta(from, to);
-    const start = swept >= 0 ? from : to;
-    const sweep = Math.abs(swept);
+    const total = Math.min(DEBUG_LASER_OVERDRIVE_TURN_RADIANS, Math.abs(sweep));
+    const start = sweep >= 0 ? from : from - total;
+    const pieces = Math.max(1, Math.ceil(total / (Math.PI / 2)));
+    const pieceSweep = total / pieces;
     // Dilim cagri basina bir kez (`createBodySector`): aday basina yalnizca govde.
     const sector = this.areaSector;
     sector.x = tower.x;
     sector.y = tower.y;
-    sector.startX = Math.cos(start);
-    sector.startY = Math.sin(start);
-    sector.endX = Math.cos(start + sweep);
-    sector.endY = Math.sin(start + sweep);
-    sector.sweep = sweep;
     sector.inner = 0;
     sector.outer = reach;
     sector.inflate = beamRadius;
-    for (const enemy of this.enemies.values()) {
-      if (hit.has(enemy) || (!canHitAir && enemy.movementKind === "air")) continue;
-      // Siper dalgasi: donen kiris siperin ardini taramiyor.
-      if (this.isEnemyBehindAegis(tower, enemy)) continue;
-      if (isBodyTouchingSweepShape(enemy.body, sector)) {
-        hit.add(enemy);
-      }
-    }
-  }
-
-  /**
-   * 10. seviyenin karesi: iki kiris cizilir, ates karesinde taradiklari yay vurulur.
-   * Zincir kirisi yok; namlu bitiste kirislerin bulustugu yerden (ortadaki
-   * dusman) devam etsin diye `debugSweepAngle` oraya yaziliyor.
-   */
-  private updateDebugLaserTwinSweep(tower: TowerModel, sweep: DebugLaserTwinSweep, now: number, firesThisTick: boolean) {
-    const angles = this.getDebugLaserTwinAngles(tower, sweep, now);
-    const bounds = this.getActiveWorldBounds();
-    getDebugLaserTwinBeamIds(tower.id).forEach((id, index) => {
-      const end = getRayAngleToWorldEdge(tower.x, tower.y, angles[index], bounds);
-      const scanPoint = getPointOnRay(tower.x, tower.y, angles[index], this.scaleWorldDistance(190));
-      this.setBeam(tower, end.x, end.y, true, scanPoint.x, scanPoint.y, id);
-    });
-    tower.debugSweepAngle = sweep.routes[0].angles[0];
-    tower.debugSweepAngleAt = now;
-    if (!firesThisTick) {
-      return;
-    }
-    const hit = new Set<EnemyModel>();
-    this.collectDebugLaserTwinHits(tower, sweep, angles, hit);
-    this.damageDebugLaserSweepHits(tower, hit);
-    tower.debugSweepLastDamageAt = now;
-  }
-
-  /**
-   * Iki kirisin `time` anindaki acilari (`-b` sol, `-c` sag).
-   *
-   * Her kiris rotasinda ileri gidiyor: ortadaki dusmandan kenara, zincirle
-   * ayni acisal hizla, dusmanlarda durmadan. Kenardaki son dusmana varinca ya
-   * da surenin yarisi dolunca geri donuyor ve kalan surede ortaya iniyor --
-   * 1. saniyede varan kiris kalan 2 saniyede doner. Konum zamandan
-   * hesaplaniyor, yani kare atlansa da kiris sicramiyor.
-   */
-  private getDebugLaserTwinAngles(tower: TowerModel, sweep: DebugLaserTwinSweep, time: number) {
-    const startedAt = tower.debugSweepStartedAt;
-    const endsAt = Math.max(startedAt + 1, tower.debugOverdriveUntil);
-    const radiansPerMs = DEBUG_LASER_MAX_SWEEP_RADIANS_PER_SECOND / 1000;
-    return sweep.routes.map((route) => {
-      route.targetIds.forEach((id, index) => {
-        const enemy = this.enemies.get(id);
-        if (enemy) route.angles[index] = Math.atan2(enemy.y - tower.y, enemy.x - tower.x);
-      });
-      if (route.turnAt === undefined) {
-        const length = getAngularRouteLength(route.angles);
-        const turnAt = Math.min(startedAt + length / radiansPerMs, startedAt + (endsAt - startedAt) / 2);
-        if (time < turnAt) {
-          return getAngleAlongRoute(route.angles, (time - startedAt) * radiansPerMs);
+    for (let piece = 0; piece < pieces; piece += 1) {
+      const pieceStart = start + piece * pieceSweep;
+      sector.startX = Math.cos(pieceStart);
+      sector.startY = Math.sin(pieceStart);
+      sector.endX = Math.cos(pieceStart + pieceSweep);
+      sector.endY = Math.sin(pieceStart + pieceSweep);
+      sector.sweep = pieceSweep;
+      for (const enemy of this.enemies.values()) {
+        if (hit.has(enemy) || (!canHitAir && enemy.movementKind === "air")) continue;
+        // Siper dalgasi: donen kiris siperin ardini taramiyor.
+        if (this.isEnemyBehindAegis(tower, enemy)) continue;
+        if (isBodyTouchingSweepShape(enemy.body, sector)) {
+          hit.add(enemy);
         }
-        // Donus ani bir kez sabitleniyor: rota canli, her karede yeniden
-        // hesaplansa yuruyen dusmanlar donus anini ileri geri oynatirdi.
-        route.turnAt = turnAt;
-        route.turnDistance = Math.min(length, (turnAt - startedAt) * radiansPerMs);
       }
-      const back = Math.max(1, endsAt - route.turnAt);
-      const returned = Math.min(1, Math.max(0, (time - route.turnAt) / back));
-      return getAngleAlongRoute(route.angles, route.turnDistance * (1 - returned));
-    });
-  }
-
-  /**
-   * Iki kirisin son vurustan beri taradigi yaylar. Iki kirisin altinda kalan
-   * dusman `hit` kumesinde bir kez: atis basina bir vurus.
-   */
-  private collectDebugLaserTwinHits(tower: TowerModel, sweep: DebugLaserTwinSweep, angles: number[], hit: Set<EnemyModel>) {
-    sweep.routes.forEach((route, index) => {
-      this.collectDebugLaserArcHits(tower, route.damageAngle, angles[index], hit);
-      route.damageAngle = angles[index];
-    });
+    }
   }
 
   /** Atisin birlesik vurus listesi: her dusmana bir kez kule hasari. */
@@ -10676,8 +10514,7 @@ export class MatchRoom extends Room<MatchState> {
     if (hit.size === 0) {
       return;
     }
-    // Her zaman asiri yukleme vurusu: kapanis vurusu bitisten sonraki karede
-    // geliyor ve saate baksaydi normal carpanla vururdu.
+    // Her zaman asiri yukleme vurusu (saate bakmadan): tur kirislerinden geliyor.
     const damage = this.getTowerDamage(tower, true);
     for (const enemy of hit) {
       this.damageEnemyFromTower(tower, enemy, damage, 0);
@@ -10730,57 +10567,12 @@ export class MatchRoom extends Room<MatchState> {
     tower.overheatMs = Math.max(tower.overheatMs, DEBUG_LASER_OVERHEAT_MS);
     tower.debugOverdriveUntil = 0;
     tower.debugSweepStartedAt = 0;
-    tower.debugSweepTargetIds = [];
-    tower.debugSweepAngleAt = 0;
+    tower.debugSweepTwin = false;
+    tower.debugSweepDamageTurn = -1;
     tower.debugSweepLastDamageAt = 0;
     tower.debugOverdriveHeatLastAt = 0;
     tower.debugOverdriveHeatSegments = [];
-    tower.debugTwinSweep = undefined;
     this.deleteDebugLaserOverdriveBeams(tower);
-  }
-
-  /**
-   * Supurmenin ugrak sirasi: en yakin dusmandan baslayip uzaga dogru.
-   *
-   * Kiris menzil tanimadigi icin liste kulenin menziliyle degil sahadaki
-   * dusmanlarla sinirli. Sira baslangicta bir kez donduruluyor; her karede
-   * yeniden siralamak, dusmanlar birbirini gectikce kirisi ileri geri
-   * sicratirdi.
-   */
-  private getDebugLaserSweepTargetIds(tower: TowerModel) {
-    const remaining = Array.from(this.enemies.values()).filter((enemy) => enemy.hp > 0);
-    const ids: string[] = [];
-    let origin = { x: tower.x, y: tower.y };
-    while (remaining.length) {
-      remaining.sort((a, b) => distanceSq(origin.x, origin.y, a.x, a.y) - distanceSq(origin.x, origin.y, b.x, b.y) || a.id.localeCompare(b.id));
-      const next = remaining.shift()!;
-      ids.push(next.id);
-      origin = next;
-    }
-    return ids;
-  }
-
-  /**
-   * Zincirin su anki acilari.
-   *
-   * Hedefler yururken acilar guncellenir. Olen hedefin son acisi rotada
-   * kalir; boylece yol kisalmaz ve geri donus ayni rotayi izler.
-   */
-  private getDebugLaserSweepAngles(tower: TowerModel) {
-    if (tower.debugSweepRouteAngles) {
-      tower.debugSweepTargetIds.forEach((id, index) => {
-        const enemy = this.enemies.get(id);
-        if (enemy) tower.debugSweepRouteAngles![index] = Math.atan2(enemy.y - tower.y, enemy.x - tower.x);
-      });
-      return tower.debugSweepRouteAngles;
-    }
-    const angles: number[] = [];
-    for (const id of tower.debugSweepTargetIds) {
-      const enemy = this.enemies.get(id);
-      if (!enemy) continue;
-      angles.push(Math.atan2(enemy.y - tower.y, enemy.x - tower.x));
-    }
-    return angles;
   }
   private updateProjectiles(seconds: number) {
     const contact = this.projectileContact;
@@ -17221,11 +17013,10 @@ export class MatchRoom extends Room<MatchState> {
       offlineUntil: 0,
       debugOverdriveUntil: 0,
       debugSweepStartedAt: 0,
-      debugSweepTargetIds: [],
+      debugSweepOrigin: 0,
+      debugSweepTwin: false,
       debugSweepAngle: 0,
-      debugSweepAngleAt: 0,
-      debugSweepDamageAngle: 0,
-      debugSweepDamageAngleAt: 0,
+      debugSweepDamageTurn: -1,
       debugSweepLastDamageAt: 0,
       debugOverdriveHeatLastAt: 0,
       debugOverdriveHeatSegments: [],
@@ -25293,13 +25084,6 @@ export class MatchRoom extends Room<MatchState> {
       if (tower && tower.definition.id === "warrior-5" && tower.debugOverdriveUntil > now) {
         continue;
       }
-      // Dogal sonuna varmis ama kapanis vurusu henuz yapilmamis supurme: kule
-      // dongusu kapanisin oldurmelerini sayip kaydi kendisi kapatiyor. Kule o
-      // donguye varamazsa (askida, yikik) pencere dolunca burada kapanir.
-      if (tower && tower.definition.id === "warrior-5" && tower.debugSweepStartedAt > 0
-        && now - tower.debugOverdriveUntil <= DEBUG_LASER_CLOSING_PASS_WINDOW_MS) {
-        continue;
-      }
       this.finishDebugSweepRun(towerId);
     }
   }
@@ -26211,61 +25995,6 @@ function scaleGameDuration(durationMs: number) {
 
 function degreesToRadians(degrees: number) {
   return (degrees * Math.PI) / 180;
-}
-
-function getSignedShortestAngleDelta(angleA: number, angleB: number) {
-  return Math.atan2(Math.sin(angleB - angleA), Math.cos(angleB - angleA));
-}
-
-/**
- * Zincir boyunca donen kirisin su anki acisi.
- *
- * Aci listesi ugrak sirasi: birinciye nisan alinir, oradan ikinciye, ikinciden
- * ucuncuye donulur. Donus acisal hizla sinirli oldugu icin iki saniyede zincirin
- * ancak bir kismi kat edilebilir; kalan sure bittiginde kiris nerede kaldiysa
- * orada durur.
- *
- * Liste bossa -- supurme sirasinda butun dusmanlar oldu ya da baslarken hic yoktu
- * -- kule kendi nisan acisini korur. Bir seye nisan almak, hicbir seye nisan
- * almaktan daha iyi.
- */
-function getDebugLaserChainSweepAngle(angles: readonly number[], elapsedSeconds: number, fallbackAngle: number) {
-  if (angles.length === 0) {
-    return fallbackAngle;
-  }
-  return getAngleAlongRoute(angles, DEBUG_LASER_MAX_SWEEP_RADIANS_PER_SECOND * Math.max(0, elapsedSeconds));
-}
-
-/**
- * Ugrak acilarindan gecen rotada, basindan `distance` radyan sonraki aci.
- * Ugraklar arasi en kisa yoldan; rota bitince son ugrakta kaliyor.
- */
-function getAngleAlongRoute(angles: readonly number[], distance: number) {
-  let remainingAngle = Math.max(0, distance);
-  let currentAngle = angles[0];
-
-  for (let index = 1; index < angles.length; index += 1) {
-    const angleDelta = getSignedShortestAngleDelta(currentAngle, angles[index]);
-    const angleStep = Math.abs(angleDelta);
-
-    if (remainingAngle <= angleStep) {
-      return currentAngle + Math.sign(angleDelta) * remainingAngle;
-    }
-
-    remainingAngle -= angleStep;
-    currentAngle += angleDelta;
-  }
-
-  return currentAngle;
-}
-
-/** Rotanin toplam acisi: ugraklar arasi en kisa donuslerin toplami. */
-function getAngularRouteLength(angles: readonly number[]) {
-  let length = 0;
-  for (let index = 1; index < angles.length; index += 1) {
-    length += Math.abs(getSignedShortestAngleDelta(angles[index - 1], angles[index]));
-  }
-  return length;
 }
 
 function distanceSq(ax: number, ay: number, bx: number, by: number) {

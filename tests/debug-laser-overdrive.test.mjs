@@ -1,32 +1,32 @@
 /**
- * Debug Lazer'in asiri yuklemesi.
+ * Debug Lazer'in asiri yuklemesi: tam tur.
  *
- * Takipte isaretli bir hedefi oldurunce lazer iki saniyeligine haritanin
- * kenarina kadar uzanan bir kirise donusuyor. Kiris en yakin dusmana nisan
- * aliyor, oradan bir sonraki en yakina, oradan bir sonrakine donuyor ve
- * gectigi herkesi vuruyor. Kulenin normal menzilinin disina ciktigi tek an bu.
+ * Takipte isaretli bir hedefi oldurunce lazer haritanin kenarina kadar uzanan
+ * bir kirise donusuyor. Us haritanin ortasinda, dusman dort yandan geldigi
+ * icin (2026-12-06, sahibin istegi) kiris artik dusman zinciri izlemiyor:
+ * oldurdugu dusmanin yonunden cikip saat yonunde tam tur atiyor. Yavas
+ * basliyor, ortada hizlaniyor, sonda yavaslayip basladigi yone donuyor.
+ * 5-9. seviyede tek kiris 3 sn; 10. seviyede iki kiris 4 sn: ikisi de ayni
+ * yonden cikiyor, biri saat yonunde biri tersine tam tur atip basladiklari
+ * yerde bulusuyor. Kulenin normal menzilinin disina ciktigi tek an bu.
  *
- * Ugrak sirasi bir ara **yol mesafesinden** okunuyordu: olen hedefin yol
- * uzerindeki noktasindan arkadaki dusmanin noktasina donuluyordu. Dusmanlar
- * sabit yol izlemeyi birakip korlemesine yurumeye baslayinca o mesafenin kime
- * karsilik geldigi belirsizlesti ve kiris bosluga donmeye basladi.
- *
- * Iki tuzak var, ikisi de bu dosyanin bir kez ogrendigi seyler:
- *
- * 1. Supurmenin acisi duvar saatinden okunuyor, tikten degil. Testler saati
- *    kendileri ilerletmezse kiris hic donmez ve hicbir sey olcmus olmazlar.
- * 2. Donus acisal hizla sinirli (saniyede 30 derece), yani iki saniyede en
- *    fazla 60 derece. Zincirin ikinci halkasi bundan uzaga konursa kiris ona
- *    hic varamaz.
+ * Tuzak: turun acisi duvar saatinden okunuyor, tikten degil. Testler saati
+ * kendileri ilerletmezse kiris hic donmez ve hicbir sey olcmus olmazlar.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import {
+  DEBUG_LASER_OVERDRIVE_DURATION_MS,
+  DEBUG_LASER_TWIN_OVERDRIVE_DURATION_MS,
+  GAME_SPEED_MULTIPLIER,
+  getDebugLaserOverdriveTurn
+} from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
-const OVERDRIVE_MS = 2000;
 const TICK_MS = 50;
-/** Kirisin saniyede donebildigi aci; zincir bunu asamaz. */
-const MAX_SWEEP_DEGREES_PER_SECOND = 30;
+/** Asiri yuklemenin gercek suresi: oyun suresi / oyun hizi. */
+const OVERDRIVE_REAL_MS = DEBUG_LASER_OVERDRIVE_DURATION_MS / GAME_SPEED_MULTIPLIER;
+const TWIN_REAL_MS = DEBUG_LASER_TWIN_OVERDRIVE_DURATION_MS / GAME_SPEED_MULTIPLIER;
 
 /** Testin ilerletebildigi bir saatle calistirir. */
 function withClock(run) {
@@ -42,27 +42,38 @@ function withClock(run) {
   }
 }
 
-function beamAngle(room, tower) {
-  const beam = room.beams.get(`beam-${tower.id}`);
-  return beam ? Math.atan2(beam.y2 - tower.y, beam.x2 - tower.x) : undefined;
-}
-
 function degrees(radians) {
   return (radians * 180) / Math.PI;
+}
+
+function radians(angleDegrees) {
+  return (angleDegrees * Math.PI) / 180;
 }
 
 function shortestAngleDelta(from, to) {
   return Math.atan2(Math.sin(to - from), Math.cos(to - from));
 }
 
+function angleOf(room, tower, id) {
+  const beam = room.beams.get(id);
+  return beam ? Math.atan2(beam.y2 - tower.y, beam.x2 - tower.x) : undefined;
+}
+
+function mainBeamId(tower) {
+  return `beam-${tower.id}`;
+}
+
+/** 10. seviyenin iki kirisi: `-b` saat yonunun tersine, `-c` saat yonunde donen. */
+function twinBeamIds(tower) {
+  return [`beam-${tower.id}-b`, `beam-${tower.id}-c`];
+}
+
 /**
  * Kuleyi kurar ve verilen (aci, uzaklik) noktalarina birer dusman koyar.
- *
- * Konumlar dogrudan yaziliyor cunku olculen sey zincirin **geometrisi**: hangi
- * dusmana once nisan alindigi ve donusun hangi yone gittigi. Yol sekli bu
- * hesaba artik hic girmiyor.
+ * `origin` turun basladigi aci (derece): asiri yukleme o yondeki bir
+ * hedefin oldurulmesiyle aciliyormus gibi baslatiliyor.
  */
-function overdriveScene(spots, { level = 5, overdrive = true } = {}) {
+function overdriveScene(spots, { level = 5, overdrive = true, origin = 0 } = {}) {
   const room = createRoom("warrior");
   const spot = findBuildableSpot(room, "warrior-5");
   assert.ok(spot, "Debug Lazer icin yer bulunamadi");
@@ -78,9 +89,8 @@ function overdriveScene(spots, { level = 5, overdrive = true } = {}) {
   const enemies = spots.map(({ degrees: angleDegrees, distance }) => {
     room.spawnEnemy();
     const enemy = [...room.enemies.values()].at(-1);
-    const radians = (angleDegrees * Math.PI) / 180;
-    enemy.x = tower.x + distance * Math.cos(radians);
-    enemy.y = tower.y + distance * Math.sin(radians);
+    enemy.x = tower.x + distance * Math.cos(radians(angleDegrees));
+    enemy.y = tower.y + distance * Math.sin(radians(angleDegrees));
     // Olmesinler: olcunun konusu kirisin nereye baktigi, kimin oldugu degil.
     enemy.hp = 1_000_000;
     enemy.maxHp = enemy.hp;
@@ -93,7 +103,10 @@ function overdriveScene(spots, { level = 5, overdrive = true } = {}) {
   });
 
   room.enemySpatialGrid.rebuild(room.enemies.values());
-  if (overdrive) room.startDebugLaserOverdrive(tower, { pathId: 0, pathDistance: 0 }, Date.now());
+  if (overdrive) {
+    const killed = { x: tower.x + 100 * Math.cos(radians(origin)), y: tower.y + 100 * Math.sin(radians(origin)) };
+    room.startDebugLaserOverdrive(tower, killed, Date.now());
+  }
   return { room, tower, enemies };
 }
 
@@ -106,285 +119,6 @@ function runTicks(room, ilerlet, durationMs) {
     room.updateTowers(TICK_MS);
     room.updateBeams(TICK_MS);
   }
-}
-
-test("kiriş önce en yakın düşmana nişan alır", () => {
-  withClock((ilerlet) => {
-    // En yakin olan 20 derecede; uzaktaki 0 derecede, yani sira mesafeye gore.
-    const { room, tower } = overdriveScene([
-      { degrees: 0, distance: 240 },
-      { degrees: 20, distance: 60 }
-    ]);
-
-    runTicks(room, ilerlet, TICK_MS);
-
-    const aci = beamAngle(room, tower);
-    assert.ok(aci !== undefined, "kiris cizilmedi");
-    assert.ok(
-      Math.abs(degrees(shortestAngleDelta(aci, (20 * Math.PI) / 180))) < 3,
-      `kiris en yakina bakmiyor: ${degrees(aci).toFixed(1)} derece`
-    );
-  });
-});
-
-test("son işaretli düşmana son vuruş boş haritada kesintisiz lazer açar", () => {
-  withClock((advance) => {
-    const { room, tower, enemies } = overdriveScene([{ degrees: 0, distance: 60 }]);
-    tower.debugOverdriveUntil = 0;
-    const target = enemies[0];
-    target.hp = 1;
-    target.trackingStackUntil = [Date.now() + 5000];
-    room.fireDebugLaser(tower, target);
-    assert.equal(room.enemies.size, 0);
-    assert.ok(tower.debugOverdriveUntil > Date.now());
-    for (let i = 0; i < 30; i++) {
-      runTicks(room, advance, TICK_MS);
-      assert.equal(room.beams.get(`beam-${tower.id}`)?.overdrive, true);
-    }
-  });
-});
-
-for (const resource of ["energy"]) {
-  test(`${resource} bittiğinde özel lazer hasar vermez ve kiriş kesilir`, () => {
-    withClock((advance) => {
-      const { room, tower, enemies } = overdriveScene([{ degrees: 0, distance: 60 }]);
-      tower[resource] = 0;
-      tower.cooldownMs = 0;
-      const hp = enemies[0].hp;
-      runTicks(room, advance, TICK_MS);
-      assert.equal(enemies[0].hp, hp);
-      assert.equal(room.beams.has(`beam-${tower.id}`), false);
-    });
-  });
-}
-
-for (const scenario of ["unmarked-kill", "marked-survivor", "expired-mark-kill", "other-tower-kill"]) {
-  test(`özel mod açılmaz: ${scenario}`, () => {
-    withClock(() => {
-      const { room, tower, enemies } = overdriveScene([{ degrees: 0, distance: 60 }]);
-      tower.debugOverdriveUntil = 0;
-      const target = enemies[0];
-      target.trackingStackUntil = scenario === "unmarked-kill" ? [] : [Date.now() + (scenario === "expired-mark-kill" ? -1 : 5000)];
-      target.hp = scenario === "marked-survivor" ? 1_000_000 : 1;
-      if (scenario === "other-tower-kill") {
-        const spot = findBuildableSpot(room, "warrior-1");
-        room.placeTower({ sessionId: "p1" }, { ...spot, definitionId: "warrior-1" });
-        const other = [...room.towers.values()].find((entry) => entry !== tower);
-        room.damageEnemyFromTower(other, target, 1_000_000, 0);
-      } else {
-        room.fireDebugLaser(tower, target);
-      }
-      assert.equal(tower.debugOverdriveUntil, 0);
-    });
-  });
-}
-
-test("lazer son çeyrekte geri döner ve hedefler ölünce sönmez", () => {
-  withClock((advance) => {
-    const { room, tower } = overdriveScene([{ degrees: 0, distance: 60 }, { degrees: 60, distance: 240 }]);
-    runTicks(room, advance, 1850);
-    const outward = beamAngle(room, tower);
-    room.enemies.clear();
-    runTicks(room, advance, 500);
-    assert.ok(beamAngle(room, tower) < outward - 0.05);
-    assert.equal(room.beams.get(`beam-${tower.id}`)?.overdrive, true);
-  });
-});
-
-test("kiriş sıradaki en yakına doğru döner", () => {
-  withClock((ilerlet) => {
-    const { room, tower } = overdriveScene([
-      { degrees: 40, distance: 240 },
-      { degrees: 0, distance: 60 }
-    ]);
-
-    const baslangic = (runTicks(room, ilerlet, TICK_MS), beamAngle(room, tower));
-    runTicks(room, ilerlet, OVERDRIVE_MS - TICK_MS);
-    const bitis = beamAngle(room, tower);
-
-    const donus = degrees(shortestAngleDelta(baslangic, bitis));
-    assert.ok(donus > 5, `kiris donmedi: ${donus.toFixed(1)} derece`);
-    assert.ok(donus <= 40 + 1, `kiris ikinci hedefi asti: ${donus.toFixed(1)} derece`);
-    // Iki saniyede en fazla 60 derece; 40 derecelik zincir tamamlanabilmeli.
-    assert.ok(
-      Math.abs(donus - 40) < 6,
-      `kiris ikinci hedefe varmadi: ${donus.toFixed(1)} derece`
-    );
-  });
-});
-
-test("kiriş boşluğa değil düşmanlara döner", () => {
-  // Asil sikayet buydu: kiris kimsenin olmadigi yone bakiyordu. Zincirin her
-  // ugragi bir dusman oldugu icin bu artik tanim geregi mumkun degil.
-  withClock((ilerlet) => {
-    const { room, tower, enemies } = overdriveScene([
-      { degrees: 10, distance: 70 },
-      { degrees: 45, distance: 200 }
-    ]);
-
-    const gorulenAcilar = [];
-    for (let elapsed = 0; elapsed < OVERDRIVE_MS; elapsed += TICK_MS) {
-      runTicks(room, ilerlet, TICK_MS);
-      const aci = beamAngle(room, tower);
-      if (aci !== undefined) gorulenAcilar.push(degrees(aci));
-    }
-
-    const dusmanAcilari = enemies.map((enemy) => degrees(Math.atan2(enemy.y - tower.y, enemy.x - tower.x)));
-    const enKucuk = Math.min(...dusmanAcilari) - 2;
-    const enBuyuk = Math.max(...dusmanAcilari) + 2;
-
-    assert.ok(gorulenAcilar.length > 0, "kiris hic cizilmedi");
-    for (const aci of gorulenAcilar) {
-      assert.ok(
-        aci >= enKucuk && aci <= enBuyuk,
-        `kiris dusmanlarin disina bakti: ${aci.toFixed(1)} derece (${enKucuk.toFixed(1)}..${enBuyuk.toFixed(1)})`
-      );
-    }
-  });
-});
-
-test("aşırı yükleme kirişi geçtiği düşmana hasar verir", () => {
-  withClock((ilerlet) => {
-    const { room, enemies } = overdriveScene([
-      { degrees: 0, distance: 70 },
-      { degrees: 30, distance: 90 }
-    ]);
-    const oncekiCan = enemies.map((enemy) => enemy.hp);
-
-    runTicks(room, ilerlet, OVERDRIVE_MS);
-
-    assert.ok(
-      enemies.some((enemy, index) => enemy.hp < oncekiCan[index]),
-      "kiris hicbirine hasar vermedi"
-    );
-  });
-});
-
-test("aşırı yükleme kirişi kulenin normal menzilinin ötesini vurur", () => {
-  // Ozelligin butun anlami bu: iki saniyeligine menzil haritanin kosegeni olur.
-  withClock((ilerlet) => {
-    const { room, tower, enemies } = overdriveScene([
-      { degrees: 0, distance: 60 },
-      { degrees: 25, distance: 260 }
-    ]);
-    const uzak = enemies[1];
-    const uzaklik = Math.hypot(uzak.x - tower.x, uzak.y - tower.y);
-    assert.ok(uzaklik > tower.definition.range, `dusman zaten menzil icinde (${uzaklik.toFixed(0)})`);
-
-    const oncekiCan = uzak.hp;
-    runTicks(room, ilerlet, OVERDRIVE_MS);
-
-    assert.ok(uzak.hp < oncekiCan, `menzil disindaki dusman vurulmadi (${uzaklik.toFixed(0)} birim)`);
-  });
-});
-
-test("aşırı yükleme bitince uzaktan vurma da biter", () => {
-  withClock((ilerlet) => {
-    const { room, tower, enemies } = overdriveScene([
-      { degrees: 0, distance: 60 },
-      { degrees: 25, distance: 260 }
-    ]);
-    runTicks(room, ilerlet, OVERDRIVE_MS * 2);
-    assert.ok(tower.debugOverdriveUntil <= Date.now(), "asiri yukleme bitmedi");
-
-    const bitisteki = enemies[1].hp;
-    runTicks(room, ilerlet, 1000);
-
-    assert.equal(enemies[1].hp, bitisteki, "asiri yukleme bittikten sonra da menzil disindan vuruyor");
-  });
-});
-
-test("dönüş hızı sınırı korunuyor", () => {
-  // Zincirin ikinci halkasi cok uzaktaysa kiris ona varamaz. Bu bir kusur
-  // degil, kirisin taradigi yayin sinirli olmasinin sonucu -- test bunu
-  // sabitliyor ki sinir sessizce kalkmasin.
-  withClock((ilerlet) => {
-    const { room, tower } = overdriveScene([
-      { degrees: 170, distance: 240 },
-      { degrees: 0, distance: 60 }
-    ]);
-
-    const baslangic = (runTicks(room, ilerlet, TICK_MS), beamAngle(room, tower));
-    runTicks(room, ilerlet, OVERDRIVE_MS);
-    const donus = Math.abs(degrees(shortestAngleDelta(baslangic, beamAngle(room, tower))));
-
-    const tavan = (MAX_SWEEP_DEGREES_PER_SECOND * OVERDRIVE_MS) / 1000;
-    assert.ok(donus <= tavan + 2, `kiris hiz sinirini asti: ${donus.toFixed(1)} > ${tavan}`);
-  });
-});
-
-/**
- * Kare basina donus sinirinin gercek sinavi.
- *
- * Zincirin acilari canli okundugu icin ilk halka olunce hesap bir anda ikinci
- * halkadan baslar. Sinir yalnizca "sureye gore toplam yay" olarak konursa kiris
- * o farki tek karede kapatiyor ve ekranda isinlanmis gibi gorunuyordu -- toplam
- * yay hala tavanin altinda oldugu icin de kimse fark etmiyordu.
- *
- * Bu test aciyi her karede olcer: iki kare arasindaki fark, gecen sureye dusen
- * donus payini asamaz. Altinda kalabilir; ustune cikamaz.
- */
-test("kiriş kare başına dönüş hızını aşamaz", () => {
-  withClock((ilerlet) => {
-    const { room, tower, enemies } = overdriveScene([
-      { degrees: 0, distance: 60 },
-      { degrees: 50, distance: 200 }
-    ]);
-
-    const paySn = (MAX_SWEEP_DEGREES_PER_SECOND * TICK_MS) / 1000;
-    let oncekiAci = beamAngle(room, tower);
-    let enBuyukSicrama = 0;
-
-    for (let elapsed = 0; elapsed < OVERDRIVE_MS; elapsed += TICK_MS) {
-      // Yarida zincirin **ilk** halkasini sahadan cikar: hesap ikinci halkadan
-      // baslamak zorunda kalir, yani sicrama tam burada olusur.
-      if (elapsed === TICK_MS * 6) {
-        room.enemies.delete(enemies[0].id);
-        room.enemySpatialGrid.rebuild(room.enemies.values());
-      }
-
-      runTicks(room, ilerlet, TICK_MS);
-      const aci = beamAngle(room, tower);
-      if (aci === undefined || oncekiAci === undefined) {
-        oncekiAci = aci;
-        continue;
-      }
-
-      const adim = Math.abs(degrees(shortestAngleDelta(oncekiAci, aci)));
-      enBuyukSicrama = Math.max(enBuyukSicrama, adim);
-      assert.ok(
-        adim <= paySn + 0.5,
-        `kiris bir karede ${adim.toFixed(1)} derece dondu, tavan ${paySn.toFixed(1)}`
-      );
-      oncekiAci = aci;
-    }
-
-    assert.ok(enBuyukSicrama > 0, "kiris hic donmedi, test bir sey olcmemis olur");
-  });
-});
-
-/* ------------------------------------------------------------------ */
-/* Vurus ritmi, 5. seviye kilidi ve 10. seviyenin supuren kirisleri    */
-/* ------------------------------------------------------------------ */
-
-/** Asiri yuklemenin gercek suresi: 2000 oyun ms'si / oyun hizi 0.8. */
-const OVERDRIVE_REAL_MS = 2500;
-/** 10. seviyede: 3000 oyun ms'si / oyun hizi 0.8. */
-const TWIN_REAL_MS = 3750;
-
-/** 10. seviyenin iki kirisi: `-b` sola, `-c` saga supuren. */
-function sweepBeamIds(tower) {
-  return [`beam-${tower.id}-b`, `beam-${tower.id}-c`];
-}
-
-function angleOf(room, tower, id) {
-  const beam = room.beams.get(id);
-  return beam ? Math.atan2(beam.y2 - tower.y, beam.x2 - tower.x) : undefined;
-}
-
-/** Kulenin `dy` kadar ustunde (ekranda yukarida) yatay bir dusman sirasi; `dx` ofsetleriyle. */
-function rowSpots(offsets, dy = -120) {
-  return offsets.map((dx) => ({ degrees: degrees(Math.atan2(dy, dx)), distance: Math.hypot(dx, dy) }));
 }
 
 /**
@@ -414,8 +148,28 @@ function recordHits(room, tower, advance, durationMs) {
   return hits;
 }
 
-function meanGap(hits) {
-  const gaps = hits.slice(1).map((hit, index) => hit.at - hits[index].at);
+/**
+ * Asiri yukleme boyunca kirisin acisini her tikte kaydeder; acilar acilmis
+ * (unwrap) ve turun basladigi aciya gore (derece). Ilk ornek baslangic.
+ */
+function sampleTurn(room, tower, advance, id, origin) {
+  const samples = [{ at: 0, turned: degrees(shortestAngleDelta(radians(origin), angleOf(room, tower, id))) }];
+  const startedAt = Date.now();
+  let previous = angleOf(room, tower, id);
+  let turned = samples[0].turned;
+  while (tower.debugOverdriveUntil > Date.now() + TICK_MS) {
+    recordHits(room, tower, advance, TICK_MS);
+    const angle = angleOf(room, tower, id);
+    assert.ok(angle !== undefined, `${Date.now() - startedAt} ms: ${id} yok`);
+    turned += degrees(shortestAngleDelta(previous, angle));
+    previous = angle;
+    samples.push({ at: Date.now() - startedAt, turned });
+  }
+  return samples;
+}
+
+function meanGap(times) {
+  const gaps = times.slice(1).map((time, index) => time - times[index]);
   return gaps.reduce((total, gap) => total + gap, 0) / Math.max(1, gaps.length);
 }
 
@@ -428,26 +182,133 @@ function assertOneHitPerShot(hits) {
   }
 }
 
-for (const level of [5, 10]) {
-  test(`${level}. seviye: asiri yukleme altindaki dusmani normal lazer kadar sik vurur`, () => {
-    // Sikayet buydu: kiris sabit 220 ms'de atiyordu, normal lazer seviyesinin
-    // araligiyla (Izolasyon pasifiyle 100 ms'nin altinda) -- yarisindan az vurus.
-    // 10. seviyede iki kiris birden: dusman atis basina yine bir kez.
-    const normal = withClock((advance) => {
-      const { room, tower } = overdriveScene([{ degrees: 0, distance: 60 }], { level, overdrive: false });
-      recordHits(room, tower, advance, 1000); // nisan alma
-      return recordHits(room, tower, advance, 2000);
-    });
-    const overdrive = withClock((advance) => {
-      const { room, tower } = overdriveScene([{ degrees: 0, distance: 60 }], { level });
-      return recordHits(room, tower, advance, 2000);
-    });
-    assert.ok(normal.length >= 10, `normal lazer olculemedi: ${normal.length} vurus`);
-    assertOneHitPerShot(overdrive);
-    assert.ok(overdrive.length >= normal.length - 1, `asiri yukleme ${overdrive.length} vurus, normal ${normal.length}`);
-    assert.ok(meanGap(overdrive) <= meanGap(normal) + 0.5, `asiri yukleme araligi ${meanGap(overdrive).toFixed(1)} ms, normal ${meanGap(normal).toFixed(1)} ms`);
-  });
+/** Kulenin cevresinde `count` dusmanlik halka (`first` dereceden baslayarak). */
+function ringSpots(count, distance, first = 0) {
+  return Array.from({ length: count }, (_, index) => ({ degrees: first + (360 / count) * index, distance }));
 }
+
+/* ------------------------------------------------------------------ */
+/* Turun egrisi ve suresi                                             */
+/* ------------------------------------------------------------------ */
+
+test("sureler: 5-9. seviyede 3 sn, 10. seviyede 4 sn (oyun saati)", () => {
+  assert.equal(DEBUG_LASER_OVERDRIVE_DURATION_MS, 3000);
+  assert.equal(DEBUG_LASER_TWIN_OVERDRIVE_DURATION_MS, 4000);
+  for (const [level, realMs] of [[5, OVERDRIVE_REAL_MS], [9, OVERDRIVE_REAL_MS], [10, TWIN_REAL_MS]]) {
+    withClock(() => {
+      const { tower } = overdriveScene([], { level });
+      assert.equal(tower.debugOverdriveUntil - Date.now(), realMs, `${level}. seviye`);
+    });
+  }
+});
+
+test("tur egrisi: tam tur, yavas baslar, ortada en hizli, sonda yavaslar", () => {
+  assert.equal(getDebugLaserOverdriveTurn(0), 0);
+  assert.equal(getDebugLaserOverdriveTurn(1), 1);
+  assert.ok(Math.abs(getDebugLaserOverdriveTurn(0.5) - 0.5) < 1e-12);
+  assert.equal(getDebugLaserOverdriveTurn(-1), 0);
+  assert.equal(getDebugLaserOverdriveTurn(2), 1);
+  assert.equal(getDebugLaserOverdriveTurn(Number.NaN), 0);
+  const step = 0.01;
+  const speed = (t) => (getDebugLaserOverdriveTurn(t + step) - getDebugLaserOverdriveTurn(t)) / step;
+  let previous = 0;
+  for (let t = 0; t <= 1; t += 0.05) {
+    const value = getDebugLaserOverdriveTurn(t);
+    assert.ok(value >= previous - 1e-12, `geri donuyor: ${t}`);
+    previous = value;
+  }
+  // Basta ve sonda neredeyse durgun, ortada ortalamanin ~pi/2 kati.
+  assert.ok(speed(0) < 0.05, `baslangic hizi ${speed(0)}`);
+  assert.ok(speed(1 - step) < 0.05, `bitis hizi ${speed(1 - step)}`);
+  assert.ok(Math.abs(speed(0.5 - step / 2) - Math.PI / 2) < 0.01, `orta hiz ${speed(0.5)}`);
+  assert.ok(speed(0.1) < speed(0.3) && speed(0.3) < speed(0.45), "hizlanmiyor");
+  assert.ok(speed(0.55) > speed(0.7) && speed(0.7) > speed(0.9), "yavaslamiyor");
+});
+
+test("5-9. seviye: kiris oldurulen dusmanin yonunden baslar, saat yonunde tam tur atip ayni yonde biter", () => {
+  for (const level of [5, 9]) {
+    for (const origin of [30, -120]) {
+      withClock((advance) => {
+        const { room, tower } = overdriveScene([], { level, origin });
+        const samples = sampleTurn(room, tower, advance, mainBeamId(tower), origin);
+        assert.ok(Math.abs(samples[0].turned) < 0.5, `${level}. seviye: kiris ${samples[0].turned.toFixed(1)} derecede dogdu`);
+        // Saat yonu ekranda aci artiyor (y asagi): hic geri donmuyor.
+        samples.slice(1).forEach((sample, index) => {
+          assert.ok(sample.turned >= samples[index].turned - 1e-6, `${sample.at} ms: kiris geri dondu`);
+        });
+        const last = samples.at(-1).turned;
+        assert.ok(last > 355 && last <= 360.5, `${level}. seviye: tur ${last.toFixed(1)} derece`);
+        for (const id of twinBeamIds(tower)) assert.equal(room.beams.has(id), false, `${level}. seviyede ${id} var`);
+      });
+    }
+  }
+});
+
+test("5. seviye: yavas baslar, hizlanir, sonda yavaslar", () => {
+  withClock((advance) => {
+    const { room, tower } = overdriveScene([], { level: 5 });
+    const samples = sampleTurn(room, tower, advance, mainBeamId(tower), 0);
+    const steps = samples.slice(1).map((sample, index) => sample.turned - samples[index].turned);
+    const tenth = Math.max(1, Math.floor(steps.length / 10));
+    const mean = (list) => list.reduce((total, value) => total + value, 0) / list.length;
+    const start = mean(steps.slice(0, tenth));
+    const middle = mean(steps.slice(Math.floor(steps.length / 2) - Math.floor(tenth / 2), Math.floor(steps.length / 2) + Math.ceil(tenth / 2)));
+    const end = mean(steps.slice(-tenth));
+    assert.ok(start < middle / 3, `baslangic ${start.toFixed(2)}, orta ${middle.toFixed(2)} derece/tik`);
+    assert.ok(end < middle / 3, `bitis ${end.toFixed(2)}, orta ${middle.toFixed(2)} derece/tik`);
+    // Orta hiz ortalamanin pi/2 kati: 360 derece / tur suresi * pi/2.
+    const peak = (360 / OVERDRIVE_REAL_MS) * TICK_MS * (Math.PI / 2);
+    assert.ok(Math.abs(Math.max(...steps) - peak) < 0.5, `en hizli ${Math.max(...steps).toFixed(2)}, beklenen ${peak.toFixed(2)} derece/tik`);
+  });
+});
+
+test("10. seviye: iki isin ayni yonden cikar, biri saat yonunde biri tersine tam tur atip basladiklari yerde bulusur", () => {
+  withClock((advance) => {
+    const origin = 60;
+    const { room, tower } = overdriveScene([], { level: 10, origin });
+    const [counter, clockwise] = twinBeamIds(tower);
+    for (const id of [counter, clockwise]) {
+      assert.ok(Math.abs(degrees(shortestAngleDelta(radians(origin), angleOf(room, tower, id)))) < 0.5, `${id} baslangic yonunde dogmadi`);
+    }
+    assert.equal(room.beams.has(mainBeamId(tower)), false, "tek kiris de acik");
+    const startedAt = Date.now();
+    const angles = { [counter]: angleOf(room, tower, counter), [clockwise]: angleOf(room, tower, clockwise) };
+    const turned = { [counter]: 0, [clockwise]: 0 };
+    let atHalf;
+    while (tower.debugOverdriveUntil > Date.now() + TICK_MS) {
+      recordHits(room, tower, advance, TICK_MS);
+      assert.equal(room.beams.has(mainBeamId(tower)), false, `${Date.now() - startedAt} ms: tek kiris ya da normal lazer acik`);
+      for (const id of [counter, clockwise]) {
+        const angle = angleOf(room, tower, id);
+        turned[id] += degrees(shortestAngleDelta(angles[id], angle));
+        angles[id] = angle;
+      }
+      if (atHalf === undefined && Date.now() - startedAt >= TWIN_REAL_MS / 2) atHalf = { ...turned };
+    }
+    assert.ok(turned[clockwise] > 355 && turned[clockwise] <= 360.5, `saat yonundeki ${turned[clockwise].toFixed(1)} derece dondu`);
+    assert.ok(turned[counter] < -355 && turned[counter] >= -360.5, `tersine donen ${turned[counter].toFixed(1)} derece dondu`);
+    // Yarida ikisi de baslangicin tam tersinde: arkada kesisiyorlar.
+    assert.ok(Math.abs(atHalf[clockwise] - 180) < 6 && Math.abs(atHalf[counter] + 180) < 6, `yarida ${atHalf[clockwise].toFixed(1)} / ${atHalf[counter].toFixed(1)}`);
+  });
+});
+
+test("10. seviye: tur boyunca yalnizca iki isin; tek kiris de normal lazer de susar", () => {
+  withClock((advance) => {
+    const { room, tower } = overdriveScene(ringSpots(4, 90, 45), { level: 10 });
+    let ticks = 0;
+    while (tower.debugOverdriveUntil > Date.now()) {
+      assert.equal(room.beams.has(mainBeamId(tower)), false, `${ticks * TICK_MS} ms: tek kiris ya da normal kiris acik`);
+      for (const id of twinBeamIds(tower)) assert.equal(room.beams.get(id)?.overdrive, true, `${ticks * TICK_MS} ms: ${id} yok`);
+      recordHits(room, tower, advance, TICK_MS);
+      ticks += 1;
+    }
+    assert.ok(ticks * TICK_MS >= TWIN_REAL_MS - TICK_MS, `asiri yukleme ${ticks * TICK_MS} ms surdu`);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Tetik                                                              */
+/* ------------------------------------------------------------------ */
 
 for (const [level, opens] of [[1, false], [4, false], [5, true], [9, true], [10, true]]) {
   test(`işaretli öldürme ${level}. seviyede overdrive ${opens ? "açar" : "açmaz"}`, () => {
@@ -463,129 +324,121 @@ for (const [level, opens] of [[1, false], [4, false], [5, true], [9, true], [10,
   });
 }
 
-test("5-9. seviyede yalnızca zincir kirişi", () => {
-  for (const level of [5, 9]) {
-    withClock((advance) => {
-      const { room, tower } = overdriveScene([{ degrees: 0, distance: 60 }, { degrees: 30, distance: 200 }], { level });
-      for (let elapsed = 0; elapsed < 2000; elapsed += TICK_MS) {
-        runTicks(room, advance, TICK_MS);
-        assert.equal(room.beams.get(`beam-${tower.id}`)?.overdrive, true);
-        for (const id of sweepBeamIds(tower)) assert.equal(room.beams.has(id), false, `${level}. seviyede ${id} var`);
+test("tur oldurulen isaretli dusmanin yonunden baslar", () => {
+  for (const [level, angle] of [[5, 135], [10, -45]]) {
+    withClock(() => {
+      const { room, tower, enemies } = overdriveScene([{ degrees: angle, distance: 70 }], { level, overdrive: false });
+      const target = enemies[0];
+      target.hp = 1;
+      target.trackingStackUntil = [Date.now() + 5000];
+      room.fireDebugLaser(tower, target);
+      assert.ok(tower.debugOverdriveUntil > Date.now(), "asiri yukleme acilmadi");
+      const ids = level >= 10 ? twinBeamIds(tower) : [mainBeamId(tower)];
+      for (const id of ids) {
+        const delta = degrees(shortestAngleDelta(radians(angle), angleOf(room, tower, id)));
+        assert.ok(Math.abs(delta) < 0.5, `${level}. seviye ${id}: ${delta.toFixed(1)} derece sapma`);
       }
     });
   }
 });
 
-test("10. seviye: 3 saniye boyunca yalnızca iki süpüren ışın; zincir kirişi de normal lazer de susar", () => {
+test("son işaretli düşmana son vuruş boş haritada kesintisiz lazer açar", () => {
   withClock((advance) => {
-    const { room, tower } = overdriveScene(rowSpots([-90, -45, 0, 45, 90]), { level: 10 });
-    assert.equal(tower.debugOverdriveUntil - Date.now(), TWIN_REAL_MS);
-    let ticks = 0;
-    while (tower.debugOverdriveUntil > Date.now()) {
-      // `beam-<kule>` hem zincir kirisi hem normal lazerin kirisi: ikisi de yok.
-      assert.equal(room.beams.has(`beam-${tower.id}`), false, `${ticks * TICK_MS} ms: zincir ya da normal kiris acik`);
-      for (const id of sweepBeamIds(tower)) assert.equal(room.beams.get(id)?.overdrive, true, `${ticks * TICK_MS} ms: ${id} yok`);
-      recordHits(room, tower, advance, TICK_MS);
-      ticks += 1;
-    }
-    assert.ok(ticks * TICK_MS >= TWIN_REAL_MS - TICK_MS, `asiri yukleme ${ticks * TICK_MS} ms surdu`);
-  });
-});
-
-test("10. seviye: iki ışın ortadaki düşmandan başlar, biri sola diğeri sağa süpürür, sonda ortada buluşur", () => {
-  withClock((advance) => {
-    // Soldan saga: -90, -45, 0, 45, 90. Ortadaki x = 0'daki.
-    const { room, tower, enemies } = overdriveScene(rowSpots([45, -90, 0, 90, -45]), { level: 10 });
-    const angleTo = (enemy) => Math.atan2(enemy.y - tower.y, enemy.x - tower.x);
-    const middle = angleTo(enemies[2]);
-    const [left, right] = sweepBeamIds(tower);
-    for (const id of [left, right]) {
-      assert.ok(Math.abs(shortestAngleDelta(middle, angleOf(room, tower, id))) < 0.01, `${id} ortadaki dusmanda dogmadi`);
-    }
-
-    recordHits(room, tower, advance, 600);
-    // Ekranda sol: x kuculuyor. Kiris ucunun x'i ortadakinden solda/sagda.
-    const middleX = enemies[2].x;
-    const xAtRow = (id) => {
-      const beam = room.beams.get(id);
-      const t = (enemies[2].y - tower.y) / (beam.y2 - tower.y);
-      return tower.x + (beam.x2 - tower.x) * t;
-    };
-    assert.ok(xAtRow(left) < middleX - 10, `sol kiris sola gitmedi: ${(xAtRow(left) - middleX).toFixed(1)}`);
-    assert.ok(xAtRow(right) > middleX + 10, `sag kiris saga gitmedi: ${(xAtRow(right) - middleX).toFixed(1)}`);
-
-    // Son karede ikisi de ortaya donmus.
-    while (tower.debugOverdriveUntil - Date.now() > TICK_MS) recordHits(room, tower, advance, TICK_MS);
-    for (const id of [left, right]) {
-      const delta = degrees(shortestAngleDelta(middle, angleOf(room, tower, id)));
-      assert.ok(Math.abs(delta) < 2, `${id} ortaya donmedi: ${delta.toFixed(1)} derece`);
+    const { room, tower, enemies } = overdriveScene([{ degrees: 0, distance: 60 }], { overdrive: false });
+    const target = enemies[0];
+    target.hp = 1;
+    target.trackingStackUntil = [Date.now() + 5000];
+    room.fireDebugLaser(tower, target);
+    assert.equal(room.enemies.size, 0);
+    assert.ok(tower.debugOverdriveUntil > Date.now());
+    for (let i = 0; i < 30; i++) {
+      runTicks(room, advance, TICK_MS);
+      assert.equal(room.beams.get(mainBeamId(tower))?.overdrive, true);
     }
   });
 });
 
-test("10. seviye: ileri en fazla 1,5 saniye; erken varan ışın kalan sürede döner, ışınlar düşmanda beklemez", () => {
-  withClock((advance) => {
-    // Ortadaki dusman tam yukarida (-90). Solda kisa bir rota (10 derece),
-    // sagda uzun bir rota (90 derece): sag kiris yarida bile ucuna varamaz.
-    const { room, tower } = overdriveScene([
-      { degrees: -100, distance: 150 },
-      { degrees: -95, distance: 150 },
-      { degrees: -90, distance: 150 },
-      { degrees: -45, distance: 150 },
-      { degrees: 0, distance: 150 }
-    ], { level: 10 });
-    const startedAt = Date.now();
-    const half = TWIN_REAL_MS / 2;
-    const [left, right] = sweepBeamIds(tower);
-    const samples = [];
-    while (tower.debugOverdriveUntil > Date.now()) {
-      samples.push({
-        at: Date.now() - startedAt,
-        left: degrees(shortestAngleDelta(-Math.PI / 2, angleOf(room, tower, left))),
-        right: degrees(shortestAngleDelta(-Math.PI / 2, angleOf(room, tower, right)))
-      });
-      recordHits(room, tower, advance, TICK_MS);
-    }
-
-    // Sol: 10 dereceyi 30 derece/sn ile ~333 ms'de bitirir, kalan ~3417 ms'de doner.
-    const leftmost = samples.reduce((best, sample) => (sample.left < best.left ? sample : best));
-    assert.ok(Math.abs(leftmost.left + 10) < 0.6, `sol kiris soldaki son dusmana varmadi: ${leftmost.left.toFixed(1)}`);
-    assert.ok(Math.abs(leftmost.at - 333) <= TICK_MS, `sol kiris ${leftmost.at} ms'de dondu, ~333 bekleniyordu`);
-    const leftAtHalf = samples.find((sample) => sample.at >= half);
-    const expectedLeftAtHalf = -10 * (1 - (leftAtHalf.at - 1000 / 3) / (TWIN_REAL_MS - 1000 / 3));
-    assert.ok(Math.abs(leftAtHalf.left - expectedLeftAtHalf) < 0.6, `sol kiris yarida ${leftAtHalf.left.toFixed(1)}, ${expectedLeftAtHalf.toFixed(1)} bekleniyordu (yavas donus)`);
-
-    // Sag: yarida (1875 ms) 56.25 derecede doner, kalan 1875 ms'de ortaya iner.
-    const rightmost = samples.reduce((best, sample) => (sample.right > best.right ? sample : best));
-    assert.ok(Math.abs(rightmost.right - 56.25) < 1.6, `sag kiris ${rightmost.right.toFixed(1)} dereceye kadar gitti`);
-    assert.ok(Math.abs(rightmost.at - half) <= TICK_MS, `sag kiris ${rightmost.at} ms'de dondu, yarida (${half}) bekleniyordu`);
-
-    // Dusmanda beklemiyor: ileri giderken her karede ayni adim, -45'teki dusmanin uzerinden gecerken de.
-    const outward = samples.filter((sample) => sample.at > 0 && sample.at <= half - TICK_MS);
-    outward.slice(1).forEach((sample, index) => {
-      const step = sample.right - outward[index].right;
-      assert.ok(step > 1.3 && step < 1.7, `${sample.at} ms: sag kiris ${step.toFixed(2)} derece ilerledi (30 derece/sn bekleniyordu)`);
+for (const scenario of ["unmarked-kill", "marked-survivor", "expired-mark-kill", "other-tower-kill"]) {
+  test(`özel mod açılmaz: ${scenario}`, () => {
+    withClock(() => {
+      const { room, tower, enemies } = overdriveScene([{ degrees: 0, distance: 60 }], { overdrive: false });
+      const target = enemies[0];
+      target.trackingStackUntil = scenario === "unmarked-kill" ? [] : [Date.now() + (scenario === "expired-mark-kill" ? -1 : 5000)];
+      target.hp = scenario === "marked-survivor" ? 1_000_000 : 1;
+      if (scenario === "other-tower-kill") {
+        const spot = findBuildableSpot(room, "warrior-1");
+        room.placeTower({ sessionId: "p1" }, { ...spot, definitionId: "warrior-1" });
+        const other = [...room.towers.values()].find((entry) => entry !== tower);
+        room.damageEnemyFromTower(other, target, 1_000_000, 0);
+      } else {
+        room.fireDebugLaser(tower, target);
+      }
+      assert.equal(tower.debugOverdriveUntil, 0);
     });
-
-    const last = samples.at(-1);
-    assert.ok(Math.abs(last.left) < 1 && Math.abs(last.right) < 2.5, `sonda ortada degil: sol ${last.left.toFixed(1)}, sag ${last.right.toFixed(1)}`);
   });
-});
+}
 
-test("10. seviye: geçtiği düşmanları vurur; iki ışının altındaki düşman atış başına bir kez", () => {
+/* ------------------------------------------------------------------ */
+/* Vurus                                                              */
+/* ------------------------------------------------------------------ */
+
+for (const level of [5, 10]) {
+  test(`${level}. seviye: tam tur cevredeki her yer dusmanini vurur, atis basina bir kez`, () => {
+    withClock((advance) => {
+      const { room, tower, enemies } = overdriveScene([...ringSpots(8, 110, 10), ...ringSpots(4, 240, 55)], { level, origin: 10 });
+      const hits = recordHits(room, tower, advance, (level >= 10 ? TWIN_REAL_MS : OVERDRIVE_REAL_MS) + 200);
+      assertOneHitPerShot(hits);
+      for (const enemy of enemies) {
+        assert.ok(hits.some((hit) => hit.id === enemy.id), `${enemy.id} hic vurulmadi`);
+      }
+    });
+  });
+}
+
+test("asiri yukleme kirisi kulenin normal menzilinin otesini vurur", () => {
   withClock((advance) => {
-    const { room, tower, enemies } = overdriveScene(rowSpots([-120, -80, -40, 0, 40, 80, 120]), { level: 10 });
-    const hits = recordHits(room, tower, advance, TWIN_REAL_MS);
-    assertOneHitPerShot(hits);
-    for (const enemy of enemies) {
-      assert.ok(hits.some((hit) => hit.id === enemy.id), `${enemy.id} hic vurulmadi`);
-    }
-    // Ortadaki dusman: iki kiris de ustunde doguyor ve sonda ustunde bulusuyor.
-    const middle = enemies[3];
-    const middleHits = hits.filter((hit) => hit.id === middle.id).map((hit) => hit.at);
-    assert.ok(middleHits.length >= 2, "ortadaki dusman basta ve sonda vurulmadi");
+    const { room, tower, enemies } = overdriveScene([{ degrees: 200, distance: 260 }], { origin: 0 });
+    const uzak = enemies[0];
+    const uzaklik = Math.hypot(uzak.x - tower.x, uzak.y - tower.y);
+    assert.ok(uzaklik > tower.definition.range, `dusman zaten menzil icinde (${uzaklik.toFixed(0)})`);
+    const oncekiCan = uzak.hp;
+    recordHits(room, tower, advance, OVERDRIVE_REAL_MS);
+    assert.ok(uzak.hp < oncekiCan, `menzil disindaki dusman vurulmadi (${uzaklik.toFixed(0)} birim)`);
   });
 });
+
+test("asiri yukleme bitince uzaktan vurma da biter", () => {
+  withClock((advance) => {
+    const { room, tower, enemies } = overdriveScene([{ degrees: 0, distance: 60 }, { degrees: 200, distance: 260 }]);
+    runTicks(room, advance, OVERDRIVE_REAL_MS + 4 * TICK_MS);
+    assert.ok(tower.debugOverdriveUntil <= Date.now(), "asiri yukleme bitmedi");
+    const bitisteki = enemies[1].hp;
+    runTicks(room, advance, 1000);
+    assert.equal(enemies[1].hp, bitisteki, "asiri yukleme bittikten sonra da menzil disindan vuruyor");
+  });
+});
+
+for (const level of [5, 10]) {
+  test(`${level}. seviye: baslangic yonundeki dusman yavas baslangicta normal lazer ritminde vurulur`, () => {
+    // Tur yavas basladigi icin kiris ilk anlarda oldurulen dusmanin yonunde
+    // kaliyor: oradaki dusman normal lazer kadar sik vuruluyor. 10. seviyede iki
+    // kiris birden ustunde: atis basina yine bir kez.
+    const normal = withClock((advance) => {
+      const { room, tower } = overdriveScene([{ degrees: 0, distance: 60 }], { level, overdrive: false });
+      recordHits(room, tower, advance, 1000); // nisan alma
+      return recordHits(room, tower, advance, 2000).map((hit) => hit.at);
+    });
+    const overdrive = withClock((advance) => {
+      const { room, tower } = overdriveScene([{ degrees: 0, distance: 60 }], { level, origin: 0 });
+      const hits = recordHits(room, tower, advance, 600);
+      assertOneHitPerShot(hits);
+      return hits.map((hit) => hit.at);
+    });
+    assert.ok(normal.length >= 10, `normal lazer olculemedi: ${normal.length} vurus`);
+    assert.ok(overdrive.length >= 3, `baslangicta yalnizca ${overdrive.length} vurus`);
+    assert.ok(meanGap(overdrive) <= meanGap(normal) + 0.5, `asiri yukleme araligi ${meanGap(overdrive).toFixed(1)} ms, normal ${meanGap(normal).toFixed(1)} ms`);
+  });
+}
 
 for (const level of [5, 10]) {
   test(`${level}. seviye: overdrive kirişleri havadaki düşmanı vurmaz`, () => {
@@ -601,42 +454,92 @@ for (const level of [5, 10]) {
   });
 }
 
-test("10. seviye: ışınlar bitişte kalkar, namlu buluştukları yerden devam eder ve normal lazer döner; ateş edemeyince ve hararette kalkarlar", () => {
+test("ates edemedigi surede donulen yay sonradan vurulmuyor", () => {
   withClock((advance) => {
-    // Dusmanlar normal lazerin (yarilanmis) menzilinde: overdrive bitince normal lazer onlara donuyor.
-    const { room, tower } = overdriveScene(rowSpots([-60, 0, 60], -70), { level: 10 });
-    const main = `beam-${tower.id}`;
-    recordHits(room, tower, advance, TICK_MS);
-    for (const id of sweepBeamIds(tower)) assert.ok(room.beams.has(id));
-    while (tower.debugOverdriveUntil > Date.now()) recordHits(room, tower, advance, TICK_MS);
-    const sweepAngle = tower.debugSweepAngle;
-    recordHits(room, tower, advance, TICK_MS);
-    for (const id of sweepBeamIds(tower)) assert.equal(room.beams.has(id), false, `${id} bitiste kalmadi`);
-    // Namlu iki kirisin bulustugu yerden, ortadaki dusmandan devam ediyor.
-    assert.ok(Math.abs(shortestAngleDelta(-Math.PI / 2, sweepAngle)) < 0.05, `bulusma ${degrees(sweepAngle).toFixed(1)} derecede`);
-    assert.ok(Math.abs(shortestAngleDelta(sweepAngle, tower.facing)) < 0.2, `namlu ${degrees(tower.facing).toFixed(1)} derecede, kiris ${degrees(sweepAngle).toFixed(1)}`);
-    let normal = false;
-    for (let elapsed = 0; elapsed < 600 && !normal; elapsed += TICK_MS) {
-      normal = room.beams.get(main)?.overdrive === false;
-      if (!normal) recordHits(room, tower, advance, TICK_MS);
+    // 3,75 sn'lik turda %40 ile %56 arasi ~124 ile ~214 derece. Dusman 170
+    // derecede: kiris onun ustunden tam o sure icinde, enerjisizken geciyor.
+    const { room, tower, enemies } = overdriveScene([{ degrees: 170, distance: 100 }], { origin: 0 });
+    const startedAt = Date.now();
+    const hpBefore = enemies[0].hp;
+    recordHits(room, tower, advance, OVERDRIVE_REAL_MS * 0.4);
+    // Enerji yok: kiris sonuyor, tur suruyor. Sayac sifir ki kesinti hemen
+    // gorulsun (yoksa kiris sayac dolana kadar bir iki tik daha ciziliyor).
+    tower.cooldownMs = 0;
+    for (let elapsed = 0; Date.now() - startedAt < OVERDRIVE_REAL_MS * 0.56; elapsed += TICK_MS) {
+      tower.energy = 0;
+      runTicks(room, advance, TICK_MS);
+      assert.equal(room.beams.has(mainBeamId(tower)), false, "enerjisiz kiris cizildi");
     }
-    assert.ok(normal, "normal lazer geri donmedi");
+    assert.equal(enemies[0].hp, hpBefore, "enerjisizken vuruldu");
+    recordHits(room, tower, advance, OVERDRIVE_REAL_MS * 0.1);
+    assert.equal(enemies[0].hp, hpBefore, "enerjisiz donulen yay enerji gelince vuruldu");
   });
+});
 
+test("enerji bittiğinde özel lazer hasar vermez ve kiriş kesilir", () => {
+  withClock((advance) => {
+    const { room, tower, enemies } = overdriveScene([{ degrees: 0, distance: 60 }]);
+    tower.energy = 0;
+    tower.cooldownMs = 0;
+    const hp = enemies[0].hp;
+    runTicks(room, advance, TICK_MS);
+    assert.equal(enemies[0].hp, hp);
+    assert.equal(room.beams.has(mainBeamId(tower)), false);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Bitis, satis, isi                                                  */
+/* ------------------------------------------------------------------ */
+
+for (const level of [5, 9, 10]) {
+  test(`${level}. seviye: kapanis vurusu yok; bitiste namlu basladigi yonden devam eder, normal lazer doner`, () => {
+    withClock((advance) => {
+      // Dusmanlar normal lazerin menzilinde: overdrive bitince normal lazer onlara donuyor.
+      const origin = -90;
+      const { room, tower } = overdriveScene(ringSpots(3, 70, -90), { level, origin });
+      const afterEnd = [];
+      room.damageEnemyFromTower = function (source, target, damage, ...rest) {
+        if (source === tower && tower.debugSweepStartedAt > 0 && tower.debugOverdriveUntil <= Date.now()) afterEnd.push(target.id);
+        return Object.getPrototypeOf(this).damageEnemyFromTower.call(this, source, target, damage, ...rest);
+      };
+      while (tower.debugOverdriveUntil > Date.now()) {
+        Object.assign(tower, { temperature: 0, ammo: tower.maxAmmo, energy: tower.maxEnergy });
+        runTicks(room, advance, TICK_MS);
+      }
+      Object.assign(tower, { temperature: 0, ammo: tower.maxAmmo, energy: tower.maxEnergy });
+      runTicks(room, advance, TICK_MS);
+      delete room.damageEnemyFromTower;
+      assert.deepEqual(afterEnd, [], "bitisten sonra ritim disi vurus oldu");
+      for (const id of twinBeamIds(tower)) assert.equal(room.beams.has(id), false, `${id} bitiste kalmadi`);
+      assert.equal(tower.debugSweepStartedAt, 0, "tur kaydi kapanmadi");
+      assert.ok(Math.abs(degrees(shortestAngleDelta(radians(origin), tower.facing))) < 1, `namlu ${degrees(tower.facing).toFixed(1)} derecede`);
+      let normal = false;
+      for (let elapsed = 0; elapsed < 800 && !normal; elapsed += TICK_MS) {
+        normal = room.beams.get(mainBeamId(tower))?.overdrive === false;
+        if (!normal) recordHits(room, tower, advance, TICK_MS);
+      }
+      assert.ok(normal, "normal lazer geri donmedi");
+    });
+  });
+}
+
+test("10. seviye: ates edemeyince ve hararette isinlar kalkar", () => {
   withClock((advance) => {
     const { room, tower } = overdriveScene([{ degrees: 0, distance: 60 }], { level: 10 });
-    for (const id of sweepBeamIds(tower)) assert.ok(room.beams.has(id));
+    for (const id of twinBeamIds(tower)) assert.ok(room.beams.has(id));
     tower.energy = 0;
     tower.cooldownMs = 0;
     runTicks(room, advance, TICK_MS);
-    for (const id of [`beam-${tower.id}`, ...sweepBeamIds(tower)]) assert.equal(room.beams.has(id), false, `${id} kalmadi mi`);
+    for (const id of [mainBeamId(tower), ...twinBeamIds(tower)]) assert.equal(room.beams.has(id), false, `${id} kalmadi mi`);
   });
 
   withClock(() => {
     const { room, tower } = overdriveScene([{ degrees: 0, distance: 60 }], { level: 10 });
     room.triggerDebugLaserOverheat(tower);
-    for (const id of [`beam-${tower.id}`, ...sweepBeamIds(tower)]) assert.equal(room.beams.has(id), false);
-    assert.equal(tower.debugTwinSweep, undefined);
+    for (const id of [mainBeamId(tower), ...twinBeamIds(tower)]) assert.equal(room.beams.has(id), false);
+    assert.equal(tower.debugSweepTwin, false);
+    assert.equal(tower.debugOverdriveUntil, 0);
   });
 });
 
@@ -645,91 +548,30 @@ test("asiri yuklemede satilan Debug Lazer'in kirisleri hemen kalkar", () => {
     const { room, tower } = overdriveScene([{ degrees: 0, distance: 60 }], { level: 10 });
     room.broadcast = () => {};
     recordHits(room, tower, advance, TICK_MS);
-    for (const id of sweepBeamIds(tower)) assert.ok(room.beams.has(id));
+    for (const id of twinBeamIds(tower)) assert.ok(room.beams.has(id));
     room.sellTower({ sessionId: "p1" }, { towerId: tower.id });
     assert.equal(room.towers.has(tower.id), false, "kule satilmadi");
-    for (const id of [`beam-${tower.id}`, ...sweepBeamIds(tower)]) assert.equal(room.beams.has(id), false, `${id} satistan sonra kaldi`);
+    for (const id of [mainBeamId(tower), ...twinBeamIds(tower)]) assert.equal(room.beams.has(id), false, `${id} satistan sonra kaldi`);
   });
 });
 
-/** Kapanis vurusunu izler: `damageDebugLaserSweepHits` cagrilari, bitisten sonra yapilanlar ayri. */
-function watchClosingPass(room, tower) {
-  const proto = Object.getPrototypeOf(room);
-  const log = { sweepDamage: [] };
-  let inSweep = false;
-  room.damageDebugLaserSweepHits = function (source, hit) {
-    inSweep = true;
-    try {
-      return proto.damageDebugLaserSweepHits.call(this, source, hit);
-    } finally {
-      inSweep = false;
-    }
-  };
-  const originalDamage = room.damageEnemyFromTower.bind(room);
-  room.damageEnemyFromTower = (source, target, damage, ...rest) => {
-    if (inSweep && source === tower) log.sweepDamage.push({ at: Date.now(), afterEnd: tower.debugOverdriveUntil <= Date.now(), id: target.id, damage });
-    return originalDamage(source, target, damage, ...rest);
-  };
-  return log;
-}
-
-for (const level of [5, 9]) {
-  test(`${level}. seviyede kapanis vurusu yok: bitisten sonra ritim disi vurus olmuyor`, () => {
-    withClock((advance) => {
-      const { room, tower } = overdriveScene([{ degrees: 0, distance: 60 }], { level });
-      const log = watchClosingPass(room, tower);
-      runTicks(room, advance, OVERDRIVE_REAL_MS + 4 * TICK_MS);
-      assert.ok(log.sweepDamage.length > 0, "asiri yukleme hic vurmadi");
-      assert.deepEqual(log.sweepDamage.filter((hit) => hit.afterEnd), [], "5-9. seviyede kapanis vurusu oldu");
-    });
-  });
-}
-
-test("10. seviye kapanis vurusu: ışınların son yayı, asiri yukleme carpaniyla", () => {
+test("turun oldurmeleri \"Tarama\" damgasina giriyor", () => {
   withClock((advance) => {
-    const { room, tower } = overdriveScene(rowSpots([-60, 0, 60]), { level: 10 });
-    const log = watchClosingPass(room, tower);
-    for (let elapsed = 0; elapsed < TWIN_REAL_MS + 4 * TICK_MS; elapsed += TICK_MS) {
-      Object.assign(tower, { temperature: 0, ammo: tower.maxAmmo, energy: tower.maxEnergy });
-      runTicks(room, advance, TICK_MS);
-    }
-    const closing = log.sweepDamage.filter((hit) => hit.afterEnd);
-    assert.ok(closing.length > 0, "kapanis vurusu olmadi");
-    const overdriveDamage = room.getTowerDamage(tower, true);
-    const normalDamage = room.getTowerDamage(tower);
-    assert.ok(overdriveDamage > normalDamage, "carpanlar ayni, test bir sey olcmez");
-    for (const hit of closing) assert.ok(Math.abs(hit.damage - overdriveDamage) < 1e-6, `kapanis ${hit.damage} vurdu, asiri yukleme ${overdriveDamage}`);
-  });
-});
-
-test("10. seviye kapanis vurusunun oldurmeleri \"Tarama\" sayisina girer", () => {
-  withClock((advance) => {
-    const { room, tower } = overdriveScene([{ degrees: 90, distance: 60 }], { level: 10 });
+    const { room, tower, enemies } = overdriveScene([{ degrees: 0, distance: 60 }, ...ringSpots(5, 130, 40)], { level: 5, overdrive: false });
     const stamps = [];
     room.sendComboStamp = (kind, source, options = {}) => {
       stamps.push({ kind, towerId: source.id, kills: options.kills });
       return true;
     };
-    room.debugSweepRuns.set(tower.id, { ownerId: tower.ownerId, kills: 0 });
-    // Bitise bir kare kalana kadar sur.
-    while (tower.debugOverdriveUntil - Date.now() > TICK_MS) recordHits(room, tower, advance, TICK_MS);
-    // Bitisi gecen karede, kirislerin bulustugu acida iki zayif dusman:
-    // yalnizca kapanis vurusu onlari gorebilir.
-    advance(tower.debugOverdriveUntil - Date.now() + 1);
-    const meeting = tower.debugSweepAngle;
-    for (const distance of [150, 250]) {
-      room.spawnEnemy();
-      const enemy = [...room.enemies.values()].at(-1);
-      Object.assign(enemy, { x: tower.x + distance * Math.cos(meeting), y: tower.y + distance * Math.sin(meeting), hp: 1, maxHp: 1, shield: 0, armor: 0 });
-    }
-    tower.temperature = 0;
-    tower.ammo = tower.maxAmmo;
-    tower.energy = tower.maxEnergy;
-    room.enemySpatialGrid.rebuild(room.enemies.values());
-    room.updateTowers(1);
+    for (const enemy of enemies) Object.assign(enemy, { hp: 1, maxHp: 1 });
+    const target = enemies[0];
+    target.trackingStackUntil = [Date.now() + 5000];
+    room.fireDebugLaser(tower, target);
+    assert.ok(stamps.some((stamp) => stamp.kind === "markOverdrive"), "isaret damgasi yok");
+    recordHits(room, tower, advance, OVERDRIVE_REAL_MS + 4 * TICK_MS);
     const sweep = stamps.filter((stamp) => stamp.kind === "sweepKills");
     assert.equal(sweep.length, 1, "tarama damgasi yok");
-    assert.equal(sweep[0].kills, 2, "kapanisin oldurmeleri sayilmadi");
+    assert.equal(sweep[0].kills, 5, "turun oldurmeleri sayilmadi");
     assert.equal(room.debugSweepRuns.has(tower.id), false, "kayit kapanmadi");
   });
 });
@@ -746,13 +588,13 @@ function overdriveDamage(level, spots) {
   });
 }
 
-test("10. seviye gerçek bir yükseltme: tek hedefte en az 9. seviye kadar, yana yayılmış kalabalıkta çok daha güçlü", () => {
+test("10. seviye gercek bir yukseltme: tek hedefte de cevredeki kalabalikta da 9. seviyeden guclu", () => {
   const single = [{ degrees: 0, distance: 60 }];
   assert.ok(overdriveDamage(10, single).total >= overdriveDamage(9, single).total, "tek hedefte 10. seviye 9'un altinda");
-  const row = rowSpots([-160, -120, -80, -40, 0, 40, 80, 120, 160]);
-  const nine = overdriveDamage(9, row);
-  const ten = overdriveDamage(10, row);
-  assert.equal(ten.touched, 9, "siranin tamami taranmadi");
-  assert.ok(ten.touched > nine.touched, `10. seviye ${ten.touched}, 9. seviye ${nine.touched} dusmana degdi`);
-  assert.ok(ten.total >= nine.total * 1.5, `kalabalikta 10. seviye ${ten.total.toFixed(0)}, 9. seviye ${nine.total.toFixed(0)}`);
+  const ring = ringSpots(9, 150, 20);
+  const nine = overdriveDamage(9, ring);
+  const ten = overdriveDamage(10, ring);
+  assert.equal(nine.touched, 9, "9. seviyenin turu halkanin tamamina degmedi");
+  assert.equal(ten.touched, 9, "10. seviyenin turu halkanin tamamina degmedi");
+  assert.ok(ten.total >= nine.total * 1.5, `halkada 10. seviye ${ten.total.toFixed(0)}, 9. seviye ${nine.total.toFixed(0)}`);
 });

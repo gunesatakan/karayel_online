@@ -16471,7 +16471,7 @@ const BEAM_TOWER_ID_PATTERN = /(?:^|-)(t\d+)(?=-|$)/;
 
 /**
  * Debug Lazer panelinde overdrive satiri: seviyeye gore ne acik, yukseltme ne
- * getirecek. Overdrive 5. seviyede aciliyor, 10. seviyede sola ve saga supuren iki isin.
+ * getirecek. Overdrive 5. seviyede aciliyor (tam tur atan isin), 10. seviyede zit yonlere donen iki isin.
  */
 function formatDebugLaserOverdriveLine(level: number) {
   if (level < DEBUG_LASER_OVERDRIVE_UNLOCK_LEVEL) {
