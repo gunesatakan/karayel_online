@@ -8,7 +8,7 @@ import { AMBUSH_RANGE_HOLD_MS, AMBUSH_RANGE_IDLE_MS, FOCUS_RANGE_GRACE_MS, KILL_
 import { getWarehouseCapacity, RESOURCE_NODE_INITIAL_AMOUNT, RESOURCE_KINDS, AMMO_RECIPES, ACTIVE_WORKER_ROLES, isResourceKind, REPAIR_HP_PER_PART, REPAIR_PART_ENERGY_COST, REPAIR_PART_IRON_COST, getRepairPartRate, type ResourceKind, type TransportProduct, type WorkerAssignment, type EconomyStock } from "@karayel/shared";
 import { createResourceLayoutRandom, getMapResourceNodes, type MapResourceNodeDefinition, getFixedResourceLayout, getNearestResourceNodeId, placeResourceNodes, projectMapResourceNodes, type MapResourceNode, type ResourceLayoutCell, type ResourceLayoutSource } from "@karayel/shared";
 import { BUILD_ZONE_TERRAIN_SPEED_MULTIPLIER, createBuildZoneHillLookup, createBuildZoneLookup, isEdgeTouchingBuildZone, isFootprintInBuildZone, isLineBlockedByHill, type BuildZoneHillLookup, type BuildZoneLayout, type BuildZoneLookup } from "@karayel/shared";
-import { getTowerMaxLevel, getResourceProviderCapacity, getAmmoFactoryProductionRate } from "@karayel/shared";
+import { getTowerMaxLevel, getResourceProviderCapacity, getRepairDepotCapacity, getAmmoFactoryProductionRate } from "@karayel/shared";
 import { clipCounterSurgeLane, getWavePatternDelayMs, getWavePatternEntryColumns, getWavePatternSlotType, planWavePattern, type WavePatternPlan } from "@karayel/shared";
 // Us: oyuncu mac basinda kendi ussunu kuruyor, dusmanlar dort kenardan geliyor.
 import { BASE_MAX_HP, BASE_PROTOCOL, findDefaultBaseFootprint, getBaseCells, getBaseCenter, getBaseFootprintAt, getBasePlacementIssue, getBaseRect, getBaseWorldRect, getCellDistanceToRect, getEdgeCell, getEdgeLength, getNewWaveEdges, getWaveEdges, isCellInBase, type ArenaEdge, type BaseFootprint, type BasePlacementIssue, type BaseSnapshot } from "@karayel/shared";
@@ -2729,6 +2729,15 @@ type DroneModel = DroneSnapshot & {
   skillIds?: WorkerSkillId[];
   cargoSpecial?: boolean;
   cargoAmmoPayloadKind?: "refined" | "special";
+  /**
+   * Gorev yerine yukunu almaya yuruyen tasiyicinin sectigi sefer: hedef
+   * kuleye (`targetTowerId`) goturecegi miktar ve yukun sinifi
+   * (`planHaulTrip`). Yoldaki yuk gibi rezervasyon sayiliyor
+   * (`getHaulReservation`): yoksa arkadan gelen tasiyicilar da ayni kuleyi
+   * seciyor, hepsi ayni yere yuruyordu. Yuk alininca, sefer kalmayinca ya da
+   * is degisince siliniyor.
+   */
+  plannedCargo?: { amount: number; resource: "energy" | "ammo" | "materials"; kind?: ResourceKind; ammoType?: AmmoType; postId: string };
 };
 
 /** `workerStepCache` kaydi: aramanin okudugu her sey ve sonucu. */
@@ -12865,6 +12874,7 @@ export class MatchRoom extends Room<MatchState> {
     worker.extractionRemainingMs = undefined;
     worker.logisticsPhase = "pickup";
     worker.repairing = undefined;
+    worker.plannedCargo = undefined;
   }
 
   /**
@@ -12921,9 +12931,18 @@ export class MatchRoom extends Room<MatchState> {
     tower.productionAmmo = message.ammoType as AmmoType;
   }
 
+  /**
+   * Binanin deposu. Enerji binasi ve cephanelik `getResourceProviderCapacity`
+   * (5. seviyede 400), Tamir Merkezi kendi egrisinde (`getRepairDepotCapacity`,
+   * 5. seviyede 200).
+   */
+  private getStorageCapacity(tower: Pick<TowerModel, "definition" | "level">) {
+    return isRepairDepotDefinition(tower.definition) ? getRepairDepotCapacity(tower.level) : getResourceProviderCapacity(tower.level);
+  }
+
   private produceFactoryResources(tower: TowerModel, seconds: number) {
     if (tower.hp <= 0 || tower.energy <= 0 || !tower.materials) return;
-    const capacity = getResourceProviderCapacity(tower.level);
+    const capacity = this.getStorageCapacity(tower);
     if (isRepairDepotDefinition(tower.definition)) {
       const amount = Math.max(0, Math.min(getRepairPartRate(tower.level) * seconds,
         capacity - (tower.repairParts ?? 0), tower.energy / REPAIR_PART_ENERGY_COST,
@@ -12951,6 +12970,36 @@ export class MatchRoom extends Room<MatchState> {
     tower.rawAmmo = Object.values(tower.materials).reduce((sum, n) => sum + n, 0);
   }
 
+  /**
+   * Toplayicinin yukunu birakacagi depo (enerji kristalinde enerji binasi,
+   * otekilerde Hammadde Deposu). Yeri olan en yakin depo, ama oraya bu
+   * iscinin onunde varacak yuk dusulerek: dolmus ya da onundekilerle dolacak
+   * depo atlaniyor, yuku sigan bir sonraki depoya gidiliyor. "Onunde":
+   * depoya bu isciden yakin olan (esitlikte kimlik sirasi); deponun basinda
+   * duran isci arkadan gelen buyuk yuk yuzunden yerinden edilmesin. Yuku
+   * sigan depo yoksa yeri kalan en yakini, o da yoksa yeri olan en yakini
+   * (tek depo: dolana dek oraya). Eli bos toplayicida yalnizca yon.
+   */
+  private pickGatherDepot(worker: DroneModel, kind: ResourceKind, candidates: TowerModel[], room: (tower: TowerModel) => number) {
+    if (candidates.length === 0) return undefined;
+    const ordered = candidates.sort((a, b) => distanceSq(a.x, a.y, worker.x, worker.y) - distanceSq(b.x, b.y, worker.x, worker.y));
+    const load = worker.cargo ?? 0;
+    if (!(load > 0)) return ordered[0];
+    const ahead = (tower: TowerModel) => {
+      const own = distanceSq(tower.x, tower.y, worker.x, worker.y);
+      let total = 0;
+      for (const other of this.drones.values()) {
+        if (other.id === worker.id || other.ownerId !== worker.ownerId || other.logisticsPhase !== "deliver" || other.targetTowerId !== tower.id) continue;
+        if (!((other.cargo ?? 0) > 0) || other.cargoAmmoType || (other.cargoResource ?? "energy") !== kind) continue;
+        const distance = distanceSq(tower.x, tower.y, other.x, other.y);
+        if (distance < own || (distance === own && other.id < worker.id)) total += other.cargo!;
+      }
+      return total;
+    };
+    const free = (tower: TowerModel) => room(tower) - ahead(tower);
+    return ordered.find((tower) => free(tower) >= load - 0.01) ?? ordered.find((tower) => free(tower) > 0.01) ?? ordered[0];
+  }
+
   private updateAssignedWorker(worker: DroneModel, seconds: number) {
     if ((worker.cargo ?? 0) <= 0 && worker.pendingAssignment) {
       this.applyWorkerAssignment(worker, worker.pendingAssignment);
@@ -12963,7 +13012,6 @@ export class MatchRoom extends Room<MatchState> {
     // kurulup suzuluyordu; asagidaki dallar ayni suzgeci kendi suzgecleriyle
     // ayni sirada tek geciste uyguluyor (ayni elemanlar, ayni sira).
     const owned = (tower: TowerModel) => tower.ownerId === worker.ownerId && tower.hp > 0;
-    const nearest = (towers: TowerModel[]) => towers.sort((a, b) => distanceSq(a.x, a.y, worker.x, worker.y) - distanceSq(b.x, b.y, worker.x, worker.y))[0];
     if (gatherer) {
       const node = this.getEconomyNodes().find((entry) => entry.id === assignment.nodeId);
       if (!node) return;
@@ -12973,13 +13021,14 @@ export class MatchRoom extends Room<MatchState> {
       }
       const kind = worker.cargoResource ?? node.kind;
       const stock = (tower: TowerModel) => kind === "energy" ? tower.energy : tower.materials?.[kind] ?? 0;
+      const capacity = (tower: TowerModel) => kind === "energy" ? getResourceProviderCapacity(tower.level) : getWarehouseCapacity(tower.level);
       const candidates: TowerModel[] = [];
       for (const tower of this.towers.values()) {
         if (owned(tower) && (kind === "energy" ? tower.definition.resourceProvider === "energy"
           : tower.definition.id === "warehouse-1")
-          && stock(tower) < (kind === "energy" ? getResourceProviderCapacity(tower.level) : getWarehouseCapacity(tower.level))) candidates.push(tower);
+          && stock(tower) < capacity(tower)) candidates.push(tower);
       }
-      const depot = nearest(candidates);
+      const depot = this.pickGatherDepot(worker, kind, candidates, (tower) => capacity(tower) - stock(tower));
       if (!depot) {
         // Yeri olan depo yok: yeni isine gecmeyi bekleyen isci yuku birakiyor
         // (kayip), yoksa atama depo bosalana dek islemezdi.
@@ -13023,6 +13072,7 @@ export class MatchRoom extends Room<MatchState> {
    */
   private updateHaulWorker(worker: DroneModel, seconds: number) {
     if ((worker.cargo ?? 0) > 0) {
+      worker.plannedCargo = undefined;
       this.deliverHaulCargo(worker, seconds);
       return;
     }
@@ -13032,16 +13082,25 @@ export class MatchRoom extends Room<MatchState> {
     const post = this.getWorkerPostBuilding(worker);
     if (!post) {
       worker.targetTowerId = undefined;
+      worker.plannedCargo = undefined;
       return;
     }
     const trip = this.planHaulTrip(worker, post);
     if (!trip) {
       // Is yok: gorev yerinde bekliyor; ihtiyac dogunca oradan cikiyor.
       worker.targetTowerId = undefined;
+      worker.plannedCargo = undefined;
       this.moveLogisticsWorker(worker, post.x, post.y, seconds);
       return;
     }
+    // Sefer secildi: yuku alana kadar da o kuleyi ve gorev yerindeki stoktan
+    // payini ayiriyor (`plannedCargo`). Gorev yerine yolu kapaliysa plan
+    // `moveLogisticsWorker`de siliniyor: varamayacak isci kuleyi tutmasin.
     worker.targetTowerId = trip.target.id;
+    worker.plannedCargo = {
+      amount: trip.amount, resource: trip.resource, postId: post.id,
+      ...(trip.kind ? { kind: trip.kind } : {}), ...(trip.ammoType ? { ammoType: trip.ammoType } : {})
+    };
     if (!this.moveLogisticsWorker(worker, post.x, post.y, seconds)) return;
     const amount = trip.amount;
     if (!(amount > 0)) return;
@@ -13058,35 +13117,69 @@ export class MatchRoom extends Room<MatchState> {
     }
     worker.cargo = amount;
     worker.logisticsPhase = "deliver";
+    worker.plannedCargo = undefined;
+  }
+
+  /**
+   * Gorev yerinin stogundan, bu iscinin onunde varacak oteki tasiyicilarin
+   * yuklenmek uzere planladigi pay (`plannedCargo`: ayni bina, ayni sinif;
+   * mühimmatta ayni tur, hammaddede ayni kaynak). Stoktan dusuluyor: binada
+   * bir kez duran yuk iki tasiyiciya iki ayri kule icin vaat edilmesin.
+   * "Onunde": binaya bu isciden yakin olan (esitlikte kimlik sirasi); uzaktan
+   * yuruyen, binanin basinda bekleyenin onune gecmesin (o zaman yeni gelen
+   * stok, uzaktaki varana dek bekliyordu). Arkadaki, bir sonraki adimda
+   * onundekinin planini gorup kendi planini kucultuyor.
+   */
+  private getPlannedPickup(worker: DroneModel, post: TowerModel, resource: "energy" | "ammo" | "materials", type?: AmmoType | ResourceKind) {
+    const own = distanceSq(post.x, post.y, worker.x, worker.y);
+    let total = 0;
+    for (const other of this.drones.values()) {
+      const planned = other.plannedCargo;
+      if (!planned || other.id === worker.id || other.ownerId !== worker.ownerId || planned.postId !== post.id || planned.resource !== resource) continue;
+      if (other.logisticsPhase !== "pickup" || (other.cargo ?? 0) > 0) continue;
+      if ((resource === "ammo" && planned.ammoType !== type) || (resource === "materials" && planned.kind !== type)) continue;
+      const distance = distanceSq(post.x, post.y, other.x, other.y);
+      if (distance > own || (distance === own && other.id > worker.id)) continue;
+      total += planned.amount;
+    }
+    return total;
+  }
+
+  /** Gorev yerindeki hammaddenin, oteki tasiyicilarin planladigi pay dusulmus hali. */
+  private getPostMaterialAvailable(worker: DroneModel, post: TowerModel, kind: ResourceKind) {
+    return (post.materials?.[kind] ?? 0) - this.getPlannedPickup(worker, post, "materials", kind);
   }
 
   /**
    * Gorev yerinden bir sefer: en ihtiyacli alici ve yuklenecek miktar
-   * (tasima kapasitesi, gorev yerindeki stok ve alicinin yoldaki yuk
-   * dusulmus ihtiyaci). Is yoksa `undefined`.
+   * (tasima kapasitesi, gorev yerindeki stoktan oteki tasiyicilarin
+   * planladigi pay dusulmus kalan ve alicinin ayrilmis yuk dusulmus
+   * ihtiyaci). Is yoksa `undefined`.
    */
   private planHaulTrip(worker: DroneModel, post: TowerModel): { resource: "energy" | "ammo" | "materials"; target: TowerModel; amount: number; ammoType?: AmmoType; kind?: ResourceKind } | undefined {
     const kind = worker.assignment?.postKind;
     if (kind === "energy") {
-      if (!(post.energy > 0)) return undefined;
+      const available = post.energy - this.getPlannedPickup(worker, post, "energy");
+      if (!(available > 0.01)) return undefined;
       const target = this.selectDeliveryTarget(worker, "energy");
       if (!target) return undefined;
       const needed = Math.max(0, target.maxEnergy - target.energy - this.getReservedCargo(worker, target, "energy"));
-      return { resource: "energy", target, amount: Math.min(this.getWorkerCapacity(worker) * this.getEconomyResearchMultiplier(worker, "transport", "energy"), post.energy, needed) };
+      return { resource: "energy", target, amount: Math.min(this.getWorkerCapacity(worker) * this.getEconomyResearchMultiplier(worker, "transport", "energy"), available, needed) };
     }
     if (kind === "factory") {
       const stock = post.ammoStock ?? {};
-      const target = this.selectDeliveryTarget(worker, "ammo", (tower) => (stock[tower.ammoType] ?? 0) > 0);
+      const available = (type: AmmoType) => (stock[type] ?? 0) - this.getPlannedPickup(worker, post, "ammo", type);
+      const target = this.selectDeliveryTarget(worker, "ammo", (tower) => available(tower.ammoType) > 0.01);
       if (!target) return undefined;
       const ammoType = target.ammoType;
       const needed = Math.max(0, target.maxAmmo - target.ammo - this.getReservedCargo(worker, target, "ammo"));
-      return { resource: "ammo", target, ammoType, amount: Math.min(this.getWorkerCapacity(worker) * this.getEconomyResearchMultiplier(worker, "transport", AMMO_RECIPES[ammoType]), stock[ammoType] ?? 0, needed) };
+      return { resource: "ammo", target, ammoType, amount: Math.min(this.getWorkerCapacity(worker) * this.getEconomyResearchMultiplier(worker, "transport", AMMO_RECIPES[ammoType]), available(ammoType), needed) };
     }
     if (kind === "warehouse") {
       const pick = this.selectMaterialTarget(worker, post);
       if (!pick) return undefined;
       return { resource: "materials", target: pick.tower, kind: pick.kind,
-        amount: Math.min(this.getWorkerCapacity(worker) * this.getEconomyResearchMultiplier(worker, "transport", pick.kind), post.materials?.[pick.kind] ?? 0, pick.remaining) };
+        amount: Math.min(this.getWorkerCapacity(worker) * this.getEconomyResearchMultiplier(worker, "transport", pick.kind), this.getPostMaterialAvailable(worker, post, pick.kind), pick.remaining) };
     }
     return undefined;
   }
@@ -13191,7 +13284,7 @@ export class MatchRoom extends Room<MatchState> {
       return this.acceptsTowerOperation(tower) && tower.ammoLogisticsEnabled && tower.ammoType === worker.cargoAmmoType ? tower.maxAmmo - tower.ammo : 0;
     }
     const kind = worker.cargoResource as ResourceKind | undefined;
-    return kind && this.getMaterialConsumerKind(tower) === kind ? getResourceProviderCapacity(tower.level) - (tower.materials?.[kind] ?? 0) : 0;
+    return kind && this.getMaterialConsumerKind(tower) === kind ? this.getStorageCapacity(tower) - (tower.materials?.[kind] ?? 0) : 0;
   }
 
   /** Yuku saklayan binanin bos yeri (enerji binasi, cephanelik, Hammadde Deposu). */
@@ -13240,8 +13333,8 @@ export class MatchRoom extends Room<MatchState> {
     for (const tower of this.towers.values()) {
       if (tower.ownerId !== worker.ownerId || tower.hp <= 0) continue;
       const kind = this.getMaterialConsumerKind(tower);
-      if (!kind || (carried && carried !== kind) || (post && !((post.materials?.[kind] ?? 0) > 0))) continue;
-      const max = getResourceProviderCapacity(tower.level);
+      if (!kind || (carried && carried !== kind) || (post && !(this.getPostMaterialAvailable(worker, post, kind) > 0.01))) continue;
+      const max = this.getStorageCapacity(tower);
       const current = tower.materials?.[kind] ?? 0;
       const reserved = this.getReservedCargo(worker, tower, "materials", kind);
       const remaining = max - current - reserved;
@@ -13249,7 +13342,7 @@ export class MatchRoom extends Room<MatchState> {
       if (remaining <= 0.01) continue;
       if (!waiting.has(tower.id)) waiting.set(tower.id, this.logisticsClock);
       ranked.push({ tower, kind, remaining, score: deliveryScore("normal", (current + reserved) / Math.max(1, max),
-        this.logisticsClock - waiting.get(tower.id)!, Math.hypot(worker.x - tower.x, worker.y - tower.y)) });
+        this.getDeliveryWaitingSeconds(waiting, tower.id, reserved), Math.hypot(worker.x - tower.x, worker.y - tower.y)) });
     }
     ranked.sort((a, b) => b.score - a.score || a.tower.id.localeCompare(b.tower.id));
     for (const entry of ranked) {
@@ -13473,6 +13566,9 @@ export class MatchRoom extends Room<MatchState> {
       // durmasi, oyuncuya sorunun nerede oldugunu daha iyi gosteriyor.
       worker.vx = 0;
       worker.vy = 0;
+      // Gorev yerine varamayan tasiyicinin plani yayinlanmasin: yoksa kuleyi
+      // ve stogu sonsuza dek ayirir, oteki tasiyicilar o kuleye gitmezdi.
+      worker.plannedCargo = undefined;
       return false;
     }
     const reached = this.stepWorkerToward(worker, approach.x, approach.y, seconds);
@@ -14799,7 +14895,7 @@ export class MatchRoom extends Room<MatchState> {
         // Gorevi degisen tamirci onaracak yapi yokken parcalari merkeze birakip
         // yeni isine geciyor (takili kalmasin). Merkez doluysa artan parca kayip.
         if (arrived && worker.pendingAssignment && (worker.cargo ?? 0) > 0) {
-          depot.repairParts = Math.min(getResourceProviderCapacity(depot.level), (depot.repairParts ?? 0) + worker.cargo!);
+          depot.repairParts = Math.min(getRepairDepotCapacity(depot.level), (depot.repairParts ?? 0) + worker.cargo!);
           worker.cargo = 0;
         }
       } else {
@@ -15959,6 +16055,18 @@ export class MatchRoom extends Room<MatchState> {
    * dusulmus). `accepts`: bos iscinin gorev yerinde bu kulenin turu var mi
    * (cephanelik yalnizca stogundaki mühimmati tasiyor).
    */
+  /**
+   * Teslimat sirasinin bekleme suresi (`deliveryScore`). Yuk ayrilmis kule
+   * (teslimata giden ya da yukunu almaya yuruyen tasiyici) hizmet aliyor:
+   * bekleme onceligi (20 sn'den sonra 100+) ona degil, siradaki bekleyen
+   * kuleye. Yoksa bostaki butun tasiyicilar ihtiyaci dolana kadar ayni
+   * kuleye gidiyordu. Bekleme kaydi silinmiyor: ayrilan yuk baska kuleye
+   * donerse oncelik geri geliyor.
+   */
+  private getDeliveryWaitingSeconds(waiting: Map<string, number>, towerId: string, reserved: number) {
+    return reserved > 0.01 ? 0 : this.logisticsClock - (waiting.get(towerId) ?? this.logisticsClock);
+  }
+
   private selectDeliveryTarget(worker: DroneModel, resource: "ammo" | "energy", accepts?: (tower: TowerModel) => boolean) {
     const waiting = this.deliveryWaitingSince[resource];
     for (const towerId of waiting.keys()) {
@@ -15985,7 +16093,7 @@ export class MatchRoom extends Room<MatchState> {
       const reserved = reservedByTower!.get(tower.id) ?? 0;
       if (!waiting.has(tower.id)) waiting.set(tower.id, this.logisticsClock);
       return { tower, remaining: max - current - reserved, score: deliveryScore(tower.logisticsPriority ?? "normal",
-        (current + reserved) / Math.max(1, max), this.logisticsClock - waiting.get(tower.id)!,
+        (current + reserved) / Math.max(1, max), this.getDeliveryWaitingSeconds(waiting, tower.id, reserved),
         Math.hypot(worker.x - tower.x, worker.y - tower.y)) };
     }).filter((entry) => entry.remaining > 0.01).sort((a, b) => b.score - a.score || a.tower.id.localeCompare(b.tower.id));
     for (const { tower } of ranked) {
@@ -16003,27 +16111,54 @@ export class MatchRoom extends Room<MatchState> {
     return other.cargoResource === kind;
   }
 
+  /**
+   * Oteki tasiyicinin hedef kulesine ayirdigi miktar: elindeki yuk
+   * (teslimata gidiyor) ya da yukunu almaya gorev yerine yururken planladigi
+   * sefer (`plannedCargo`). Ikincisi sayilmazken arkadan gelen tasiyicilar da
+   * ayni kuleyi seciyor, hepsi ayni yere yuruyordu. Sinif tutmuyorsa 0.
+   */
+  private getHaulReservation(other: DroneModel, resource: "energy" | "ammo" | "materials", kind: ResourceKind | undefined, includePlans: boolean) {
+    if (this.isSameHaulCargo(other, resource, kind)) return other.cargo ?? 0;
+    const planned = other.plannedCargo;
+    if (!includePlans || !planned || other.logisticsPhase !== "pickup" || (other.cargo ?? 0) > 0 || getWorkerJob(other.assignment) !== "haul") return 0;
+    if (planned.resource !== resource || (resource === "materials" && planned.kind !== kind)) return 0;
+    return planned.amount;
+  }
+
+  /**
+   * Alici secen isci elinde yuk tasiyorsa yuruyenlerin planlari sayilmiyor:
+   * eldeki gercek yuk, henuz alinmamis bir plandan once gelir (yoksa
+   * hedefi dolan tasiyici yuku geri depoya goturebiliyordu). Plani olan
+   * tasiyici bir sonraki adimda bu yuku gorup baska kuleye geciyor.
+   */
+  private countsPlannedCargo(worker: DroneModel) {
+    return !((worker.cargo ?? 0) > 0);
+  }
+
   private getReservedCargo(worker: DroneModel, tower: TowerModel, resource: "energy" | "ammo" | "materials", kind?: ResourceKind) {
+    const includePlans = this.countsPlannedCargo(worker);
     let total = 0;
     for (const other of this.drones.values()) {
-      if (other.id !== worker.id && other.ownerId === worker.ownerId && other.targetTowerId === tower.id
-        && this.isSameHaulCargo(other, resource, kind)) total += other.cargo ?? 0;
+      if (other.id !== worker.id && other.ownerId === worker.ownerId && other.targetTowerId === tower.id) {
+        total += this.getHaulReservation(other, resource, kind, includePlans);
+      }
     }
     return total;
   }
 
   /**
    * `getReservedCargo`in butun kuleler icin tek gecislik hali: hedef kule
-   * kimligi -> yoldaki yuk. Suzgec ayni; her kulenin toplami isci sirasiyla
+   * kimligi -> ayrilmis yuk. Suzgec ayni; her kulenin toplami isci sirasiyla
    * 0'dan basliyor, yani `getReservedCargo(worker, tower)` ile bit bit ayni
    * (kaydi olmayan kule 0).
    */
   private collectReservedCargo(worker: DroneModel, resource: "energy" | "ammo") {
+    const includePlans = this.countsPlannedCargo(worker);
     const totals = new Map<string | undefined, number>();
     for (const other of this.drones.values()) {
-      if (other.id !== worker.id && other.ownerId === worker.ownerId && this.isSameHaulCargo(other, resource)) {
-        totals.set(other.targetTowerId, (totals.get(other.targetTowerId) ?? 0) + (other.cargo ?? 0));
-      }
+      if (other.id === worker.id || other.ownerId !== worker.ownerId) continue;
+      const reserved = this.getHaulReservation(other, resource, undefined, includePlans);
+      if (reserved > 0) totals.set(other.targetTowerId, (totals.get(other.targetTowerId) ?? 0) + reserved);
     }
     return totals;
   }
@@ -16963,8 +17098,8 @@ export class MatchRoom extends Room<MatchState> {
         ? AMMO_FACTORY_INITIAL_ENERGY
         : definition.resourceProvider ? RESOURCE_PROVIDER_INITIAL_STOCK
         : isOperationalTower(definition) ? TOWER_BASE_ENERGY : 0,
-      maxEnergy: definition.resourceProvider || isRepairDepotDefinition(definition)
-        ? getResourceProviderCapacity(1)
+      maxEnergy: definition.resourceProvider ? getResourceProviderCapacity(1)
+        : isRepairDepotDefinition(definition) ? getRepairDepotCapacity(1)
         : isOperationalTower(definition) ? TOWER_BASE_ENERGY : 0,
       energyDepletedAt: 0,
       energyConduitUntil: 0,
@@ -18031,7 +18166,7 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
     if (!tower.definition.resourceProvider && !isRepairDepotDefinition(tower.definition)) return;
-    const capacity = getResourceProviderCapacity(tower.level);
+    const capacity = this.getStorageCapacity(tower);
     tower.maxEnergy = capacity;
     tower.energy = Math.min(tower.energy, capacity);
     if (tower.repairParts !== undefined) tower.repairParts = Math.min(tower.repairParts, capacity);

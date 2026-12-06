@@ -2,14 +2,14 @@
 
 One kind of worker (owner's request, 2026-11-24: logistics took more time than defending). There is no specialization and no product choice; a worker's job comes only from where it is assigned (`WorkerPostKind`, `getWorkerJob` in `packages/shared/src/resource-economy.ts`):
 
-- **resource node:** gathers it and carries it to the nearest depot with room (energy building for energy crystals, Material Warehouse for everything else);
+- **resource node:** gathers it and carries it to the nearest depot with room for its load (energy building for energy crystals, Material Warehouse for everything else), counting the loads other workers will drop there before it arrives (those closer to the depot): a depot that is full, or will be filled by them, is skipped for the next depot with room (owner's request, 2026-12-06). With no depot that fits the whole load it goes to the nearest one with any room left;
 - **Material Warehouse (`warehouse-1`):** carries every raw material in it to every place that needs it: armories (the input of their selected recipe) and Repair Depots (iron);
 - **energy building:** carries energy to every non-energy structure that needs it (towers, armories, Repair Depots);
 - **armory:** carries whatever ammunition it has in stock to towers of that ammo type with deliveries on;
 - **Repair Depot:** becomes a repairer;
 - **nothing:** idle.
 
-Every trip starts with the neediest receiver: fill ratio, the tower's logistics priority and how long it has waited (`deliveryScore`), minus cargo already on the way. Cargo whose receiver is gone goes to the next receiver, otherwise back to a store with room, so a worker never gets stuck holding cargo. If the assigned building is sold or destroyed, the worker serves the nearest building of the same kind. The drone's wire `mode` mirrors the job (`getWorkerJobMode`), so looks, the worker tree and older clients keep reading it. The starting four workers keep their old defaults: two gatherers on the nearest energy and gunpowder nodes, one hauler on the nearest energy building and one on the nearest armory.
+Every trip starts with the neediest receiver: fill ratio, the tower's logistics priority and how long it has waited (`deliveryScore`), minus cargo already promised to it: loads being carried there and loads a hauler has planned for it while still walking to its post to pick them up (`plannedCargo`). A receiver that already has cargo promised is being served and gives up its waiting priority (20+ seconds of waiting otherwise outranks everything), so idle haulers spread over the waiting towers instead of all walking to the same one (owner's report, 2026-12-06; measured in bot matches: at most ~1.6 haulers on one tower instead of ~3). A plan also claims its share of the post's stock: a hauler only plans what is left after the claims of haulers that will reach the post before it (closer to it), so the same stock is never promised twice. A hauler whose post is unreachable publishes no plan, and a hauler already holding cargo ignores other haulers' plans when it picks a receiver: real cargo goes before a planned trip. Cargo whose receiver is gone goes to the next receiver, otherwise back to a store with room, so a worker never gets stuck holding cargo. If the assigned building is sold or destroyed, the worker serves the nearest building of the same kind. The drone's wire `mode` mirrors the job (`getWorkerJobMode`), so looks, the worker tree and older clients keep reading it. The starting four workers keep their old defaults: two gatherers on the nearest energy and gunpowder nodes, one hauler on the nearest energy building and one on the nearest armory.
 
 ## Production chains
 
@@ -18,6 +18,8 @@ Every trip starts with the neediest receiver: fill ratio, the tower's logistics 
 - Mystic essence from purple portals -> warehouse -> worker on the warehouse -> factory + energy -> aura/psychic ammunition.
 - Power crystals from plasma deposits -> warehouse -> worker on the warehouse -> factory + energy -> power ammunition.
 - Iron -> worker on the node -> warehouse -> worker on the warehouse -> repair depot + energy -> repair parts -> worker on the repair depot -> damaged structure.
+
+Energy buildings and armories store 20/115/210/305/400 by level 1-5 (owner's decision, 2026-12-06: level 1 unchanged, level 5 twice the old 200, linear in between; `getResourceProviderCapacity`): the energy building its energy, an armory its finished ammunition, each raw material and its production energy. The Repair Depot keeps its own curve (`getRepairDepotCapacity`, below).
 
 One ammunition costs one matching raw material and 0.25 energy. Each factory produces only its selected recipe, using its entire level-dependent production budget. Finished ammunition types have separate stock counters and share the factory capacity. Switching recipes preserves existing stock. Each raw material has its own level-dependent capacity. Psychic tower profiles use aura ammunition, including psychic projectile towers.
 

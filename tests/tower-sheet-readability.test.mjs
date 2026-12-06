@@ -100,13 +100,13 @@ test("dort bina turunde stok en ustte; Kaynak bolumu ayni sayilari tekrar yazmiy
   assert.equal(warehouse.stock.groups[0].items[2].label, "Güç kristali", "depodaki hammadde guc kristali");
 
   const armory = buildTowerSheetModel(building("warrior-7", {
-    resourceProvider: "ammunition", productionAmmo: "powerCrystal", ammo: 31, maxAmmo: 65, energy: 40, maxEnergy: 65,
+    resourceProvider: "ammunition", productionAmmo: "powerCrystal", ammo: 31, maxAmmo: 115, energy: 40, maxEnergy: 115,
     ammoStock: { bullet: 22, auraCrystal: 9 }, materials: { gunpowder: 56, plasma: 14 }
   }, { stats: { id: "t1", pp: 1.25 } }));
   assert.equal(armory.stock?.kind, "armory");
   const [ammo, input] = armory.stock.groups;
   assert.deepEqual(ammo.items.map((item) => [item.label, item.value, Boolean(item.active)]), [["Kurşun", "22", false], ["Aura kristali", "9", false], ["Güç çekirdeği", "0", true]]);
-  assert.equal(ammo.summary, "31/65");
+  assert.equal(ammo.summary, "31/115");
   assert.match(ammo.items[2].sub, /1,0\/sn/, "uretim hizi gercek saatte, sunucunun blogundan");
   assert.deepEqual(input.items.map((item) => item.key), ["m-gunpowder", "m-mystic", "m-plasma", "energy"]);
   assert.equal(input.items.find((item) => item.active)?.key, "m-plasma", "secili uretimin hammaddesi isaretli degil");
@@ -118,9 +118,9 @@ test("dort bina turunde stok en ustte; Kaynak bolumu ayni sayilari tekrar yazmiy
     [["parts", "18", "ok"]], [["m-iron", "0", "hot"], ["energy", "0,40", "warn"]]
   ]);
 
-  const reactor = buildTowerSheetModel(building("warrior-8", { resourceProvider: "energy", energy: 88, maxEnergy: 110 }));
+  const reactor = buildTowerSheetModel(building("warrior-8", { resourceProvider: "energy", energy: 88, maxEnergy: 115 }));
   assert.equal(reactor.stock?.kind, "energy");
-  assert.deepEqual(reactor.stock.groups[0].items.map((item) => [item.value, item.max]), [["88", "/110"]]);
+  assert.deepEqual(reactor.stock.groups[0].items.map((item) => [item.value, item.max]), [["88", "/115"]]);
 
   for (const model of [warehouse, armory, repair, reactor]) {
     const resources = model.sections.find((section) => section.id === "resources");

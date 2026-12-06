@@ -1,4 +1,4 @@
-import { getTowerMaxLevel, getWarehouseCapacity, RESOURCE_NAMES, RESOURCE_NAMES_EN, AMMO_RECIPES, getResourceProviderCapacity, getAmmoFactoryProductionRate, getRepairPartRate, REPAIR_PART_ENERGY_COST, REPAIR_PART_IRON_COST, type EconomyStock, type ResourceKind, type AmmoType } from "@karayel/shared";
+import { getTowerMaxLevel, getWarehouseCapacity, RESOURCE_NAMES, RESOURCE_NAMES_EN, AMMO_RECIPES, getResourceProviderCapacity, getRepairDepotCapacity, getAmmoFactoryProductionRate, getRepairPartRate, REPAIR_PART_ENERGY_COST, REPAIR_PART_IRON_COST, type EconomyStock, type ResourceKind, type AmmoType } from "@karayel/shared";
 import { getLocale } from "./i18n";
 import {
   BLAST_RADIUS_CELLS,
@@ -909,7 +909,7 @@ function formatStockAmount(value: number, fractional = false) {
 /**
  * Binanin stok blogu. Sayilar anlik goruntuden (`materials`, `ammoStock`,
  * `repairParts`, `energy`); kapasiteler sunucunun kullandigi paylasilan
- * egriden (`getWarehouseCapacity`, `getResourceProviderCapacity`), uretim hizi
+ * egriden (`getWarehouseCapacity`, `getResourceProviderCapacity`, Tamir Merkezi'nde `getRepairDepotCapacity`), uretim hizi
  * sunucunun blogundan (`pp`, kart ve esya carpanlari dahil), blok gelmeden
  * taban egriden.
  */
@@ -945,7 +945,8 @@ function buildStock(input: TowerSheetInput, definition: TowerDefinition | undefi
     };
   }
 
-  const capacity = getResourceProviderCapacity(input.level);
+  // Tamir Merkezi kendi egrisinde; enerji binasi ve cephanelik ortak egride.
+  const capacity = kind === "repair" ? getRepairDepotCapacity(input.level) : getResourceProviderCapacity(input.level);
   if (kind === "armory") {
     const production = live.productionAmmo ?? "bullet";
     const rate = stats?.pp ?? getAmmoFactoryProductionRate(input.level);
