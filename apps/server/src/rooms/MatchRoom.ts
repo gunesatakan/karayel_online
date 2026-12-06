@@ -7069,13 +7069,15 @@ export class MatchRoom extends Room<MatchState> {
    *
    * Kurallar paylasilan pakette (`placeResourceNodes`): kenardan bir kare
    * iceride, dogum ve nexus satirlarinin ve bitisiklerinin disinda, dugumler
-   * arasi en az iki bos kare (sigmazsa bir), bir enerji kristali ve barut
-   * yatagi haritanin alt %60'inda. Haritanin acikca verdigi konumlar aynen
-   * kaliyor. Zar bir yerlesim cikaramazsa eski sabit yerlesime donuluyor.
-   * Kurulum yasak bolgelerin kareleri dugume kapali (bolgeler once uretiliyor).
+   * arasi en az iki bos kare (sigmazsa bir). Bolgesel denge kurali yok: us
+   * duzeninde oyuncu haritayi gorup ussunu kendisi kuruyor (eski "alt %60'ta
+   * bir enerji kristali ve barut yatagi" kurali 2026-12-06'da sahibin
+   * karariyla kalkti). Haritanin acikca verdigi konumlar aynen kaliyor. Zar
+   * bir yerlesim cikaramazsa eski sabit yerlesime donuluyor. Yasak bolge
+   * kareleri (arenada yok) dugume kapali.
    *
-   * Tohum yasak bolgeler icin zaten cekilmis oluyor; butun dugumleri acikca
-   * verilmis harita dugum zarini hic kullanmiyor.
+   * Tohum arena kurulurken (`configureArenaForScale`) zaten cekilmis oluyor;
+   * butun dugumleri acikca verilmis harita dugum zarini hic kullanmiyor.
    */
   private rollResourceLayout() {
     const map = this.activeMap;

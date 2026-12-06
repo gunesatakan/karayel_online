@@ -3,8 +3,10 @@
  *
  * Dugumler bir donem her macta ayni karelerdeydi. Simdi mac basinda tohumlu
  * zarla dagitiliyor; burada kurallarin kendisi tutuluyor: harita ici, kenar
- * payi, dogum ve nexus bandi, dugumler arasi aralik, adil baslangic, acik
- * (haritanin verdigi) konumlar, yol dogrulamasi ve sabit yerlesime donus.
+ * payi, dogum ve nexus bandi, dugumler arasi aralik, acik (haritanin verdigi)
+ * konumlar, yol dogrulamasi ve sabit yerlesime donus. Bolgesel denge kurali
+ * yok: eski "alt %60'ta enerji ve barut" kurali us duzeninde (2026-12-06)
+ * sahibin karariyla kalkti; dugumler haritanin hicbir yanina cekilmiyor.
  *
  * Kurallar burada fonksiyonun kendi dogrulayicisindan **bagimsiz** olarak da
  * yeniden hesaplaniyor: dogrulayici ile uretecin ayni hatayi paylasmasi testi
@@ -19,8 +21,8 @@ import {
   createResourceLayoutRandom,
   createSpecialRandom,
   getFixedResourceLayout,
+  getMapResourceNodes,
   getNearestResourceNodeId,
-  getResourceNearBaseFirstRow,
   normalizeMapData,
   createOpenArenaMap,
   placeResourceNodes,
@@ -52,10 +54,6 @@ function violations(cols, rows, cells, spacing) {
       if (chebyshev(cells[IDS[a]], cells[IDS[b]]) < spacing) found.push(`${IDS[a]} / ${IDS[b]}: aralik`);
     }
   }
-  const lowerFirstRow = Math.ceil(rows * 0.4);
-  const crystals = MAP_RESOURCE_NODES.filter((node) => node.kind === "energy");
-  if (!crystals.some((node) => cells[node.id].row >= lowerFirstRow)) found.push("alt %60'ta enerji kristali yok");
-  if (cells["ammo-source-1"].row < lowerFirstRow) found.push("barut alt %60'ta degil");
   return found;
 }
 
@@ -71,11 +69,43 @@ test("dugum listesi: uc kristal ve dort hammadde, kimlik ve tur sabit", () => {
   ]);
 });
 
-test("usse yakin bolge haritanin alt %60'i", () => {
-  assert.deepEqual(ARENAS.map(([, rows]) => getResourceNearBaseFirstRow(rows)), [8, 10, 12, 15]);
-  for (let rows = 4; rows <= 48; rows += 1) {
-    assert.equal(getResourceNearBaseFirstRow(rows), Math.ceil(rows * 0.4 - 1e-9), `${rows} satir`);
+test("bolgesel denge yok: dugumler alta (eski nexus satirina) cekilmiyor", () => {
+  // Us duzeninin arenalari (1x 16x24 iki takim, 2x 24x36 dort takim). Eski
+  // kural bir enerji kristalini ve barutu alt %60'a baglardi; ust yari hic
+  // barutsuz kalmazdi ama alt yari hep kayirilirdi.
+  for (const [scale, cols, rows] of [[1, 16, 24], [2, 24, 36]]) {
+    const nodes = getMapResourceNodes(scale);
+    const oldLine = Math.ceil(rows * 0.4);
+    const middle = (2 + (rows - 3)) / 2;
+    const sums = { energy: 0, gunpowder: 0 };
+    const counts = { energy: 0, gunpowder: 0 };
+    let noGunpowderBelowOldLine = 0;
+    const seeds = 600;
+    for (let seed = 0; seed < seeds; seed += 1) {
+      const result = placeResourceNodes({ cols, rows, nodes, random: createResourceLayoutRandom(seed * 104729 + scale) });
+      assert.equal(result.source, "random");
+      const rowsOf = (kind) => nodes.filter((node) => node.kind === kind).map((node) => result.cells[node.id].row);
+      for (const kind of ["energy", "gunpowder"]) {
+        for (const row of rowsOf(kind)) { sums[kind] += row; counts[kind] += 1; }
+      }
+      if (rowsOf("gunpowder").every((row) => row < oldLine)) noGunpowderBelowOldLine += 1;
+      // Dogrulayici da boyle bir yerlesimi kabul ediyor (eski `near-base` sorunu yok).
+      assert.deepEqual(validateResourceLayout({ cols, rows, nodes }, result.cells, { spacing: result.spacing }), []);
+    }
+    // Ortalama satir gecerli bandin ortasinda (eski kuralda barut ortalamasi
+    // bandin alt yarisindaydi).
+    for (const kind of ["energy", "gunpowder"]) {
+      const mean = sums[kind] / counts[kind];
+      assert.ok(Math.abs(mean - middle) < 1, `${scale}x ${kind}: ortalama satir ${mean.toFixed(2)}, bandin ortasi ${middle}`);
+    }
+    // Barutun hepsi eski cizginin ustunde kalabiliyor (zarin dogal payi kadar).
+    assert.ok(noGunpowderBelowOldLine > 0, `${scale}x: barut hep alt %60'ta, eski kural suruyor`);
+    if (scale === 1) assert.ok(noGunpowderBelowOldLine >= seeds * 0.05, `${scale}x: yalnizca ${noGunpowderBelowOldLine} haritada barut ustte`);
   }
+
+  // Elle kurulmus "her sey ustte" yerlesimi de kurallara uyuyor.
+  const top = { "crystal-1": { col: 2, row: 2 }, "crystal-2": { col: 6, row: 2 }, "crystal-3": { col: 10, row: 2 }, "ammo-source-1": { col: 2, row: 5 }, "ammo-source-2": { col: 6, row: 5 }, "ammo-source-3": { col: 10, row: 5 }, "iron-1": { col: 4, row: 8 } };
+  assert.deepEqual(validateResourceLayout({ cols: 12, rows: 18, nodes: MAP_RESOURCE_NODES }, top, { spacing: 3 }), []);
 });
 
 test("her arena olcusunde ve cok sayida tohumda butun kurallar tutuyor", () => {
@@ -283,8 +313,6 @@ test("haritanin acikca verdigi konumlar aynen kaliyor; digerleri onlara aralik b
       assert.ok(chebyshev(cells[id], fixed["crystal-1"]) >= 3, `${id} acik konuma yapisik`);
       assert.ok(cells[id].row >= 2 && cells[id].row <= rows - 3 && cells[id].col >= 1 && cells[id].col <= cols - 2);
     }
-    // Adil baslangic serbest kristallerden biriyle saglaniyor.
-    assert.ok(["crystal-2", "crystal-3"].some((id) => cells[id].row >= 8));
     assert.deepEqual(validateResourceLayout({ cols, rows, nodes: MAP_RESOURCE_NODES, fixed }, cells, { spacing: 3 }), []);
   }
 });

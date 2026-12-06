@@ -11,8 +11,10 @@
  * - Kule yerlesim kurallari degismedi; dugum ayakta bir yapinin altina dusmuyor.
  * - Haritanin acikca verdigi konumlar aynen kaliyor.
  * - Baslangic toplayicilari turlerinin usse en yakin dugumune gidiyor.
+ * - Sunucunun kendi kurdugu us (eski istemci, kurmadan hazir diyen) her
+ *   tohumda haritanin ortasina yakin.
  *
- * Kurallarin kendisi (aralik, kenar payi, adil baslangic) saf fonksiyonda:
+ * Kurallarin kendisi (aralik, kenar payi; bolgesel denge yok) saf fonksiyonda:
  * tests/resource-layout.test.mjs.
  */
 import test from "node:test";
@@ -24,6 +26,7 @@ import {
   createDefaultEditableMap,
   createOpenArenaMap,
   getBaseCells,
+  getBasePlacementIssue,
   getMapGridSize,
   getMapOrigin,
   gridToWorld,
@@ -197,13 +200,8 @@ test("dugumler olcek kadar takim; kimlik ve tur sabit, yalnizca yerleri degisiyo
         assert.ok(distance >= 3, `${scale}x ${ids[a]} / ${ids[b]}: aralik ${distance}`);
       }
     }
-    // Adil baslangic turun herhangi bir dugumu icin: birden cok takimda usse
-    // baglanan dugum turunun dugumleri arasindan zarla seciliyor (1x'te iki
-    // barut yatagi var: ammo-source-1 ya da ammo-source-4).
-    const lowerFirstRow = Math.ceil(rows * 0.4);
-    const ofKind = (kind) => nodes.filter((node) => node.kind === kind).map((node) => node.id);
-    assert.ok(ofKind("energy").some((id) => cells[id].row >= lowerFirstRow), `${scale}x: alt %60'ta kristal yok`);
-    assert.ok(ofKind("gunpowder").some((id) => cells[id].row >= lowerFirstRow), `${scale}x: alt %60'ta barut yok`);
+    // Bolgesel denge kurali yok (eski "alt %60'ta enerji ve barut" kalkti):
+    // oyuncu haritayi gorup ussunu kendisi kuruyor.
   }
 });
 
@@ -567,6 +565,44 @@ test("haritanin acikca verdigi dugum konumlari aynen kaliyor ve dugum zari atilm
     assert.equal(projected.resourceLayout.source, "random");
   } finally {
     cleanup(room, partial, projected);
+  }
+});
+
+test("sunucunun kurdugu us her tohumda ortaya yakin: rastgele dugumler, bolgesiz arena", () => {
+  // Eski istemcinin ve ussunu kurmadan hazir diyen oyuncunun ussunu sunucu
+  // kuruyor (`ensurePlayerBase` -> `findDefaultBaseFootprint`): haritanin
+  // ortasindan halka halka tariyor, yuva numarasi baslangici kaydiriyor.
+  // Arenada yasak bolge yok; dugumler en az uc kare aralikli oldugu icin ilk
+  // us ortadan en fazla bir kare, digerleri kendi baslangicindan en fazla iki
+  // kare kayiyor ve kenar payi hicbir tohumda gevsemiyor.
+  const offsets = [{ col: 0, row: 0 }, { col: -3, row: 2 }, { col: 3, row: -2 }, { col: 3, row: 2 }];
+  for (const scale of SCALES) {
+    const worst = [0, 0, 0, 0];
+    for (let seed = 0; seed < 150; seed += 1) {
+      const room = arena(scale, seed * 7919 + scale);
+      assert.equal(room.buildZones, undefined, `${scale}x tohum ${seed}: arenada yasak bolge var`);
+      const first = room.state.players.get("p1");
+      first.slot = 0;
+      for (let slot = 1; slot < offsets.length; slot += 1) room.state.players.set(`p${slot + 1}`, { ...first, id: `p${slot + 1}`, slot });
+      const { cols, rows } = room.activeMap;
+      const nodeCells = new Set(Object.values(cellsOf(room)).map((cell) => `${cell.col}:${cell.row}`));
+      const placed = [];
+      for (let slot = 0; slot < offsets.length; slot += 1) {
+        const id = `p${slot + 1}`;
+        room.ensurePlayerBase(id);
+        const base = room.bases.get(id);
+        assert.ok(base, `${scale}x tohum ${seed}: ${slot}. yuvanin ussu kurulmadi`);
+        const footprint = { col: base.col, row: base.row };
+        // Tam kural (kenar payi dahil): son care yerlesimine hic dusulmedi.
+        const issue = getBasePlacementIssue(footprint, { cols, rows, isCellBlocked: (col, row) => nodeCells.has(`${col}:${row}`), others: placed });
+        assert.equal(issue, undefined, `${scale}x tohum ${seed}: ${slot}. yuva ${issue}`);
+        const start = { col: Math.floor(cols / 2) - 1 + offsets[slot].col, row: Math.floor(rows / 2) - 1 + offsets[slot].row };
+        worst[slot] = Math.max(worst[slot], Math.abs(base.col - start.col), Math.abs(base.row - start.row));
+        placed.push(footprint);
+      }
+    }
+    assert.ok(worst[0] <= 1, `${scale}x: ilk us ortadan ${worst[0]} kare kaydi`);
+    for (let slot = 1; slot < offsets.length; slot += 1) assert.ok(worst[slot] <= 2, `${scale}x: ${slot}. yuva baslangicindan ${worst[slot]} kare kaydi`);
   }
 });
 

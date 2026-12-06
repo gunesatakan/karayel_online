@@ -14,11 +14,17 @@ import type { ResourceKind } from "./resource-economy.js";
  * kareler cikiyor. Sunucu sonucu saklayip her snapshotta dunya konumu olarak
  * yolluyor; istemcide yerlesim sabiti yok.
  *
- * Dugumler bugun hareketi **kapatmiyor**: dusman da isci de dugumun
- * karesinden geciyor, yalnizca yapilar engel. Bu yuzden "duvar olusturmasin"
- * sarti araliktan (iki dugum asla komsu degil) ve asagidaki erisim
- * dogrulamasindan geliyor; dogrulamanin pahali kismi (dogum -> nexus yolu)
- * yalnizca dugumler engel sayilirsa (`nodesBlockMovement`) kosuyor.
+ * Bolgesel denge kurali yok. Eskiden (dusmanlar ust kenardan alt satirdaki
+ * nexusa yururken) bir enerji kristali ve barut yatagi haritanin alt %60'ina
+ * baglaniyordu. Us duzeninde (2026-12-06) oyuncu haritayi gorup ussunu kendisi
+ * kuruyor; sahibin karariyla o kural kalkti, yerine bir sey gelmedi: dugumler
+ * aralik ve kenar kurallariyla haritanin her yerine esit olasilikla dusuyor.
+ *
+ * Dugum kara dusmanina engel (dolasiyor), isciye degil (isci karesinden
+ * geciyor). "Duvar olusturmasin" sarti araliktan (iki dugum asla komsu degil)
+ * ve asagidaki erisim dogrulamasindan geliyor; dogrulamanin pahali kismi
+ * (dogum -> nexus yolu) yalnizca dugumler engel sayilirsa
+ * (`nodesBlockMovement`) kosuyor.
  */
 export type ResourceLayoutCell = { col: number; row: number };
 
@@ -93,13 +99,6 @@ export const RESOURCE_LAYOUT_NEXUS_CLEARANCE = 1;
 export const RESOURCE_LAYOUT_SPACINGS: readonly number[] = [3, 2];
 /** Her aralik kademesinde en fazla bu kadar deneme; sonra bir alt kademe, en sonda sabit yerlesim. */
 export const RESOURCE_LAYOUT_ATTEMPTS_PER_SPACING = 24;
-/** "Usse yakin" bolge: haritanin alt %60'i (satir olarak). */
-export const RESOURCE_LAYOUT_NEAR_BASE_SHARE = 0.6;
-/**
- * Adil baslangic: bu turlerin her birinden en az bir dugum usse yakin bolgede.
- * Enerji (uc kristalden biri) ve baslangic muhimmatinin hammaddesi barut.
- */
-export const RESOURCE_LAYOUT_NEAR_BASE_KINDS: readonly ResourceKind[] = ["energy", "gunpowder"];
 
 export type ResourceLayoutSource = "random" | "explicit" | "fallback";
 
@@ -121,8 +120,6 @@ export type ResourceLayoutInput = {
   nodesBlockMovement?: boolean;
   /** Haritanin acikca verdigi konumlar: oldugu gibi kalir, zarla dagitilmaz. */
   fixed?: Readonly<Record<string, ResourceLayoutCell>>;
-  /** Usse yakin bolgede en az bir dugumu olmasi gereken turler. */
-  nearBaseKinds?: readonly string[];
   /** Deneme siniri asilirsa donulen yerlesim; verilmezse eski sabit yerlesim. */
   fallback?: Readonly<Record<string, ResourceLayoutCell>>;
   attemptsPerSpacing?: number;
@@ -199,11 +196,6 @@ export function createResourceLayoutRandom(seed: number) {
   };
 }
 
-/** Usse yakin bolgenin ilk satiri: bu satir ve altindakiler alt %60'in icinde. */
-export function getResourceNearBaseFirstRow(rows: number) {
-  return rows - Math.floor(rows * RESOURCE_LAYOUT_NEAR_BASE_SHARE + 1e-9);
-}
-
 type LayoutGrid = {
   cols: number;
   rows: number;
@@ -213,7 +205,6 @@ type LayoutGrid = {
   forbidden: Set<number>;
   /** Hareketi kapatan kareler. */
   blocked: Set<number>;
-  nearBaseFirstRow: number;
 };
 
 function chebyshev(a: ResourceLayoutCell, b: ResourceLayoutCell) {
@@ -241,12 +232,11 @@ function createLayoutGrid(input: ResourceLayoutInput): LayoutGrid {
     spawnCells: spawnCells.length > 0 ? spawnCells : wholeRow(0),
     nexusCells: nexusCells.length > 0 ? nexusCells : wholeRow(rows - 1),
     forbidden,
-    blocked,
-    nearBaseFirstRow: getResourceNearBaseFirstRow(rows)
+    blocked
   };
 }
 
-/** Karenin kurallara uymayan yani; uyuyorsa `undefined`. Aralik ve adil baslangic burada degil. */
+/** Karenin kurallara uymayan yani; uyuyorsa `undefined`. Aralik burada degil. */
 function getCellProblem(grid: LayoutGrid, cell: ResourceLayoutCell): string | undefined {
   if (!isCell(cell) || cell.col < 0 || cell.col >= grid.cols || cell.row < 0 || cell.row >= grid.rows) return "outside";
   const margin = RESOURCE_LAYOUT_EDGE_MARGIN;
@@ -382,11 +372,6 @@ export function validateResourceLayout(
       if (chebyshev(entries[a][1], entries[b][1]) < spacing) problems.push(`spacing:${entries[a][0]}:${entries[b][0]}`);
     }
   }
-  for (const kind of input.nearBaseKinds ?? RESOURCE_LAYOUT_NEAR_BASE_KINDS) {
-    const ofKind = input.nodes.filter((node) => node.kind === kind && placed.has(node.id));
-    if (ofKind.length === 0 || ofKind.every((node) => fixed.has(node.id))) continue;
-    if (!ofKind.some((node) => placed.get(node.id)!.row >= grid.nearBaseFirstRow)) problems.push(`near-base:${kind}`);
-  }
   problems.push(...getRouteProblems(grid, input.nodes, placed, input.nodesBlockMovement === true));
   return problems;
 }
@@ -399,7 +384,7 @@ export function validateResourceLayout(
  *   yasak/engelli olmayan karede.
  * - Dogum karelerinde ve bitisiginde degil; nexus karelerinde ve bitisiginde degil.
  * - Iki dugum arasi Chebyshev mesafesi en az 3; sigmiyorsa 2.
- * - `nearBaseKinds` turlerinin her birinden en az bir dugum alt %60'ta.
+ * - Bolgesel denge yok: her dugum uygun karelerin herhangi birine esit olasilikla.
  * - `fixed` ile verilen dugumler yerinde kalir; digerleri onlara da aralik birakir.
  * - Yerlesimden sonra yol dogrulamasi; tutmazsa yeniden zar.
  *
@@ -433,27 +418,12 @@ export function placeResourceNodes(input: ResourceLayoutInput): ResourceLayoutRe
       candidates.push(cell);
     }
   }
-  const nearBaseKinds = input.nearBaseKinds ?? RESOURCE_LAYOUT_NEAR_BASE_KINDS;
-  const isNearBase = (cell: ResourceLayoutCell) => cell.row >= grid.nearBaseFirstRow;
   const pick = <T>(list: readonly T[]) => list[Math.min(list.length - 1, Math.max(0, Math.floor(input.random() * list.length)))];
 
   const tryPlace = (spacing: number) => {
     const placed = new Map(fixed);
-    // Adil baslangic: turun acik konumlu bir dugumu zaten usse yakinsa tamam;
-    // degilse serbest dugumlerinden biri zarla secilip yakin bolgeye baglanir.
-    const anchors = new Set<string>();
-    for (const kind of nearBaseKinds) {
-      const ofKind = input.nodes.filter((node) => node.kind === kind);
-      if (ofKind.some((node) => fixed.has(node.id) && isNearBase(fixed.get(node.id)!))) continue;
-      const freeOfKind = ofKind.filter((node) => !fixed.has(node.id));
-      if (freeOfKind.length > 0) anchors.add(pick(freeOfKind).id);
-    }
-    // Baglilar once: yakin bolge dar, yer kalmadan onlar otursun.
-    const order = [...free.filter((node) => anchors.has(node.id)), ...free.filter((node) => !anchors.has(node.id))];
-    for (const node of order) {
-      const anchored = anchors.has(node.id);
+    for (const node of free) {
       const options = candidates.filter((cell) => {
-        if (anchored && !isNearBase(cell)) return false;
         for (const other of placed.values()) if (chebyshev(other, cell) < spacing) return false;
         return true;
       });

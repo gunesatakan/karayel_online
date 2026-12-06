@@ -54,10 +54,11 @@ The rules live in a pure shared function, `placeResourceNodes` (`packages/shared
 - at least one cell away from every map edge;
 - never on or next to a spawn cell or a nexus cell (in the arena: rows 2 to `rows - 3`, columns 1 to `cols - 2`);
 - any two nodes at Chebyshev distance 3 or more (two free cells between them); a map too small for that relaxes to 2, and a map too small for 2 falls back to the old fixed layout after 24 attempts per spacing step;
-- fair start: at least one energy crystal and the gunpowder deposit sit in the lower 60% of the rows;
 - never under a standing structure, and never in a region workers cannot reach from the base.
 
-Nodes do not block movement (enemies and workers walk over a node's cell) and do not change tower placement, so the spawn-to-nexus route check only runs if a caller declares that nodes block.
+There is no regional fairness rule. The old "fair start" rule (one energy crystal and one gunpowder deposit in the lower 60% of the rows) belonged to the layout where enemies walked down to a nexus row; in base mode the player sees the map and places the base, so the owner removed it on 2026-12-06 without a replacement (`docs/us-duzeni.md`). Every free node is equally likely to land on any allowed cell.
+
+Nodes block ground enemies (they path around them) but not workers, and they do not change tower placement. With the spacing rule they never touch, so they cannot wall anything off; the spawn-to-nexus route check only runs if a caller declares that nodes block.
 
 Randomness: one `Math.random()` draw per room gives `resourceLayoutSeed`; every placement roll comes from a separate generator derived from it (`createResourceLayoutRandom`), so spawn and special-enemy rolls are not shifted by the layout. A fixed `Math.random` seed gives the same layout and the same match.
 
@@ -65,7 +66,7 @@ Clients have no layout constants. Every snapshot (full and delta frames alike) c
 
 A map may pin positions with the optional `resourceNodes: [{ id, col, row }]` field of `EditableMapData`. Pinned nodes stay exactly where the map says (projected proportionally if the map's grid differs from the arena's) and the rest are rolled around them; a map that pins all seven consumes no randomness. The map editor does not write this field today.
 
-Starting gatherers default to the node of their kind nearest to the base (distance to the nearest nexus cell, ties broken by distance to the worker's spawn cell) instead of the fixed `crystal-1` / `ammo-source-1`.
+Starting gatherers default to the node of their kind nearest to their owner's base (distance to the nearest base cell, ties broken by distance to the worker's spawn cell; without bases, the nexus row) instead of the fixed `crystal-1` / `ammo-source-1`.
 
 ## Finite deposits
 
