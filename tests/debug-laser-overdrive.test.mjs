@@ -476,6 +476,44 @@ test("ates edemedigi surede donulen yay sonradan vurulmuyor", () => {
   });
 });
 
+test("kule dongude atlandiginda (askida) karanlikta donulen yay da vurulmuyor", () => {
+  // Atakan ultisi kendi kulelerini 3 sn askiya aliyor (`offlineUntil`): kule
+  // dongude hic calismiyor, kiris cizilmiyor. 10. seviyede 5 sn'lik turun
+  // %10'u ile %70'i arasinda iki kiris birlikte ~9 ile ~351 derece arasini
+  // karanlikta donuyor; 180 derecedeki dusmanin ustunden yalnizca o sirada
+  // geciyorlar. Geri donen ilk atis o yayi toptan vurmamali. 330 derecedeki
+  // dusmanin ustunden saat yonundeki kiris donuste geciyor: kule ates ediyor.
+  withClock((advance) => {
+    const { room, tower, enemies } = overdriveScene([{ degrees: 180, distance: 150 }, { degrees: 330, distance: 150 }], { level: 10, origin: 0 });
+    const [behind, after] = enemies;
+    const hpBefore = behind.hp;
+    recordHits(room, tower, advance, TWIN_REAL_MS * 0.1);
+    tower.offlineUntil = Date.now() + TWIN_REAL_MS * 0.6;
+    while (tower.offlineUntil > Date.now()) runTicks(room, advance, TICK_MS);
+    const hits = recordHits(room, tower, advance, TWIN_REAL_MS * 0.3 + 4 * TICK_MS);
+    assert.ok(hits.some((hit) => hit.id === after.id), "askidan donen kule donus yayindaki dusmani vurmadi");
+    assert.equal(behind.hp, hpBefore, "askida donulen yay geri donunce vuruldu");
+  });
+});
+
+test("sicak kulede de turun sonu vuruluyor: son atis bitise kadar tariyor", () => {
+  // Isi freni atis araligini uzatiyor (95 derecede ~10 kat). Son atis bitisten
+  // cok once kalabiliyordu: 3,75 sn'lik turda 2. sn'deki atis 199 derecede,
+  // sonraki atis bitisten sonraya; 199-360 arasi hic vurulmuyordu. Son atis
+  // artik kirisin bitise kadar gececegi yayi da tariyor.
+  withClock((advance) => {
+    const { room, tower, enemies } = overdriveScene([{ degrees: -90, distance: 150 }], { level: 5, origin: 0 });
+    const enemy = enemies[0];
+    const hpBefore = enemy.hp;
+    while (tower.debugOverdriveUntil > Date.now()) {
+      Object.assign(tower, { temperature: 95, ammo: tower.maxAmmo, energy: tower.maxEnergy });
+      runTicks(room, advance, TICK_MS);
+    }
+    assert.ok(room.getTowerFireInterval(tower) > 5 * room.getTowerFireInterval({ ...tower, temperature: 0 }), "isi freni araligi uzatmiyor, test bir sey olcmez");
+    assert.ok(enemy.hp < hpBefore, "turun son ceyregindeki dusman hic vurulmadi");
+  });
+});
+
 test("enerji bittiğinde özel lazer hasar vermez ve kiriş kesilir", () => {
   withClock((advance) => {
     const { room, tower, enemies } = overdriveScene([{ degrees: 0, distance: 60 }]);

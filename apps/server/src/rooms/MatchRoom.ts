@@ -1142,6 +1142,13 @@ const THERMAL_FUSE_BURN_MS = 4000;
 const DEBUG_LASER_OVERDRIVE_BEAM_RADIUS = 12;
 /** Tam tur: asiri yukleme kirisi basladigi yone donuyor. */
 const DEBUG_LASER_OVERDRIVE_TURN_RADIANS = Math.PI * 2;
+/**
+ * Asiri yukleme kirisi iki cizim arasinda bundan uzun sure cizilmediyse
+ * (gercek ms) sonmus sayiliyor: kule o arada ates edemedi ya da dongude hic
+ * calismadi (askida, uykuda, duraklatilmis). Karanlikta donulen yay vurulmuyor.
+ * Dongu 60 Hz; esik on iki tik, yani siradan bir takilma kirisi sondurmuyor.
+ */
+const DEBUG_LASER_SWEEP_DARK_GAP_MS = 200;
 const DEBUG_LASER_HEAT_WINDOW_MS = 20000;
 const DEBUG_LASER_HEAT_LIMIT_MS = 10000;
 const DEBUG_LASER_OVERHEAT_MS = 5000;
@@ -2273,6 +2280,8 @@ type TowerModel = EconomyStock & {
    * (ates edemedigi karelerde donulen yay vurulmuyor).
    */
   debugSweepDamageTurn: number;
+  /** Asiri yukleme kirisinin en son cizildigi an (gercek ms); 0 ise henuz cizilmedi. */
+  debugSweepDrawnAt: number;
   debugSweepLastDamageAt: number;
   debugOverdriveHeatLastAt: number;
   debugOverdriveHeatSegments: DebugOverdriveHeatSegment[];
@@ -8405,9 +8414,9 @@ export class MatchRoom extends Room<MatchState> {
       }
 
       if (tower.definition.id === "warrior-5" && tower.debugSweepStartedAt > 0) {
-        // Asiri yukleme dogal sonuna vardi. Kapanis vurusu yok: tur sonda
-        // yavasladigi icin son atistan bitise donulen yay bir dereceden az ve
-        // o acidaki dusmanlar son atista zaten kirisin altindaydi.
+        // Asiri yukleme dogal sonuna vardi. Kapanis vurusu yok: turun sonu
+        // son atista vuruldu (`updateDebugLaserSweep`, son atis bitise kadar
+        // tariyor), bitiste ritim disi bir vurus olmuyor.
         this.finishDebugSweepRun(tower.id);
         // Normal lazer turun bittigi yerden, yani basladigi yonden devam
         // ediyor: namlu asiri yukleme boyunca eski acisinda kaliyordu.
@@ -8416,6 +8425,7 @@ export class MatchRoom extends Room<MatchState> {
         tower.debugSweepStartedAt = 0;
         tower.debugSweepTwin = false;
         tower.debugSweepDamageTurn = -1;
+        tower.debugSweepDrawnAt = 0;
         tower.debugSweepLastDamageAt = 0;
         tower.debugOverdriveHeatLastAt = 0;
         // Yalnizca 10. seviyenin iki kirisi kalkiyor; tek kiris omru dolana ya
@@ -8935,6 +8945,7 @@ export class MatchRoom extends Room<MatchState> {
     tower.debugSweepAngle = origin;
     // Ilk vurus turun basindan o ana kadar donulen yayi tariyor.
     tower.debugSweepDamageTurn = 0;
+    tower.debugSweepDrawnAt = 0;
     tower.debugSweepLastDamageAt = 0;
     if (twin) {
       // Oldurme atisinin normal kirisi kalkiyor: tur boyunca yalnizca iki kiris.
@@ -10426,6 +10437,12 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     const turn = this.getDebugLaserOverdriveTurnAt(tower, now);
+    // Kiris sonduyse -- ates edemedi ya da dongu onu hic calistirmadi (kule
+    // askida, uykuda, duraklatilmis) -- karanlikta donulen yay vurulmuyor:
+    // taranan yay su anki acidan yeniden basliyor.
+    const dark = tower.debugSweepDrawnAt > 0 && now - tower.debugSweepDrawnAt > DEBUG_LASER_SWEEP_DARK_GAP_MS;
+    if (tower.debugSweepDamageTurn < 0 || dark) tower.debugSweepDamageTurn = turn;
+    tower.debugSweepDrawnAt = now;
     const origin = tower.debugSweepOrigin;
     const bounds = this.getActiveWorldBounds();
     // Saat yonu ekranda aci artiyor (y asagi). Tek kiris `beam-<kule>`; 10.
@@ -10444,18 +10461,24 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
 
-    // Son vurustan beri donulen pay; ates edemedigi karelerden sonra yay yok.
-    const fromTurn = tower.debugSweepDamageTurn >= 0 ? Math.min(tower.debugSweepDamageTurn, turn) : turn;
+    // Son atis turun sonuna kadar tariyor: sonraki atis bitisten sonraya
+    // kalacaksa kirisin bitise kadar gececegi dilim simdi vuruluyor. Yoksa
+    // baslangicin hemen gerisindeki dilim hic vurulmazdi (sicak kulede aralik
+    // uzuyor, dilim ~10 dereceyi buluyor) ve bitiste ritim disi bir kapanis
+    // vurusu da gerekmiyor. Sayac dolunca bir sonraki atis (gercek ms).
+    const nextShotAt = now + Math.max(0, tower.cooldownMs) / GAME_SPEED_MULTIPLIER;
+    const toTurn = nextShotAt >= tower.debugOverdriveUntil ? 1 : turn;
+    const fromTurn = Math.min(tower.debugSweepDamageTurn, toTurn);
     const hit = new Set<EnemyModel>();
     for (const beam of beams) {
       this.collectDebugLaserArcHits(
         tower,
         origin + beam.direction * DEBUG_LASER_OVERDRIVE_TURN_RADIANS * fromTurn,
-        beam.direction * DEBUG_LASER_OVERDRIVE_TURN_RADIANS * (turn - fromTurn),
+        beam.direction * DEBUG_LASER_OVERDRIVE_TURN_RADIANS * (toTurn - fromTurn),
         hit
       );
     }
-    tower.debugSweepDamageTurn = turn;
+    tower.debugSweepDamageTurn = toTurn;
     this.damageDebugLaserSweepHits(tower, hit);
     tower.debugSweepLastDamageAt = now;
   }
@@ -10569,6 +10592,7 @@ export class MatchRoom extends Room<MatchState> {
     tower.debugSweepStartedAt = 0;
     tower.debugSweepTwin = false;
     tower.debugSweepDamageTurn = -1;
+    tower.debugSweepDrawnAt = 0;
     tower.debugSweepLastDamageAt = 0;
     tower.debugOverdriveHeatLastAt = 0;
     tower.debugOverdriveHeatSegments = [];
@@ -17017,6 +17041,7 @@ export class MatchRoom extends Room<MatchState> {
       debugSweepTwin: false,
       debugSweepAngle: 0,
       debugSweepDamageTurn: -1,
+      debugSweepDrawnAt: 0,
       debugSweepLastDamageAt: 0,
       debugOverdriveHeatLastAt: 0,
       debugOverdriveHeatSegments: [],
