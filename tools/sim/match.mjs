@@ -47,18 +47,28 @@ function createBotClient(sessionId, inbox) {
 }
 
 /**
+ * Botun katilim secenekleri (`onJoin`). `bases`: ussu bilen istemci
+ * (`BASE_PROTOCOL`): sunucu onun ussunu kurmuyor, bot ilk kurulumda
+ * `base:place` ile kendisi kuruyor. `bases: false` eski istemci gibi katilir
+ * (ussunu giriste sunucu kurar).
+ */
+export function getJoinOptions({ stage = 1, mapScale = 1, bases = true } = {}) {
+  return { stage, mapScale, wireDelta: shared.WIRE_DELTA_PROTOCOL ?? 2, ...(bases ? { bases: shared.BASE_PROTOCOL } : {}) };
+}
+
+/**
  * Odayi gercek kurulum yoluyla acar. Saat/zar cagirandan (withSeededWorld).
  *
  * `operators`: oyuncu basina operator. Tek oyuncu solo yolundan
  * (`autoStart`), birden fazlasi lobi yolundan baslar.
  */
-export function openRoom({ operators, stage = 1, mapScale = 1, snapshots = false }) {
+export function openRoom({ operators, stage = 1, mapScale = 1, snapshots = false, bases = true }) {
   const room = new MatchRoom();
   // Gercek Colyseus saati kurulmasin: tick'i surucu cagiriyor.
   room.setSimulationInterval = () => {};
   if (!snapshots) room.broadcast = () => {};
   const solo = operators.length === 1;
-  const baseOptions = { stage, mapScale, wireDelta: shared.WIRE_DELTA_PROTOCOL ?? 2 };
+  const baseOptions = getJoinOptions({ stage, mapScale, bases });
   room.setupRoom({ ...baseOptions, autoStart: solo, characterId: operators[0], playerName: "Bot1" });
   const inboxes = operators.map(() => new Map());
   const clients = operators.map((_, index) => createBotClient(`p${index + 1}`, inboxes[index]));
@@ -107,6 +117,24 @@ export function summarize(values) {
 }
 
 /**
+ * Takimin cani (raporun `nexusHp`i): us duzeninde ayakta uslerin canlari
+ * toplami (telde `team.health`), eski kuralda takimin tek cani.
+ */
+export function getTeamHealth(room) {
+  if (room.bases?.size > 0) {
+    let health = 0;
+    for (const base of room.bases.values()) if (!base.destroyed) health += base.hp;
+    return health;
+  }
+  return room.teamHealth;
+}
+
+/** Telde us kayitlari (`bases`); us yokken bos. */
+function getBaseRecords(room) {
+  return (room.getBasesWire?.() ?? []).map((base) => ({ ownerId: base.ownerId, col: base.col, row: base.row, hp: base.hp, destroyed: Boolean(base.destroyed) }));
+}
+
+/**
  * Tek mac. Saf fonksiyon: ayni girdi -> ayni cikti (tohumlu dunya).
  *
  * @param {object} options
@@ -128,12 +156,13 @@ export function runMatch(options) {
     tickMs = SERVER_TICK_MS,
     record = false,
     snapshots = false,
+    bases = true,
     unsafe = {},
     label = ""
   } = options;
   const startedAt = process.hrtime.bigint();
   const result = withSeededWorld(seed, (world) => {
-    const { room, clients, inboxes, dispatch } = openRoom({ operators, stage, mapScale, snapshots });
+    const { room, clients, inboxes, dispatch } = openRoom({ operators, stage, mapScale, snapshots, bases });
     const log = [];
     let tick = 0;
     const playerIds = clients.map((client) => client.sessionId);
@@ -218,8 +247,10 @@ export function fingerprintRoom(room) {
   const towers = [...room.towers.values()].map((tower) => `${tower.id}:${tower.definition.id}:${tower.level}:${round(tower.x)},${round(tower.y)}:${round(tower.hp)}:${round(tower.ammo)}:${round(tower.energy)}:${round(tower.damageDealt)}`);
   const enemies = [...room.enemies.values()].map((enemy) => `${enemy.id}:${round(enemy.hp)}:${round(enemy.x)},${round(enemy.y)}`);
   const drones = [...room.drones.values()].map((drone) => `${drone.id}:${round(drone.x)},${round(drone.y)}:${round(drone.cargo ?? 0)}`);
+  const bases = getBaseRecords(room).map((base) => `${base.ownerId}@${base.col},${base.row}:${base.hp}${base.destroyed ? ":x" : ""}`);
   return [
-    `result=${room.matchResult ?? ""} wave=${room.wave} hp=${round(room.teamHealth)} kills=${room.kills}`,
+    `result=${room.matchResult ?? ""} wave=${room.wave} hp=${round(getTeamHealth(room))} kills=${room.kills}`,
+    `bases=${bases.join(";")}`,
     `players=${players.join(";")}`,
     `towers=${towers.join(";")}`,
     `enemies=${enemies.join(";")}`,
@@ -270,7 +301,7 @@ function createMetrics(room, playerIds, tickMs) {
         leaks: record?.w === wave ? record.l : 0,
         hpLost: record?.w === wave ? record.h ?? 0 : 0,
         kills: record?.w === wave ? record.k : 0,
-        nexusHp: Math.max(0, room.teamHealth),
+        nexusHp: Math.max(0, getTeamHealth(room)),
         towers: [...room.towers.values()].filter((tower) => shared.occupiesTowerSlot(tower.definition)).length,
         walls: [...room.towers.values()].filter((tower) => tower.definition.id === shared.WALL_TOWER_ID).length,
         damage: Math.round(damage - damageAtWaveStart),
@@ -311,7 +342,9 @@ function createMetrics(room, playerIds, tickMs) {
         result: victory ? "win" : "loss",
         waveReached: reachedWave,
         lastWave: waves.at(-1)?.wave ?? room.wave,
-        nexusHp: Math.max(0, room.teamHealth),
+        // Us duzeninde ayakta uslerin canlari toplami (`getTeamHealth`).
+        nexusHp: Math.max(0, getTeamHealth(room)),
+        bases: getBaseRecords(room),
         kills: room.kills,
         leaks: waves.reduce((sum, wave) => sum + wave.leaks, 0),
         leaksPerWave: waves.map((wave) => wave.leaks),

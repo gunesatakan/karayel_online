@@ -58,7 +58,6 @@ import {
   getWaveSpawnCount,
   getEnemySpawnHealth,
   getEnemyStructureDamageMultiplier,
-  getReferenceStructureBreakDps,
   getStructureRepairCost,
   getStructureHealthMultiplier,
   wallTower,
@@ -66,8 +65,14 @@ import {
   SIEGE_FIRST_WAVE,
   SIEGE_SPAWN_RATIO,
   towerCatalog,
-  PLAYER_TOWER_LIMIT
+  PLAYER_TOWER_LIMIT,
+  BASE_SIZE_CELLS,
+  getWaveEdgeCount,
+  getArenaDimensions,
+  createOpenArenaMap,
+  getMapGridSize
 } from "../../packages/shared/dist/index.js";
+import { getRingRadius } from "./layout.mjs";
 
 const BASE_TOWER_CAPACITY = PLAYER_TOWER_LIMIT;
 
@@ -83,76 +88,64 @@ function isolationMultiplier(definition) {
 }
 
 /**
- * Duvar modeli.
+ * Duvar modeli (us duzeni, 2026-12-06).
  *
- * Simulatorde harita yok, dolayisiyla duvari yerlestirmek de yok. Modellenen sey
- * duvarin ne yaptigi: dusmani oyalayip kulelere fazladan ates saniyesi
- * kazandirmak. Bu kabaca ama dogru yonde bir olcum verir -- duvar cani ve
- * fiyati degistiginde zafer bandi gercekten kimildar.
+ * Simulatorde harita yok, dolayisiyla duvari yerlestirmek de yok. Modellenen
+ * sey gercek kipteki botun halkasinin (tools/sim/layout.mjs) ne yaptigi:
+ * ussun cevresinde `getRingRadius` kare uzakta kapali bir duvar halkasi,
+ * acik kenar basina bir kapi (ussun genisliginde, acik kenara bakan yuzun
+ * kosesinde). Kara dusmani ussune dogru yururken halkanin yuzune carpiyor ve
+ * duvar boyunca kapiya yuruyor; bu yuruyus iceri bakan kulelerin menzilinde
+ * gectigi icin kulelere fazladan ates saniyesi kazandiriyor. Kapi her zaman
+ * var: halka kirilmiyor (eski tek hat modelindeki tarama + kirma bedeli yok).
  *
- * Modellenmeyenler acikca soylenmeli: duvarin nereye kuruldugu, huninin sekli,
- * kill box yerlesimi ve ucan dusmanlarin duvari tumden atlamasi. Yani bu model
- * duvarin **ust sinirini** degil, ortalama katkisini olcer.
+ * Olcu gercek arenadan: 1x arena (`getArenaDimensions`), kare boyu ve halka
+ * yaricapi (16x24'te 3: halka 8x8, cevresi 32 parca). Eski model 11 sutunluk
+ * tek bir yatay hat varsayiyordu.
+ *
+ * Modellenmeyenler acikca soylenmeli: halkanin haritadaki yeri, yasak
+ * bolgelerin actigi delikler, kulelerin halkaya gore yerlesimi; ucanlar
+ * halkayi tumden atliyor (katki dalganin kara payiyla olcekleniyor; 5. ve
+ * 10. dalgada sifir). Yani bu model duvarin ust sinirini degil, ortalama
+ * katkisini olcer.
  */
-const MAP_WIDTH_CELLS = 11;
-const MAP_CELL_SIZE = 34;
+const ARENA = getArenaDimensions(1);
+const MAP_CELL_SIZE = getMapGridSize(createOpenArenaMap(ARENA.cols, ARENA.rows));
+const RING_RADIUS = getRingRadius(ARENA.cols, ARENA.rows);
+/** Halkanin bir yuzu (parca): us ve iki yanindaki yaricap. */
+const RING_SIDE_SEGMENTS = BASE_SIZE_CELLS + 2 * RING_RADIUS;
+const RING_SEGMENTS = 4 * RING_SIDE_SEGMENTS;
 /** Grunt taban hizi; oyalama suresi bununla saniyeye cevrilir. */
 const REFERENCE_ENEMY_SPEED = 50;
 /** Bir dalgada duvarlarin ortalama ne kadarinin hasar aldigi. */
 const WALL_DAMAGE_PER_WAVE = 0.45;
+
 /**
- * Bir duvara ayni anda kac dusmanin yuklendigi.
- *
- * Sabit bir sayi yanlis: hat tamken surus butun hat boyunca yayilir ve duvar
- * basina dusen saldirgan sayisi dalganin buyuklugune baglidir. Bu, duvarin
- * dogal omrunu belirler -- erken dalgada seyrek surus duvari zor kirar, gec
- * dalgada kalabalik onu hizla ogutur. Turtle stratejisinin kendiliginden
- * zayiflamasi buradan gelir.
+ * Dalganin halkasi kac duvar: cevre eksi acik kenar basina bir kapi
+ * (`getWaveEdgeCount`: 1-4. dalga 1, 5-9 iki, 10-14 uc, sonra dort kenar).
+ * Yeni kenar acilinca bot o kapinin duvarlarini satiyor.
  */
-function getWallAttackersPerWall(enemyCount, wallCount) {
-  return Math.max(1, enemyCount / Math.max(1, wallCount));
+export function getRingWallTarget(wave) {
+  return RING_SEGMENTS - getWaveEdgeCount(wave) * BASE_SIZE_CELLS;
 }
 
 /**
- * Duvar hattinin dalgaya kazandirdigi ek ates suresi.
+ * Halkanin dalgaya kazandirdigi ek ates suresi.
  *
- * Dusman haritayi bilmiyor: cikisa dogru yuruyor, duvara toslayinca yanindan
- * dolasip gedik ariyor. Yani duvarin kazandirdigi sure **her zaman** once
- * yanal yuruyustur; kirmak ancak dolasmak tukendiginde gelir.
+ * Dusman haritayi bilmiyor: ussune dogru yuruyor, halkaya carpinca duvari
+ * tutup kapiyi ariyor. Elin yarisi yakin koseye doner (kapi o kosedeyse yarim
+ * yuz), yarisi obur yone: halkayi dolasip bir sonraki kapiya (cevre / kapi
+ * sayisi). Acilan her kenar bir kapi daha demek: dolasma kisaliyor.
  *
- * 1. **Yarim hat oyalamaz.** Gedik varsa dusman oradan gecer; kazanilan sure
- *    yalnizca gedige yanal yuruyus kadardir. Duvar sayisiyla dogru orantili bir
- *    fayda varsaymak, uc duvarlik bir kutugu tam hat sanmak demektir.
- *
- * 2. **Hat tamsa** dolasacak yer yok. Ilk dusman hatti tarar, cikis olmadigini
- *    anlar ve kirmaya baslar; kapanan cikis tur boyunca hatirlandigi icin
- *    arkadan gelenler ayni turu bastan atmaz, dogrudan kirarlar. Yani tarama
- *    bedeli dalgaya **bir kez** girer, kirma bedeli her dusmana.
- *
- *    Bunu atlamak duvari oldugundan cok guclu gosterir: her dusmanin ayri ayri
- *    tur attigini varsaymak, tam hatti oyunun en guclu araci haline getirir.
- *
- * Ustune ucan dusmanlar duvari tumden atlar, yani katki dalganin kara payiyla
- * olceklenir. 5. ve 10. dalgada bu sifirdir.
+ * Delikli halka (eksik duvar) daha az oyalar: dusman delikten girer; katki
+ * tamlikla dogru orantili.
  */
-function getWallDelaySeconds(wallCount, wallHp, groundRatio, enemyCount, wave) {
+function getWallDelaySeconds(wallCount, wallHp, groundRatio, wave) {
   if (wallCount <= 0 || wallHp <= 0 || groundRatio <= 0) return 0;
   const secondsPerCell = MAP_CELL_SIZE / REFERENCE_ENEMY_SPEED;
-  const completeness = Math.min(1, wallCount / MAP_WIDTH_CELLS);
-
-  // Gedige (ya da hattin ucuna) ortalama yanal yuruyus: hat ne kadar genisse
-  // o kadar uzun.
-  const sidewaysSeconds = completeness * (MAP_WIDTH_CELLS / 2) * secondsPerCell;
-  if (completeness < 1) {
-    return groundRatio * sidewaysSeconds;
-  }
-
-  // Tarama sutun basina bir kez oduleniyor; dalgaya dusen pay bu.
-  const scoutShare = Math.min(1, MAP_WIDTH_CELLS / Math.max(1, enemyCount));
-  const attackers = getWallAttackersPerWall(enemyCount, wallCount);
-  // Dusmanin yapi hasari dalgayla buyuyor (1. dalga x1,25, 20. dalga x2,5).
-  const breakSeconds = wallHp / (getReferenceStructureBreakDps(wave) * attackers);
-  return groundRatio * (sidewaysSeconds * scoutShare + breakSeconds);
+  const completeness = Math.min(1, wallCount / getRingWallTarget(wave));
+  const detourCells = (RING_SIDE_SEGMENTS / 2 + RING_SEGMENTS / getWaveEdgeCount(wave)) / 2;
+  return groundRatio * completeness * detourCells * secondsPerCell;
 }
 
 /**
@@ -299,7 +292,7 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
     // Duvarin tek katkisi budur: dusmani oyalayip kulelere fazladan ates
     // saniyesi kazandirmak.
     const wallHp = getWallHealth(playerModifiers) * wallHealthRatio;
-    const combatSeconds = config.combatSeconds + getWallDelaySeconds(wallCount, wallHp, groundRatio, count, wave);
+    const combatSeconds = config.combatSeconds + getWallDelaySeconds(wallCount, wallHp, groundRatio, wave);
     const damageBudget = towers.reduce((sum, tower) => sum + getTowerDps(tower, playerModifiers, ownedCardIds), 0) * combatSeconds * execution;
     const dealt = Math.min(totalHealth, damageBudget);
     distributeDamage(towers, dealt);
@@ -379,15 +372,18 @@ function getWallHealth(playerModifiers) {
 }
 
 /**
- * Duvar hattini kurar ve onarir.
+ * Halkayi kurar ve onarir.
  *
  * Once onarim, sonra yeni duvar: onarim ayni altin icin daha cok can geri
  * getirdigi surece gercek oyuncu da once onu yapar. Duvara ayrilan pay
- * stratejiden gelir, boylece "duvar ormeyen bot" ile "once hattini oren bot"
- * ayni olcekte karsilastirilabilir.
+ * stratejiden gelir, boylece "duvar ormeyen bot" ile "once halkasini oren
+ * bot" ayni olcekte karsilastirilabilir. Yeni kenar acilinca kapinin
+ * duvarlari satiliyor: halka dalganin hedefini (`getRingWallTarget`) asmiyor.
  */
 function maintainWalls({ wave, config, playerModifiers, wallCount, wallHealthRatio, goldRef }) {
   const wallBias = config.wallBias ?? 0;
+  const target = getRingWallTarget(wave);
+  wallCount = Math.min(wallCount, target);
   if (wallBias <= 0) return { wallCount, wallHealthRatio };
 
   let budget = goldRef.value * wallBias;
@@ -402,15 +398,12 @@ function maintainWalls({ wave, config, playerModifiers, wallCount, wallHealthRat
     }
   }
 
-  // Hat harita genisligini gecince fazlasi ise yaramaz.
-  let safety = MAP_WIDTH_CELLS;
-  while (safety-- > 0 && wallCount < MAP_WIDTH_CELLS && buildCost <= budget) {
+  // Halka tamamlaninca fazlasi ise yaramaz.
+  while (wallCount < target && buildCost <= budget) {
     budget -= buildCost;
     goldRef.value -= buildCost;
     wallCount += 1;
   }
-
-  void wave;
   return { wallCount, wallHealthRatio };
 }
 

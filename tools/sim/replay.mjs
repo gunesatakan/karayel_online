@@ -15,9 +15,9 @@
  * yaptigi kanitlanmis olur.
  */
 import { MatchRoom } from "../../apps/server/dist/rooms/MatchRoom.js";
-import * as shared from "../../packages/shared/dist/index.js";
 import { getMessageBytes, Protocol } from "@colyseus/core";
 import { withSeededWorld } from "./world.mjs";
+import { getJoinOptions, getTeamHealth } from "./match.mjs";
 
 function wireClient(sessionId) {
   return {
@@ -39,16 +39,19 @@ function encode(type, message) {
 }
 
 /**
- * @param {{operators: string[], stage: number, seed: number, mapScale?: number, tickMs: number, ticks: number, log: Array<{t:number,p:number,type:string,m:object}>}} input
+ * `bases`: bot maciyla ayni katilim (ussu bilen istemci, `getJoinOptions`);
+ * ussu kuran mesaj (`base:place`) gunlukte.
+ *
+ * @param {{operators: string[], stage: number, seed: number, mapScale?: number, bases?: boolean, tickMs: number, ticks: number, log: Array<{t:number,p:number,type:string,m:object}>}} input
  * @returns {{ result, wave, teamHealth, kills, waveRecords, room }}
  */
-export function replayMatch({ operators, stage, seed, mapScale = 1, tickMs, ticks, log }) {
+export function replayMatch({ operators, stage, seed, mapScale = 1, bases = true, tickMs, ticks, log }) {
   return withSeededWorld(seed, (world) => {
     const room = new MatchRoom();
     room.setSimulationInterval = () => {};
     room.broadcast = () => {};
     const solo = operators.length === 1;
-    const options = { stage, mapScale, wireDelta: shared.WIRE_DELTA_PROTOCOL ?? 2 };
+    const options = getJoinOptions({ stage, mapScale, bases });
     room.setupRoom({ ...options, autoStart: solo, characterId: operators[0], playerName: "Bot1" });
     const clients = operators.map((_, index) => wireClient(`p${index + 1}`));
     for (const [index, client] of clients.entries()) {
@@ -79,7 +82,7 @@ export function replayMatch({ operators, stage, seed, mapScale = 1, tickMs, tick
     return {
       result: room.matchResult ?? "",
       wave: room.wave,
-      teamHealth: room.teamHealth,
+      teamHealth: getTeamHealth(room),
       kills: room.kills,
       leaksPerWave: room.runLedger.waves.map((record) => record.l),
       room

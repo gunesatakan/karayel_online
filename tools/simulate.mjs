@@ -47,6 +47,8 @@ export function parseArgs(argv) {
       case "--shop": args.overrides.shop = take(); break;
       case "--spacing": args.overrides.spacing = take(); break;
       case "--no-walls": args.overrides.walls = false; break;
+      case "--gates": args.overrides.gates = take(); break;
+      case "--base": args.overrides.basePlacement = take(); break;
       case "--no-skills": args.overrides.skills = false; break;
       case "--no-hire": args.overrides.hireWorkers = false; break;
       case "--players": args.players = Number(take()); break;
@@ -62,6 +64,8 @@ export function parseArgs(argv) {
   if (!OPERATORS.includes(args.operator)) throw new Error(`--operator must be one of ${OPERATORS.join(", ")}`);
   if (!(args.stage >= 1 && args.stage <= 5)) throw new Error("--stage must be 1..5");
   if (!(args.players >= 1 && args.players <= 2)) throw new Error("--players must be 1 or 2");
+  if (args.overrides.gates !== undefined && !["corner", "facing", "away"].includes(args.overrides.gates)) throw new Error("--gates must be corner, facing or away");
+  if (args.overrides.basePlacement !== undefined && !["plan", "server"].includes(args.overrides.basePlacement)) throw new Error("--base must be plan or server");
   return args;
 }
 
@@ -90,7 +94,8 @@ export function formatSummary(reports) {
   lines.push(`${reports[0]?.label ?? ""}  kosu ${reports.length}  zafer ${wins} (%${fmt(100 * wins / Math.max(1, reports.length), 0)})  durum ${JSON.stringify(statuses)}`);
   const rows = [
     ["ulasilan dalga", (report) => report.waveReached],
-    ["nexus can", (report) => report.nexusHp],
+    // Us duzeninde ayakta uslerin canlari toplami (rapor alani `nexusHp`).
+    ["us cani", (report) => report.nexusHp],
     ["sizinti", (report) => report.leaks],
     ["oldurme", (report) => report.kills],
     ["son DPS (kule, sn)", (report) => report.dpsFinal],
@@ -133,7 +138,8 @@ Kip: --mode real (varsayilan, gercek oda) | quick (YAKLASIK soyut model)
 Politikalar: ${Object.keys(POLICIES).join(", ")}
 Kuruluslar: warrior: ${Object.keys(BUILDS.warrior).join(", ")}; zeynep: ${Object.keys(BUILDS.zeynep).join(", ")}
 Secenekler: --seed N (ilk tohum), --waves N (N. dalgada dur), --cards greedy|random|worst|focus:<eksen>, --shop greedy|random|none,
-  --spacing isolated|trio|cluster, --no-walls, --no-skills, --no-hire, --partner-build <kurulus>, --workers N,
+  --spacing isolated|trio|cluster, --no-walls, --gates corner|facing|away, --base plan|server, --no-skills, --no-hire,
+  --partner-build <kurulus>, --workers N,
   --unsafe-free-logistics (GUVENSIZ: mermi/enerji her tick dolar; yalnizca karsilastirma icin, raporda isaretli)`);
     return;
   }

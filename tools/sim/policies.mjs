@@ -8,18 +8,24 @@
  * `validate.mjs`in bagimsiz yeniden oynatmasi kanitliyor.
  *
  * Kararlar (her biri secenekle degistirilebilir):
- * - yerlesim: huni (duvar hatti + gecit + koridor) ya da duvarsiz yayilma;
- *   Atakan kuleleri yalniz (Chebyshev >= 2), Zeynep kuleleri ucgen uclu;
+ * - us: odaya `bases: 1` ile katiliyor ve ussunu ilk kurulumda kendisi
+ *   kuruyor (`base:place`; `basePlacement`: puanli yer ya da sunucunun
+ *   kendi kuracagi yer); us kayitlarini snapshot'taki `bases`tan okuyor;
+ * - yerlesim: ussun cevresinde duvar halkasi, acik kenarlara (`team.edges`)
+ *   bakan yuzlerde kapi, yeni kenar acilinca (`team.newEdges`) o yuzun kapisi
+ *   aciliyor; ya da duvarsiz yayilma. Atakan kuleleri yalniz (Chebyshev >= 2),
+ *   Zeynep kuleleri ucgen uclu;
  * - insa/yukseltme: kurulus karisimindan siradaki kule, deneyim + altinla
  *   yukseltme, onarim payi;
  * - kartlar: greedy / random / worst / focus:<eksen>, elde bir yenileme;
  * - magaza: greedy / random / none; kule esyasi en iyi uygun kuleye;
  * - isciler: baslangic dortlusu + hammadde tasiyicisi; kitlik olculup
- *   darbogaza gore ek isci; toplayicilar hattin altindaki dugumlere;
- * - beceriler: Execute, Metal Kalkan, Yonlendirme, Zeynep komutlari, ulti.
+ *   darbogaza gore ek isci; toplayicilar halkanin icindeki dugumlere;
+ * - beceriler: Execute ve Metal Kalkan ussune en yakin dusmana (kalkan usse
+ *   giden yola dik), Yonlendirme, Zeynep komutlari, ulti.
  */
 import { shared } from "./match.mjs";
-import { planLayout, getBlockers, getGeometry, isMapRoutable, edgeKey } from "./layout.mjs";
+import { planLayout, getBlockers, getGeometry, isMapRoutable, edgeKey, edgePoint, readBases, readEdges, rankBaseFootprints, getNodeSafety } from "./layout.mjs";
 import { cardScore, shopItemScore } from "./scoring.mjs";
 
 const {
@@ -43,8 +49,14 @@ const {
   getStructureRepairCost,
   getWorkerHireCost,
   WALL_TOWER_ID,
-  PLAYER_TOWER_LIMIT
+  PLAYER_TOWER_LIMIT,
+  BASE_SIZE_CELLS
 } = shared;
+
+/** Metal Kalkan: en ondeki kara dusmani ussune bu kadar kare yaklasinca (eskiden haritanin %55'i). */
+const SHIELD_TRIGGER_CELLS = 4.5;
+/** Ulti: en ondeki dusman ussune bu kadar kare yaklasinca (eskiden haritanin %75'i) ya da kalabalikta. */
+const ULTIMATE_TRIGGER_CELLS = 3;
 
 /** Sunucudaki `getCharacterCardAxes` ile ayni (sunucu disa vermiyor). */
 const CARD_AXES = { warrior: ["dps", "amplify"], zeynep: ["amplify", "dps"], archer: ["cc", "dps"] };
@@ -93,7 +105,16 @@ export const POLICIES = {
 
 const DEFAULTS = {
   build: undefined,
+  // "server": sunucunun kendi kuracagi yer (ortaya en yakin uygun yer, yuvaya
+  // gore kaydirilmis); "plan": yer puanlaniyor (`rankBaseFootprints`). Olculdu
+  // (docs/simulator.md): tek oyunculuda esit, co-op'ta sunucunun yeri daha
+  // iyi (yakin usler savunmayi paylasiyor).
+  basePlacement: "server",
   walls: true,
+  // Halkanin kapilari (`getGateIndices`): "corner" acik kenara bakan yuzun
+  // kosesinde; "facing" ayni yuzde ussun hizasinda; "away" acik kenarin
+  // karsisindaki yuzde (son ikisi karsilastirma icin).
+  gates: "corner",
   spacing: undefined,
   cards: "greedy",
   reroll: true,
@@ -153,6 +174,7 @@ export function createBot(ctx, rawOptions = {}) {
   const axes = CARD_AXES[operator] ?? ["dps"];
   const player = () => room.state.players.get(playerId);
   let layout;
+  let layoutKey = "";
   let setupSession = -1;
   let setupTicks = 0;
   let setupFailures = new Set();
@@ -179,10 +201,59 @@ export function createBot(ctx, rawOptions = {}) {
   const towerLimit = () => PLAYER_TOWER_LIMIT + Math.floor((player().runModifiers ?? []).filter((modifier) => modifier.stat === "towerCapacity").reduce((sum, modifier) => sum + (modifier.add ?? 0), 0));
   const cellOf = (tower) => geometry().toCell(tower.x, tower.y);
 
+  // ------------------------------------------------------------ us
+
+  /** Botun ussu, snapshot'taki `bases`tan (dusmusse de). */
+  function baseRecord() {
+    return readBases(room).find((base) => base.ownerId === playerId);
+  }
+
+  function ownBase() {
+    const base = baseRecord();
+    return base && !base.destroyed ? base : undefined;
+  }
+
+  function livingBases() {
+    return readBases(room).filter((base) => !base.destroyed);
+  }
+
+  /**
+   * Us kurulu degilse kur (`base:place`, dunya noktasi ussun ortasi: dort
+   * karenin ortak kosesi). Adaylar `rankBaseFootprints` sirasiyla; reddedilen
+   * aday (`base:rejected`) siradakine birakir. Hicbiri tutmazsa "devam"
+   * diyen botun ussunu sunucu kuruyor.
+   */
+  function ensureBase() {
+    if (baseRecord()) return false;
+    const g = geometry();
+    const candidates = rankBaseFootprints(room, { playerId, mode: options.basePlacement, walls: options.walls, gates: options.gates });
+    for (const footprint of candidates.slice(0, 16)) {
+      send("base:place", {
+        x: g.origin.x + (footprint.col + BASE_SIZE_CELLS / 2) * g.size,
+        y: g.origin.y + (footprint.row + BASE_SIZE_CELLS / 2) * g.size
+      });
+      if (baseRecord()) {
+        decisions.push(`w${room.wave}:base@${footprint.col},${footprint.row}`);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Plan ussun yeri ve acik kenarlar degisince yeniden kuruluyor (dalga 5,
+   * 10, 15'te birer kenar aciliyor). Us yoksa plan yok.
+   */
   function ensureLayout() {
-    if (!layout) {
+    const base = ownBase();
+    if (!base) return undefined;
+    const { edges } = readEdges(room);
+    const key = `${base.col},${base.row}|${edges.join("")}`;
+    if (!layout || layoutKey !== key) {
       const reach = operator === "warrior" ? 2.6 : 2.4;
-      layout = planLayout(room, { walls: options.walls, spacing, reach });
+      layout = planLayout(room, { base, edges, walls: options.walls, gates: options.gates, spacing, reach });
+      layoutKey = key;
+      decisions.push(`w${room.wave}:plan:${edges.join("")}${layout.holes ? `:holes${layout.holes}` : ""}`);
     }
     return layout;
   }
@@ -216,15 +287,16 @@ export function createBot(ctx, rawOptions = {}) {
     return [{ col, row }];
   }
 
+  /** Kareler bos kalacak yerlere (us, koridor, kapi agzi) degmiyor ve kara yolu acik kaliyor. */
   function canUseCells(cells) {
     const plan = ensureLayout();
+    if (!plan) return false;
     const g = geometry();
     for (const cell of cells) {
       if (cell.col < 0 || cell.row < 0 || cell.col >= g.cols || cell.row >= g.rows) return false;
-      if (plan.corridor.has(cell.row * g.cols + cell.col)) return false;
-      if (plan.walls && cell.row === plan.line - 1 && Math.abs(cell.col - plan.gap) <= 1) return false;
+      if (plan.reserved.has(cell.row * g.cols + cell.col)) return false;
     }
-    return isMapRoutable(g, getBlockers(room), cells);
+    return isMapRoutable(room, getBlockers(room), cells);
   }
 
   /** Yalnizlik / uclu kurali: yeni kulenin komsulari. */
@@ -281,6 +353,7 @@ export function createBot(ctx, rawOptions = {}) {
 
   function combatSlots(definitionId) {
     const plan = ensureLayout();
+    if (!plan) return [];
     const air = findDefinition(operator, definitionId)?.engine?.canHitAir;
     return [...plan.slots]
       .map((slot) => ({ ...slot, score: slot.value + (air ? slot.airValue * 1.5 : 0) }))
@@ -289,11 +362,12 @@ export function createBot(ctx, rawOptions = {}) {
 
   // ------------------------------------------------------------ duvarlar
 
+  /** Halkanin eksik (kurulabilir) parcalari; acik kenara bakan yuz once (plan sirasi). */
   function missingWalls() {
     const plan = ensureLayout();
-    if (!plan.walls) return [];
+    if (!plan?.walls) return [];
     const { edges } = getBlockers(room);
-    return plan.wallEdges.filter((edge) => !edges.has(edgeKey("horizontal", edge.col, edge.row)));
+    return plan.wallEdges.filter((edge) => edge.buildable && !edges.has(edgeKey(edge.orientation, edge.col, edge.row)));
   }
 
   function buildWalls(limit = Infinity) {
@@ -302,16 +376,41 @@ export function createBot(ctx, rawOptions = {}) {
     const cost = getTowerBuildCost(findDefinition(operator, WALL_TOWER_ID).cost);
     for (const edge of missingWalls()) {
       if (built >= limit || player().gold < cost) break;
-      const point = g.hEdge(edge.col, edge.row);
-      if (setupFailures.has(`wall:${edge.col}`)) continue;
-      if (!room.canPlaceTower(point.x, point.y, WALL_TOWER_ID, "horizontal")) { setupFailures.add(`wall:${edge.col}`); continue; }
-      if (!isMapRoutable(g, getBlockers(room), [], [{ orientation: "horizontal", col: edge.col, row: edge.row }])) { setupFailures.add(`wall:${edge.col}`); continue; }
+      const failure = `wall:${edgeKey(edge.orientation, edge.col, edge.row)}`;
+      if (setupFailures.has(failure)) continue;
+      // Duvarin yonu birakildigi kenardan (sunucu `getEdgeOrientationAt`).
+      const point = edgePoint(g, edge);
+      if (!room.canPlaceTower(point.x, point.y, WALL_TOWER_ID, edge.orientation)) { setupFailures.add(failure); continue; }
+      if (!isMapRoutable(room, getBlockers(room), [], [edge])) { setupFailures.add(failure); continue; }
       const before = room.towers.size;
       send("placeTower", { definitionId: WALL_TOWER_ID, x: point.x, y: point.y });
       if (room.towers.size > before) built += 1;
-      else setupFailures.add(`wall:${edge.col}`);
+      else setupFailures.add(failure);
     }
     return built;
+  }
+
+  /**
+   * Acik kenara bakan yuzun kapisi: yeni kenar acilinca (`team.newEdges`) o
+   * yuzde kapinin yerindeki kendi duvarlari satiliyor. Kapi acilmazsa o
+   * kenardan gelenler halkayi dolasip baska kapiya yuruyor.
+   */
+  function openGates() {
+    const plan = ensureLayout();
+    if (!plan?.walls || plan.gateEdges.length === 0) return false;
+    const gates = new Set(plan.gateEdges.map((edge) => edgeKey(edge.orientation, edge.col, edge.row)));
+    let acted = false;
+    for (const tower of ownTowers()) {
+      if (tower.definition.id !== WALL_TOWER_ID || tower.hp <= 0) continue;
+      const segments = room.getAbartiEdgeSegments(tower.x, tower.y, tower.orientation, room.getEdgeLength(WALL_TOWER_ID));
+      if (!segments.some((segment) => gates.has(edgeKey(segment.orientation, segment.col, segment.row)))) continue;
+      send("sellTower", { towerId: tower.id });
+      if (!room.towers.has(tower.id)) {
+        acted = true;
+        decisions.push(`w${room.wave}:gate:${segments.map((segment) => edgeKey(segment.orientation, segment.col, segment.row)).join("+")}`);
+      }
+    }
+    return acted;
   }
 
   // ------------------------------------------------------------ ekonomi
@@ -331,7 +430,7 @@ export function createBot(ctx, rawOptions = {}) {
   }
 
   function supportSlots() {
-    return ensureLayout().supportSlots;
+    return ensureLayout()?.supportSlots ?? [];
   }
 
   function ensureEconomy() {
@@ -371,12 +470,25 @@ export function createBot(ctx, rawOptions = {}) {
     return room.getEconomyNodes().map((node) => ({ ...node, ...room.resourceLayout.cells[node.id] }));
   }
 
-  /** Hattin altindaki (korunan) ve tukenmemis dugumler; yoksa hepsi. */
+  /**
+   * Tukenmemis dugumlerden en guvenli kademedekiler (`getNodeSafety`: halkanin
+   * ici, sonra halkanin yakini ve acik kenarlardan uzak, sonra gerisi).
+   */
   function safeNodes(kind) {
     const plan = ensureLayout();
     const all = economyNodes().filter((node) => node.kind === kind && node.remaining > 0);
-    const safe = plan.walls ? all.filter((node) => node.row >= plan.line && Math.abs(node.col - plan.gap) >= 1) : all;
-    return safe.length ? safe : all;
+    if (!plan || all.length === 0) return all;
+    const safety = new Map(all.map((node) => [node.id, getNodeSafety(plan, node)]));
+    const best = Math.max(...safety.values());
+    return all.filter((node) => safety.get(node.id) === best);
+  }
+
+  /** Iscilerin evi: ussun ortasi (isciler ussun dibinden cikip oraya donuyor). */
+  function homePoint() {
+    const g = geometry();
+    const base = ownBase();
+    if (!base) return g.cellCenter(Math.floor(g.cols / 2), g.rows - 1);
+    return { x: g.origin.x + (base.col + BASE_SIZE_CELLS / 2) * g.size, y: g.origin.y + (base.row + BASE_SIZE_CELLS / 2) * g.size };
   }
 
   function ownWorkers() {
@@ -385,7 +497,7 @@ export function createBot(ctx, rawOptions = {}) {
 
   function assignGatherers() {
     let acted = false;
-    const base = geometry().cellCenter(ensureLayout().gap, geometry().rows - 1);
+    const base = homePoint();
     for (const worker of ownWorkers()) {
       if (worker.mode !== "crystalCollector") continue;
       // Tek tip isci: turu atandigi kaynaktan (alinan iscinin kimliginde rol yok).
@@ -845,24 +957,64 @@ export function createBot(ctx, rawOptions = {}) {
       && !(enemy.dominatedUntil > Date.now()) && !(enemy.melisUndeadUntil > Date.now()) && !(enemy.melisWhisperTurnedUntil > Date.now()));
   }
 
+  /**
+   * Dusmanin tehdidi: en yakin ayakta usse (dunya dikdortgenine) uzaklik,
+   * piksel. Odanin "ilk" hedeflemesiyle ayni olcu (`getEnemyProgress`):
+   * dusmanlar dort kenardan geldigi icin derinlik (y) yakinligi soylemiyor.
+   * Us yokken (eski harita) alt kenara uzaklik.
+   */
+  function threatOf(enemy, bases, g) {
+    let best;
+    for (const base of bases) {
+      const left = g.origin.x + base.col * g.size;
+      const top = g.origin.y + base.row * g.size;
+      const right = left + BASE_SIZE_CELLS * g.size;
+      const bottom = top + BASE_SIZE_CELLS * g.size;
+      const distance = Math.hypot(Math.max(left - enemy.x, 0, enemy.x - right), Math.max(top - enemy.y, 0, enemy.y - bottom));
+      if (!best || distance < best.distance) best = { enemy, distance, centre: { x: (left + right) / 2, y: (top + bottom) / 2 } };
+    }
+    return best ?? { enemy, distance: Math.max(0, g.bounds.bottom - enemy.y), centre: { x: enemy.x, y: g.bounds.bottom } };
+  }
+
+  /**
+   * Metal Kalkan: dusmanin usse giden yoluna dik, onunden 0,7 kare ileride,
+   * bes kare boyunda (eskiden dusmanin altina yatay). Uclar haritanin icinde.
+   */
+  function shieldAcross({ enemy, centre }, g) {
+    const dx = centre.x - enemy.x;
+    const dy = centre.y - enemy.y;
+    const length = Math.hypot(dx, dy);
+    if (!(length > 0)) return undefined;
+    const ux = dx / length;
+    const uy = dy / length;
+    const mx = enemy.x + ux * g.size * 0.7;
+    const my = enemy.y + uy * g.size * 0.7;
+    const half = g.size * 2.5;
+    const clampX = (x) => Math.max(g.bounds.left + 1, Math.min(g.bounds.right - 1, x));
+    const clampY = (y) => Math.max(g.bounds.top + 1, Math.min(g.bounds.bottom - 1, y));
+    return { x: clampX(mx - uy * half), y: clampY(my + ux * half), x2: clampX(mx + uy * half), y2: clampY(my - ux * half) };
+  }
+
   function useSkills() {
     if (!options.skills) return;
     const p = player();
     const enemies = enemiesAlive();
     if (enemies.length === 0) return;
-    const leading = [...enemies].sort((a, b) => b.y - a.y);
     const g = geometry();
+    const bases = livingBases();
+    // En ondeki: ussune en yakin.
+    const threats = enemies.map((enemy) => threatOf(enemy, bases, g)).sort((a, b) => a.distance - b.distance);
+    const leading = threats.map((entry) => entry.enemy);
     if (operator === "warrior") {
       if (p.skill3CooldownMs <= 0) {
         const target = leading.find((enemy) => !isExecuteImmune({ type: enemy.type, champion: enemy.champion, special: enemy.special?.kind }));
         if (target) send("useSkill", { slot: 2, enemyId: target.id });
       }
       if (p.skill2CooldownMs <= 0) {
-        const ground = leading.find((enemy) => enemy.movementKind !== "air");
-        const bottom = g.origin.y + g.rows * g.size;
-        if (ground && ground.y > g.origin.y + g.rows * g.size * 0.55 && ground.y + g.size < bottom) {
-          const y = ground.y + g.size * 0.7;
-          send("useSkill", { slot: 1, x: Math.max(g.origin.x + 1, ground.x - g.size * 2.5), y, x2: Math.min(g.origin.x + g.cols * g.size - 1, ground.x + g.size * 2.5), y2: y });
+        const ground = threats.find((entry) => entry.enemy.movementKind !== "air");
+        if (ground && ground.distance < g.size * SHIELD_TRIGGER_CELLS && ground.distance > g.size * 1.2) {
+          const shield = shieldAcross(ground, g);
+          if (shield) send("useSkill", { slot: 1, ...shield });
         }
       }
       if (p.skill1CooldownMs <= 0 && enemies.length >= 3) {
@@ -877,10 +1029,12 @@ export function createBot(ctx, rawOptions = {}) {
         if (cooldown <= 0) send("useSkill", { slot, commandTier: tier });
       }
     }
-    if (options.ultimate && p.ultimateCharge >= 100 && (enemies.length >= 6 || leading[0].y > g.origin.y + g.rows * g.size * 0.75)) {
+    if (options.ultimate && p.ultimateCharge >= 100 && (enemies.length >= 6 || threats[0].distance < g.size * ULTIMATE_TRIGGER_CELLS)) {
       if (operator === "zeynep") {
+        // Sutun ultisi (dikey, bir kare): en kalabalik sutun, ussune yakin
+        // dusman daha agir (yandan gelen kol sutunu ancak kapida doldurur).
         const counts = new Array(g.cols).fill(0);
-        for (const enemy of enemies) counts[Math.max(0, Math.min(g.cols - 1, g.toCell(enemy.x, enemy.y).col))] += 1;
+        for (const entry of threats) counts[Math.max(0, Math.min(g.cols - 1, g.toCell(entry.enemy.x, entry.enemy.y).col))] += 1 + 2 / (1 + entry.distance / g.size);
         send("useUltimate", { column: counts.indexOf(Math.max(...counts)) });
       } else {
         send("useUltimate", { mode: "attack" });
@@ -918,10 +1072,15 @@ export function createBot(ctx, rawOptions = {}) {
     setupTicks += 1;
     if (room.pendingCardChoices.has(playerId)) return chooseCard();
     if (setupTicks > 900) return finishSetup();
+    // 0) Us (ilk kurulum) ve acilan kenarin kapisi. Us kurulamadiysa "devam"
+    // diyen botun ussunu sunucu kuruyor.
+    if (ensureBase()) return true;
+    if (!ownBase()) return finishSetup();
+    if (openGates()) return true;
 
     let actions = 0;
     const reserve = repairReserve();
-    // 1) Ilk kuleler + kaynak binalari + duvar hatti (ilk dalga oncesi sira onemli).
+    // 1) Ilk kuleler + kaynak binalari + duvar halkasi (ilk dalga oncesi sira onemli).
     if (combatTowers().length === 0) {
       if (buildCombatTower()) return true;
     }
@@ -1001,7 +1160,7 @@ export function createBot(ctx, rawOptions = {}) {
     for (const slot of candidates) {
       const point = placementPoint(id, slot.col, slot.row);
       if (!room.canPlaceTower(point.x, point.y, id, "horizontal")) continue;
-      if (!isMapRoutable(g, getBlockers(room), footprintFor(id, slot.col, slot.row))) continue;
+      if (!isMapRoutable(room, getBlockers(room), footprintFor(id, slot.col, slot.row))) continue;
       const before = room.towers.size;
       send("placeTower", { definitionId: id, x: point.x, y: point.y });
       if (room.towers.size > before) {
@@ -1021,7 +1180,7 @@ export function createBot(ctx, rawOptions = {}) {
     sampleStarvation();
     if (ctx.tick % 6 === 0) useSkills();
     const spendEvery = Math.round(options.combatSpendEverySeconds * 60);
-    if (ctx.tick - lastCombatSpendTick >= spendEvery) {
+    if (ownBase() && ctx.tick - lastCombatSpendTick >= spendEvery) {
       lastCombatSpendTick = ctx.tick;
       setupFailures = new Set();
       clearRuins();
@@ -1041,6 +1200,8 @@ export function createBot(ctx, rawOptions = {}) {
     get layout() { return layout; },
     act() {
       if (room.matchResult) return;
+      // Ussu dusen oyuncu elendi: oda mac komutlarini islemiyor.
+      if (baseRecord()?.destroyed) return;
       if (room.setupPhase) setupStep();
       else combatStep();
     }

@@ -46,9 +46,11 @@ Hiç üs yokken (test düzeneğinin eski haritası, `createRoom`) oda eski kural
 
 ## Açık işler
 
-- Bot simülatörünün yerleşim planı (`tools/sim/layout.mjs`) yukarıdan aşağı huni kuruyor; üssün çevresine halka kuran bir plana çevrilmeli. Botların üssünü bugün sunucu kuruyor.
 - Zeynep'in sütun ultisi dikey; yandan gelen düşmana daha az isabet ediyor.
 - Üs ilk dalgadan önce taşınınca başlangıç enerji ve barut toplayıcıları eski yerin en yakın düğümüne gitmeyi sürdürüyor: `setPlayerBase` yalnız konumlarını taşıyor, varsayılan iş (`getDefaultGatherNodeId`) yeniden seçilmiyor.
+- Uçan dalgalar (5., 10.; 15. ve 20.'nin yarısı) üs düzeninde kısa yoldan geliyor (kenardan üsse 7–11 kare, eski düzende 24 satır); bot simülatöründe ölümlerin çoğu 5. dalgada (`docs/simulator.md`).
+
+Bot simülatörü üs düzenini oynuyor (6 Aralık 2026): bot `bases: 1` ile katılıp üssünü `base:place` ile kuruyor, üssün çevresine duvar halkası örüyor, kapıyı açık kenara bakan yüzün köşesine açıyor, yeni kenar açılınca o yüzün kapısını açıyor; ayrıntılar ve ölçüm `docs/simulator.md`.
 
 ## Tepe ve çukurlar kaldırıldı
 
