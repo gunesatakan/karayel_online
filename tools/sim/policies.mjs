@@ -9,8 +9,9 @@
  *
  * Kararlar (her biri secenekle degistirilebilir):
  * - us: odaya `bases: 1` ile katiliyor ve ussunu ilk kurulumda kendisi
- *   kuruyor (`base:place`; `basePlacement`: puanli yer ya da sunucunun
- *   kendi kuracagi yer); us kayitlarini snapshot'taki `bases`tan okuyor;
+ *   kuruyor (`base:place`; `basePlacement`: yalnizken puanli yer, takim
+ *   arkadasi varken sunucunun kendi kuracagi yer); us kayitlarini
+ *   snapshot'taki `bases`tan okuyor;
  * - yerlesim: ussun cevresinde duvar halkasi, acik kenarlara (`team.edges`)
  *   bakan yuzlerde kapi, yeni kenar acilinca (`team.newEdges`) o yuzun kapisi
  *   aciliyor; ya da duvarsiz yayilma. Atakan kuleleri yalniz (Chebyshev >= 2),
@@ -105,11 +106,12 @@ export const POLICIES = {
 
 const DEFAULTS = {
   build: undefined,
-  // "server": sunucunun kendi kuracagi yer (ortaya en yakin uygun yer, yuvaya
-  // gore kaydirilmis); "plan": yer puanlaniyor (`rankBaseFootprints`). Olculdu
-  // (docs/simulator.md): tek oyunculuda esit, co-op'ta sunucunun yeri daha
-  // iyi (yakin usler savunmayi paylasiyor).
-  basePlacement: "server",
+  // "plan": yer puanlaniyor (`rankBaseFootprints`); "server": sunucunun kendi
+  // kuracagi yer (ortaya en yakin uygun yer, yuvaya gore kaydirilmis);
+  // "auto": yalnizken plan, takim arkadasi varken server. Olculdu
+  // (docs/simulator.md): tek oyunculuda puanli yer, co-op'ta sunucunun yeri
+  // daha iyi (yakin usler savunmayi paylasiyor).
+  basePlacement: "auto",
   walls: true,
   // Halkanin kapilari (`getGateIndices`): "corner" acik kenara bakan yuzun
   // kosesinde; "facing" ayni yuzde ussun hizasinda; "away" acik kenarin
@@ -226,7 +228,8 @@ export function createBot(ctx, rawOptions = {}) {
   function ensureBase() {
     if (baseRecord()) return false;
     const g = geometry();
-    const candidates = rankBaseFootprints(room, { playerId, mode: options.basePlacement, walls: options.walls, gates: options.gates });
+    const mode = options.basePlacement === "auto" ? (room.state.players.size > 1 ? "server" : "plan") : options.basePlacement;
+    const candidates = rankBaseFootprints(room, { playerId, mode, walls: options.walls, gates: options.gates });
     for (const footprint of candidates.slice(0, 16)) {
       send("base:place", {
         x: g.origin.x + (footprint.col + BASE_SIZE_CELLS / 2) * g.size,

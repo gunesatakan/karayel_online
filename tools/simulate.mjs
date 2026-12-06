@@ -65,7 +65,7 @@ export function parseArgs(argv) {
   if (!(args.stage >= 1 && args.stage <= 5)) throw new Error("--stage must be 1..5");
   if (!(args.players >= 1 && args.players <= 2)) throw new Error("--players must be 1 or 2");
   if (args.overrides.gates !== undefined && !["corner", "facing", "away"].includes(args.overrides.gates)) throw new Error("--gates must be corner, facing or away");
-  if (args.overrides.basePlacement !== undefined && !["plan", "server"].includes(args.overrides.basePlacement)) throw new Error("--base must be plan or server");
+  if (args.overrides.basePlacement !== undefined && !["auto", "plan", "server"].includes(args.overrides.basePlacement)) throw new Error("--base must be auto, plan or server");
   return args;
 }
 
@@ -138,7 +138,7 @@ Kip: --mode real (varsayilan, gercek oda) | quick (YAKLASIK soyut model)
 Politikalar: ${Object.keys(POLICIES).join(", ")}
 Kuruluslar: warrior: ${Object.keys(BUILDS.warrior).join(", ")}; zeynep: ${Object.keys(BUILDS.zeynep).join(", ")}
 Secenekler: --seed N (ilk tohum), --waves N (N. dalgada dur), --cards greedy|random|worst|focus:<eksen>, --shop greedy|random|none,
-  --spacing isolated|trio|cluster, --no-walls, --gates corner|facing|away, --base plan|server, --no-skills, --no-hire,
+  --spacing isolated|trio|cluster, --no-walls, --gates corner|facing|away, --base auto|plan|server, --no-skills, --no-hire,
   --partner-build <kurulus>, --workers N,
   --unsafe-free-logistics (GUVENSIZ: mermi/enerji her tick dolar; yalnizca karsilastirma icin, raporda isaretli)`);
     return;

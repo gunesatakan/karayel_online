@@ -54,8 +54,8 @@ Doğrulama: `node tools/sim/validate.mjs` (hepsi) ya da `--identity`, `--determi
 
 Bir bot ilk kurulum evresinde üssünü kurar; her kurulum evresinde sırayla: kart seçer (elde bir yenileme), yeni açılan kenarın kapısını açar, yıkık yapıları satar, eksik duvarı kurar, kaynak binalarını kurar/yükseltir, işçi alır, onarır, mağazadan alır ve eşyaları takar, kule yükseltir/kurar, sonra "devam" der. Savaşta 0,1 sn'de bir becerileri, 2 sn'de bir acil işleri (duvar, onarım, bol altında kule) yapar.
 
-- **Üs:** bot odaya üssü bilen istemci olarak katılır (`bases: 1`) ve ilk kurulumda üssünü `base:place` ile kendisi kurar; üs kayıtlarını snapshot'taki `bases`tan okur. Yer (`--base`): `server` (varsayılan) sunucunun kendi kuracağı yer (`findDefaultBaseFootprint`: ortaya en yakın uygun yer, yuvaya göre kaydırılmış); `plan` yerleri puanlar (en yakın kenara ve açık kenara uzaklık, merkez, halkanın delikleri, halkanın içindeki kaynak düğümleri; co-op'ta takım arkadaşının halkasına yer bırakır). Ölçüldü (aşağıda): tek oyunculuda eşit, co-op'ta sunucunun yeri daha iyi (yakın üsler savunmayı paylaşıyor).
-- **Yerleşim (halka):** üssün çevresinde `getRingRadius` kare uzakta kapalı duvar halkası (1x arenada 3: halka 8×8, 32 duvar parçası). Kapı (2 parça, üssün genişliği) açık kenara (`team.edges`) bakan yüzün köşesinde, fırıldak gibi (üst yüz sol, sağ yüz üst, alt yüz sağ, sol yüz alt köşe). Düşman üssüne yürürken çapraz adımlarla üssün sütunlarına/satırlarına toplanıp yüze çarpıyor, duvar boyunca köşedeki kapıya yürüyor (elin yarısı öbür yöne: halkayı dolaşıp aynı kapıya), içeride köşeden üsse iniyor; yol içeri bakan kulelerin menzilinde uzuyor. Yeni kenar açılınca (`team.newEdges`; 5., 10., 15. dalga) o yüzün kapısındaki duvarlar satılır. Kurulum sırası: açık kenara bakan yüz, komşu yüzler, arka yüz. Kurulamayan parça (yasak bölgeye değen kenar) delik kalır. Dört yüzün kapı yolu (kapı ağzından üsse, düşmanın kendi kuralıyla yürütülmüş) ve üs boş tutulur. Düşmanın yolu tahmin edilmez: her açık kenar karesinden iki elle, planlanan halka ve mevcut yapılarla odanın kör gezinme kuralı (`stepBlindNavigator`, çapraz adım dahil) yürütülür; uçanlar doğdukları yerden üssün ortasına düz uçar. Savaş kuleleri halkanın içinde, menzildeki yol ağırlığına göre sıralanan yuvalara (iç yer dolarsa halkanın iki kare dışına kadar yürünmeyen kareler, düşük puanla); hava vurabilen kuleler uçuş çizgilerine de bakar. Atakan kuleleri yalnız (Chebyshev ≥ 2, yalnızlık ×1,5), Zeynep kuleleri üçgen üçlüler (dizilim). Kaynak binaları halkanın içinde, açık kapıların yolundan ve harita kenarından uzak. Her yerleştirmeden önce açık kenarların her doğum karesinden bir üsse kara yolu var mı diye bakılır. `--no-walls` halkasız yayılım (kuleler üssün çevresinde, düşmanın yürüdüğü karelere de); `--gates facing` kapı yüzün ortasında (üssün hizası), `--gates away` açık kenarın karşısındaki yüzde (karşılaştırma için).
+- **Üs:** bot odaya üssü bilen istemci olarak katılır (`bases: 1`) ve ilk kurulumda üssünü `base:place` ile kendisi kurar; üs kayıtlarını snapshot'taki `bases`tan okur. Yer (`--base`): `plan` yerleri puanlar (en yakın kenara uzaklık en ağır, sonra açık kenara uzaklık, merkez, halkanın delikleri, halkanın içindeki kaynak düğümleri; co-op'ta takım arkadaşının halkasına yer bırakır); `server` sunucunun kendi kuracağı yer (`findDefaultBaseFootprint`: ortaya en yakın uygun yer, yuvaya göre kaydırılmış); `auto` (varsayılan) yalnızken `plan`, takım arkadaşı varken `server`. Ölçüldü (aşağıda): tek oyunculuda puanlı yer, co-op'ta sunucunun yeri daha iyi (yakın üsler kuleleri paylaşıyor).
+- **Yerleşim (halka):** üssün çevresinde `getRingRadius` kare uzakta kapalı duvar halkası (1x arenada 3: halka 8×8, 32 duvar parçası). Kapı (2 parça, üssün genişliği) açık kenara (`team.edges`) bakan yüzün köşesinde, fırıldak gibi (üst yüz sol, sağ yüz üst, alt yüz sağ, sol yüz alt köşe). Düşman üssüne yürürken çapraz adımlarla üssün sütunlarına/satırlarına toplanıp yüze çarpıyor, duvar boyunca köşedeki kapıya yürüyor (elin yarısı öbür yöne: halkayı dolaşıp aynı kapıya), içeride köşeden üsse iniyor; yol içeri bakan kulelerin menzilinde uzuyor. Yeni kenar açılınca (`team.newEdges`; 5., 10., 15. dalga) o yüzün kapısındaki duvarlar satılır. Kurulum sırası: açık kenara bakan yüz, komşu yüzler, arka yüz. Kurulamayan parça (yasak bölgeye değen kenar; arena 6 Aralık'tan beri bölgesiz) delik kalır. Dört yüzün kapı yolu (kapı ağzından üsse, düşmanın kendi kuralıyla yürütülmüş) ve üs boş tutulur. Düşmanın yolu tahmin edilmez: her açık kenar karesinden iki elle, planlanan halka ve mevcut yapılarla odanın kör gezinme kuralı (`stepBlindNavigator`, çapraz adım dahil) yürütülür; uçanlar doğdukları yerden üssün ortasına düz uçar. Savaş kuleleri halkanın içinde, menzildeki yol ağırlığına göre sıralanan yuvalara (iç yer dolarsa halkanın iki kare dışına kadar yürünmeyen kareler, düşük puanla); hava vurabilen kuleler uçuş çizgilerine de bakar. Atakan kuleleri yalnız (Chebyshev ≥ 2, yalnızlık ×1,5), Zeynep kuleleri üçgen üçlüler (dizilim). Kaynak binaları halkanın içinde, açık kapıların yolundan ve harita kenarından uzak. Her yerleştirmeden önce açık kenarların her doğum karesinden bir üsse kara yolu var mı diye bakılır. `--no-walls` halkasız yayılım (kuleler üssün çevresinde, düşmanın yürüdüğü karelere de); `--gates facing` kapı yüzün ortasında (üssün hizası), `--gates away` açık kenarın karşısındaki yüzde (karşılaştırma için).
 - **Ekonomi:** reaktör, (mermi kulesi varsa) hammadde deposu + mühimmat fabrikası + hammadde taşıyıcısı. İşçi hedefi kulelerin tahmini enerji/mermi ihtiyacından; geçen dalganın kıtlığı ve bina stokları darboğazı söyler (bina doluyken kule açsa taşıyıcı, bina boşsa toplayıcı). Fabrika üretim hızı ihtiyacın altındaysa önce seviye. Altın yetiyorsa gelişmiş işçi. Toplayıcılar en güvenli düğümlere (`getNodeSafety`: halkanın içi, sonra halkanın iki kare yakını ve açık kenarlardan uzak, sonra gerisi), aynı kademede üsse en yakına.
 - **Kartlar:** `greedy` (kapsamı da sayan kaba puan; zayıf elde bir yenileme), `random`, `worst`, `focus:<eksen>`. Hedefli kart en çok hasar veren uygun kuleye.
 - **Mağaza:** `greedy` (puan/fiyat), `random`, `none`; bütçe altının %35'i. Kule eşyası en iyi uygun kuleye takılır.
@@ -67,22 +67,22 @@ Adlı politikalar: `standard` (= `greedy`), `random-cards`, `worst-cards`, `no-s
 
 ### Üs düzeninde yerleşim (ölçüm)
 
-Aşama 1, aynı 60 tohum (1–60), `standard` politika, varsayılan kuruluş; ortalama ulaşılan dalga (6 Aralık 2026, commit `f357272` üstünde):
+Aşama 1, aynı 60 tohum (1–60), `standard` politika, varsayılan kuruluş; ortalama ulaşılan dalga (6 Aralık 2026, commit `8450fe3` üstünde: arena bölgesiz, kaynak düğümleri her yere eşit olasılıkla):
 
 | Yerleşim | Atakan | Zeynep |
 |---|---:|---:|
-| Halka, kapı açık kenara bakan yüzün köşesinde, sunucunun üs yeri (**varsayılan**) | 5,57 | 6,57 |
-| Aynı, puanlı üs yeri (`--base plan`) | 5,70 | 6,42 |
-| Halka, kapı yüzün ortasında, üssün hizasında (`--gates facing`) | 4,18 | 4,75 |
-| Halka, kapı açık kenarın karşısındaki yüzde (`--gates away`) | 4,83 | 5,27 |
-| Halkasız (`--no-walls`) | 5,07 | 5,47 |
-| Eski bot (yukarıdan aşağı huni; üssünü sunucu kuruyor) | 2,67 | 2,38 |
+| Halka, kapı açık kenara bakan yüzün köşesinde, puanlı üs yeri (**varsayılan**, tek oyunculu) | 5,70 | 6,68 |
+| Aynı, sunucunun üs yeri (`--base server`) | 5,07 | 6,50 |
+| Halka, kapı yüzün ortasında, üssün hizasında (`--gates facing`; sunucunun üs yeri) | 4,07 | 5,17 |
+| Halka, kapı açık kenarın karşısındaki yüzde (`--gates away`; sunucunun üs yeri) | 5,15 | 6,25 |
+| Halkasız (`--no-walls`; sunucunun üs yeri) | 5,02 | 5,60 |
+| Eski bot (yukarıdan aşağı huni; üssünü sunucu kuruyor) | 3,25 | 3,98 |
 
-Co-op (Atakan + Zeynep, aşama 1, 24 tohum): sunucunun üs yeri 7,75, puanlı yer (halkalar ayrık, arkadaşa yer bırakan) 7,25; yakın üsler kuleleri paylaşıyor.
+Co-op (Atakan + Zeynep, aşama 1, 24 tohum, köşe kapı): sunucunun üs yeri 7,67, puanlı yer (halkalar ayrık, arkadaşa yer bırakan) 7,33; yakın üsler kuleleri paylaşıyor. Bu yüzden `auto`: yalnızken puanlı yer, co-op'ta sunucunun yeri. (Arena bölgeliyken, `f357272`: tek oyunculuda puanlı yer 5,70 / 6,42, sunucunun yeri 5,57 / 6,57, eşit; co-op 7,25 / 7,75.)
 
-- Kapı yüzün ortasındayken düşman çapraz adımlarla üssün hizasına toplanıp kapıdan dümdüz giriyor; koridor 3 kare. Atakan'ın kısa menzilli yalnız kuleleri ona az değiyor: 3. dalgada ortalama 3,9 sızıntı (köşe kapıda 1,8), halkasızdan da kötü. Köşe kapıda düşman yüz boyunca yürüyor, yarısı halkayı dolaşıyor.
+- Kapı yüzün ortasındayken düşman çapraz adımlarla üssün hizasına toplanıp kapıdan dümdüz giriyor; koridor 3 kare. Atakan'ın kısa menzilli yalnız kuleleri ona az değiyor: 3. dalgada ortalama 4,7 sızıntı (köşe kapıda 2,4, puanlı yerle 1,3), halkasızdan da kötü. Köşe kapıda düşman yüz boyunca yürüyor, yarısı halkayı dolaşıyor.
 - Ölümlerin çoğu 5. dalgada (tamamı uçan, 34 düşman): ortalama 4–6 sızıntı, duvar fark etmiyor. Uçanlar kenardan üsse 7–11 karelik düz çizgide geliyor (eski düzende 24 satır).
-- Üssün yeri: tek oyunculuda puanlı yer ile sunucunun yeri eşit (fark gürültü içinde). Kenara 4 kare yakın üs kötü: sonra açılan kenarın düşmanı halkanın dibinde doğuyor (gözlem, puanlı yerin ilk sürümüyle 60 tohum: Zeynep'te kenara ≥ 6 kare 6,8, 4–5 kare ~5,3 dalga); puan bu yüzden en yakın kenara uzaklığı en ağır sayıyor.
+- Üssün yeri: kenara 4 kare yakın üs kötü, sonra açılan kenarın düşmanı halkanın dibinde doğuyor (gözlem, puanlı yerin ilk sürümüyle 60 tohum: Zeynep'te kenara ≥ 6 kare 6,8, 4–5 kare ~5,3 dalga); puan bu yüzden en yakın kenara uzaklığı en ağır sayıyor.
 
 ## Doğrulama
 
@@ -92,28 +92,28 @@ Co-op (Atakan + Zeynep, aşama 1, 24 tohum): sunucunun üs yeri 7,75, puanlı ye
 
 | Durum | Mesaj | Tick | Sonuç | Parmak izi |
 |---|---:|---:|---|---|
-| Atakan / aşama 1 / tohum 1 / standard / balanced | 187 | 14 431 | yenilgi, dalga 5 | birebir aynı |
-| Zeynep / aşama 3 / tohum 2 / standard / hiza | 125 | 12 709 | yenilgi, dalga 3 | birebir aynı |
-| Atakan / aşama 5 / tohum 3 / random-cards / obsession | 93 | 7 591 | yenilgi, dalga 2 | birebir aynı |
-| Zeynep / aşama 2 / tohum 4 / random-shop / balanced | 138 | 11 023 | yenilgi, dalga 3 | birebir aynı |
-| Atakan + Zeynep (co-op) / aşama 4 / tohum 5 | 1 341 | 42 196 | yenilgi, dalga 7 | birebir aynı |
+| Atakan / aşama 1 / tohum 1 / standard / balanced | 157 | 12 285 | yenilgi, dalga 4 | birebir aynı |
+| Zeynep / aşama 3 / tohum 2 / standard / hiza | 362 | 29 526 | yenilgi, dalga 6 | birebir aynı |
+| Atakan / aşama 5 / tohum 3 / random-cards / obsession | 97 | 9 121 | yenilgi, dalga 2 | birebir aynı |
+| Zeynep / aşama 2 / tohum 4 / random-shop / balanced | 417 | 22 805 | yenilgi, dalga 5 | birebir aynı |
+| Atakan + Zeynep (co-op) / aşama 4 / tohum 5 | 2 145 | 63 290 | yenilgi, dalga 8 | birebir aynı |
 
 Beşinde de sonuç farkı **sıfır**. Bu, (a) botun odayı mesaj dışında hiçbir yolla değiştirmediğini, (b) karar dizisinin maçı tamamen belirlediğini, (c) mesajların gerçek istemci yolundan da aynı etkiyi yaptığını gösterir. Kurgu gereği beklenen sonuç budur: simülatör oyunu taklit etmiyor, oyunu oynuyor.
 
 **2. Belirlenimcilik.** Aynı tohum + politika: aynı süreçte farklı sırayla iki kez ve iş parçacığında bir kez; raporlar (`wallSeconds` hariç) birebir aynı (3/3). Test: `tests/bot-simulator.test.mjs`.
 
-**3. Ağ yayını.** Snapshot/perf yayını açık (oda gerçek `broadcast` ve snapshot kodlamasıyla) ve kapalı iki maçın parmak izi **artık farklı** (0/2; 14 Ekim'de 2/2 aynıydı). Bot değil oyun: aynı kontrol eski botla da farklı çıkıyor. Atakan / aşama 1 / tohum 1'de ilk fark 638. tick: bir Takipçi'nin ilk atışı yalnızca yayın açıkken (+2 zar). İz: `getSnapshot` → `getTowerInsight` → `getTowerActivity` → `getEnemiesNear` düşman konum ızgarasını sorguluyor; ızgara sorguda düşman gövdesini eşitliyor (`EnemyBodyGrid(…, syncEnemyBody)`) — muhtemel sebep, doğrulanmadı. Oyunda yayın hep açık, simülatör kapalı oynatıyor (hız için): sonuçlar oyundakinden tick düzeyinde sapabilir. Düzeltmesi sunucuda (ayrı iş). Aynı maç kapalıyken 2,7 sn, açıkken 4,3 sn sürüyor.
+**3. Ağ yayını.** Snapshot/perf yayını açık (oda gerçek `broadcast` ve snapshot kodlamasıyla) ve kapalı iki maçın parmak izi **artık farklı** (0/2; 14 Ekim'de 2/2 aynıydı). Bot değil oyun: aynı kontrol eski botla da farklı çıkıyor. Atakan / aşama 1 / tohum 1'de ilk fark 789. tick: bir Obsesyon kulesinin ilk atışı yalnızca yayın açıkken (+2 zar; eski botla 638. tick'te bir Takipçi'de aynı şey). İz: `getSnapshot` → `getTowerInsight` → `getTowerActivity` → `getEnemiesNear` düşman konum ızgarasını sorguluyor; ızgara sorguda düşman gövdesini eşitliyor (`EnemyBodyGrid(…, syncEnemyBody)`) — muhtemel sebep, doğrulanmadı. Oyunda yayın hep açık, simülatör kapalı oynatıyor (hız için): sonuçlar oyundakinden tick düzeyinde sapabilir. Düzeltmesi sunucuda (ayrı iş). Aynı maç kapalıyken 2,1 sn, açıkken 4,2 sn sürüyor.
 
 **4. Hızlı kipin hatası** aşağıda.
 
 ## Performans
 
-Ryzen 7 9800X3D (8 çekirdek/16 iş parçacığı), Node 24, tick 1000/60 ms (sunucuyla aynı; tick büyütülmüyor, sonuç değişirdi):
+Ryzen 7 9800X3D (8 çekirdek/16 iş parçacığı), Node 24, tick 1000/60 ms (sunucuyla aynı; tick büyütülmüyor, sonuç değişirdi). 6 Aralık 2026, üs düzeni (`validate.mjs --perf`):
 
-- Tipik bot maçı (botun ulaştığı 3–12 dalga): tek iş parçacığında **1–5 sn**, tick başına 0,10–0,18 ms.
-- Tam 20 dalgalık maç (Zeynep/hiza, `--unsafe-free-logistics` ile 20. dalgaya ulaşan koşu; geç dalgalarda 140 düşman): tek iş parçacığında **16,7 sn** (65 708 tick, 0,25 ms/tick, 18 dakikalık oyun).
-- Havuz (15 iş parçacığı): 30 maç 24,6 sn → **maç başına 0,8 sn**. 50–100 tohumluk tarama 1–2 dakika; `compare-builds` (960 maç) ~6 dakika.
-- Zamanın %98'i odanın kendi tick'inde (`MatchRoom` %72, modifier çözümleme %15); bot %1,4. Güvenli hızlandırmalar uygulandı: duvar saati beklenmiyor (tick doğrudan çağrılıyor), ağ yayını ve snapshot kodlaması kapalı (sonucu değiştirmediği ölçüldü), işler çekirdeklere dağıtılıyor.
+- Tipik bot maçı (botun ulaştığı 2–8 dalga): tek iş parçacığında **1,5–6 sn**, tick başına 0,16–0,21 ms.
+- Serbest lojistikle uzun maç (Atakan, aşama 1, tohum 3; 8. dalgada yenilgi): 4,9 sn, 0,24 ms/tick. 14 Ekim'de eski düzende tam 20 dalga (Zeynep/hiza, 65 708 tick) 16,7 sn sürmüştü (0,25 ms/tick).
+- Havuz (15 iş parçacığı): 30 maç 30,3 sn → **maç başına 1,0 sn**. İki operatörlü 60 tohumluk tarama 1–2 dakika.
+- Botun yerleşim planı (gezinme yürütmesi dahil) yalnızca üs ya da açık kenarlar değişince kuruluyor (maçta en fazla dört kez); kara yolu kontrolü (BFS) her yerleştirme denemesinde. 14 Ekim profili: zamanın %98'i odanın kendi tick'inde (`MatchRoom` %72, modifier çözümleme %15), bot %1,4. Hızlandırmalar: duvar saati beklenmiyor (tick doğrudan çağrılıyor), ağ yayını ve snapshot kodlaması kapalı (artık sonucu tick düzeyinde değiştiriyor, yukarıda), işler çekirdeklere dağıtılıyor.
 
 ## Hızlı kip (yaklaşık)
 
@@ -121,14 +121,14 @@ Ryzen 7 9800X3D (8 çekirdek/16 iş parçacığı), Node 24, tick 1000/60 ms (su
 
 | Operatör | Aşama | Gerçek oda: ort. dalga | Hızlı kip: ort. dalga | Hata (dalga) | Gerçek zafer | Hızlı zafer |
 |---|---:|---:|---:|---:|---:|---:|
-| Atakan | 1 | 5,9 | 20,0 | +14,1 | %0 | %100 |
-| Atakan | 3 | 2,3 | 20,0 | +17,7 | %0 | %100 |
-| Atakan | 5 | 2,3 | 20,0 | +17,7 | %0 | %100 |
-| Zeynep | 1 | 6,6 | 20,0 | +13,5 | %0 | %100 |
-| Zeynep | 3 | 3,4 | 20,0 | +16,7 | %0 | %100 |
-| Zeynep | 5 | 1,7 | 20,0 | +18,4 | %0 | %100 |
+| Atakan | 1 | 5,25 | 20,0 | +14,75 | %0 | %100 |
+| Atakan | 3 | 2,45 | 20,0 | +17,55 | %0 | %100 |
+| Atakan | 5 | 2,90 | 20,0 | +17,10 | %0 | %100 |
+| Zeynep | 1 | 6,45 | 20,0 | +13,55 | %0 | %100 |
+| Zeynep | 3 | 3,90 | 20,0 | +16,10 | %0 | %100 |
+| Zeynep | 5 | 1,95 | 20,0 | +18,05 | %0 | %100 |
 
-Ortalama mutlak hata **16,3 dalga** (6 Aralık 2026, üs düzeni; gerçek: 20 tohum (1000–1019), `standard` politika, varsayılan kuruluş; hızlı: 200 tohum). Hızlı kip gerçek odaya göre kalibre edilmedi: tek bir çarpanla düzeltmek aşamalar arası farkı (ırk mekanikleri, özel düşmanlar, lojistik, uçanların kısa yolu) yine kaçırırdı.
+Ortalama mutlak hata **16,2 dalga** (6 Aralık 2026, üs düzeni, bölgesiz arena; gerçek: 20 tohum (1000–1019), `standard` politika, varsayılan kuruluş; hızlı: 200 tohum). Hızlı kip gerçek odaya göre kalibre edilmedi: tek bir çarpanla düzeltmek aşamalar arası farkı (ırk mekanikleri, özel düşmanlar, lojistik, uçanların kısa yolu) yine kaçırırdı.
 
 Bu yüzden hızlı kip yalnızca bir içerik değişikliğinin yönünü kabaca görmek için; denge kararları gerçek kiple verilmeli.
 
@@ -142,7 +142,7 @@ Bu yüzden hızlı kip yalnızca bir içerik değişikliğinin yönünü kabaca 
 
 Bunlar simülatörün değil oyunun davranışı; botlar gerçek odayı oynadığı için görünür oldular.
 
-- **Lojistik baskın kısıt.** Aynı bot `--unsafe-free-logistics` ile Atakan aşama 1'de ortalama 7,9 yerine 11,4 dalgaya, Zeynep/hiza 11,9 yerine 13,0 dalgaya (%27 zafer) ulaşıyor. Bir toplayıcı 7,1 oyun saniyesinde 13,5 enerji topluyor; bir Debug Lazer ateş ederken saniyede ~8,5 enerji, her kule işletme için 0,6–1,4 enerji/sn yakıyor; L1 fabrika 0,5 mermi/sn üretiyor. İşçi alımı (+1,9 dalga) ve beceriler (+1,3 dalga) ölçülebilir fark yaratıyor.
+- **Lojistik baskın kısıt.** Üs düzeninde (6 Aralık, aşama 1, 60 tohum, köşe kapı, sunucunun üs yeri) aynı bot `--unsafe-free-logistics` ile Atakan'da 5,07 yerine 10,32, Zeynep'te 6,50 yerine 11,32 dalgaya (60'ta 3 zafer) ulaşıyor. Eski düzende (14 Ekim) Atakan 7,9 yerine 11,4, Zeynep/hiza 11,9 yerine 13,0 dalgaydı. O günkü ölçümler: bir toplayıcı 7,1 oyun saniyesinde 13,5 enerji topluyor; bir Debug Lazer ateş ederken saniyede ~8,5 enerji, her kule işletme için 0,6–1,4 enerji/sn yakıyor; L1 fabrika 0,5 mermi/sn üretiyor. İşçi alımı (+1,9 dalga) ve beceriler (+1,3 dalga) ölçülebilir fark yaratıyor.
 - **Donmuş düşman (düzeldi).** Kör gezinme duvar takip ederken döngü kapandığını görüp "kır" kararı veriyordu; takip ettiği yapı yıkılmış ya da satılmışsa kıracak komşu yapı bulamıyor ve o karede sonsuza kadar duruyordu. Artık kıracak yapı yoksa gezgin arama kipine dönüyor (`breakThrough` → `forceEnemyReroute`). Botun 20 sn kımıldamayan düşmanın yanına kule kurma kuralı emniyet olarak duruyor.
 - **Abartı (zeynep-8) arenada kurulamıyor.** Kenar yapısı, yanında `tower` karesi istiyor (`isValidAbartiEdgeSegment`; duvar bu şarttan muaf tutulmuş). Açık arenada hiç `tower` karesi yok; `abarti-hiza` kuruluşu bu yüzden fiilen `hiza`.
 - **Uçan dalga üs düzeninin en ölümcül dalgası.** Uçanlar yapıları yok sayıp doğdukları kenardan üssün ortasına düz uçuyor; ortadaki üsse yol 7–11 kare (eski düzende 24 satır). 5. dalga (tamamı uçan, 34 düşman) botun en çok sızdırdığı dalga: ortalama 4–6 sızıntı, halka fark etmiyor; ölümlerin çoğu burada.

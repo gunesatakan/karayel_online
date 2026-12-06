@@ -140,7 +140,7 @@ export function formatMarkdown(summary, meta) {
     "## Bot sınırları (sonuçları okurken)",
     "",
     "- Bu bir **sezgisel bot**dur, usta oyuncu değildir. Mutlak dalga sayıları iyi bir oyuncunun ulaşacağının altında kalır; tablo kuruluşları **aynı bot** altında karşılaştırır. Sıralama bot kararlarına (yerleşim, işçi sayısı, harcama sırası) duyarlıdır.",
-    "- Yerleşim tek kalıp (üs düzeni): üssünü sunucunun kendi kuracağı yere (ortaya en yakın uygun yer) kurar; üssün çevresinde duvar halkası, açık kenara bakan yüzün köşesinde kapı; kuleler halkanın içinde, düşmanın yürüdüğü karelere bakan yuvalara. Labirent kurmaz, duvarı kalınlaştırmaz.",
+    "- Yerleşim tek kalıp (üs düzeni): üssünü tek oyunculuda puanlı yere (kenarlardan uzak, merkeze yakın, halkasında kaynak düğümü), co-op'ta sunucunun kendi kuracağı yere kurar; üssün çevresinde duvar halkası, açık kenara bakan yüzün köşesinde kapı; kuleler halkanın içinde, düşmanın yürüdüğü karelere bakan yuvalara. Labirent kurmaz, duvarı kalınlaştırmaz.",
     "- Karışımda havayı vurabilen kule yoksa (Atakan'da Debug Lazer, İzolasyon ve Sunucu havayı vuramaz: `laser`, `isolation-laser`) bot 3. dalgadan sonra iki Takipçi ekler (hava koruması); \"Kuleler\" sütunu bu korumayı göstermez. 5. ve 10. dalga tamamen, 15. ve 20. dalga yarı yarıya uçandır.",
     "- İşçi sayısı kulelerin tahmini enerji/mermi ihtiyacından ve geçen dalganın kıtlığından; işçi gelişim ağacı (XP) ve işçi uzmanlık seçimleri kullanılmaz. Yerleştirmeli eşyalar (Bariyer, Ziftli Zemin) ve Riskli Yatırım alınmaz.",
     "- Kartlar ve eşyalar kaba bir puanla (açgözlü) seçilir; tutarlı ama en iyi değil. Ultiler şarj dolunca kullanılır; ulti gücü yükseltilmez.",
