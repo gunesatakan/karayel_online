@@ -21,7 +21,7 @@
  * - `flashes`: pisirilmis dokulu ADD parlamalari (havuzlu).
  */
 import { BALL_BODY, CELL_BODY, COMBAT_BODY, DART_BODY, ORB_BODY, PACKET_BODY, RING_BODY, getProjectileDiscSides, type ProjectileSnapshot } from "@karayel/shared";
-import { drawObsessionShot, drawUcubeShot, getAtakanShotGlowSize, getAtakanShotHue, type AtakanShotInput } from "./atakan-shots";
+import { drawObsessionShot, drawUcubeShot, getAtakanShotGlowBase, getAtakanShotHue, type AtakanShotInput } from "./atakan-shots";
 import { drawCombatProjectile } from "./combat-vfx";
 import {
   SCORCH,
@@ -55,6 +55,7 @@ import {
 } from "./kit";
 import type { FlashSink, GlowStampSink } from "./flash-pool";
 import { VfxLod } from "./lod";
+import { getPhosphorGlow, getPhosphorTone } from "./phosphor";
 import { getVfxProfile, getVfxTier, type VfxProfile, type VfxTierRecipe } from "./vfx-profiles";
 import { getFeelTierIndex, getWeaponFeel, type DeathStyle } from "./weapon-feel";
 import { HIT_SIGNATURE_MS, drawHitSignature, getHitSignature, type HitSignature, type HitSignatureGates, type HitSignatureInput } from "./hit-signatures";
@@ -296,9 +297,9 @@ export class AttackVfx {
   /**
    * Karedeki mermiler: kisa sert iz, yogun govde, beyaz-sicak cekirdek.
    *
-   * Kademe 2-3'te govdenin arkasinda tek bir ADD isi damgasi (tonun kendisi,
-   * kucuk): enerjinin dusumu. Takim arkadasinin kademe 3 isisi %70. Govde
-   * katmanlari (body ve glow) her karede bastan; cagiran `clear` etmiyor.
+   * Her kademede govdenin arkasinda fosfor isimasi (`phosphor.ts`): merminin
+   * tonunda ADD hale, kademeyle buyuyup parliyor. Takim arkadasininki %70.
+   * Govde katmanlari (body ve glow) her karede bastan; cagiran `clear` etmiyor.
    */
   renderProjectiles(projectiles: readonly ProjectileSnapshot[], now: number, sceneScale: number, isOwn?: (projectile: ProjectileSnapshot) => boolean) {
     // Merminin govdesi, izi ve isi damgasi gorunuste kuculuyor (visual-scale).
@@ -396,24 +397,32 @@ export class AttackVfx {
         this.drawSilhouette(profile, recipe, tier, projectile.x, projectile.y, angle, radius, hue);
       }
 
-      // Isi: kademe 2-3'te tek, kucuk ADD damga (Melis'in dokulu mermisinde her kademede).
-      // Kalin govdenin (Ucube) isisi de genis: alan degil cap buyuyor.
-      if (tier >= 2 || profile.silhouette === "sprite") {
-        // Obsesyon ve Ucube'de damga kademeyle buyumuyor; yalnizca alfasi artiyor.
-        const size = profile.silhouette === "gaze" || profile.silhouette === "arc"
-          ? getAtakanShotGlowSize(profile.silhouette, radius, recipe.thickness)
-          : radius * (tier >= 3 ? 3.2 : tier >= 2 ? 2.6 : 2) * Math.sqrt(recipe.thickness);
-        const alpha = (tier >= 3 ? 0.42 * extra : tier >= 2 ? 0.32 : 0.22) * sink;
-        if (stamps) {
-          stamps.stamp(projectile.x, projectile.y, hue, size, alpha);
-        } else {
-          this.glow.fillStyle(hue, alpha * 0.4);
-          fillDisc(this.glow, projectile.x, projectile.y, size * 0.4);
-        }
-      }
+      // Fosfor isimasi (sahibin istegi): her kademede, merminin tonunda. Hale
+      // kademeyle buyuyup parliyor; 5. seviyeden sonra govdenin dibinde ikinci,
+      // dar bir isik. Kalin govdenin (Ucube) halesi de genis: alan degil cap;
+      // Obsesyon ve Ucube'nin kuculen govdesinde hale de kucuk.
+      const phosphor = getPhosphorGlow(tier);
+      const span = profile.silhouette === "gaze" || profile.silhouette === "arc"
+        ? getAtakanShotGlowBase(profile.silhouette, radius, recipe.thickness)
+        : radius * Math.sqrt(recipe.thickness);
+      const tone = getPhosphorTone(hue);
+      const fade = extra * sink;
+      this.stampGlow(projectile.x, projectile.y, tone, span * phosphor.halo.size, phosphor.halo.alpha * fade);
+      if (phosphor.bloom) this.stampGlow(projectile.x, projectile.y, tone, span * phosphor.bloom.size, phosphor.bloom.alpha * fade);
     }
     this.trails.endFrame();
     stamps?.endFrame();
+  }
+
+  /** Tek ADD isik damgasi; havuz yoksa (testler) ayni sey `glow` Graphics'ine tek daireyle. */
+  private stampGlow(x: number, y: number, tint: number, size: number, alpha: number) {
+    const stamps = this.options.stamps;
+    if (stamps) {
+      stamps.stamp(x, y, tint, size, alpha);
+      return;
+    }
+    this.glow.fillStyle(tint, alpha * 0.4);
+    fillDisc(this.glow, x, y, size * 0.4);
   }
 
   /**

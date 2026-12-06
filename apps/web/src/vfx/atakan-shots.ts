@@ -84,11 +84,12 @@ const OBSESSION_THICKNESS = OBSESSION_SHOT_BODY.thickness;
 const UCUBE_SHOT_SIZE = UCUBE_SHOT_BODY.size;
 
 /**
- * Isi damgasinin capi: kademeyle buyumuyor. Obsesyon 2/3 inceldi, Ucube
- * 3/4'e kucukdu; damga da onlarla.
+ * Fosfor halesinin olcusu (diger mermilerde govdenin yaricapi): Obsesyon
+ * 2/3 inceldi, Ucube 3/4'e kucukdu; hale de onlarla. Kademeden bagimsiz:
+ * kademenin carpani `PHOSPHOR_GLOW`ta (phosphor.ts).
  */
-export function getAtakanShotGlowSize(silhouette: string, radius: number, thickness: number) {
-  return radius * 2.6 * Math.sqrt(thickness) * (silhouette === "arc" ? UCUBE_SHOT_SIZE : OBSESSION_THICKNESS);
+export function getAtakanShotGlowBase(silhouette: string, radius: number, thickness: number) {
+  return radius * Math.sqrt(thickness) * (silhouette === "arc" ? UCUBE_SHOT_SIZE : OBSESSION_THICKNESS);
 }
 
 const BOLT_POINTS: Array<{ x: number; y: number }> = Array.from({ length: 8 }, () => ({ x: 0, y: 0 }));

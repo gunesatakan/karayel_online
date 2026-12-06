@@ -158,7 +158,8 @@ for (const definitionId of Object.keys(DRAW)) {
     assert.equal(new Set(hues).size, 3, `tonlar ayni: ${hues.map((hue) => hue.toString(16)).join(" / ")}`);
     // Sert dil: kademe tonu da yere indirilmis (seker renk yok).
     for (const hue of hues) assert.ok(kit.toHsl(hue).s <= kit.GROUNDED_MAX_SATURATION + 1e-9, `doygun ton ${hue.toString(16)}`);
-    assert.equal(shots.getAtakanShotGlowSize(silhouette, 7, recipe.thickness), shots.getAtakanShotGlowSize(silhouette, 7, recipe.thickness), "damga kademeden bagimsiz");
+    // Fosfor halesinin olcusu govdeyle (inceltilmis govdede kucuk); kademenin carpani phosphor.ts'te.
+    assert.ok(shots.getAtakanShotGlowBase(silhouette, 7, recipe.thickness) < 7 * Math.sqrt(recipe.thickness), "hale inceltilmis govdeden buyuk");
   });
 }
 

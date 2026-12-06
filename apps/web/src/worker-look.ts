@@ -41,6 +41,22 @@ export const WORKER_LOOKS: Readonly<Record<WorkerLookRole, WorkerLook>> = {
 };
 
 /**
+ * Haritadaki iscinin parlakligi (sahibin istegi, 2026-12-06: "iscilerin
+ * parlakligini %25 azalt"). Doku ADD karisimla ciziliyor: alfa isigin
+ * kendisi, bununla carpiliyor. Gelismis iscinin govdesi ve 3D halkasi bu
+ * oranda koyu. Rol renkleri (liste satiri, agac basligi) degismedi.
+ */
+export const WORKER_BRIGHTNESS = 0.75;
+
+/** Rengin parlakligi `factor` kadar: her kanal ayni oranda (ton ayni). */
+export function dimWorkerColor(color: number, factor = WORKER_BRIGHTNESS) {
+  const r = Math.round(((color >> 16) & 0xff) * factor);
+  const g = Math.round(((color >> 8) & 0xff) * factor);
+  const b = Math.round((color & 0xff) * factor);
+  return (r << 16) | (g << 8) | b;
+}
+
+/**
  * Iscinin gorunusu su anki isinden (atamasindan, `getWorkerJob`).
  * AttackLord'un ulti dronlari (`attack`, nexus onaran `repair`) isci degil:
  * `undefined`.

@@ -58,7 +58,7 @@ import { AtakanSignatureVfx, type SignatureFrame } from "../vfx/atakan-signature
 import { TAHT_COPY_ID, ZeynepReceiptTracker, ZeynepSignatureVfx, type CourtEventInput, type CourtFrame, type ReceiptContext } from "../vfx/zeynep-signatures";
 import { getTowerBodySize, getTowerSpriteSize, getTowerTextureKey, TOWER_VISUAL_SCALE } from "../tower-art";
 import { ATAKAN_ULTIMATE_DRONE_VISUAL_SCALE, PROJECTILE_VISUAL_SCALE, WORKER_VISUAL_SCALE } from "../visual-scale";
-import { WORKER_LOOKS, getWorkerLookRole, getWorkerPlusOutline, type WorkerShape } from "../worker-look";
+import { WORKER_BRIGHTNESS, WORKER_LOOKS, dimWorkerColor, getWorkerLookRole, getWorkerPlusOutline, type WorkerShape } from "../worker-look";
 import { arcade } from "../arcade";
 import { getArcadeRunScore } from "../arcade-score";
 import { AttackVfx, findHomingMuzzleOrigin, type EnemyHitFeel, type SinkingProjectile } from "../vfx/attack-vfx";
@@ -11879,7 +11879,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         y: sprite.y,
         rotation: sprite.rotation,
         size: Math.max(cellSize * 0.34, (this.droneBodyWidths3d.get(drone.id) ?? Math.abs(sprite.displayWidth)) * 1.15) * (drone.advanced ? 1.15 : 1) * WORKER_SIZE_SCALE * this.sizeBoost3d.unit,
-        color: look?.color ?? (drone.mode === "attack" ? 0xef4444 : 0x22d3ee),
+        color: look ? dimWorkerColor(look.color) : drone.mode === "attack" ? 0xef4444 : 0x22d3ee,
         role: lookRole ?? "drone",
         carrying: (drone.cargo ?? 0) > 0
       });
@@ -13145,7 +13145,9 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       const workerScale = isLogisticsWorker ? 0.69 * 0.75 * WORKER_VISUAL_SCALE : (drone.mode === "attack" ? ATAKAN_ATTACK_DRONE_BODY.spriteScale : 1.38) * ATAKAN_ULTIMATE_DRONE_VISUAL_SCALE;
       sprite.setScale(workerScale * mapEntityScale * pulse);
       this.droneBodyWidths3d.set(drone.id, sprite.width * workerScale * mapEntityScale);
-      sprite.setAlpha(drone.mode === "attack" ? 1 : 0.95);
+      // Lojistik isci %25 sonuk (`WORKER_BRIGHTNESS`): ADD dokuda alfa isigin
+      // kendisi. AttackLord'un ulti dronlari eski parlakliginda.
+      sprite.setAlpha(drone.mode === "attack" ? 1 : isLogisticsWorker ? 0.95 * WORKER_BRIGHTNESS : 0.95);
       // Doku zaten rolun renginde: tint carpimi yok (eskiden uc rolu ayni maviye
       // dusuruyordu). Gelismis govde ayni rengi Graphics ile ciziyor.
       const tint = look?.color ?? 0xffffff;
@@ -13325,10 +13327,11 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         points.push({ x: drone.x + Math.cos(angle) * radius, y: drone.y + Math.sin(angle) * radius });
       }
     }
-    graphics.fillStyle(tint, 0.92);
+    // Iscinin parlakligi (`WORKER_BRIGHTNESS`): govde ve kontur ayni oranda sonuk.
+    graphics.fillStyle(dimWorkerColor(tint), 0.92);
     graphics.fillPoints(points, true);
     // Ince beyaz kontur: rol rengi koyu zeminde erirken silueti tutan sey.
-    graphics.lineStyle(Math.max(1, radius * 0.18), 0xffffff, 0.7);
+    graphics.lineStyle(Math.max(1, radius * 0.18), dimWorkerColor(0xffffff), 0.7);
     graphics.strokePoints(points, true, true);
   }
 
