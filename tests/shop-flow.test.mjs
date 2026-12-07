@@ -31,7 +31,8 @@ test("dalga sonunda mağaza kart seçildikten sonra açılır", () => {
   assert.ok(globalChoice);
   room.pendingCardChoices.set("p1", [globalChoice]);
   room.chooseCard({ sessionId: "p1", send() {} }, { cardId: globalChoice.id });
-  assert.equal(player.shopOffers.length, 5);
+  // Vitrin 4 esya (sahibin istegi, 2026-12-08).
+  assert.equal(player.shopOffers.length, 4);
 });
 
 test("yeniden bağlantıda bekleyen kart seçimi yeni oturuma taşınır ve tekrar gönderilir", () => {

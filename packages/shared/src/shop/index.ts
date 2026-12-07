@@ -121,7 +121,8 @@ export type ShopState = {
   rerolls: number;
 };
 
-export const SHOP_OFFER_COUNT = 5;
+/** Vitrindeki esya sayisi (sahibin istegi, 2026-12-08: 5 degil 4). */
+export const SHOP_OFFER_COUNT = 4;
 /** Riskli Yatirim: her alimda nexustan giden can ve karsiliginda verilen altin. */
 export const RISKY_INVESTMENT_NEXUS_COST = 10;
 export const RISKY_INVESTMENT_GOLD = 400;

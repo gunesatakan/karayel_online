@@ -41,10 +41,10 @@ for (const expectedId of [
   });
 }
 
-test("offers contain five unique weighted eligible items", () => {
+test("offers contain four unique weighted eligible items", () => {
   const offers = drawShopOffers({ wave: 1, preferredAxes: ["cc"], towers: [], ownedItemIds: [], random: () => 0.5 });
-  assert.equal(offers.length, 5);
-  assert.equal(new Set(offers.map(({ id }) => id)).size, 5);
+  assert.equal(offers.length, 4);
+  assert.equal(new Set(offers.map(({ id }) => id)).size, 4);
   assert.equal(offers.some(({ unlockWave }) => unlockWave && unlockWave > 1), false);
 });
 
