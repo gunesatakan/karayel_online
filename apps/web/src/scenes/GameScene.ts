@@ -1,5 +1,5 @@
 import { GOLEM_PETRIFY, HARVESTER_QUOTA } from "@karayel/shared";
-import { BASE_MAX_HP, createBuildZoneLookup, getBaseCenter, getBaseEdgeMargin, isCellInBase, type ArenaEdge, type BasePlacementIssue, type BaseSnapshot } from "@karayel/shared";
+import { BASE_MAX_HP, BASE_SIZE_CELLS, createBuildZoneLookup, getBaseCenter, getBaseEdgeMargin, isCellInBase, type ArenaEdge, type BasePlacementIssue, type BaseSnapshot } from "@karayel/shared";
 import { SwitchSurface } from "../vfx/switch-surface";
 import type { OverlayMode } from "../render3d/overlay-3d";
 import { buildWorkerRoster, findTappedWorker, getWorkerRosterRole, isWorkerPostTower, listResourceNodes, resolveWorkerMapTarget, type WorkerPick, type WorkerRosterState } from "../worker-roster";
@@ -318,14 +318,20 @@ import {
   getAffordableWallPieces,
   getWallDwellProgress,
   getWallLine,
+  getWallRectAround,
+  getWallRectFromGesture,
+  getWallRectSegments,
   getWallRunEnds,
   getWallSegmentCenter,
   pickAffordableWallPieces,
+  pickWallGateIndex,
   startWallDwell,
   wallTower,
   type EdgeSegment,
+  type WallCorner,
   type WallDwellState,
   type WallLineAxis,
+  type WallRect,
   isOperationalTower,
   type StaticEnemySnapshot,
   type StaticSnapshot,
@@ -463,6 +469,14 @@ import { SynergyMarks, type SynergyAnnouncement } from "../vfx/synergy-marks";
 import { EnemyHeadingTracker, findContactEnemy, getContactServerTime, resolveHitAnchor, type HitAnchor } from "../vfx/enemy-bodies";
 import { PlacementRangePreview } from "../vfx/placement-range";
 import { WallLineView, type WallHandleMark } from "../vfx/wall-line";
+
+/** Yollanan cercevenin "Örülüyor…" suresi: beden yurur ve parcalari sirayla orer. */
+const WALL_RECT_PENDING_MS = 30_000;
+
+/** Cercevenin yonsuz anahtari (koseler sirasiz). */
+function getWallRectKey(rect: { from: WallCorner; to: WallCorner }) {
+  return `${Math.min(rect.from.col, rect.to.col)}:${Math.min(rect.from.row, rect.to.row)}:${Math.max(rect.from.col, rect.to.col)}:${Math.max(rect.from.row, rect.to.row)}`;
+}
 import type { Shield3dInput } from "../render3d/energy-shield";
 import { SkillGestureView } from "../vfx/skill-gesture";
 import { MatchEndStage } from "../vfx/match-end-stage";
@@ -578,6 +592,8 @@ type ControlActionDetail = {
     | "setLogisticsPriority"
     | "showDefenseSummary"
     | "toggleWallGate"
+    | "surroundTower"
+    | "surroundBase"
     | "toggleWorkerBanMode"
     | "toggleTowerStandby"
     | "setWorkerTier"
@@ -1564,6 +1580,11 @@ export class GameScene extends Phaser.Scene {
   private wallMarksActive = false;
   /** Cizginin ilk parcasinin merkezi (capa isaretinin yeri). */
   private wallLineStart?: { x: number; y: number };
+  /**
+   * Yollanan cerceveler (anahtar -> bitis ani): beden cerceveyi orerken
+   * "Duvarla çevrele" dugmesi "Örülüyor…" ve kapali; ikinci dokunus yok.
+   */
+  private readonly pendingWallRects = new Map<string, number>();
   /** Takim arkadasi bildiriminin son ani; ust uste kurulumlar bildirimi bogmasin. */
   private synergyNoticeAt = Number.NEGATIVE_INFINITY;
   /** Sunucunun onayladigi (`tower:spawn`) ama oynatmada henuz cizilmemis kuleler. */
@@ -3260,10 +3281,18 @@ export class GameScene extends Phaser.Scene {
    * (yasak bolge, dolu kenar) soruluyor.
    */
   private computeWallLinePreview(anchor: { x: number; y: number }, finger: { x: number; y: number }, axis?: WallLineAxis) {
+    const line = getWallLine({ ...this.getWallLineGeometry(), anchor, finger, axis });
+    return { line, ...this.computeWallPiecesPreview(line.segments) };
+  }
+
+  /**
+   * Parcalarin durumu (cizgi ve cerceve ortak): gecerlilik tekli yerlestirmenin
+   * kuraliyla, altin parcalara sirayla (capadan disari) yetiyor.
+   */
+  private computeWallPiecesPreview(segments: EdgeSegment[]) {
     const geometry = this.getWallLineGeometry();
-    const line = getWallLine({ ...geometry, anchor, finger, axis });
     let zoneBlocked = 0;
-    const pieces = line.segments.map((segment) => {
+    const pieces = segments.map((segment) => {
       const center = getWallSegmentCenter(segment, geometry);
       const inZone = this.isPreviewInBuildZone(center.x, center.y, WALL_TOWER_ID);
       if (inZone) zoneBlocked += 1;
@@ -3275,7 +3304,7 @@ export class GameScene extends Phaser.Scene {
     const picked = pickAffordableWallPieces(pieces, affordable);
     for (const piece of picked.placed) piece.funded = true;
     const validCount = pieces.filter((piece) => piece.valid).length;
-    return { line, pieces, validCount, placed: picked.placed, unit, zoneBlocked, affordable };
+    return { pieces, validCount, placed: picked.placed, unit, zoneBlocked, affordable };
   }
 
   private drawWallLineGrid() {
@@ -3292,25 +3321,65 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Cizgi onizlemesi: her parca yesil (kurulur), kehribar (gecerli ama altin
-   * yetmiyor) ya da kirmizi (gecersiz); parmagin yaninda parca sayisi ve bedel.
+   * Capadan sonraki onizleme: parmak capa kosesinden iki eksende de uzaklastiysa
+   * cerceve (kosesinden kosesine), yoksa bugunku cizgi.
    */
+  private renderWallGesturePreview(anchor: { x: number; y: number }, finger: { x: number; y: number }) {
+    const rect = getWallRectFromGesture({ ...this.getWallLineGeometry(), anchor, finger });
+    return rect ? this.renderWallRectPreview(rect, finger) : this.renderWallLinePreview(anchor, finger);
+  }
+
+  /** Cizgi onizlemesi (`drawWallPreview`). */
   private renderWallLinePreview(anchor: { x: number; y: number }, finger: { x: number; y: number }, axis?: WallLineAxis) {
+    if (!this.placementGrid || !this.wallLineView) return undefined;
+    const preview = this.computeWallLinePreview(anchor, finger, axis);
+    this.drawWallPreview(preview, finger);
+    return preview;
+  }
+
+  /** Cerceve onizlemesi: kapi olacak parca da gorunuyor (`drawWallPreview`). */
+  private renderWallRectPreview(rect: WallRect, finger: { x: number; y: number }) {
+    if (!this.placementGrid || !this.wallLineView) return undefined;
+    const preview = this.computeWallPiecesPreview(rect.segments);
+    this.drawWallPreview(preview, finger, { gate: this.pickWallRectGate(rect, preview) });
+    return preview;
+  }
+
+  /**
+   * Onizlemenin cizimi: her parca yesil (kurulur), kehribar (gecerli ama altin
+   * yetmiyor) ya da kirmizi (gecersiz); parmagin yaninda parca sayisi ve bedel.
+   * Cercevede (`frame`) kapi olacak parcanin ortasi bos: kapinin yeri.
+   */
+  private drawWallPreview(preview: ReturnType<GameScene["computeWallPiecesPreview"]>, finger: { x: number; y: number }, frame?: { gate: number }) {
     const grid = this.placementGrid;
     const view = this.wallLineView;
-    if (!grid || !view) return undefined;
-    const preview = this.computeWallLinePreview(anchor, finger, axis);
+    if (!grid || !view) return;
     grid.setVisible(true);
     this.drawWallLineGrid();
-    for (const piece of preview.pieces) {
+    preview.pieces.forEach((piece, index) => {
       const rect = this.getAbartiEdgeSegmentRect(piece.segment);
       const fill = !piece.valid ? 0xef4444 : piece.funded ? 0x22c55e : 0xf59e0b;
       const stroke = !piece.valid ? 0xfca5a5 : piece.funded ? 0x86efac : 0xfcd34d;
       grid.fillStyle(fill, 0.42);
       grid.lineStyle(2, stroke, 0.95);
-      grid.fillRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
-      grid.strokeRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
-    }
+      const width = rect.right - rect.left;
+      const height = rect.bottom - rect.top;
+      if (frame && index === frame.gate) {
+        // Kapi: parcanin iki ucu dolu, ortasi (uzunlugun ucte biri) bos.
+        const horizontal = piece.segment.orientation === "horizontal";
+        const span = (horizontal ? width : height) * 0.33;
+        const halves = horizontal
+          ? [[rect.left, rect.top, span, height], [rect.right - span, rect.top, span, height]]
+          : [[rect.left, rect.top, width, span], [rect.left, rect.bottom - span, width, span]];
+        for (const [x, y, w, h] of halves) {
+          grid.fillRect(x, y, w, h);
+          grid.strokeRect(x, y, w, h);
+        }
+        return;
+      }
+      grid.fillRect(rect.left, rect.top, width, height);
+      grid.strokeRect(rect.left, rect.top, width, height);
+    });
 
     // Capa isareti cizginin gercek ilk parcasinda: hayalet baska yonde olabilir.
     this.wallLineStart = preview.pieces[0]?.center;
@@ -3318,23 +3387,25 @@ export class GameScene extends Phaser.Scene {
     let text: string;
     let warn = false;
     if (preview.validCount === 0) {
-      text = t("scene.line.none");
+      text = t(frame ? "scene.rect.none" : "scene.line.none");
       warn = true;
     } else if (placeable === 0) {
       text = t("scene.line.noGold");
       warn = true;
     } else if (placeable < preview.validCount) {
-      text = t("scene.line.costShort", { n: placeable, total: preview.validCount, cost: placeable * preview.unit });
+      text = t(frame ? "scene.rect.costShort" : "scene.line.costShort", { n: placeable, total: preview.validCount, cost: placeable * preview.unit });
       warn = true;
     } else {
-      text = t("scene.line.cost", { n: placeable, cost: placeable * preview.unit });
+      text = t(frame ? "scene.rect.cost" : "scene.line.cost", { n: placeable, cost: placeable * preview.unit });
     }
+    if (frame && frame.gate >= 0 && !warn) text = `${text} · ${t("scene.rect.gate")}`;
     const wpp = this.getWorldPerCssPx();
     const origin = getMapOrigin(this.selectedMapData);
     const arenaWidth = this.selectedMapData.cols * this.getMapCellSize();
     const x = Math.max(origin.x + 70 * wpp, Math.min(origin.x + arenaWidth - 70 * wpp, finger.x));
-    view.setLabel(text, x, finger.y - 22 * wpp, warn);
-    return preview;
+    // Cercevede etiket cercevenin ustunde: parmak karsi kosede, etiket cerceveyi ortmesin.
+    const top = frame ? Math.min(finger.y, ...preview.pieces.map((piece) => piece.center.y)) : finger.y;
+    view.setLabel(text, x, top - 22 * wpp, warn);
   }
 
   /** Bekleme doldu: hayaletin kenari cizginin basi olur. */
@@ -3381,6 +3452,176 @@ export class GameScene extends Phaser.Scene {
     const last = preview.placed[preview.placed.length - 1];
     if (last) this.queueWallHandles(last.segment);
     return true;
+  }
+
+  /** Capali birakis: capraz giden parmak cerceve (`wall:rect`), duz giden cizgi (`wall:line`). */
+  private sendWallGesture(anchor: { x: number; y: number }, finger: { x: number; y: number }) {
+    const rect = getWallRectFromGesture({ ...this.getWallLineGeometry(), anchor, finger });
+    return rect ? this.sendWallRect(rect) : this.sendWallLine(anchor, finger);
+  }
+
+  /**
+   * Cerceveyi sunucuya yollar (kosesinden kosesine ya da "Duvarla çevrele").
+   * Hicbir parca kurulamiyorsa istek gitmez ve neden soylenir. Cevre sunucuda
+   * ayni fonksiyonla (`getWallRectSegments`) cozuluyor; kapi parcasinin sirasi
+   * istemciden (oyuncunun kendi duvari, kapisi zaten bedelsiz acilip kapaniyor).
+   */
+  private sendWallRect(rect: { from: WallCorner; to: WallCorner; firstAxis: WallLineAxis }) {
+    const segments = getWallRectSegments(rect.from, rect.to, rect.firstAxis, this.getWallLineGeometry().board);
+    if (segments.length === 0) return false;
+    const preview = this.computeWallPiecesPreview(segments);
+    if (preview.validCount === 0) {
+      this.showNotice(t(preview.zoneBlocked === preview.pieces.length ? "scene.place.forbiddenZone" : "scene.rect.none"));
+      return false;
+    }
+    if (preview.placed.length === 0) {
+      this.showNotice(t("scene.line.noGold"));
+      return false;
+    }
+    const gate = this.pickWallRectGate({ ...rect, segments }, preview);
+    this.room?.send("wall:rect", {
+      definitionId: WALL_TOWER_ID,
+      c1: rect.from.col,
+      r1: rect.from.row,
+      c2: rect.to.col,
+      r2: rect.to.row,
+      axis: rect.firstAxis,
+      ...(gate >= 0 ? { gate } : {})
+    });
+    this.pendingWallRects.set(getWallRectKey(rect), performance.now() + WALL_RECT_PENDING_MS);
+    // Kapali cercevenin serbest ucu yok: uzatma tutamaci acilmiyor.
+    this.hideWallHandles();
+    return true;
+  }
+
+  /**
+   * Cercevenin kapisi (sira; yoksa -1). Duvar isciyi de durduruyor: kapali
+   * cerceve kuleye mermi tasiyan isciyi disarida, ussun iscisini iceride
+   * birakirdi. Kurulacak parcalardan isciye en yakin olani kapi oluyor;
+   * cevredeki kendi duvarlarindan biri zaten kapiysa yeni kapi yok.
+   */
+  private pickWallRectGate(rect: { from: WallCorner; to: WallCorner; segments: EdgeSegment[] }, preview: ReturnType<GameScene["computeWallPiecesPreview"]>) {
+    const key = (segment: EdgeSegment) => `${segment.orientation}:${segment.col}:${segment.row}`;
+    const perimeter = new Set(rect.segments.map(key));
+    for (const tower of this.towerSnapshots.values()) {
+      if (tower.definitionId !== WALL_TOWER_ID || tower.ownerId !== this.localSessionId || tower.gate !== true) continue;
+      if (tower.hp !== undefined && tower.hp <= 0) continue;
+      const [edge] = this.getAbartiEdgeSegments(tower.x, tower.y, tower.orientation ?? "horizontal", 1);
+      if (edge && perimeter.has(key(edge))) return -1;
+    }
+    return pickWallGateIndex(
+      preview.pieces.map((piece) => piece.center),
+      preview.pieces.map((piece) => piece.funded),
+      this.getWallGateTarget(rect)
+    );
+  }
+
+  /**
+   * Kapinin bakacagi yer: cerceve ussu icine almiyorsa us (isciler oradan
+   * geliyor), aliyorsa usse en yakin kaynak dugumu (isciler oraya gidiyor).
+   * Us yoksa arenanin ortasi.
+   */
+  private getWallGateTarget(rect: { from: WallCorner; to: WallCorner }) {
+    const geometry = this.getWallLineGeometry();
+    const { gridSize, origin, board } = geometry;
+    const arenaCentre = { x: origin.x + (board.cols * gridSize) / 2, y: origin.y + (board.rows * gridSize) / 2 };
+    const base = this.getLocalBase();
+    if (!base || base.destroyed) return arenaCentre;
+    const centre = getBaseCenter(base, gridSize, origin);
+    const left = Math.min(rect.from.col, rect.to.col) * gridSize + origin.x;
+    const right = Math.max(rect.from.col, rect.to.col) * gridSize + origin.x;
+    const top = Math.min(rect.from.row, rect.to.row) * gridSize + origin.y;
+    const bottom = Math.max(rect.from.row, rect.to.row) * gridSize + origin.y;
+    const enclosesBase = centre.x > left && centre.x < right && centre.y > top && centre.y < bottom;
+    if (!enclosesBase) return centre;
+    let nearest: { x: number; y: number } | undefined;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+    for (const sprite of this.resourceSprites.values()) {
+      if (!sprite.active) continue;
+      const inside = sprite.x > left && sprite.x < right && sprite.y > top && sprite.y < bottom;
+      if (inside) continue;
+      const distance = Math.hypot(sprite.x - centre.x, sprite.y - centre.y);
+      if (distance < nearestDistance) {
+        nearest = { x: sprite.x, y: sprite.y };
+        nearestDistance = distance;
+      }
+    }
+    return nearest ?? centre;
+  }
+
+  /** Secili kulenin cevresindeki cerceve (kendi, kare kaplayan yapi); yoksa `undefined`. */
+  private getSelectedTowerSurroundRect() {
+    const tower = this.selectedPlacedTowerId ? this.towerSnapshots.get(this.selectedPlacedTowerId) : undefined;
+    if (!tower || tower.ownerId !== this.localSessionId || (tower.hp !== undefined && tower.hp <= 0)) return undefined;
+    if (this.isEdgePlacedDefinition(tower.definitionId)) return undefined;
+    const cells = this.getTowerFootprintCells(tower.x, tower.y, tower.definitionId);
+    return getWallRectAround(cells, this.getWallLineGeometry().board);
+  }
+
+  /** Yerel oyuncunun ayakta ussunun cevresindeki cerceve. */
+  private getLocalBaseSurroundRect() {
+    const base = this.getLocalBase();
+    if (!base || base.destroyed) return undefined;
+    const cells: Array<{ col: number; row: number }> = [];
+    for (let row = 0; row < BASE_SIZE_CELLS; row += 1) {
+      for (let col = 0; col < BASE_SIZE_CELLS; col += 1) cells.push({ col: base.col + col, row: base.row + row });
+    }
+    return getWallRectAround(cells, this.getWallLineGeometry().board);
+  }
+
+  /** Cevrele dugmesi acik mi: bedelli kanal (yaratici modda yok), elenmemis, mac bitmemis. */
+  private canSurroundWithWalls() {
+    return Boolean(this.room) && !this.creativeMode && !this.localEliminated && !this.matchResultShown;
+  }
+
+  private surroundSelectedTower() {
+    const rect = this.getSelectedTowerSurroundRect();
+    if (!rect || !this.canSurroundWithWalls()) return;
+    this.feedback?.unlockAudio();
+    this.sendWallRect({ ...rect, firstAxis: "horizontal" });
+  }
+
+  private surroundLocalBase() {
+    const rect = this.getLocalBaseSurroundRect();
+    if (!rect || !this.canSurroundWithWalls()) return;
+    this.feedback?.unlockAudio();
+    this.sendWallRect({ ...rect, firstAxis: "horizontal" });
+  }
+
+  /**
+   * "Duvarla çevrele" dugmesinin durumu: bedel cercevenin bos ve gecerli
+   * parcalarinin toplami (sunucu ayni kurali yeniden soruyor). Altin hepsine
+   * yetmiyorsa dugme kapali; yollanan cerceve orulurken "Örülüyor…". Kurulacak
+   * parca kalmadiysa: her kenarda duvar varsa "Çevrili", yoksa "Çevrilemez".
+   */
+  private getSurroundButtonState(rect: { from: WallCorner; to: WallCorner } | undefined, labelKey: "scene.surround.tower" | "scene.surround.base") {
+    if (!rect || !this.canSurroundWithWalls()) return undefined;
+    const segments = getWallRectSegments(rect.from, rect.to, "horizontal", this.getWallLineGeometry().board);
+    if (segments.length === 0) return undefined;
+    const preview = this.computeWallPiecesPreview(segments);
+    const pendingKey = getWallRectKey(rect);
+    if (preview.validCount === 0) {
+      this.pendingWallRects.delete(pendingKey);
+      const walled = this.getStandingWallEdgeKeys();
+      const closed = segments.every((segment) => walled.has(`${segment.orientation}:${segment.col}:${segment.row}`));
+      return { label: t(closed ? "scene.surround.done" : "scene.surround.blocked"), enabled: false, done: true };
+    }
+    const pendingUntil = this.pendingWallRects.get(pendingKey);
+    if (pendingUntil !== undefined && pendingUntil > performance.now()) return { label: t("scene.surround.pending"), enabled: false, done: false };
+    if (pendingUntil !== undefined) this.pendingWallRects.delete(pendingKey);
+    const cost = preview.validCount * preview.unit;
+    return { label: t(labelKey, { cost }), enabled: preview.placed.length === preview.validCount, done: false };
+  }
+
+  /** Ayakta duvarlarin kenarlari (kimin oldugu fark etmez), `orientation:col:row`. */
+  private getStandingWallEdgeKeys() {
+    const keys = new Set<string>();
+    for (const tower of this.towerSnapshots.values()) {
+      if (tower.definitionId !== WALL_TOWER_ID || (tower.hp !== undefined && tower.hp <= 0)) continue;
+      const [edge] = this.getAbartiEdgeSegments(tower.x, tower.y, tower.orientation ?? "horizontal", 1);
+      if (edge) keys.add(`${edge.orientation}:${edge.col}:${edge.row}`);
+    }
+    return keys;
   }
 
   // ---- Uzatma tutamaclari
@@ -3453,7 +3694,7 @@ export class GameScene extends Phaser.Scene {
         gesture.dwell = advanceWallDwell(gesture.dwell, gesture.client.x, gesture.client.y, now);
         if (gesture.dwell.locked) {
           this.lockWallAnchor(gesture);
-          if (gesture.anchor) this.renderWallLinePreview(gesture.anchor, gesture.finger);
+          if (gesture.anchor) this.renderWallGesturePreview(gesture.anchor, gesture.finger);
         } else {
           const progress = getWallDwellProgress(gesture.dwell, now);
           const ghost = this.placementGhost;
@@ -3657,8 +3898,8 @@ export class GameScene extends Phaser.Scene {
         if (gesture.dwell.locked) this.lockWallAnchor(gesture);
       }
       if (gesture.anchor) {
-        // Capadan sonra tek hayalet yok, cizgi var.
-        this.renderWallLinePreview(gesture.anchor, previewPoint);
+        // Capadan sonra tek hayalet yok: cizgi ya da (capraz) cerceve var.
+        this.renderWallGesturePreview(gesture.anchor, previewPoint);
         return;
       }
     }
@@ -3714,10 +3955,10 @@ export class GameScene extends Phaser.Scene {
     const canPlace = this.canPlaceTowerPreview(cell.x, cell.y);
     const lineAnchor = this.wallGesture?.anchor;
     if (lineAnchor) {
-      // Capa atilmis: birakis tek duvar degil cizgi. Capaya donen parmak tek parca birakir.
+      // Capa atilmis: birakis tek duvar degil cizgi ya da cerceve. Capaya donen parmak tek parca birakir.
       if (this.room) {
         this.feedback?.unlockAudio();
-        this.sendWallLine(lineAnchor, previewPoint);
+        this.sendWallGesture(lineAnchor, previewPoint);
       }
     } else if (this.room && canPlace) {
       // Inisin tok sesi onay donunce caliyor; birakis bir kullanici hareketi,
@@ -4154,6 +4395,14 @@ export class GameScene extends Phaser.Scene {
         if (this.selectedPlacedTowerId) {
           this.room?.send("toggleWallGate", { towerId: this.selectedPlacedTowerId });
         }
+        break;
+      case "surroundTower":
+        // Kule panelindeki "Duvarla çevrele": ayak izinin cevresi tek cerceve.
+        this.surroundSelectedTower();
+        break;
+      case "surroundBase":
+        // Kurulum kutusundaki "Üssü çevrele".
+        this.surroundLocalBase();
         break;
       case "toggleWorkerBanMode":
         this.workerBanMode = !this.workerBanMode;
@@ -9951,6 +10200,12 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       baseMovable: forecastVisible && this.canMoveLocalBase(snapshot),
       airWarning
     };
+    // "Üssü çevrele": her kurulumda, "Üssü taşı" ile ayni satirda; us zaten
+    // cevriliyse satir bos kalmasin diye gizli. Yama degerleri tek tek
+    // karsilastiriliyor: nesne degil, metin ve bayrak.
+    const baseSurround = forecastVisible ? this.getSurroundButtonState(this.getLocalBaseSurroundRect(), "scene.surround.base") : undefined;
+    hudPatch.baseSurroundLabel = baseSurround && !baseSurround.done ? baseSurround.label : undefined;
+    hudPatch.baseSurroundEnabled = baseSurround?.enabled ?? false;
     if (active) {
       const readyCount = snapshot.setupReadyPlayerIds?.length ?? 0;
       // Elenen oyuncu beklenmiyor: sayac ayakta kalanlardan.
@@ -15216,6 +15471,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         enabled: canSell
       },
       repair: repairState,
+      // "Duvarla çevrele": kulenin ayak izinin cevresi tek cerceve, bir parcasi kapi.
+      surround: this.getSurroundButtonState(this.getSelectedTowerSurroundRect(), "scene.surround.tower"),
       performance: this.getPerformanceControlState(selectedTower),
       selectedTowerId: this.selectedPlacedTowerId,
       defenseSummaryAvailable: Boolean(this.latestDefenseSummary),

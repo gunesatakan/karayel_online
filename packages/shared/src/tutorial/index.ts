@@ -37,6 +37,7 @@ export type TutorialActionId =
 export const TUTORIAL_TRACKED_MESSAGES: Readonly<Record<string, TutorialActionId>> = {
   placeTower: "build",
   "wall:line": "build",
+  "wall:rect": "build",
   upgradeTower: "upgrade",
   "tower:targeting": "settings",
   setTowerPerformance: "settings",

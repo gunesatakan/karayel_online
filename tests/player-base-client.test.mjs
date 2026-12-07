@@ -377,7 +377,8 @@ test("HUD: yon satiri, Üssü taşı, kendi ussunun cani; elenen oyuncuda cekmec
   assert.deepEqual(ui.parseForecastEdges(""), []);
   const hud = read("apps/web/src/game-control-ui.ts");
   assert.match(hud, /<p class="game-hud__forecast-edges" data-hud-forecast-edges hidden><\/p>/);
-  assert.match(hud, /<p class="game-hud__forecast-base" data-hud-forecast-base hidden><button type="button" data-hud="move-base"><\/button><\/p>/);
+  // Ayni satirda "Üssü çevrele" de var (tests/wall-rect.test.mjs).
+  assert.match(hud, /<p class="game-hud__forecast-base" data-hud-forecast-base hidden><button type="button" data-hud="move-base"><\/button><button type="button" data-hud="surround-base" hidden><\/button><\/p>/);
   assert.match(hud, /if \(action === "move-base"\) dispatch\("moveBase"\);/);
   assert.match(hud, /root\.style\.setProperty\("--hud-forecast-drop", drop\)/);
   assert.match(hud, /makeLaunchButton\(t\("controls\.launch\.towers"\), "towers", eliminated\)/);

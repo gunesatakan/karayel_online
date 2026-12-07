@@ -261,7 +261,9 @@ import {
   isWallDefinition,
   WALL_TOWER_ID,
   WALL_LINE_SERVER_MAX_PIECES,
+  WALL_RECT_SERVER_MAX_PIECES,
   getWallLine,
+  getWallRectSegments,
   getWallSegmentCenter,
   WALL_EDGE_LENGTH,
   validateEdgePlacement,
@@ -1447,7 +1449,7 @@ type UseUltimateMessage = {
  * Onar" rotasinin duraklari da bu bicimde: `towerId` onarilacak yapi,
  * `standoffCells` o yapinin boyuna gore durus mesafesi.
  */
-type OperatorBodyWallSegment = { x: number; y: number; cost: number; towerId?: string; standoffCells?: number };
+type OperatorBodyWallSegment = { x: number; y: number; cost: number; towerId?: string; standoffCells?: number; gate?: boolean };
 
 /**
  * Bedenin kuyrugundaki is. `x`/`y` isin yeri (kare, yapi, dusman, sutun);
@@ -1473,6 +1475,10 @@ type OperatorBodyTask = {
   segments?: OperatorBodyWallSegment[];
   segmentIndex?: number;
   wallStats?: { requested: number; placed: number; skippedZone: number; skippedBlocked: number; skippedGold: number };
+  /** Bu isle kurulan duvar parcalari (kapi kurulamazsa en yakini kapi olur). */
+  wallPlaced?: Array<{ x: number; y: number }>;
+  /** Varista kurulamayan kapi parcasi. */
+  wallGateLost?: { x: number; y: number };
   /** "Tumunu Onar": rotada simdiye kadar onarilanlar (ozet tek toast). */
   repairStats?: { count: number; cost: number; towerIds: string[] };
   towerIdsBefore?: Set<string>;
@@ -2481,8 +2487,23 @@ type PlaceTowerOptions = {
   setupSession?: number;
   /** Dogrulanan kurulumun yeri, bedeli ve boyu (yaziliyor). */
   out?: { x?: number; y?: number; cost?: number; span?: number; slot?: boolean };
+  /** Duvar kapi olarak kuruluyor (cercevenin kapisi; isci gecer, dusman gecmez). */
+  gate?: boolean;
 };
 type WallLineMessage = { definitionId?: string; x1?: number; y1?: number; x2?: number; y2?: number; axis?: string };
+/**
+ * Cerceve: (c1,r1) capa kosesi, (c2,r2) karsi kose (izgara kosesi, tamsayi);
+ * `axis` dolasin ilk ekseni (capa kenarinin yonu), `gate` kapi olacak parcanin
+ * sirasi (dolas sirasinda).
+ */
+type WallRectMessage = { definitionId?: string; c1?: number; r1?: number; c2?: number; r2?: number; axis?: string; gate?: number };
+/** Cizgi ya da cercevenin cozulmus parcalari (kurulum sirasinda). */
+type WallPieces = { definition: TowerDefinition; points: Array<{ x: number; y: number; gate?: boolean }> };
+
+/** Duvar parcasinin anahtari: merkez yarim kare katlarinda (kenar merkezi). */
+function getWallPointKey(point: { x: number; y: number }) {
+  return `${Math.round(point.x * 2)}:${Math.round(point.y * 2)}`;
+}
 type CreativeTowerMessage = { definitionId?: string; x?: number; y?: number; orientation?: TowerOrientation };
 type CreativeLevelMessage = { towerId?: string; level?: number };
 type CreativeCardMessage = { cardId?: string; towerId?: string; on?: boolean };
@@ -2556,6 +2577,10 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   // Tek mesaj en fazla WALL_LINE_SERVER_MAX_PIECES parca kurar; kova tekli
   // yerlestirmeden dar: bir cizgi onlarca tekli mesajin yerine geciyor.
   "wall:line": { phase: "match", fields: { definitionId: "string", x1: "number", y1: "number", x2: "number", y2: "number", axis: "string" }, rate: { burst: 6, perSecond: 3 } },
+  // Cerceve (kosesinden kosesine ya da "Duvarla çevrele"): iki izgara kosesi,
+  // dolasin ilk ekseni ve kapi parcasi. Tek mesaj en fazla
+  // WALL_RECT_SERVER_MAX_PIECES parca; kova cizgininkiyle ayni.
+  "wall:rect": { phase: "match", fields: { definitionId: "string", c1: "number", r1: "number", c2: "number", r2: "number", axis: "string", gate: "number" }, rate: { burst: 6, perSecond: 3 } },
   upgradeTower: { phase: "match", fields: { towerId: "string" } },
   sellTower: { phase: "match", fields: { towerId: "string" } },
   equipShopItem: { phase: "match", fields: { itemId: "string", towerId: "string" } },
@@ -4239,6 +4264,10 @@ export class MatchRoom extends Room<MatchState> {
 
     this.onMessage("wall:line", (client, message: WallLineMessage) => {
       this.commandWallLine(client, message);
+    });
+
+    this.onMessage("wall:rect", (client, message: WallRectMessage) => {
+      this.commandWallRect(client, message);
     });
 
     this.onMessage("upgradeTower", (client, message: UpgradeTowerMessage) => {
@@ -17126,7 +17155,8 @@ export class MatchRoom extends Room<MatchState> {
       standby: false,
       wakeReadyAt: 0,
       ammoLogisticsEnabled: true,
-      gate: false,
+      // Cercevenin kapisi kapi olarak kuruluyor; tekli duvar ve cizgi hep kapali.
+      gate: options.gate === true && isWallDefinition(definition),
       repairedUntil: 0,
       repairPerformanceWave: 0,
       temperature: 0,
@@ -17229,17 +17259,70 @@ export class MatchRoom extends Room<MatchState> {
   private placeWallLine(client: Client, message: WallLineMessage) {
     const player = this.state.players.get(client.sessionId);
     const line = player ? this.resolveWallLine(player, message) : undefined;
-    if (!line) return;
+    if (line) this.placeWallPieces(client, line);
+  }
 
-    const stats = { requested: line.points.length, placed: 0, skippedZone: 0, skippedBlocked: 0, skippedGold: 0 };
-    for (const center of line.points) {
-      const result = this.placeTower(client, { definitionId: line.definition.id, x: center.x, y: center.y }, { quiet: true });
-      if (result === "placed") stats.placed += 1;
-      else if (result === "gold") stats.skippedGold += 1;
+  /** `wall:rect`: cerceve, cizgiyle ayni kuralla (bedensiz oyuncu; `commandWallRect`). */
+  private placeWallRect(client: Client, message: WallRectMessage) {
+    const player = this.state.players.get(client.sessionId);
+    const rect = player ? this.resolveWallRect(player, message) : undefined;
+    if (rect) this.placeWallPieces(client, rect);
+  }
+
+  /** Cizgi ve cercevenin ortak kurulumu: parcalar sirayla, her biri tekli `placeTower`dan. */
+  private placeWallPieces(client: Client, pieces: WallPieces) {
+    const stats = { requested: pieces.points.length, placed: 0, skippedZone: 0, skippedBlocked: 0, skippedGold: 0 };
+    const placed: Array<{ x: number; y: number }> = [];
+    let gateLost: { x: number; y: number } | undefined;
+    for (const center of pieces.points) {
+      const result = this.placeTower(client, { definitionId: pieces.definition.id, x: center.x, y: center.y }, { quiet: true, gate: center.gate === true });
+      if (result === "placed") {
+        stats.placed += 1;
+        placed.push(center);
+        continue;
+      }
+      if (center.gate) gateLost = center;
+      if (result === "gold") stats.skippedGold += 1;
       else if (result === "zone") stats.skippedZone += 1;
       else stats.skippedBlocked += 1;
     }
+    if (gateLost) this.moveWallGateToNearest(client.sessionId, gateLost, placed);
     this.sendWallLineResult(client, stats);
+  }
+
+  /**
+   * Cercevenin kapi parcasi kurulamadiysa (kenar bu arada doldu, altin
+   * yetmedi) kapi kurulan parcalardan ona en yakinina geciyor: kapali cerceve
+   * kuleye mermi tasiyan isciyi disarida, ussun iscisini iceride birakmasin.
+   */
+  private moveWallGateToNearest(ownerId: string, gate: { x: number; y: number }, placed: ReadonlyArray<{ x: number; y: number }>) {
+    let best: { x: number; y: number } | undefined;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const point of placed) {
+      const distance = Math.hypot(point.x - gate.x, point.y - gate.y);
+      if (distance < bestDistance) {
+        best = point;
+        bestDistance = distance;
+      }
+    }
+    if (!best) return;
+    for (const tower of this.towers.values()) {
+      if (tower.ownerId !== ownerId || !isWallDefinition(tower.definition) || tower.hp <= 0) continue;
+      if (Math.abs(tower.x - best.x) < 0.5 && Math.abs(tower.y - best.y) < 0.5) {
+        tower.gate = true;
+        return;
+      }
+    }
+  }
+
+  /** Bedenin kuyrugunda bekleyen (henuz orulmemis) duvar parcalarinin anahtarlari. */
+  private getQueuedWallKeys(body: OperatorBodyModel) {
+    const keys = new Set<string>();
+    for (const task of body.tasks) {
+      if (task.kind !== "wall" || !task.segments) continue;
+      for (let index = task.segmentIndex ?? 0; index < task.segments.length; index += 1) keys.add(getWallPointKey(task.segments[index]));
+    }
+    return keys;
   }
 
   // ------------------------------------------------------------------
@@ -17370,22 +17453,56 @@ export class MatchRoom extends Room<MatchState> {
     const player = this.state.players.get(client.sessionId);
     const line = player ? this.resolveWallLine(player, message) : undefined;
     if (!player || !line) return;
+    this.queueWallPieces(client, body, player, line, message);
+  }
+
+  /** `wall:rect` kapisi: cizgiyle ayni; beden cerceveyi dolasarak oruyor. */
+  private commandWallRect(client: Client, message: WallRectMessage) {
+    const body = this.getCommandBody(client);
+    if (!body) {
+      this.placeWallRect(client, message);
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    const rect = player ? this.resolveWallRect(player, message) : undefined;
+    if (!player || !rect) return;
+    this.queueWallPieces(client, body, player, rect, message);
+  }
+
+  /** Bedenli oyuncu: parcalar komut aninda dogrulanip bedelleri ayriliyor, beden sirayla oruyor. */
+  private queueWallPieces(client: Client, body: OperatorBodyModel, player: Player, pieces: WallPieces, message: WallLineMessage | WallRectMessage) {
+    // Kuyrukta bekleyen parca ikinci kez ayrilmiyor: beden "Duvarla çevrele"yi
+    // orerken dugmeye yeniden basmak ayni bedeli ikinci kez kilitliyordu.
+    const queued = this.getQueuedWallKeys(body);
+    const fresh = pieces.points.filter((point) => !queued.has(getWallPointKey(point)));
+    // Hepsi zaten kuyrukta: ayni komutun tekrari, sessizce yok sayiliyor.
+    if (fresh.length === 0) return;
     if (this.isOperatorBodyQueueFull(client, body)) return;
     const segments: OperatorBodyWallSegment[] = [];
-    const stats = { requested: line.points.length, placed: 0, skippedZone: 0, skippedBlocked: 0, skippedGold: 0 };
+    const stats = { requested: fresh.length, placed: 0, skippedZone: 0, skippedBlocked: 0, skippedGold: 0 };
     let reserved = 0;
-    for (const point of line.points) {
+    let gateLost: { x: number; y: number } | undefined;
+    for (const point of fresh) {
       const out: NonNullable<PlaceTowerOptions["out"]> = {};
-      const result = this.placeTower(client, { definitionId: line.definition.id, x: point.x, y: point.y }, { quiet: true, validateOnly: true, out });
+      const result = this.placeTower(client, { definitionId: pieces.definition.id, x: point.x, y: point.y }, { quiet: true, validateOnly: true, out });
       if (result === "placed") {
         const cost = out.cost ?? 0;
         // Ayirma hemen: sonraki parcanin altin denetimi kalan altini gorsun.
         player.gold -= cost;
         reserved += cost;
-        segments.push({ x: point.x, y: point.y, cost });
-      } else if (result === "gold") stats.skippedGold += 1;
+        segments.push({ x: point.x, y: point.y, cost, ...(point.gate ? { gate: true } : {}) });
+        continue;
+      }
+      if (point.gate) gateLost = point;
+      if (result === "gold") stats.skippedGold += 1;
       else if (result === "zone") stats.skippedZone += 1;
       else stats.skippedBlocked += 1;
+    }
+    // Kapi parcasi komut aninda kurulamiyorsa kapi ayrilan parcalardan ona en yakinina.
+    if (gateLost && segments.length > 0 && !segments.some((segment) => segment.gate)) {
+      const lost = gateLost;
+      const nearest = segments.reduce((best, segment) => Math.hypot(segment.x - lost.x, segment.y - lost.y) < Math.hypot(best.x - lost.x, best.y - lost.y) ? segment : best);
+      nearest.gate = true;
     }
     if (segments.length === 0) {
       this.sendWallLineResult(client, stats);
@@ -17745,14 +17862,21 @@ export class MatchRoom extends Room<MatchState> {
     if (segment) {
       player.gold += segment.cost;
       task.reservedGold = Math.max(0, task.reservedGold - segment.cost);
-      const result = this.placeTower(client, { definitionId: WALL_TOWER_ID, x: segment.x, y: segment.y }, { quiet: true, setupSession: task.setupSession });
-      if (result === "placed") stats.placed += 1;
-      else if (result === "gold") stats.skippedGold += 1;
-      else if (result === "zone") stats.skippedZone += 1;
-      else stats.skippedBlocked += 1;
+      const result = this.placeTower(client, { definitionId: WALL_TOWER_ID, x: segment.x, y: segment.y }, { quiet: true, setupSession: task.setupSession, gate: segment.gate === true });
+      if (result === "placed") {
+        stats.placed += 1;
+        (task.wallPlaced ??= []).push({ x: segment.x, y: segment.y });
+      } else {
+        // Kapi parcasi varista kurulamadi (kenar bu arada doldu): is bitince kapi en yakin parcaya.
+        if (segment.gate) task.wallGateLost = { x: segment.x, y: segment.y };
+        if (result === "gold") stats.skippedGold += 1;
+        else if (result === "zone") stats.skippedZone += 1;
+        else stats.skippedBlocked += 1;
+      }
     }
     task.segmentIndex = index + 1;
     if (task.segmentIndex < segments.length) return false;
+    if (task.wallGateLost) this.moveWallGateToNearest(client.sessionId, task.wallGateLost, task.wallPlaced ?? []);
     this.sendWallLineResult(client, stats);
     if (task.towerIdsBefore && stats.placed > 0) this.reportBodyTutorialProgress(client, "build", task.towerIdsBefore);
     return true;
@@ -18145,6 +18269,35 @@ export class MatchRoom extends Room<MatchState> {
       axis: message.axis === "horizontal" || message.axis === "vertical" ? message.axis : undefined
     });
     return { definition, points: line.segments.map((segment) => getWallSegmentCenter(segment, { gridSize, origin })) };
+  }
+
+  /**
+   * `wall:rect`in kenarlari: iki tamsayi izgara kosesi, dolasin ilk ekseni ve
+   * kapi parcasi. Cevre `getWallRectSegments` ile (istemcinin onizlemesiyle
+   * ayni fonksiyon); tahta disi kose, sifir genislik ya da sinirdan uzun
+   * cevre reddediliyor. Kapi sirasi bozuksa cerceve kapisiz.
+   */
+  private resolveWallRect(player: Player, message: WallRectMessage): WallPieces | undefined {
+    if (!this.gameStarted) return undefined;
+    if (message.definitionId !== undefined && typeof message.definitionId !== "string") return undefined;
+    const definitionId = message.definitionId ?? WALL_TOWER_ID;
+    const corners = [message.c1, message.r1, message.c2, message.r2];
+    if (!corners.every((value) => Number.isInteger(value))) return undefined;
+    const definition = this.findTowerDefinition(player.characterId, definitionId);
+    if (!definition || definition.id !== WALL_TOWER_ID) return undefined;
+
+    const board = { cols: this.activeMap.cols, rows: this.activeMap.rows };
+    const firstAxis = message.axis === "vertical" ? "vertical" : "horizontal";
+    const segments = getWallRectSegments({ col: message.c1!, row: message.r1! }, { col: message.c2!, row: message.r2! }, firstAxis, board);
+    if (segments.length === 0 || segments.length > WALL_RECT_SERVER_MAX_PIECES) return undefined;
+    const gate = message.gate;
+    const gateIndex = Number.isInteger(gate) && gate! >= 0 && gate! < segments.length ? gate! : -1;
+    const gridSize = getMapGridSize(this.activeMap);
+    const origin = getMapOrigin(this.activeMap);
+    return {
+      definition,
+      points: segments.map((segment, index) => ({ ...getWallSegmentCenter(segment, { gridSize, origin }), ...(index === gateIndex ? { gate: true } : {}) }))
+    };
   }
 
   /** Duvar cizgisinin ozeti; hicbir parca kurulamadiysa red notu da. */

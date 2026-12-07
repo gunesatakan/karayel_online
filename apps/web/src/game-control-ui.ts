@@ -232,6 +232,8 @@ type ControlState = {
   sell?: { label: string; enabled: boolean };
   /** Hasarli yapiyi onarma; yikilan yapi onarilamaz, yeniden insa edilir. */
   repair?: { label: string; enabled: boolean };
+  /** "Duvarla çevrele": kulenin cevresi tek cerceve (bir parcasi kapi); kendi, kare kaplayan yapida. */
+  surround?: { label: string; enabled: boolean };
   /** Performans kolu; kaynak binalarinda yok. Deger yuzde. */
   performance?: { percent: number; canEdit: boolean };
   /** Kapi yalnizca duvarda cikar: gecisi olmayan yapida kapi da yok. */
@@ -1781,6 +1783,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     if (state.repair) {
       actions.push(makeActionButton(state.repair.label, "game-controls__action--repair", state.repair.enabled, () => dispatch({ action: "repairStructure" })));
     }
+    if (state.surround) {
+      actions.push(makeActionButton(state.surround.label, "game-controls__action--surround", state.surround.enabled, () => dispatch({ action: "surroundTower" })));
+    }
     if (state.sell) {
       actions.push(makeActionButton(state.sell.label, "game-controls__action--sell", state.sell.enabled, () => dispatch({ action: "sellTower" })));
     }
@@ -2491,6 +2496,9 @@ export type HudState = {
   forecastNewEdges?: string;
   /** Us ilk dalgaya kadar tasinabilir: kutunun son satirinda "Üssü taşı". */
   baseMovable?: boolean;
+  /** "Üssü çevrele" (her kurulumda, ayni satirda): etiket bedelle; yoksa dugme gizli. */
+  baseSurroundLabel?: string;
+  baseSurroundEnabled?: boolean;
   /** Siradaki dalgada ucan var ve oyuncunun hicbir kulesi havayi vuramiyor. */
   airWarning: boolean;
   /**
@@ -2570,7 +2578,7 @@ export function setupGameHudUi(game: Phaser.Game) {
       <p class="game-hud__forecast-pattern" data-hud-forecast-pattern hidden><b data-hud-forecast-pattern-name></b><span data-hud-forecast-pattern-hint></span></p>
       <p class="game-hud__forecast-edges" data-hud-forecast-edges hidden></p>
       <p class="game-hud__forecast-warning" data-hud-forecast-warning hidden></p>
-      <p class="game-hud__forecast-base" data-hud-forecast-base hidden><button type="button" data-hud="move-base"></button></p>
+      <p class="game-hud__forecast-base" data-hud-forecast-base hidden><button type="button" data-hud="move-base"></button><button type="button" data-hud="surround-base" hidden></button></p>
     </div>
     <div class="game-hud__atlas" data-hud-atlas role="img" hidden><span class="game-hud__atlas-level" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>ATLAS</b></div>
     <div data-hud-popups></div>
@@ -2605,7 +2613,8 @@ export function setupGameHudUi(game: Phaser.Game) {
   const forecastPatternHintNode = root.querySelector<HTMLElement>("[data-hud-forecast-pattern-hint]")!;
   const forecastEdgesNode = root.querySelector<HTMLElement>("[data-hud-forecast-edges]")!;
   const forecastBaseNode = root.querySelector<HTMLElement>("[data-hud-forecast-base]")!;
-  const moveBaseButton = forecastBaseNode.querySelector<HTMLButtonElement>("button")!;
+  const moveBaseButton = forecastBaseNode.querySelector<HTMLButtonElement>('[data-hud="move-base"]')!;
+  const surroundBaseButton = forecastBaseNode.querySelector<HTMLButtonElement>('[data-hud="surround-base"]')!;
   const stripDynamicNode = root.querySelector<HTMLElement>("[data-hud-strip-dynamic]")!;
   const xpChipNode = root.querySelector<HTMLElement>("[data-hud-xp]")!;
   const xpValueNode = root.querySelector<HTMLElement>("[data-hud-xp-value]")!;
@@ -2768,13 +2777,21 @@ export function setupGameHudUi(game: Phaser.Game) {
       }).join(", ");
       setText(forecastEdgesNode, t("hud.forecast.edges", { list }));
     }
-    // "Üssü taşı": ilk dalgaya kadar; kutunun tek dokunulabilir yeri.
-    setHidden(forecastBaseNode, !next.baseMovable);
+    // "Üssü taşı" (ilk dalgaya kadar) ve "Üssü çevrele" (her kurulumda):
+    // kutunun dokunulabilir satiri.
+    const baseRow = Boolean(next.baseMovable) || Boolean(next.baseSurroundLabel);
+    setHidden(forecastBaseNode, !baseRow);
+    setHidden(moveBaseButton, !next.baseMovable);
+    setHidden(surroundBaseButton, !next.baseSurroundLabel);
+    if (next.baseSurroundLabel) {
+      setText(surroundBaseButton, next.baseSurroundLabel);
+      surroundBaseButton.disabled = !next.baseSurroundEnabled;
+    }
     // Kutunun altina inen toast'lar ve ATLAS gostergesi kutunun boyu kadar
     // asagida (CSS `--hud-forecast-drop`): tek satir ~26 px, her ek satir ~16,
     // dugme satiri ~28; ustune 12 px pay.
     const lines = (pattern ? 1 : 0) + (next.airWarning ? 1 : 0) + (edges.length > 0 ? 1 : 0);
-    const drop = `${38 + lines * 16 + (next.baseMovable ? 28 : 0)}px`;
+    const drop = `${38 + lines * 16 + (baseRow ? 28 : 0)}px`;
     if (root.style.getPropertyValue("--hud-forecast-drop") !== drop) root.style.setProperty("--hud-forecast-drop", drop);
   };
 
@@ -2783,6 +2800,7 @@ export function setupGameHudUi(game: Phaser.Game) {
     const action = element.dataset.hud;
     if (action === "continue") dispatch("continueWave");
     if (action === "move-base") dispatch("moveBase");
+    if (action === "surround-base") dispatch("surroundBase");
     if (action === "perf") dispatch("togglePerfHud");
     if (action === "menu") dispatch("toggleAudioHud");
     if (action === "stats") dispatch("toggleStatsHud");

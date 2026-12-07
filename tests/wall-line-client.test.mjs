@@ -57,7 +57,12 @@ test("hareket olayi beklemeyi ilerletir, capa atilinca onizleme cizgiye gecer ve
   assert.ok(gesture > 0 && ghost > gesture, "jest kontrolu tek hayalet guncellemesinden once degil");
   assert.match(move, /advanceWallDwell\(gesture\.dwell, gesture\.client\.x, gesture\.client\.y, performance\.now\(\)\)/);
   assert.match(move, /if \(gesture\.dwell\.locked\) this\.lockWallAnchor\(gesture\);/);
-  assert.match(move, /this\.renderWallLinePreview\(gesture\.anchor, previewPoint\);\n\s+return;/);
+  assert.match(move, /this\.renderWallGesturePreview\(gesture\.anchor, previewPoint\);\n\s+return;/);
+  // Capraz giden parmak cerceve, duz giden cizgi: karar paylasilan fonksiyonda.
+  const gesturePreview = method("renderWallGesturePreview");
+  assert.match(gesturePreview, /getWallRectFromGesture\(\{ \.\.\.this\.getWallLineGeometry\(\), anchor, finger \}\)/);
+  assert.match(gesturePreview, /rect \? this\.renderWallRectPreview\(rect, finger\) : this\.renderWallLinePreview\(anchor, finger\)/);
+  assert.match(method("tickWallLine"), /if \(gesture\.anchor\) this\.renderWallGesturePreview\(gesture\.anchor, gesture\.finger\);/);
 });
 
 test("kare dongusu parmak kipirdamasa da beklemeyi ilerletir; halka, capa isareti", () => {
@@ -78,23 +83,29 @@ test("kilitlenme titrer (ayar varsa), hayaleti saklar, capayi hayaletin kenarind
 });
 
 test("cizgi onizlemesi: gecerli yesil, gecersiz kirmizi, altin yetmeyen kehribar; bedel etiketi", () => {
-  const render = method("renderWallLinePreview");
-  assert.match(render, /!piece\.valid \? 0xef4444 : piece\.funded \? 0x22c55e : 0xf59e0b/);
-  assert.match(render, /"scene\.line\.cost"/);
-  assert.match(render, /"scene\.line\.costShort"/);
-  assert.match(render, /"scene\.line\.noGold"/);
-  assert.match(render, /"scene\.line\.none"/);
+  // Cizgi ve cerceve ayni cizimden geciyor; cerceve kendi etiketiyle ve kapisiyla.
+  assert.match(method("renderWallLinePreview"), /this\.drawWallPreview\(preview, finger\);/);
+  const draw = method("drawWallPreview");
+  assert.match(draw, /!piece\.valid \? 0xef4444 : piece\.funded \? 0x22c55e : 0xf59e0b/);
+  assert.match(draw, /"scene\.line\.cost"/);
+  assert.match(draw, /"scene\.line\.costShort"/);
+  assert.match(draw, /"scene\.line\.noGold"/);
+  assert.match(draw, /"scene\.line\.none"/);
   const compute = method("computeWallLinePreview");
-  assert.match(compute, /getWallLine\(\{ \.\.\.geometry, anchor, finger, axis \}\)/);
-  assert.match(compute, /this\.isPreviewInBuildZone\(center\.x, center\.y, WALL_TOWER_ID\)/);
-  assert.match(compute, /this\.canPlaceEdgePreview\(center\.x, center\.y, segment\.orientation, "", WALL_TOWER_ID\)/);
-  assert.match(compute, /pickAffordableWallPieces\(pieces, affordable\)/);
+  assert.match(compute, /getWallLine\(\{ \.\.\.this\.getWallLineGeometry\(\), anchor, finger, axis \}\)/);
+  assert.match(compute, /this\.computeWallPiecesPreview\(line\.segments\)/);
+  const pieces = method("computeWallPiecesPreview");
+  assert.match(pieces, /this\.isPreviewInBuildZone\(center\.x, center\.y, WALL_TOWER_ID\)/);
+  assert.match(pieces, /this\.canPlaceEdgePreview\(center\.x, center\.y, segment\.orientation, "", WALL_TOWER_ID\)/);
+  assert.match(pieces, /pickAffordableWallPieces\(pieces, affordable\)/);
 });
 
-test("birakis: capa varsa wall:line, yoksa eski tekli placeTower; capaya donen tek parca", () => {
+test("birakis: capa varsa wall:line ya da wall:rect, yoksa eski tekli placeTower; capaya donen tek parca", () => {
   const finish = method("finishTowerDragAt");
   assert.match(finish, /const lineAnchor = this\.wallGesture\?\.anchor;\n\s+if \(lineAnchor\) \{/);
-  assert.match(finish, /this\.sendWallLine\(lineAnchor, previewPoint\)/);
+  assert.match(finish, /this\.sendWallGesture\(lineAnchor, previewPoint\)/);
+  const gesture = method("sendWallGesture");
+  assert.match(gesture, /rect \? this\.sendWallRect\(rect\) : this\.sendWallLine\(anchor, finger\)/);
   // Gerileme: bos birakis eskisi gibi tek duvar kuruyor ve yankisini gosteriyor.
   assert.match(finish, /\} else if \(this\.room && canPlace\) \{/);
   assert.match(finish, /this\.room\.send\(this\.creativeMode \? "creative:tower" : "placeTower", \{\n\s+definitionId: tower\.id,\n\s+x: cell\.x,\n\s+y: cell\.y,/);

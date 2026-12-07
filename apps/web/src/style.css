@@ -1507,6 +1507,12 @@ button.wave-report:active { transform: scale(0.99); }
   background: linear-gradient(180deg, rgba(20, 184, 166, 0.78), rgba(15, 118, 110, 0.92));
 }
 
+/* "Duvarla çevrele": duvarin celik-tas tonu. */
+.game-controls__action--surround {
+  border-color: rgba(148, 163, 184, 0.72);
+  background: linear-gradient(180deg, rgba(71, 85, 105, 0.92), rgba(30, 41, 59, 0.96));
+}
+
 .game-controls__tier--medium {
   border-color: rgba(56, 189, 248, 0.72);
 }
@@ -5622,6 +5628,9 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
   font-size: 11px;
   pointer-events: auto;
 }
+/* "Üssü taşı" ve "Üssü çevrele" ayni satirda; altin yetmeyen cevrele soluk. */
+.game-hud .game-hud__forecast-base button:not([hidden]) + button { margin-left: 6px; }
+.game-hud .game-hud__forecast-base button:disabled { opacity: 0.5; }
 
 /*
  * Ikincil serit: tasarsa kayar, sarmaz, ust satirin uzerine binmez.
