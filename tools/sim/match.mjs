@@ -15,8 +15,9 @@
  *   yayini hic tetiklenmiyor (`lastSnapshotBroadcastAt = Infinity`). Bunun
  *   sonucu degistirmedigi `validate.mjs`te olculuyor.
  *
- * Mermi/enerji yapay olarak doldurulmuyor. Tek kolaylik bayragi
- * `unsafe.freeLogistics` (varsayilan kapali, raporda isaretli).
+ * Mermi/enerji yapay olarak doldurulmuyor. Kolaylik bayraklari varsayilan
+ * kapali ve raporda isaretli: `unsafe.freeLogistics` (mermi/enerji her tick
+ * dolu) ve `unsafe.serverLevel` (Sunucu'lar deneyimsiz o seviyede; olcum).
  */
 import { MatchRoom } from "../../apps/server/dist/rooms/MatchRoom.js";
 import * as shared from "../../packages/shared/dist/index.js";
@@ -204,6 +205,12 @@ export function runMatch(options) {
         for (const tower of room.towers.values()) {
           tower.ammo = tower.maxAmmo;
           tower.energy = tower.maxEnergy;
+        }
+      }
+      // Olcum: Sunucu'lar deneyim harcamadan bu seviyede (aktarim gucu).
+      if (unsafe.serverLevel) {
+        for (const tower of room.towers.values()) {
+          if (tower.definition.id === "warrior-2" && tower.level < unsafe.serverLevel) tower.level = unsafe.serverLevel;
         }
       }
       metrics.afterTick(tick);

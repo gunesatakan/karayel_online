@@ -1,0 +1,470 @@
+/**
+ * Sunucu (warrior-2): Yuk Dengeleme (MatchRoom + packages/shared/src/server-relay).
+ *
+ * Sahibin kurallari (8 Aralik 2026):
+ * - Bagli kule (A) kendi menzilinde hedef bulamazsa ortaginin (B) konumundan
+ *   ve B'nin menzilinde, kendi hedefleme kipiyle ve kendi hedefleyebildigi
+ *   dusmanlar arasindan seciyor. A hedefe donuyor, atis B'nin govde
+ *   merkezinden cikiyor. A kendi araligi ve kendi mermi/enerji/isisiyla
+ *   atiyor; B hicbir sey harcamiyor.
+ * - Hasar A'nin hasari x aktarim gucu (Sunucu seviyesine gore %33 ... %73,
+ *   10. seviyede %100); birden cok Sunucu ayni cifti bagliyorsa en yuksek
+ *   seviyelisi. Oldurme A'nin.
+ * - Aktaranlar yalnizca standart tek hedef atis ve Debug Lazer'in normal
+ *   isini. Aktarilan isinin oldurdugu isaretli dusman asiri yuklemeyi acmiyor.
+ * - Sunucu: 100'luk enerji deposu, mermi deposu yok, bosta isletme enerjisi
+ *   yok; aktarimda atis basina 12 x A'nin atis araligi (sn). Yetmezse aktarim
+ *   yok. Yikik ya da Tukenmis Sunucu aktarmiyor.
+ * - Deneyim bedeli yalnizca Sunucu icin carpanli: 6-9. seviye x2, 10. x4.
+ * - Menzil ve soguma paylasimi ve bilgi sistemi yok.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRoom } from "./helpers/match-room-harness.mjs";
+import {
+  SERVER_LINK_LIMIT,
+  SERVER_RELAY_DAMAGE_BY_LEVEL,
+  SERVER_RELAY_ENERGY_PER_SECOND,
+  canTowerHostServerRelay,
+  canTowerRelayThroughServer,
+  getServerLevelExpMultiplier,
+  getServerRelayDamageFraction,
+  getServerRelayShotEnergy,
+  getTowerLevelExpCost,
+  cardCatalog,
+  gridToWorld,
+  towerCatalog
+} from "../packages/shared/dist/index.js";
+
+const client = { sessionId: "p1", send() {} };
+const definitions = new Map(Object.values(towerCatalog).flat().map((definition) => [definition.id, definition]));
+const definition = (id) => definitions.get(id);
+
+test("aktarim gucu seviyeye gore %33 -> %73, 10. seviyede %100; tasan seviye kirpiliyor", () => {
+  assert.deepEqual([...SERVER_RELAY_DAMAGE_BY_LEVEL], [0.33, 0.38, 0.43, 0.48, 0.53, 0.58, 0.63, 0.68, 0.73, 1]);
+  for (let level = 1; level <= 10; level += 1) assert.equal(getServerRelayDamageFraction(level), SERVER_RELAY_DAMAGE_BY_LEVEL[level - 1]);
+  assert.equal(getServerRelayDamageFraction(0), 0.33);
+  assert.equal(getServerRelayDamageFraction(14), 1);
+  assert.equal(getServerRelayDamageFraction(Number.NaN), 0.33);
+  assert.equal(SERVER_LINK_LIMIT, 2);
+});
+
+test("aktarimin enerjisi: saniyede 12, atis basina 12 x atis araligi (sn)", () => {
+  assert.equal(SERVER_RELAY_ENERGY_PER_SECOND, 12);
+  assert.ok(Math.abs(getServerRelayShotEnergy(720) - 8.64) < 1e-9);
+  assert.equal(getServerRelayShotEnergy(1000), 12);
+  assert.equal(getServerRelayShotEnergy(-5), 0);
+});
+
+test("deneyim bedeli: yalnizca Sunucu 6-9. seviyede x2, 10. seviyede x4; toplam 14.504", () => {
+  const server = definition("warrior-2");
+  const steps = Array.from({ length: 9 }, (_, index) => getTowerLevelExpCost(server.cost, index + 1, server.id));
+  assert.deepEqual(steps, [148, 296, 444, 592, 1480, 1776, 2072, 2368, 5328]);
+  assert.equal(steps.reduce((sum, value) => sum + value, 0), 14504);
+  const normal = Array.from({ length: 9 }, (_, index) => getTowerLevelExpCost(server.cost, index + 1));
+  assert.equal(normal.reduce((sum, value) => sum + value, 0), 6660, "kimliksiz cagri normal bedel");
+  const laser = definition("warrior-5");
+  for (let level = 1; level < 10; level += 1) {
+    assert.equal(getTowerLevelExpCost(laser.cost, level, laser.id), getTowerLevelExpCost(laser.cost, level), "oteki kulede kimlik bir sey degistirmiyor");
+  }
+  assert.deepEqual([2, 5, 6, 9, 10].map(getServerLevelExpMultiplier), [1, 1, 2, 2, 4]);
+});
+
+test("kim aktarir: tek hedef balistik atis ve Debug Lazer; aura, kaynak, duvar, ozel yurutucu ve kendi dongusu olanlar aktarmaz", () => {
+  for (const id of ["warrior-1", "warrior-4", "warrior-5", "warrior-6", "zeynep-1", "onur-2"]) {
+    assert.equal(canTowerRelayThroughServer(definition(id)), true, `${id} aktarmali`);
+  }
+  for (const id of ["warrior-2", "warrior-3", "warrior-7", "warrior-8", "wall-1", "repair-depot-1", "warehouse-1", "zeynep-2", "zeynep-3", "zeynep-6", "zeynep-7", "zeynep-8", "zeynep-9", "archer-1", "archer-2", "archer-3", "archer-4", "archer-5", "archer-6", "onur-1"]) {
+    assert.equal(canTowerRelayThroughServer(definition(id)), false, `${id} aktarmamali`);
+  }
+  // Alan olarak (ortak): ates eden ya da aura yuruten her kule; kaynak, duvar, depo ve Sunucu degil.
+  for (const id of ["warrior-1", "warrior-3", "warrior-5", "zeynep-2", "zeynep-7"]) assert.equal(canTowerHostServerRelay(definition(id)), true, id);
+  for (const id of ["warrior-2", "warrior-7", "warrior-8", "wall-1", "repair-depot-1", "warehouse-1"]) assert.equal(canTowerHostServerRelay(definition(id)), false, id);
+});
+
+/** Haritayi tarayip kosulu tutan ilk kurulabilir kareye kurar (`characterId`: baska operatorun kulesi). */
+function buildWhere(room, definitionId, accepts = () => true, characterId) {
+  const map = room.activeMap;
+  const player = room.state.players.get("p1");
+  const own = player.characterId;
+  if (characterId) player.characterId = characterId;
+  try {
+    for (let row = 1; row < map.rows - 1; row += 1) {
+      for (let col = 1; col < map.cols - 1; col += 1) {
+        const world = gridToWorld(col, row, map);
+        if (!accepts(world) || !room.canPlaceTower(world.x, world.y, definitionId, "horizontal")) continue;
+        room.placeTower(client, { x: world.x, y: world.y, definitionId });
+        const tower = [...room.towers.values()].at(-1);
+        if (tower?.definition.id === definitionId && tower.x === world.x && tower.y === world.y) return tower;
+      }
+    }
+  } finally {
+    player.characterId = own;
+  }
+  throw new Error(`${definitionId} icin uygun yer yok`);
+}
+
+const near = (other, min, max) => (world) => {
+  const gap = Math.hypot(world.x - other.x, world.y - other.y);
+  return gap >= min && gap <= max;
+};
+
+const far = (others, gap) => (world) => others.every((other) => Math.hypot(world.x - other.x, world.y - other.y) >= gap);
+
+/**
+ * Sunucu, A ve B kuruluyor; A ve B birbirinden uzak (A'nin menzili B'nin
+ * alanina degmiyor), Sunucu ikisinden de uzak. Ikisi de baglaniyor.
+ */
+function setup(shooterId = "warrior-1", hostId = "warrior-4", options = {}) {
+  const room = createRoom("warrior");
+  const messages = [];
+  room.broadcast = (type, payload) => messages.push({ type, payload });
+  room.clients = [client];
+  room.towerCriticalRandom = () => 1;
+  const server = buildWhere(room, "warrior-2");
+  const shooter = buildWhere(room, shooterId, far([server], 4 * 34));
+  const host = buildWhere(room, hostId, far([server, shooter], options.gap ?? 9 * 34));
+  const link = (serverTower, tower) => room.linkServerTower(client, { serverTowerId: serverTower.id, targetTowerId: tower.id });
+  link(server, shooter);
+  link(server, host);
+  // Mermi ayni tikte carpip silinebiliyor: dogan merminin kaydi dogum aninda.
+  const born = new Map();
+  const broadcastSpawn = room.broadcastProjectileSpawn.bind(room);
+  room.broadcastProjectileSpawn = (projectile) => {
+    born.set(projectile.id, { ...projectile });
+    return broadcastSpawn(projectile);
+  };
+  return { room, messages, server, shooter, host, link, born };
+}
+
+function spawnAt(room, x, y, overrides = {}) {
+  room.spawnEnemy();
+  const enemy = [...room.enemies.values()].at(-1);
+  Object.assign(enemy, {
+    type: "grunt", x, y, hp: 1_000_000, maxHp: 1_000_000, shield: 0, maxShield: 0, armor: 0,
+    moveVx: 0, moveVy: 0, golemStacks: undefined,
+    damageResistances: {}, hitTypeResistances: {}, statusResistances: {}, ...overrides
+  });
+  room.rebuildEnemyGrid();
+  return enemy;
+}
+
+/** Tik: dusmanlar yurumuyor (konum sabit), kuleler ve mermiler isliyor. */
+function tick(room, ms = 50) {
+  room.rebuildEnemyGrid();
+  room.resetAuraSlows();
+  room.updateTowers(ms);
+  room.updateProjectiles(ms / 1000);
+  room.updateBeams(ms);
+}
+
+const spawns = (messages) => messages.filter((message) => message.type === "projectile:spawn").map((message) => message.payload);
+
+test("bosta kalan bagli kule ortaginin alanindaki dusmana ates ediyor: namlu doner, mermi ortagin merkezinden, hasar x%33, oldurme A'nin", () => {
+  const { room, messages, server, shooter, host, born } = setup();
+  const enemy = spawnAt(room, host.x + 6, host.y + 4);
+  assert.ok(Math.hypot(enemy.x - shooter.x, enemy.y - shooter.y) > room.getTowerRange(shooter) + 20, "dusman A'nin menzilinde: test bir sey olcmez");
+  assert.ok(Math.hypot(enemy.x - host.x, enemy.y - host.y) < room.getTowerRange(host), "dusman B'nin alaninda degil");
+  // B kendi atisini yapmasin: B'nin harcamasi aktarimdan gelmemeli.
+  host.standby = true;
+  const hostBefore = { ammo: host.ammo, energy: host.energy, temperature: host.temperature, damageDealt: host.damageDealt };
+  const drawn = [];
+  const consume = room.consumeTowerEnergy.bind(room);
+  room.consumeTowerEnergy = (tower, amount, now) => {
+    if (tower === server) drawn.push({ amount, interval: room.getTowerFireInterval(shooter) });
+    return consume(tower, amount, now);
+  };
+  const damageOf = room.getTowerDamage(shooter);
+  let relayed;
+  for (let index = 0; index < 120 && !relayed; index += 1) {
+    tick(room);
+    relayed = spawns(messages).find((payload) => payload.relay);
+  }
+  assert.ok(relayed, "aktarim yok");
+  assert.deepEqual(relayed.relay, { serverId: server.id, towerId: shooter.id, partnerId: host.id });
+  assert.equal(relayed.definitionId, shooter.definition.id, "A'nin kendi mermisi");
+  assert.ok(Math.abs(relayed.x - host.x) < 0.6 && Math.abs(relayed.y - host.y) < 0.6, "mermi B'nin govde merkezinden cikmiyor");
+  const projectile = born.get(relayed.id);
+  assert.ok(projectile, "merminin kaydi yok");
+  assert.equal(projectile.towerId, shooter.id);
+  assert.ok(Math.abs(projectile.damage - damageOf * 0.33) < 1e-6, `hasar ${projectile.damage} != ${damageOf} x 0,33`);
+  // Mermi B'den hedefe gidiyor.
+  const heading = Math.atan2(projectile.vy, projectile.vx);
+  assert.ok(Math.abs(Math.atan2(enemy.y - host.y, enemy.x - host.x) - heading) < 0.05, "mermi hedefe gitmiyor");
+  // A hedefe dondu.
+  const facingError = Math.abs(Math.atan2(Math.sin(shooter.facing - Math.atan2(enemy.y - shooter.y, enemy.x - shooter.x)), Math.cos(shooter.facing - Math.atan2(enemy.y - shooter.y, enemy.x - shooter.x))));
+  assert.ok(facingError < 0.3, `A hedefe donmedi (${facingError})`);
+  // Sunucu'nun enerjisi: 12 x A'nin atis araligi (sn).
+  assert.equal(drawn.length, 1);
+  assert.ok(Math.abs(drawn[0].amount - getServerRelayShotEnergy(drawn[0].interval)) < 1e-9);
+  assert.ok(Math.abs(server.energy - (100 - drawn[0].amount)) < 1e-9);
+  // A kendi kaynagini harciyor, B hicbir sey.
+  assert.ok(shooter.ammo < shooter.maxAmmo, "A mermi harcamadi");
+  assert.deepEqual({ ammo: host.ammo, energy: host.energy, temperature: host.temperature, damageDealt: host.damageDealt }, hostBefore);
+  // Mermi carpiyor; hasar ve oldurme A'nin.
+  const hpBefore = enemy.hp;
+  for (let index = 0; index < 80 && enemy.hp === hpBefore; index += 1) tick(room);
+  assert.ok(enemy.hp < hpBefore, "aktarilan mermi carpmadi");
+  assert.ok(shooter.damageDealt > 0);
+  assert.equal(host.damageDealt, 0);
+  // Panelin okumasi: aktaran kule "hedefsiz" degil.
+  assert.notEqual(room.getTowerActivity(shooter), "target");
+});
+
+test("aktarilan atisin oldurmesi ates eden kulenin: oldurme sayaci ve hasar A'da", () => {
+  const { room, messages, shooter, host } = setup();
+  host.standby = true;
+  const enemy = spawnAt(room, host.x + 4, host.y, { hp: 1, maxHp: 1 });
+  for (let index = 0; index < 160 && room.enemies.has(enemy.id); index += 1) tick(room);
+  assert.equal(room.enemies.has(enemy.id), false, "dusman olmedi");
+  assert.ok(spawns(messages).some((payload) => payload.relay?.towerId === shooter.id));
+  assert.equal(shooter.killCount, 1);
+  assert.equal(host.killCount ?? 0, 0);
+});
+
+test("kendi menzilinde hedefi olan kule aktarmiyor; enerjisi yetmeyen Sunucu aktarmiyor; yikik ya da Tukenmis Sunucu aktarmiyor", () => {
+  {
+    const { room, messages, shooter, host } = setup();
+    host.standby = true;
+    spawnAt(room, host.x + 4, host.y);
+    spawnAt(room, shooter.x + 8, shooter.y);
+    for (let index = 0; index < 60; index += 1) tick(room);
+    const shots = spawns(messages).filter((payload) => payload.definitionId === shooter.definition.id);
+    assert.ok(shots.length > 0, "A atmadi");
+    assert.ok(shots.every((payload) => !payload.relay), "kendi hedefi varken aktardi");
+  }
+  for (const disable of [
+    (server) => { server.energy = 1; },
+    (server) => { server.hp = 0; },
+    (server, room) => { server.offlineUntil = room.runtime.now() + 60_000; },
+    (server) => { server.standby = true; }
+  ]) {
+    const { room, messages, server, shooter, host } = setup();
+    host.standby = true;
+    disable(server, room);
+    spawnAt(room, host.x + 4, host.y);
+    for (let index = 0; index < 80; index += 1) tick(room);
+    assert.equal(spawns(messages).some((payload) => payload.relay), false, "aktarim olmamaliydi");
+    assert.equal(shooter.turnTargetId, "", "A bos kalmali");
+  }
+});
+
+test("A'nin hedefleyemedigi dusmana aktarim yok: Debug Lazer havayi vuramaz, Takipci vurur", () => {
+  {
+    const { room, messages, host } = setup("warrior-5", "warrior-1");
+    host.standby = true;
+    spawnAt(room, host.x + 4, host.y, { movementKind: "air" });
+    for (let index = 0; index < 80; index += 1) tick(room);
+    assert.equal([...room.beams.values()].some((beam) => beam.relay), false, "lazer havaya aktardi");
+    assert.equal(spawns(messages).some((payload) => payload.relay), false);
+  }
+  {
+    const { room, messages, shooter, host } = setup("warrior-1", "warrior-5");
+    spawnAt(room, host.x + 4, host.y, { movementKind: "air" });
+    let relayed = false;
+    for (let index = 0; index < 120 && !relayed; index += 1) {
+      tick(room);
+      relayed = spawns(messages).some((payload) => payload.relay?.towerId === shooter.id);
+    }
+    assert.ok(relayed, "Takipci havadaki dusmana aktarmadi");
+  }
+});
+
+test("Debug Lazer'in normal isini aktariliyor (B'nin merkezinden, x guc); aktarilan isinla olen isaretli dusman asiri yuklemeyi acmiyor", () => {
+  const { room, server, shooter, host } = setup("warrior-5", "warrior-1");
+  host.standby = true;
+  const enemy = spawnAt(room, host.x + 5, host.y);
+  const damageOf = room.getTowerDamage(shooter);
+  const hits = [];
+  const damage = room.damageEnemy.bind(room);
+  room.damageEnemy = (target, amount, ...rest) => {
+    if (rest[6] === shooter.id) hits.push(amount);
+    return damage(target, amount, ...rest);
+  };
+  let beam;
+  for (let index = 0; index < 120 && !beam; index += 1) {
+    tick(room);
+    beam = [...room.beams.values()].find((candidate) => candidate.relay);
+  }
+  assert.ok(beam, "lazer aktarmadi");
+  assert.deepEqual(beam.relay, { serverId: server.id, towerId: shooter.id, partnerId: host.id });
+  assert.equal(beam.id, `beam-${shooter.id}`);
+  assert.ok(Math.abs(beam.x1 - host.x) < 1e-6 && Math.abs(beam.y1 - host.y) < 1e-6, "isin B'nin merkezinden cikmiyor");
+  assert.ok(hits.length > 0 && Math.abs(hits[0] - damageOf * 0.33) < 1e-6, `isin hasari ${hits[0]} != ${damageOf} x 0,33`);
+  const wire = room.getSnapshot().beams.find((candidate) => candidate.id === beam.id);
+  assert.deepEqual(wire.relay, beam.relay, "telde aktarim alani yok");
+  // Isaretli ve cani bitmek uzere: aktarilan isin olduruyor, asiri yukleme acilmiyor.
+  room.applyTrackingStacks(enemy, room.runtime.now() + 60_000, 1);
+  enemy.hp = 1;
+  for (let index = 0; index < 60 && room.enemies.has(enemy.id); index += 1) tick(room);
+  assert.equal(room.enemies.has(enemy.id), false, "dusman olmedi");
+  assert.equal(shooter.debugOverdriveUntil, 0, "aktarilan isin asiri yuklemeyi acti");
+});
+
+test("aktarmayan kule (Izolasyon) bagli olsa da ortaginin alanina ates etmiyor", () => {
+  const { room, messages, host } = setup("warrior-3", "warrior-1");
+  host.standby = true;
+  spawnAt(room, host.x + 4, host.y);
+  for (let index = 0; index < 80; index += 1) tick(room);
+  assert.equal(spawns(messages).some((payload) => payload.relay), false);
+});
+
+test("asiri yuklemedeki Debug Lazer ortagin alani haritayi kaplamiyor: normal menzili", () => {
+  const { room, messages, host } = setup("warrior-1", "warrior-5");
+  const normal = room.getTowerRange(host);
+  host.debugOverdriveUntil = room.runtime.now() + 60_000;
+  assert.ok(room.getTowerRange(host) > normal * 3, "asiri yukleme menzili buyutmuyor: test bir sey olcmez");
+  host.standby = true;
+  spawnAt(room, host.x + normal + 40, host.y);
+  for (let index = 0; index < 80; index += 1) tick(room);
+  assert.equal(spawns(messages).some((payload) => payload.relay), false, "alan haritayi kapladi");
+});
+
+test("ayni cifti birden cok Sunucu bagliyorsa en yuksek seviyelisi: gucu o, enerji ondan", () => {
+  const { room, messages, server, shooter, host, link, born } = setup();
+  const second = buildWhere(room, "warrior-2", far([server, shooter, host], 2 * 34));
+  second.level = 5;
+  link(second, shooter);
+  link(second, host);
+  host.standby = true;
+  spawnAt(room, host.x + 4, host.y);
+  const damageOf = room.getTowerDamage(shooter);
+  let relayed;
+  for (let index = 0; index < 120 && !relayed; index += 1) {
+    tick(room);
+    relayed = spawns(messages).find((payload) => payload.relay);
+  }
+  assert.ok(relayed);
+  assert.equal(relayed.relay.serverId, second.id);
+  assert.ok(Math.abs(born.get(relayed.id).damage - damageOf * getServerRelayDamageFraction(5)) < 1e-6);
+  assert.equal(server.energy, 100, "dusuk seviyeli Sunucu enerji verdi");
+  assert.ok(second.energy < 100);
+});
+
+test("Sunucu: mermi deposu yok, 100'luk enerji deposu, bosta enerji yakmiyor; bag menzil ve soguma paylastirmiyor; telde bilgi yok", () => {
+  const { room, server, shooter, host, link } = setup();
+  assert.equal(server.maxAmmo, 0);
+  assert.equal(server.ammo, 0);
+  assert.equal(server.maxEnergy, 100);
+  for (let index = 0; index < 40; index += 1) tick(room);
+  assert.equal(server.energy, 100, "bosta enerji yakti");
+  const linkedRange = room.getTowerRange(shooter);
+  const linkedCooling = room.getTowerCoolingPerSecond(shooter);
+  link(server, shooter);
+  assert.deepEqual(server.linkedTowerIds, [host.id]);
+  assert.equal(room.getTowerRange(shooter), linkedRange, "bag menzili degistiriyordu");
+  assert.equal(room.getTowerCoolingPerSecond(shooter), linkedCooling, "bag sogumayi degistiriyordu");
+  const wire = room.getSnapshot().towers.find((tower) => tower.id === server.id);
+  assert.equal("serverKnowledge" in wire, false);
+  assert.equal("serverKnowledge" in server, false);
+  // Panel: Sunucu atis bedeli ve calisma enerjisi gostermiyor.
+  const stats = room.getTowerStatsBlock(server, "p1");
+  assert.equal(stats.am, undefined);
+  assert.equal(stats.ec, undefined);
+  assert.equal(stats.oe, undefined);
+});
+
+test("Sunucu'yu yukseltmek carpanli deneyim istiyor (5 -> 6: 1.480), altin normal tablo", () => {
+  const { room, server } = setup();
+  const player = room.state.players.get("p1");
+  server.level = 5;
+  player.experience = 1479;
+  room.upgradeTower(client, { towerId: server.id });
+  assert.equal(server.level, 5, "eksik deneyimle yukseldi");
+  player.experience = 1480;
+  room.upgradeTower(client, { towerId: server.id });
+  assert.equal(server.level, 6);
+  assert.equal(player.experience, 0);
+});
+
+test("co-op: takim arkadasinin Sunucu'su kulemi bagliyor; aktarilan atisin oldurmesi ve altini benim kulemin, enerji onun Sunucu'sundan", () => {
+  const { room, messages, server, shooter, host } = setup();
+  const p1 = room.state.players.get("p1");
+  room.state.players.set("p2", { ...p1, id: "p2", name: "Arkadas", slot: 1, gold: 0, skillCooldowns: [], runModifiers: [], ownedCardIds: [], hiredWorkers: [] });
+  p1.slot = 0;
+  // Sunucu ve ortak arkadasin; ates eden kule benim.
+  server.ownerId = "p2";
+  host.ownerId = "p2";
+  host.standby = true;
+  const goldBefore = { p1: p1.gold, p2: room.state.players.get("p2").gold };
+  const enemy = spawnAt(room, host.x + 4, host.y, { hp: 1, maxHp: 1 });
+  for (let index = 0; index < 160 && room.enemies.has(enemy.id); index += 1) tick(room);
+  assert.equal(room.enemies.has(enemy.id), false, "dusman olmedi");
+  const relayed = spawns(messages).find((payload) => payload.relay);
+  assert.deepEqual(relayed?.relay, { serverId: server.id, towerId: shooter.id, partnerId: host.id });
+  assert.equal(shooter.killCount, 1, "oldurme ates eden kulenin");
+  assert.ok(p1.gold > goldBefore.p1, "altin ates eden kulenin sahibine");
+  assert.ok(server.energy < 100, "enerji arkadasin Sunucu'sundan cekilmedi");
+  const kill = [...room.killEvents.values()].at(-1);
+  assert.equal(kill?.ownerId, "p1");
+});
+
+test("olu bolgeli kule (Jackpot) aktarimda ortagin alanina vurabiliyor: olu bolge atisin ciktigi yerden, ortagin alaniyla", () => {
+  const room = createRoom("warrior");
+  const messages = [];
+  room.broadcast = (type, payload) => messages.push({ type, payload });
+  room.clients = [client];
+  room.towerCriticalRandom = () => 1;
+  const server = buildWhere(room, "warrior-2");
+  const shooter = buildWhere(room, "onur-2", far([server], 4 * 34), "onur");
+  const host = buildWhere(room, "warrior-1", near(shooter, 30, 75));
+  room.linkServerTower(client, { serverTowerId: server.id, targetTowerId: shooter.id });
+  room.linkServerTower(client, { serverTowerId: server.id, targetTowerId: host.id });
+  host.standby = true;
+  const deadZone = room.getTowerMinimumRange(shooter);
+  const gap = Math.hypot(host.x - shooter.x, host.y - shooter.y);
+  const ux = (host.x - shooter.x) / gap;
+  const uy = (host.y - shooter.y) / gap;
+  // A'nin olu bolgesinde, B'nin alaninda: A kendisi ateş edemez, aktarir.
+  const enemy = spawnAt(room, shooter.x + ux * (deadZone * 0.66), shooter.y + uy * (deadZone * 0.66));
+  assert.ok(Math.hypot(enemy.x - shooter.x, enemy.y - shooter.y) < deadZone, "dusman A'nin olu bolgesinde degil");
+  const hpBefore = enemy.hp;
+  for (let index = 0; index < 200 && enemy.hp === hpBefore; index += 1) tick(room);
+  assert.ok(spawns(messages).some((payload) => payload.relay?.towerId === shooter.id), "aktarim yok");
+  assert.ok(enemy.hp < hpBefore, "aktarilan mermi A'nin olu bolgesindeki dusmana carpmadi (enerji ve mermi bosa)");
+});
+
+test("Isinma Turu: ortaginin alanina ates eden kulenin yigini suruyor (hedefsiz sayilmiyor)", () => {
+  const { room, server, shooter, host } = setup();
+  host.standby = true;
+  room.pendingCardChoices.set("p1", [cardCatalog.find((card) => card.id === "isinma-turu")]);
+  room.chooseCard(client, { cardId: "isinma-turu" });
+  spawnAt(room, host.x + 6, host.y + 4);
+  let most = 0;
+  for (let index = 0; index < 100; index += 1) {
+    server.energy = 100;
+    shooter.ammo = shooter.maxAmmo;
+    shooter.energy = shooter.maxEnergy;
+    shooter.temperature = 0;
+    shooter.heatLocked = false;
+    tick(room);
+    most = Math.max(most, shooter.stackStates["card-isinma-turu"]?.count ?? 0);
+  }
+  assert.ok(most >= 3, `aktarim yaparken Isinma Turu yigini birikmedi (${most})`);
+});
+
+test("Lazer Telemetre aktarimda ortagin alaninin dis yarisinda: atan kulenin menzilinin disi her zaman 'uzak' sayilmiyor", () => {
+  const { room, shooter, host } = setup();
+  const original = room.getTowerRunModifiers.bind(room);
+  room.getTowerRunModifiers = (tower) => tower.id === shooter.id
+    ? [...original(tower), { source: "test", scope: "tower", stat: "farCritChance", add: 0.2 }]
+    : original(tower);
+  const close = spawnAt(room, host.x + 4, host.y);
+  const range = room.getTowerOwnRange(host, true, true);
+  const edge = spawnAt(room, host.x + range * 0.9, host.y);
+  // Aktarim yokken: atan kulenin menzilinin cok disindaki dusman "uzak".
+  assert.ok(room.getTowerOwnConditionalCritChance(shooter, close) >= 0.2);
+  room.activeRelayShot = { towerId: shooter.id, x: host.x, y: host.y, range, minimumRange: 0 };
+  try {
+    assert.ok(room.getTowerOwnConditionalCritChance(shooter, close) < 0.2, "ortagin dibindeki dusman uzak sayildi");
+    assert.ok(room.getTowerOwnConditionalCritChance(shooter, edge) >= 0.2, "ortagin alaninin dis yarisi uzak sayilmadi");
+  } finally {
+    room.activeRelayShot = undefined;
+  }
+});
+
+test("Sunucu'nun durumu 'Muhimmat Yok' degil: mermi deposu yok", () => {
+  const { room, server } = setup();
+  assert.notEqual(room.getTowerStatus(server), "Muhimmat Yok");
+  assert.doesNotMatch(room.getTowerInsight(server), /Muhimmat Yok/);
+});

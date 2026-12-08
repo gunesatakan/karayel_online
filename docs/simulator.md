@@ -40,7 +40,7 @@ node tools/simulate.mjs --operator warrior --stage 1 --seeds 20 --waves 5       
 node tools/simulate.mjs --mode quick --operator warrior --stage 1 --seeds 1000     (YAKLAŞIK)
 ```
 
-Seçenekler: `--seed N` (ilk tohum), `--policy` (aşağıda), `--build` (kuruluş), `--cards greedy|random|worst|focus:<eksen>`, `--shop greedy|random|none`, `--spacing isolated|trio|cluster`, `--no-walls`, `--gates corner|facing|away` (halkanın kapısı; aşağıda), `--base server|plan` (üssün yeri; aşağıda), `--no-skills`, `--no-hire`, `--players 2` (ikinci oyuncu diğer operatör), `--workers N` (iş parçacığı; varsayılan çekirdek−1), `--json dosya` (koşu başına bir satır JSON), `--help`.
+Seçenekler: `--seed N` (ilk tohum), `--policy` (aşağıda), `--build` (kuruluş), `--cards greedy|random|worst|focus:<eksen>`, `--shop greedy|random|none`, `--spacing isolated|trio|cluster`, `--no-walls`, `--gates corner|facing|away` (halkanın kapısı; aşağıda), `--base server|plan` (üssün yeri; aşağıda), `--no-skills`, `--no-hire`, `--servers N` (Atakan: N Sunucu; aşağıda), `--server-at N` (Sunucu kaçıncı savaş kulesinden sonra; 3), `--players 2` (ikinci oyuncu diğer operatör), `--workers N` (iş parçacığı; varsayılan çekirdek−1), `--json dosya` (koşu başına bir satır JSON), `--help`. Ölçüm bayrakları (GÜVENSİZ, raporun `unsafe` alanında işaretli): `--unsafe-free-logistics` (mermi/enerji her tick dolu), `--unsafe-server-level N` (Sunucu'lar deneyim harcamadan N. seviyede).
 
 Çıktı: tohumlar üzerinden özet tablo (ortalama / medyan / p10 / p90 / min / max) — ulaşılan dalga, üs canı, sızıntı, öldürme, son DPS, kazanılan/harcanan/kalan altın, kalan deneyim, kayıp yapı, duvar, alınan işçi, maç süresi; kule türüne göre hasar payı, sık kartlar ve eşyalar, dalga başına ortalama sızıntı.
 
@@ -62,6 +62,7 @@ Bir bot ilk kurulum evresinde üssünü kurar; her kurulum evresinde sırayla: k
 - **Beceriler:** "en öndeki" düşman üssüne en yakın olan (odanın "ilk" hedeflemesi gibi; dört kenardan gelen düşmanda derinlik yakınlığı söylemiyor). Atakan: Execute en öndeki bağışık olmayan düşmana; Metal Kalkan üssüne 4,5 kareden yakın kara düşmanının 0,7 kare önüne, üsse giden yoluna dik, beş kare; Yönlendirme en kalabalık noktaya. Zeynep: itibar yettikçe komutlar (hız/yavaşlatma/menzil). Ultiler şarj dolunca, kalabalıkta (≥ 6) ya da en öndeki üssüne 3 kareden yakınken (Zeynep: sütun ultisi en kalabalık sütuna, üssüne yakın düşman daha ağır).
 - **Operatör bedeni:** ZentaX ve AttackLord'un bedeni işi vardığında yapar (kurulum, duvar, onarım, AttackLord becerileri, ultiler). Sürücü her bot mesajından hemen sonra bedenin kuyruğunu bitirir (`settleOperatorBody`: beden hedefe ışınlanır, iş aynı kuralla yapılır); uçuş 1 sn'nin altında ve botun karar aralığına göre önemsiz. Bedenin temas hasarı ve düşerse yenilgi kuralı tick'te aynen işler (rapor `defeat`). Yeniden oynatma (`replay.mjs`) aynı kısayolu kullanır.
 - **Donmuş düşman:** 20 sn kımıldamayan düşmanın yanına en ucuz savaş kulesi (gerekirse uzaktaki ucuz kule satılarak).
+- **Sunucu (Atakan):** `--servers N` (varsayılan 0) ile N Sunucu destek yuvasına, `--server-at` savaş kulesinden sonra (kuruluşun karışımında Sunucu varsa orada da). Bağ kuralı kalıcı (`relinkServers`): en çok hasar veren kule + ona en uzak kule; her kurulumdan sonra ve her hazırlık başında yeniden. Uzak çift alanlarını en az örtüyor: biri boştayken öteki en sık meşgul, Yük Dengeleme en çok orada işliyor (aşağıda).
 
 Adlı politikalar: `standard` (= `greedy`), `random-cards`, `worst-cards`, `no-shop`, `random-shop`, `no-skills`, `no-walls`, `cluster`, `passive`. Kuruluşlar: `node tools/simulate.mjs --help`.
 
@@ -83,6 +84,20 @@ Co-op (Atakan + Zeynep, aşama 1, 24 tohum, köşe kapı): sunucunun üs yeri 7,
 - Kapı yüzün ortasındayken düşman çapraz adımlarla üssün hizasına toplanıp kapıdan dümdüz giriyor; koridor 3 kare. Atakan'ın kısa menzilli yalnız kuleleri ona az değiyor: 3. dalgada ortalama 4,7 sızıntı (köşe kapıda 2,4, puanlı yerle 1,3), halkasızdan da kötü. Köşe kapıda düşman yüz boyunca yürüyor, yarısı halkayı dolaşıyor.
 - Ölümlerin çoğu 5. dalgada (tamamı uçan, 34 düşman): ortalama 4–6 sızıntı, duvar fark etmiyor. Uçanlar kenardan üsse 7–11 karelik düz çizgide geliyor (eski düzende 24 satır).
 - Üssün yeri: kenara 4 kare yakın üs kötü, sonra açılan kenarın düşmanı halkanın dibinde doğuyor (gözlem, puanlı yerin ilk sürümüyle 60 tohum: Zeynep'te kenara ≥ 6 kare 6,8, 4–5 kare ~5,3 dalga); puan bu yüzden en yakın kenara uzaklığı en ağır sayıyor.
+
+### Sunucu: Yük Dengeleme (ölçüm)
+
+Aşama 1, aynı 120 tohum (1–120), `standard` politika, varsayılan kuruluş (`balanced`: 2 Debug Lazer, 1 Takipçi, 1 Obsesyon), tek oyunculu; Sunucu `--servers 1` ile destek yuvasında, 3. savaş kulesinden sonra, bağ kuralı en çok hasar veren kule + ona en uzak kule (8 Aralık 2026, Yük Dengeleme'nin gerçek uygulaması). Ortalama ulaşılan dalga ± standart hata, eşli fark aynı tohumla:
+
+| Kurulum | Dalga | Eşli fark | Sızıntı d1–4 / d5 |
+|---|---:|---:|---:|
+| Sunucu'suz | 6,12 ± 0,17 | | 2,31 / 6,02 |
+| Sunucu Sv 1 (%33, aktarımda oyun saniyesinde 12 enerji) | 6,24 ± 0,16 | +0,13 ± 0,20 | 1,87 / 5,87 |
+| Sunucu Sv 10 (%100; `--unsafe-server-level 10`) | 6,28 ± 0,16 | +0,17 ± 0,20 | 1,46 / 6,03 |
+
+- Maç başına ~106 aktarılan atış (12 tohumluk prob: ~13 mermi + ~93 Debug Lazer ışını; en çok hasar veren kule çoğu maçta lazer), aktarılan mermilerin %65'i çarpıyor, aktarım toplam hasarın %3,8'i. Sunucu'nun enerjisi bağlı kulenin boş anlarının ~%9'unda yetmiyor.
+- Kazanç ilk dalgalarda (1–4. dalga sızıntısı 2,31 → 1,87 → 1,46); 5. dalga (tamamı uçan) değişmiyor.
+- Prototip (beyin fırtınası ölçümü, aynı tohumlar) Sv 1'de 6,45, Sv 10'da 6,56 vermişti. Fark: prototip eski kodun üstündeydi ve menzil paylaşımı hâlâ açıktı, yani aktarım alanı ortağın merkezinde iki menzilden büyüğüydü (ve bağlı kulenin kendi menzili de paylaşılıyordu). Gerçek uygulamada alan tasarım gereği ortağın kendi menzili. Aynı uygulamada (inceleme düzeltmelerinden önceki hâli; Sv 1'de 6,23) alanı max(A, B) yapan deneme 6,38 ± 0,17 (+0,27 ± 0,22). Aktarılan lazer öldürmesinin aşırı yüklemeyi açması aşama 1'de hiçbir şey değiştirmiyor (aşırı yükleme 5. seviyede açılıyor; deneme birebir aynı sonucu verdi).
 
 ## Doğrulama
 

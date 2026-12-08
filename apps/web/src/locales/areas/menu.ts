@@ -185,6 +185,14 @@ export const trMenu = {
   "menu.tower.slowGrowsHint": "1. seviyeden 10. seviyeye, her seviyede eşit artar. {card} kritiğiyle 1,5 kat: en çok {max}.",
   "menu.tower.slowFlatHint": "Düşman bu oranda yavaş yürür. {card} kritiğiyle 1,5 kat: {max}.",
 
+  // ------------------------------------------------------------ Kule dosyasi: Sunucu'nun Yuk Dengelemesi
+  "menu.tower.relay": "Yük dengeleme",
+  "menu.tower.relayPower": "Aktarım gücü",
+  "menu.tower.relayPowerHint": "Bağlı kule boştayken ortağının alanına bu güçle ateş eder: seviye başına +5 puan, 10. seviyede tam güç.",
+  "menu.tower.relayEnergy": "Aktarım enerjisi",
+  "menu.tower.relayEnergyValue": "{v}/sn",
+  "menu.tower.relayEnergyHint": "Yalnız aktarım sırasında; Sunucu boştayken enerji yakmaz, enerjisi yetmezse aktarım olmaz.",
+
   // ------------------------------------------------------------ Kule dosyasi: ekonomi ve guc
   "menu.tower.economy": "Ekonomi",
   "menu.tower.build": "Kuruluş",
@@ -198,7 +206,7 @@ export const trMenu = {
   "menu.tower.evolutions": "Evrimler",
 
   // ------------------------------------------------------------ Kule dosyasi: denge notlari
-  "menu.tower.balance.warrior-2": "Bilgi artışı = n / (n + 160); n = öldürme × (1 + (seviye − 1) / 9). Seviye 1'de 40 öldürme +%20, 160 öldürme +%50; seviye 10'da her öldürme iki sayılır. Artış hiçbir zaman +%100'e varmaz. Bir kuleyi birden çok Sunucu bağlıyorsa en bilgilisi geçerli. Güçlenen yavaşlatma %90 tavanını aşmaz.",
+  "menu.tower.balance.warrior-2": "Aktarım gücü seviyeye göre %33, %38, %43, %48, %53, %58, %63, %68, %73; 10. seviyede %100. Aktarılan her atışta Sunucu 12 × ateş edenin atış aralığı (oyun saniyesi) kadar enerji çeker: oyun saniyesinde 12. Aynı çifti birden çok Sunucu bağlıyorsa en yüksek seviyelisi geçerli. Deneyim bedeli 6–9. seviyelerde iki, 10. seviyede dört kat (toplam 14.504).",
   "menu.tower.balance.warrior-4": "Çarpma vuruşlu olduğu için seviye ile atış hızı artmaz, DPS artışı hasara taşınır. Yaklaşık değerler: 6. seviye 850, 7. seviye 1200, 8. seviye 1500, 10. seviye 2000 DPS.",
   "menu.tower.balance.warrior-5": "Gerçek atış aralığı 1. seviyede 0.20 sn, 5. seviyede 0.16 sn, 10. seviyede 0.12 sn. Overdrive 5. seviyede açılır: 3 saniyede tam tur atan tek ışın (yavaş başlar, hızlanır, sonda yavaşlar). 10. seviyede 4 saniye ve iki ışın: aynı yönden çıkıp biri saat yönünde diğeri tersine tam tur atar. Overdrive ışınları da aynı aralıkla vurur; birden fazla ışının altında kalan düşman atış başına bir kez vurulur.",
   "menu.tower.balance.warrior-6": "Dalga bonusları 2, 4, 6, 8, 10, 14 ve 16. tamamlanan dalgada açılır. Tam kurulumda (10. seviye, 16 dalga, 15 stack, 2 zincir) yaklaşık 4228 DPS'ye ulaşır.",
@@ -552,6 +560,14 @@ export const enMenu: Readonly<Record<keyof typeof trMenu, string>> = {
   "menu.tower.slowGrowsHint": "Rises evenly each level from level 1 to level 10. {card} crits make it 1.5x: up to {max}.",
   "menu.tower.slowFlatHint": "Enemies walk this much slower. {card} crits make it 1.5x: {max}.",
 
+  // ------------------------------------------------------------ Kule dosyasi: Sunucu'nun Yuk Dengelemesi
+  "menu.tower.relay": "Load balancing",
+  "menu.tower.relayPower": "Relay power",
+  "menu.tower.relayPowerHint": "When idle, a linked tower fires into its partner's range at this power: +5 points per level, full power at level 10.",
+  "menu.tower.relayEnergy": "Relay energy",
+  "menu.tower.relayEnergyValue": "{v}/s",
+  "menu.tower.relayEnergyHint": "Only while relaying; the Server burns no energy when idle, and if it runs short nothing is relayed.",
+
   // ------------------------------------------------------------ Kule dosyasi: ekonomi ve guc
   "menu.tower.economy": "Economy",
   "menu.tower.build": "Build",
@@ -565,7 +581,7 @@ export const enMenu: Readonly<Record<keyof typeof trMenu, string>> = {
   "menu.tower.evolutions": "Evolutions",
 
   // ------------------------------------------------------------ Kule dosyasi: denge notlari
-  "menu.tower.balance.warrior-2": "Knowledge bonus = n / (n + 160); n = kills × (1 + (level − 1) / 9). At level 1, 40 kills give +20% and 160 kills +50%; at level 10 every kill counts twice. The bonus never reaches +100%. If several Servers link a tower, the most knowledgeable one applies. A boosted slow never exceeds the 90% cap.",
+  "menu.tower.balance.warrior-2": "Relay power by level: 33%, 38%, 43%, 48%, 53%, 58%, 63%, 68%, 73%; 100% at level 10. For every relayed shot the Server draws 12 × the firing tower's fire interval (game seconds) of energy: 12 per game second. If several Servers link the same pair, the highest level one applies. Experience cost is doubled at levels 6–9 and quadrupled at level 10 (14,504 in total).",
   "menu.tower.balance.warrior-4": "As an impact tower, its fire rate does not rise with level; DPS growth goes into damage. Approximate values: level 6 850, level 7 1200, level 8 1500, level 10 2000 DPS.",
   "menu.tower.balance.warrior-5": "Real fire interval is 0.20 s at level 1, 0.16 s at level 5, 0.12 s at level 10. Overdrive unlocks at level 5: a single beam making a full turn in 3 seconds (starts slow, speeds up, slows down at the end). At level 10 it lasts 4 seconds with two beams: both leave the same direction, one turns clockwise and the other counterclockwise, each making a full turn. Overdrive beams hit at the same interval; an enemy under more than one beam is hit once per shot.",
   "menu.tower.balance.warrior-6": "Wave bonuses unlock after the 2nd, 4th, 6th, 8th, 10th, 14th and 16th completed wave. Fully built (level 10, 16 waves, 15 stacks, 2 chains) it reaches about 4228 DPS.",

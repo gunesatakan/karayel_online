@@ -51,11 +51,14 @@ export function parseArgs(argv) {
       case "--base": args.overrides.basePlacement = take(); break;
       case "--no-skills": args.overrides.skills = false; break;
       case "--no-hire": args.overrides.hireWorkers = false; break;
+      case "--servers": args.overrides.servers = Number(take()); break;
+      case "--server-at": args.overrides.serverAt = Number(take()); break;
       case "--players": args.players = Number(take()); break;
       case "--waves": args.maxWaves = Number(take()); break;
       case "--workers": args.workers = Number(take()); break;
       case "--json": args.json = take(); break;
       case "--unsafe-free-logistics": args.unsafe.freeLogistics = true; break;
+      case "--unsafe-server-level": args.unsafe.serverLevel = Number(take()); break;
       case "--quiet": args.quiet = true; break;
       case "--help": case "-h": args.help = true; break;
       default: throw new Error(`unknown argument ${key}`);
@@ -66,6 +69,9 @@ export function parseArgs(argv) {
   if (!(args.players >= 1 && args.players <= 2)) throw new Error("--players must be 1 or 2");
   if (args.overrides.gates !== undefined && !["corner", "facing", "away"].includes(args.overrides.gates)) throw new Error("--gates must be corner, facing or away");
   if (args.overrides.basePlacement !== undefined && !["auto", "plan", "server"].includes(args.overrides.basePlacement)) throw new Error("--base must be auto, plan or server");
+  if (args.overrides.servers !== undefined && !(Number.isInteger(args.overrides.servers) && args.overrides.servers >= 0)) throw new Error("--servers must be a whole number >= 0");
+  if (args.overrides.serverAt !== undefined && !(Number.isInteger(args.overrides.serverAt) && args.overrides.serverAt >= 0)) throw new Error("--server-at must be a whole number >= 0");
+  if (args.unsafe.serverLevel !== undefined && !(Number.isInteger(args.unsafe.serverLevel) && args.unsafe.serverLevel >= 1 && args.unsafe.serverLevel <= 10)) throw new Error("--unsafe-server-level must be 1..10");
   return args;
 }
 
@@ -140,7 +146,9 @@ Kuruluslar: warrior: ${Object.keys(BUILDS.warrior).join(", ")}; zeynep: ${Object
 Secenekler: --seed N (ilk tohum), --waves N (N. dalgada dur), --cards greedy|random|worst|focus:<eksen>, --shop greedy|random|none,
   --spacing isolated|trio|cluster, --no-walls, --gates corner|facing|away, --base auto|plan|server, --no-skills, --no-hire,
   --partner-build <kurulus>, --workers N,
-  --unsafe-free-logistics (GUVENSIZ: mermi/enerji her tick dolar; yalnizca karsilastirma icin, raporda isaretli)`);
+  --servers N (Atakan: N Sunucu, destek yuvasinda; bag: en cok hasar veren + ona en uzak), --server-at N (kac savas kulesinden sonra, 3),
+  --unsafe-free-logistics (GUVENSIZ: mermi/enerji her tick dolar; yalnizca karsilastirma icin, raporda isaretli),
+  --unsafe-server-level N (GUVENSIZ: Sunucu'lar N. seviyede; yalnizca olcum icin, raporda isaretli)`);
     return;
   }
   if (args.mode === "quick") {

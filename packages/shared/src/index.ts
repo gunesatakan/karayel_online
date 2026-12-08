@@ -10,6 +10,7 @@ import { lt } from "./i18n/index.js";
 // getTowerGridSpan kule izini motor tanimindan okuyor.
 import { towerCatalog } from "./characters/index.js";
 import { ZEYNEP_PALACE_ID, getZeynepPalaceUpgradeGold } from "./zeynep-palace/index.js";
+import { getServerLevelExpMultiplier } from "./server-relay/index.js";
 
 export type CharacterId = "zeynep" | "warrior" | "archer" | "mage" | "healer" | "tank" | "onur";
 export type UpgradeId = "damage" | "fireRate" | "projectileSpeed" | "heal";
@@ -739,11 +740,6 @@ export type TowerSnapshot = import("./resource-economy.js").EconomyStock & {
   t?: string;
   u?: number;
   m?: number;
-  /**
-   * Sunucu'nun biriktirdigi bilgi: bagli kulelerin oldurdugu dusman turleri
-   * (server-knowledge). Yalnizca Sunucu'da ve sifir olmayan turler.
-   */
-  serverKnowledge?: import("./server-knowledge/index.js").ServerKnowledge;
   linkedTowerIds?: string[];
   zeynepFormationSize?: number;
   zeynepFormationLevel?: number;
@@ -808,7 +804,15 @@ export type ProjectileSnapshot = {
   tier?: TowerTier;
 };
 
-export type ProjectileSpawnSnapshot = ProjectileSnapshot & { spawnedAt: number };
+/**
+ * Sunucu'nun aktardigi atis (Yuk Dengeleme, `server-relay`): atis `partnerId`
+ * kulesinin (B) govde merkezinden cikiyor ama `towerId` kulesinin (A) atisi.
+ * Istemci A'nin namlusunu tepiyor ve `serverId`'nin A'ya ve B'ye giden bag
+ * cizgilerini kisa bir an kalinlastiriyor. Aktarilmayan atista alan yok.
+ */
+export type ServerRelayWire = { serverId: string; towerId: string; partnerId: string };
+
+export type ProjectileSpawnSnapshot = ProjectileSnapshot & { spawnedAt: number; relay?: ServerRelayWire };
 export type ProjectileHitSnapshot = { id: string; x: number; y: number; tier?: TowerTier };
 /**
  * Every physical contact, including intermediate pierces; removal is a separate event.
@@ -903,6 +907,11 @@ export type BeamSnapshot = {
    * duz bir kiris (chord) ciziliyordu ve sekme hic gorunmuyordu.
    */
   b?: number[];
+  /**
+   * Sunucu'nun aktardigi isin (Debug Lazer'in normal isini, `server-relay`):
+   * isin ortagin (B) govde merkezinden cikiyor. Aktarilmayan isinda alan yok.
+   */
+  relay?: ServerRelayWire;
 };
 
 /**
@@ -2236,12 +2245,21 @@ export function getTowerBuildCost(towerCost: number) {
 
 export { getTowerMaxLevel, getResourceProviderCapacity, getRepairDepotCapacity, getResourceProviderHealthMultiplier, getAmmoFactoryProductionRate } from "./resource-providers.js";
 
-export function getTowerLevelExpCost(towerCost: number, currentLevel: number) {
+/**
+ * Seviye atlamanin deneyim bedeli: insa bedeli x mevcut seviye.
+ *
+ * Sunucu (`definitionId` "warrior-2") hedef seviyeye gore carpanli
+ * (`getServerLevelExpMultiplier`: 6-9. seviye x2, 10. seviye x4); oteki
+ * kulelerde kimlik bir sey degistirmiyor. Sunucu odemeyi, istemci dugmeyi ve
+ * kodeksi bu tek fonksiyondan okuyor.
+ */
+export function getTowerLevelExpCost(towerCost: number, currentLevel: number, definitionId?: string) {
   if (currentLevel < 1 || currentLevel >= 10) {
     return 0;
   }
   const safeLevel = Math.round(currentLevel);
-  return getTowerBuildCost(towerCost) * safeLevel;
+  const multiplier = definitionId === "warrior-2" ? getServerLevelExpMultiplier(safeLevel + 1) : 1;
+  return getTowerBuildCost(towerCost) * safeLevel * multiplier;
 }
 
 /**
@@ -2465,7 +2483,7 @@ export * from "./projectile-body/index.js";
 export * from "./zeynep-palace/index.js";
 export * from "./tower-panel/index.js";
 export * from "./legendary/index.js";
-export * from "./server-knowledge/index.js";
+export * from "./server-relay/index.js";
 export * from "./i18n/index.js";
 export * from "./i18n/server-text.js";
 

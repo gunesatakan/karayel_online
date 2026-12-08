@@ -103,7 +103,9 @@ const profiles: Record<string, EngineProfile> = {
     critical: { damageMultiplier: 2, bonusChanceAgainstStatus: { type: "bleed", chance: 0.25 } }
   },
   "warrior-1": { targeting: "first", attack: { shape: "single", pierceCount: 1 }, canHitAir: true, appliesMark: { id: "tracking", damageMultiplier: 1 + TRACKING_MARK_DAMAGE_PER_STACK, durationMs: 6500 } },
-  "warrior-2": { targeting: "first", attack: { shape: "circle", radius: 18 }, canHitAir: false },
+  // Sunucu ates etmiyor (Yuk Dengeleme, server-relay): bosta isletme enerjisi
+  // yok; enerjiyi yalnizca aktarim yaparken cekiyor (saniyede 12).
+  "warrior-2": { targeting: "first", attack: { shape: "circle", radius: 18 }, canHitAir: false, resources: { operatingEnergyPerSecond: 0 } },
   // Izolasyon: vurus yavaslatmasi da yalniz kalinca acilan aura da ayni
   // seviye egrisinde (%10 -> %50). Ikisi ayri egride olsaydi biri otekini
   // `min` icinde hep ezerdi. `multiplier` 1. seviyenin degeri; seviye olcegi

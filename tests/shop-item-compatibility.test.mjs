@@ -210,7 +210,8 @@ const EXPECTED_FIT = {
   "ucaksavar-kiti": DAMAGE,
   "kan-bankasi": DAMAGE,
   "avci-protokolu": ATTACKS,
-  "dusuk-guc-modu": [...STRUCTURES.filter((id) => !["wall-1", "repair-depot-1", "warehouse-1"].includes(id))],
+  // Calisma enerjisi olmayan yapi: duvar, depo ve Sunucu (Yuk Dengeleme: bosta enerji yakmiyor).
+  "dusuk-guc-modu": [...STRUCTURES.filter((id) => !["wall-1", "repair-depot-1", "warehouse-1", "warrior-2"].includes(id))],
   "celik-dokum": STRUCTURES,
   "darphane-modulu": ["warrior-7", "warrior-8", "repair-depot-1", "warehouse-1", "zeynep-9", "zeynep-10"]
 };

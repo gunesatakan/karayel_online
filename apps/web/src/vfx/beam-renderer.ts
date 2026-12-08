@@ -1185,6 +1185,8 @@ export class BeamInterpolator {
       // Ayna isininin sekme koseleri: sabit dunya noktalari, ara deger yok. Havuzdaki
       // nesne baska bir isindan kose tasiyabilir; yoksa silinmeli.
       beam.b = target.b;
+      // Sunucu'nun aktarimi: havuzdaki nesne baska bir isinin aktarimini tasimasin.
+      beam.relay = target.relay;
       const from = this.previousById.get(target.id);
       if (from && alpha < 1 && !BeamInterpolator.shouldSnap(from, target)) {
         const sameOrigin = Math.abs(from.x1 - target.x1) + Math.abs(from.y1 - target.y1) < 0.5;
@@ -1231,12 +1233,15 @@ export class BeamInterpolator {
    * savuruyordu; lazer ise hedefler arasinda kesmeli. Kesme:
    * - normal <-> asiri yukleme gecisi,
    * - asiri yukleme disinda 0.35 radyandan buyuk donus,
-   * - asiri yukleme disinda bir kareden (~34 birim) buyuk uc sicramasi.
+   * - asiri yukleme disinda bir kareden (~34 birim) buyuk uc sicramasi,
+   * - kulenin kendi isini ile Sunucu'nun aktardigi isin arasinda gecis ya da
+   *   aktarimin ortagi degisti: isin baska bir kuleden cikiyor (`relay`).
    * Asiri yuklemenin supurmesi ara degerleniyor: uzak ucu her snapshot'ta
    * bir kareden fazla yol aliyor ama surekli donuyor.
    */
   static shouldSnap(from: BeamSnapshot, target: BeamSnapshot) {
     if (Boolean(from.overdrive) !== Boolean(target.overdrive)) return true;
+    if (from.relay?.partnerId !== target.relay?.partnerId) return true;
     if (target.overdrive) return false;
     const fromAngle = Math.atan2(from.y2 - from.y1, from.x2 - from.x1);
     const toAngle = Math.atan2(target.y2 - target.y1, target.x2 - target.x1);

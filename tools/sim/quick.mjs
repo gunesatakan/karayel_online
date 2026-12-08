@@ -414,7 +414,7 @@ function spendExperience({ towers, config, experienceRef, goldRef }) {
     const upgrade = towers
       .filter((tower) => tower.level < getTowerMaxLevel(tower.definition))
       .map((tower) => {
-        const cost = getTowerLevelExpCost(tower.definition.cost, tower.level);
+        const cost = getTowerLevelExpCost(tower.definition.cost, tower.level, tower.definition.id);
         const gold = getTowerLevelGoldCost(tower.definition.cost, tower.level, tower.definition.id);
         return { tower, cost, gold, score: tower.definition.damage / Math.max(1, tower.definition.fireIntervalMs) / Math.max(1, cost + gold) * config.upgradeBias };
       })

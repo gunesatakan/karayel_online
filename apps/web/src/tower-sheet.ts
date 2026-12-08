@@ -45,7 +45,7 @@ import { getTieredTowerArtPath, getSupplyTowerArtPath } from "./tower-art";
  * oyuncunun hissettigi saniye ondan uzun. Kule Kodeksi de boyle yaziyor.
  */
 
-export type TowerSheetSectionId = "knowledge" | "attack" | "aim" | "effects" | "resources" | "progress";
+export type TowerSheetSectionId = "relay" | "attack" | "aim" | "effects" | "resources" | "progress";
 
 /** Sahnenin metin notlari; ait olduklari bolumun altinda duruyor. */
 export type TowerSheetNote = { section: TowerSheetSectionId | "status"; text: string };
@@ -83,26 +83,21 @@ export type TowerSheetProgress = {
 };
 
 /**
- * Sunucu bilgisi (`server-knowledge`): tur basina biriken bilgi ve verdigi artis.
- * `bonus` simdiki artis (0..1), `next` bir oldurme daha gelirse artis.
+ * Sunucu'nun Yuk Dengelemesi (`server-relay`). Kesirler 0..1: 0,33 "%33".
  */
-export type TowerSheetKnowledgeEntry = {
-  type: KnowledgeEnemyType;
-  effect: "slow" | "shieldDamage" | "armorBreak" | "damage";
-  kills: number;
-  bonus: number;
-  next: number;
-  /** Bagli kulede: artisi veren Sunucu'nun seviyesi. */
-  serverLevel?: number;
-};
-
-export type TowerSheetKnowledge =
-  /** Sunucu'nun kendi paneli: bes turun hepsi (sifirlar dahil), seviyenin agirligi, bag sayisi. */
-  | { role: "server"; level: number; weight: number; links: number; linkLimit: number; entries: TowerSheetKnowledgeEntry[] }
-  /** Sunucu'ya bagli kulenin paneli: bu kulenin aldigi artislar (en bilgili Sunucu'dan). */
-  | { role: "linked"; entries: TowerSheetKnowledgeEntry[] };
-
-type KnowledgeEnemyType = "runner" | "shooter" | "brute" | "grunt" | "siege";
+export type TowerSheetRelay =
+  /**
+   * Sunucu'nun kendi paneli: aktarim gucu (simdiki, sonraki seviye; 10.
+   * seviyede sonraki yok), aktarim yaparken cektigi enerji (oyun saniyesi
+   * basina) ve bag sayisi.
+   */
+  | { role: "server"; power: number; nextPower?: number; energyPerSecond: number; links: number; linkLimit: number }
+  /**
+   * Sunucu'ya bagli kulenin paneli: ortaginin alanina hangi gucle ates ettigi
+   * (en yuksek seviyeli Sunucu). `relays` yanlissa kule aktarim yapmiyor
+   * (aura, kendi dongusu); ortagi yine onun alanina ates edebiliyor.
+   */
+  | { role: "linked"; power: number; serverLevel: number; relays: boolean };
 
 export type TowerSheetInput = {
   towerId: string;
@@ -120,8 +115,8 @@ export type TowerSheetInput = {
   live: TowerSheetLive;
   notes: TowerSheetNote[];
   progress?: TowerSheetProgress;
-  /** Sunucu bilgisi: Sunucu'nun kendisi ya da ona bagli kule. */
-  knowledge?: TowerSheetKnowledge;
+  /** Yuk Dengeleme: Sunucu'nun kendisi ya da ona bagli kule. */
+  relay?: TowerSheetRelay;
 };
 
 export type TowerSheetLine = { label: string; value: string };
@@ -661,21 +656,11 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
     });
   }
 
-  // -------------------------------------------------------------- Bilgi
-  // Sunucu'nun bilgisi panelin en ustunde (kaynak bolumunden de once):
+  // -------------------------------------------------------------- Yuk dengeleme
+  // Sunucu'nun aktarimi panelin en ustunde (kaynak bolumunden de once):
   // Sunucu ates etmiyor, isi bu sayi. Bagli kulede de ayni yerde.
-  // Bagli kulede artisin isleyip islemedigi kulenin kendi etkisinden (sunucuyla
-  // ayni kural): yavaslatma yavaslatan, zirh kirma zirh kiran, hasar ve kalkan
-  // hasari hasar veren kuleye. Blok henuz gelmediyse bilinmiyor: hepsi gosteriliyor.
-  const effectKinds = new Set((stats?.fe ?? []).map(([kind]) => kind));
-  const knowledgeApplies = (effect: TowerSheetKnowledgeEntry["effect"]) => {
-    if (!stats) return true;
-    if (effect === "slow") return effectKinds.has("slow") || effectKinds.has("aslow");
-    if (effect === "armorBreak") return effectKinds.has("armor") || effectKinds.has("armorAura");
-    return definition ? towerDealsDamage(definition) : true;
-  };
-  const knowledge = input.knowledge ? buildKnowledgeSection(input.knowledge, notesFor("knowledge"), knowledgeApplies) : undefined;
-  if (knowledge?.figures) figures.push(...knowledge.figures);
+  const relay = input.relay ? buildRelaySection(input.relay, notesFor("relay")) : undefined;
+  if (relay?.figures) figures.push(...relay.figures);
 
   // -------------------------------------------------------------- Kaynak
   const bars: TowerSheetBar[] = [];
@@ -853,7 +838,7 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
     });
   }
 
-  if (knowledge) sections.unshift(knowledge.section);
+  if (relay) sections.unshift(relay.section);
 
   // Durum ve ozet sunucunun Turkce metni; Ingilizcede kaliplardan cevriliyor.
   const status = [localizeTowerStatusText(live.status), ...notesFor("status")].filter((text) => Boolean(text && text.trim())).join(" · ");
@@ -1029,95 +1014,61 @@ function buildStock(input: TowerSheetInput, definition: TowerDefinition | undefi
   };
 }
 
-/** Ust satirdaki sayilarin aciklamalari: "DPS: tek hedef · Atış hızı: ısı sınırı …". */
 /**
- * Sunucu bilgisinin bolumu.
+ * Yuk Dengeleme bolumu (`server-relay`).
  *
- * Sunucu'nun panelinde bes turun hepsi bir cubuk: tur -> buyuttugu etki,
- * simdiki artis, oldurme sayisi ve bir oldurmenin daha katacagi pay; +%50'de
- * "Bilgi Bankasi" nisaninin cizgisi. Sifir olan tur de gorunuyor: oyuncu neyi
- * toplayabilecegini goruyor. Cubugun doluluğu artisin kendisi (+%20 = beste bir);
- * artis hicbir zaman +%100'e varmiyor. Altta nasil toplandigi ve seviyenin
- * agirligi. Bagli kulenin panelinde yalnizca bu kulenin aldigi artislar.
+ * Sunucu'nun panelinde aktarim gucu (simdiki ve sonraki seviye), aktarim
+ * yaparken cektigi enerji ve bag sayisi; ust sayilarda aktarim gucu ve bag.
+ * Bagli kulenin panelinde ortaginin alanina hangi gucle ates ettigi (en
+ * yuksek seviyeli Sunucu'dan) ya da kulenin aktarmadigi; cumlesi sahnenin
+ * notu. Sunucu'da nasil calistigi altta, varsayilan kapali.
  */
-function buildKnowledgeSection(knowledge: TowerSheetKnowledge, extraNotes: string[], applies: (effect: TowerSheetKnowledgeEntry["effect"]) => boolean) {
-  const label = (entry: TowerSheetKnowledgeEntry) => t("sheet.knowledge.bar", { type: t(`menu.enemy.type.${entry.type}`), effect: t(`scene.sheet.knowledge.${entry.effect}`) });
-  const plus = (fraction: number) => `+${formatPercent(fraction)}`;
-  // Bagli kulede "en yuksek" yalnizca bu kulede isleyen artislar arasindan.
-  const counts = (entry: TowerSheetKnowledgeEntry) => knowledge.role === "server" || applies(entry.effect);
-  let best: TowerSheetKnowledgeEntry | undefined;
-  for (const entry of knowledge.entries) {
-    if (entry.bonus > 0 && counts(entry) && (!best || entry.bonus > best.bonus)) best = entry;
-  }
-  const summary = best ? t("sheet.knowledge.summary", { what: label(best), v: plus(best.bonus) }) : t("sheet.knowledge.summaryEmpty");
-  const bars: TowerSheetBar[] = [];
-  const notes: string[] = [];
+function buildRelaySection(relay: TowerSheetRelay, extraNotes: string[]) {
+  const rows: TowerSheetRow[] = [];
+  const notes: string[] = [...extraNotes];
   let figures: TowerSheetRow[] | undefined;
-  if (knowledge.role === "server") {
-    for (const entry of knowledge.entries) {
-      bars.push({
-        key: `kn:${entry.type}`,
-        label: label(entry),
-        value: plus(entry.bonus),
-        ratio: Math.max(0, Math.min(1, entry.bonus)),
-        marker: KNOWLEDGE_BADGE_MARK,
-        markerLabel: t("sheet.knowledge.marker"),
-        tone: entry === best ? "ok" : undefined,
-        sub: entry.kills > 0
-          ? t("sheet.knowledge.kills", { n: formatNumber(entry.kills, 0), v: plus(entry.next - entry.bonus) })
-          : t("sheet.knowledge.noKills", { v: plus(entry.next) })
-      });
-    }
-    figures = [
+  let summary: string;
+  if (relay.role === "server") {
+    const power = formatPercent(relay.power);
+    // Gercek saniye (panelin butun sayilari gibi): kural oyun saniyesinde 12, gercekte 9,6.
+    const energy = t("sheet.relay.energyValue", { v: formatNumber(realRate(relay.energyPerSecond), 1) });
+    rows.push(
       {
-        key: "kn",
-        label: t("sheet.knowledge.best"),
-        value: best ? plus(best.bonus) : plus(0),
-        // Bos bilgide alt satir yok: bolumun ozeti zaten "henuz bilgi yok" diyor.
-        sub: best ? label(best) : undefined,
+        key: "relay:power",
+        label: t("sheet.relay.power"),
+        value: power,
+        sub: relay.nextPower !== undefined ? t("sheet.relay.next", { v: formatPercent(relay.nextPower) }) : t("sheet.relay.max"),
         detail: []
       },
-      { key: "links", label: t("sheet.knowledge.links"), value: `${knowledge.links}/${knowledge.linkLimit}`, detail: [] }
+      { key: "relay:energy", label: t("sheet.relay.energy"), value: energy, sub: t("sheet.relay.energySub"), detail: [] },
+      { key: "relay:links", label: t("sheet.relay.links"), value: `${relay.links}/${relay.linkLimit}`, detail: [] }
+    );
+    figures = [
+      { key: "relay", label: t("sheet.relay.power"), value: power, detail: [] },
+      { key: "links", label: t("sheet.relay.links"), value: `${relay.links}/${relay.linkLimit}`, detail: [] }
     ];
-    notes.push(...extraNotes);
-    notes.push(t("sheet.knowledge.howGather"));
-    notes.push(t("sheet.knowledge.howApply"));
-    notes.push(t("sheet.knowledge.weight", { level: knowledge.level, w: formatNumber(knowledge.weight, 2) }));
+    summary = t("sheet.relay.summary", { v: power, e: energy });
+    notes.push(t("sheet.relay.howFire"), t("sheet.relay.howDamage"), t("sheet.relay.howEnergy"), t("sheet.relay.howWho"));
+  } else if (relay.relays) {
+    const power = formatPercent(relay.power);
+    rows.push({ key: "relay:power", label: t("sheet.relay.power"), value: power, sub: t("sheet.relay.serverLevel", { level: relay.serverLevel }), detail: [] });
+    summary = t("sheet.relay.linkedSummary", { v: power });
   } else {
-    // Bu kulede isleyen artislar once; islemeyenler altta, nedeniyle.
-    const ordered = [...knowledge.entries].sort((a, b) => Number(applies(b.effect)) - Number(applies(a.effect)));
-    for (const entry of ordered) {
-      if (entry.bonus <= 0) continue;
-      const active = applies(entry.effect);
-      bars.push({
-        key: `kn:${entry.type}`,
-        label: label(entry),
-        // Islemeyen artis sifir cubuk ve neden: kule o etkiyi yapmiyor.
-        value: active ? plus(entry.bonus) : t("sheet.knowledge.inactiveValue"),
-        ratio: active ? Math.max(0, Math.min(1, entry.bonus)) : 0,
-        tone: entry === best ? "ok" : undefined,
-        sub: active
-          ? t("sheet.knowledge.linkedSub", { level: entry.serverLevel ?? 1, n: formatNumber(entry.kills, 0) })
-          : t("sheet.knowledge.inactive", { effect: t(`scene.sheet.knowledge.${entry.effect}`), v: plus(entry.bonus) })
-      });
-    }
-    notes.push(...extraNotes);
-    notes.push(bars.length > 0 ? t("sheet.knowledge.linkedApply") : t("sheet.knowledge.linkedEmpty"));
+    rows.push({ key: "relay:power", label: t("sheet.relay.power"), value: t("sheet.relay.none"), sub: t("sheet.relay.noneSub"), detail: [] });
+    summary = t("sheet.relay.hostSummary");
   }
   const section: TowerSheetSection = {
-    id: "knowledge",
-    title: knowledge.role === "server" ? t("sheet.section.knowledge") : t("sheet.section.serverKnowledge"),
+    id: "relay",
+    title: relay.role === "server" ? t("sheet.section.relay") : t("sheet.section.serverLink"),
     summary,
-    rows: [],
-    bars,
+    rows,
+    bars: [],
     notes
   };
   return { section, figures };
 }
 
-/** "Bilgi Bankasi" nisaninin esigi (+%50) cubukta. */
-const KNOWLEDGE_BADGE_MARK = 0.5;
-
+/** Ust satirdaki sayilarin aciklamalari: "DPS: tek hedef · Atış hızı: ısı sınırı …". */
 export function getFigureNote(model: TowerSheetModel) {
   return model.figures.filter((figure) => figure.sub).map((figure) => `${figure.label}: ${figure.sub}`).join(" · ");
 }
@@ -1409,12 +1360,10 @@ export function renderTowerSheet(sheet: HTMLElement, model: TowerSheetModel, han
   }
   for (const section of model.sections) {
     if (section.id === "resources") continue;
-    if (section.id === "knowledge") {
-      // Sunucu'nun kendi bilgisi isi: Genel'de. Bagli kulede etkilerin yaninda.
-      const own = section.title === t("sheet.section.knowledge");
+    if (section.id === "relay") {
+      // Sunucu'nun aktarimi isi: Genel'de. Bagli kulede etkilerin yaninda.
+      const own = section.title === t("sheet.section.relay");
       (own ? basic : panes.effects).append(buildCard(model, section, keep, "list"));
-      // Sunucu'nun Genel'i bilgiyle uzun: ayrinti sekmeleri gibi uzayabiliyor.
-      if (own) sheet.dataset.tall = "1";
       continue;
     }
     if (section.id === "effects") {
@@ -1563,10 +1512,10 @@ function buildCard(model: TowerSheetModel, section: TowerSheetSection, keep: (ke
   }
   for (const bar of section.bars) card.append(buildBar(bar, keep));
   const notes = section.notes.map((note, index) => keep(`n:${section.id}:${index}`, el("p", "ts-note", note)));
-  if (section.id === "knowledge" && notes.length > 1) {
-    // Bilginin nasil toplandigi ve islendigi uzun: varsayilan kapali tek satir.
+  if (section.id === "relay" && notes.length > 1) {
+    // Aktarimin nasil calistigi uzun: varsayilan kapali tek satir.
     const more = el("details", "ts-card__more");
-    more.append(el("summary", "ts-card__more-toggle", t("sheet.knowledge.how")), ...notes);
+    more.append(el("summary", "ts-card__more-toggle", t("sheet.relay.how")), ...notes);
     card.append(more);
   } else {
     card.append(...notes);

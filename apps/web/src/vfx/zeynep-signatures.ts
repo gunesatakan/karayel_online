@@ -1140,14 +1140,20 @@ export class ZeynepReceiptTracker {
    *
    * Donen deger mermi icin istemci kimligi: Taht'in kopyaladigi Hiza mermisi
    * `TAHT_COPY_ID`; degisiklik yoksa `undefined`.
+   *
+   * `firingTowerId`: Sunucu'nun aktardigi atis (Yuk Dengeleme). Mermi ortagin
+   * merkezinden cikiyor ama atan o kule: ortak Taht olsa da Hiza'nin kendi
+   * mermisi (dizilim yok, kimlik degismiyor); Abarti rayi atanin sahibinden.
    */
-  noteProjectileSpawn(projectile: ReceiptProjectile, towers: readonly ReceiptTower[], context: ReceiptContext, now: number) {
+  noteProjectileSpawn(projectile: ReceiptProjectile, towers: readonly ReceiptTower[], context: ReceiptContext, now: number, firingTowerId?: string) {
     // Galeri kopya mermisini dogrudan istemci kimligiyle veriyor; sunucu "zeynep-1".
     const definitionId = projectile.definitionId === TAHT_COPY_ID ? "zeynep-1" : projectile.definitionId ?? "";
     if (definitionId !== "zeynep-1" && definitionId !== "zeynep-3" && definitionId !== "zeynep-3-kin-projectile") return undefined;
     this.setTowers(towers, context);
-    const origin = this.towerAt(projectile.x, projectile.y, context.gridSize * 0.8);
-    const fromTaht = origin?.definitionId === "zeynep-3";
+    const origin = firingTowerId
+      ? towers.find((tower) => tower.id === firingTowerId)
+      : this.towerAt(projectile.x, projectile.y, context.gridSize * 0.8);
+    const fromTaht = !firingTowerId && origin?.definitionId === "zeynep-3";
     if (origin && fromTaht) this.emitFormation(origin, projectile.tier, context, now);
     const own = context.isOwnOwner ? context.isOwnOwner(origin?.ownerId) : true;
     if (origin && isAbartiArmorBreakProjectile(definitionId) && this.railCount > 0) {

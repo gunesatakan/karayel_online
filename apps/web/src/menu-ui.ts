@@ -39,6 +39,9 @@ import {
   getTowerHitSlowFraction,
   getCriticalSlowFraction,
   KIN_SLOW_FAR_FRACTION,
+  GAME_SPEED_MULTIPLIER,
+  SERVER_RELAY_ENERGY_PER_SECOND,
+  getServerRelayDamageFraction,
   getTowerLevelExpCost,
   getTowerLevelGoldCost,
   getTowerMaxLevel,
@@ -2278,6 +2281,25 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
     ]
   });
 
+  // Sunucu (Yuk Dengeleme): aktarim gucu seviyeyle; aktarimdaki enerji gercek
+  // saniye basina (kodeksin butun sayilari gibi; kural oyun saniyesinde 12).
+  if (tower.id === "warrior-2") {
+    const percent = (fraction: number) => t("format.percent", { v: Math.round(fraction * 100) });
+    const energy = SERVER_RELAY_ENERGY_PER_SECOND * GAME_SPEED_MULTIPLIER;
+    blocks.push({
+      kind: "stats",
+      label: t("menu.tower.relay"),
+      rows: [
+        { label: t("menu.tower.relayPower"), value: `${percent(getServerRelayDamageFraction(1))} → ${percent(getServerRelayDamageFraction(10))}`, hint: t("menu.tower.relayPowerHint") },
+        {
+          label: t("menu.tower.relayEnergy"),
+          value: t("menu.tower.relayEnergyValue", { v: new Intl.NumberFormat(getLocale() === "tr" ? "tr-TR" : "en-US", { maximumFractionDigits: 1 }).format(energy) }),
+          hint: t("menu.tower.relayEnergyHint")
+        }
+      ]
+    });
+  }
+
   blocks.push({
     kind: "stats",
     label: t("menu.tower.economy"),
@@ -2286,7 +2308,7 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
       // Her seviye XP ve altin istiyor; altin bedeli sunucunun odettigi sayi.
       ...[2, 3, 4, 5, 6, 7, 8, 9, 10].filter((level) => level <= getTowerMaxLevel(tower)).map((level) => ({
         label: t("menu.common.level", { n: level }),
-        value: t("menu.tower.xpGold", { xp: getTowerLevelExpCost(tower.cost, level - 1), gold: getTowerLevelGoldCost(tower.cost, level - 1, tower.id) })
+        value: t("menu.tower.xpGold", { xp: getTowerLevelExpCost(tower.cost, level - 1, tower.id), gold: getTowerLevelGoldCost(tower.cost, level - 1, tower.id) })
       }))
     ]
   });

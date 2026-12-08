@@ -27,8 +27,7 @@ import {
   getCriticalSlowFraction,
   getDebugLaserDamageMultiplier,
   getIsolationSlowFraction,
-  getServerKnowledgeBonus,
-  getServerKnowledgeWeight,
+  getServerRelayDamageFraction,
   getTowerBaseLevelDamage,
   getTowerBaseLevelFireIntervalMs,
   getTowerBaseLevelRange,
@@ -41,7 +40,8 @@ import {
   getTowerRealFireIntervalMs,
   getTowerSlowDurationMs,
   getUltimatePowerMultiplier,
-  getUltimatePowerUpgradeCost
+  getUltimatePowerUpgradeCost,
+  SERVER_RELAY_ENERGY_PER_SECOND
 } from "../packages/shared/dist/index.js";
 
 /** Sunucu: `spawnTowerProjectile` vurus yavaslatmasina seviye basina bunu ekliyor. */
@@ -67,7 +67,7 @@ const f1 = (value) => value.toFixed(1);
 const pct = (fraction, digits = 1) => `%${(fraction * 100).toFixed(digits)}`;
 const interval = (tower, level) => `${Math.round(getTowerBaseLevelFireIntervalMs(tower, level))} ms (${(getTowerRealFireIntervalMs(tower, level) / 1000).toFixed(2)} sn)`;
 const range = (tower, level) => f1(getTowerBaseLevelRange(tower, level));
-const nextLevel = (tower, level) => level >= 10 ? "-" : `${getTowerLevelExpCost(tower.cost, level)} / ${getTowerLevelGoldCost(tower.cost, level, tower.id)}`;
+const nextLevel = (tower, level) => level >= 10 ? "-" : `${getTowerLevelExpCost(tower.cost, level, tower.id)} / ${getTowerLevelGoldCost(tower.cost, level, tower.id)}`;
 const stack = (tower, id) => tower.engine.stacks.find((entry) => entry.id === id);
 const laserOverdriveRatio = (level) => getDebugLaserDamageMultiplier(level, true) / getDebugLaserDamageMultiplier(level, false);
 
@@ -121,14 +121,11 @@ section("Takipci - Level Statlari", table(
 ));
 
 section("Sunucu - Level Statlari", table(
-  ["Lv", "Oldurme agirligi", "40 oldurmede artis", "160 oldurmede artis", "Sonraki seviye (deneyim / altin)"],
-  LEVELS.map((level) => [level, getServerKnowledgeWeight(level).toFixed(2), pct(getServerKnowledgeBonus(40, level)), pct(getServerKnowledgeBonus(160, level)), nextLevel(server, level)])
-));
+  ["Lv", "Aktarim gucu", "Sonraki seviye (deneyim / altin)"],
+  LEVELS.map((level) => [level, pct(getServerRelayDamageFraction(level), 0), nextLevel(server, level)])
+) + `
 
-section("Sunucu bilgi tablosu", table(
-  ["Oldurme", "Lv1", "Lv5", "Lv10"],
-  [10, 40, 100, 160, 400].map((kills) => [kills, ...[1, 5, 10].map((level) => pct(getServerKnowledgeBonus(kills, level)))])
-));
+Aktarimda enerji: oyun saniyesinde ${SERVER_RELAY_ENERGY_PER_SECOND} (gercek saniyede ${(SERVER_RELAY_ENERGY_PER_SECOND * GAME_SPEED_MULTIPLIER).toFixed(1)}). Toplam deneyim ${LEVELS.slice(0, 9).reduce((sum, level) => sum + getTowerLevelExpCost(server.cost, level, server.id), 0)}.`);
 
 section("Izolasyon yavaslatma egrisi", table(
   ["Level", "Yavaslatma", "Hiz carpani", "Buz Kirigi kritigi"],

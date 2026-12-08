@@ -8169,14 +8169,6 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
 
 .ts-list > .ts-row:first-child { border-top: 0; }
 
-/* Bilgi karti: bes cubuk sik; aciklama varsayilan kapali. */
-.ts-card--knowledge .ts-bar { padding: 5px 0 2px; }
-.ts-card--knowledge .ts-bar__top { margin-bottom: 3px; }
-.ts-card--knowledge .ts-bar__label { font-size: 13px; }
-.ts-card--knowledge .ts-bar__value { font-size: 14px; }
-.ts-card--knowledge .ts-bar__track { height: 5px; }
-.ts-card--knowledge .ts-bar__sub { margin-top: 2px; font-size: 11px; }
-
 .ts-card__more { margin-top: 4px; }
 
 .ts-card__more-toggle {

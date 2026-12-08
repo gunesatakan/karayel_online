@@ -9,7 +9,7 @@ import { openConfirmDialog, openDefenseDialog, defenseSummaryLines } from "../de
 import { TOWER_STATS_REFRESH_MS, type TowerStatsWire } from "@karayel/shared";
 import { isTutorialPrepareId, type TutorialProgressMessage } from "@karayel/shared";
 import type { TutorialCommand, TutorialFacts } from "../tutorial";
-import type { TowerSheetInput, TowerSheetKnowledge, TowerSheetNote } from "../tower-sheet";
+import type { TowerSheetInput, TowerSheetNote, TowerSheetRelay } from "../tower-sheet";
 import type { TowerSheetRect, TowerSheetReport } from "../game-control-ui";
 import { placeSelectedPanel, screenRatioRectToWorld, type PlacementSide } from "../selected-panel-placement";
 import type { DefenseSummary, TowerPreview, LogisticsPriority, MapScale, QuickStartMode, RunSummary, RunUltimateMoment } from "@karayel/shared";
@@ -234,12 +234,10 @@ import {
   type UltimateCastMessage,
   getServerLinkJoinedText,
   getRiskyInvestmentNoticeText,
-  getServerKnowledgeBonus,
-  getServerKnowledgeTopBonus,
-  getServerKnowledgeWeight,
   SERVER_LINK_LIMIT,
-  SERVER_KNOWLEDGE_EFFECTS,
-  SERVER_KNOWLEDGE_TYPES,
+  SERVER_RELAY_ENERGY_PER_SECOND,
+  canTowerRelayThroughServer,
+  getServerRelayDamageFraction,
   ATAKAN_EXECUTE_SLOT,
   ATAKAN_SHIELD_SLOT,
   beginMetalShieldGesture,
@@ -300,6 +298,7 @@ import {
   type GameSnapshot,
   type ProjectileSnapshot,
   type ProjectileSpawnSnapshot,
+  type ServerRelayWire,
   type ProjectileHitSnapshot,
   type ServerPerfSnapshot,
   hasUnlockBit,
@@ -7886,17 +7885,21 @@ export class GameScene extends Phaser.Scene {
   /**
    * Kulenin atisi (`weapon-feel`): namlunun sesi ve geri tepme. Atis
    * mesajinin konumu namlu; atan kule ayni tanimin o noktaya en yakin kulesi.
+   * Sunucu'nun aktardigi atista (`firingTowerId`) mermi ortagin merkezinden
+   * cikiyor: geri tepme ates eden kulenin kendisinde (A'nin namlusu teper).
    * Hareket azaltmada geri tepme yok, ses var.
    */
-  private fireFromTower(definitionId: string, tier: number | undefined, x: number, y: number, angle: number, own: boolean, key: string) {
+  private fireFromTower(definitionId: string, tier: number | undefined, x: number, y: number, angle: number, own: boolean, key: string, firingTowerId?: string) {
     const feel = getWeaponFeel(definitionId);
     if (feel.fire) this.feedback?.playFire(feel.fire, tier, own, key, this.getStereoPan(x), feel.fireGain);
     const recoil = feel.recoil[getFeelTierIndex(tier)];
     if (!(recoil > 0) || this.feedback?.reducedMotion) return;
     const profileId = getProfileDefinitionId(definitionId);
     let best = (this.getMapCellSize() * 1.6) ** 2;
-    let towerId: string | undefined;
-    for (const tower of this.towerSnapshots.values()) {
+    let towerId: string | undefined = firingTowerId;
+    // Aktarimda mermi B'den hedefe gidiyor; A kendi namlusunun dogrultusunda teper.
+    if (firingTowerId) angle = this.towerSnapshots.get(firingTowerId)?.facing ?? angle;
+    for (const tower of firingTowerId ? [] : this.towerSnapshots.values()) {
       if (tower.definitionId !== profileId) continue;
       const gap = (tower.x - x) ** 2 + (tower.y - y) ** 2;
       if (gap <= best) {
@@ -7933,6 +7936,8 @@ export class GameScene extends Phaser.Scene {
    */
   private playBeamHit(beam: BeamSnapshot, voice: HitVoiceId, tick: boolean) {
     const own = this.isOwnBeam(beam);
+    // Sunucu'nun aktardigi isin (Debug Lazer): nabzinda bag kisa bir an kalinlasiyor.
+    if (beam.relay) this.atakanSignatures?.noteServerRelay(beam.relay.serverId, beam.relay.towerId, beam.relay.partnerId, performance.now());
     const profile = getBeamVfxProfile(beam.definitionId, beam.color);
     const angle = Math.atan2(beam.y2 - beam.y1, beam.x2 - beam.x1);
     const now = performance.now();
@@ -8481,6 +8486,8 @@ export class GameScene extends Phaser.Scene {
   private isOwnBeam(beam: BeamSnapshot) {
     if (beam.definitionId === "zeynep-ultimate-column") return this.selectedCharacterId === "zeynep";
     if (beam.definitionId === "onur-sympathy") return this.selectedCharacterId === "onur";
+    // Sunucu'nun aktardigi isin ortagin merkezinden cikiyor ama ates edenin (A).
+    if (beam.relay) return this.isOwnRelayShot(beam.relay);
     const nearOrigin = this.findTowerOwnerNear(beam.x1, beam.y1, this.getMapCellSize() * 0.5);
     if (nearOrigin !== undefined) return nearOrigin === this.localSessionId;
     const towerId = BEAM_TOWER_ID_PATTERN.exec(beam.id)?.[1];
@@ -8492,6 +8499,12 @@ export class GameScene extends Phaser.Scene {
   /** Atis aninda mermiyi atan kule; kule bulunamazsa yerel sayilir (soluklastirma yalnizca bilinene). */
   private isOwnShotFrom(x: number, y: number) {
     const owner = this.findTowerOwnerNear(x, y, this.getMapCellSize() * 1.5);
+    return owner === undefined || owner === this.localSessionId;
+  }
+
+  /** Aktarilan atis ates eden kulenin (A) sahibinin; kule bilinmiyorsa kendi sayiliyor. */
+  private isOwnRelayShot(relay: ServerRelayWire) {
+    const owner = this.towerSnapshots.get(relay.towerId)?.ownerId;
     return owner === undefined || owner === this.localSessionId;
   }
 
@@ -8619,12 +8632,16 @@ export class GameScene extends Phaser.Scene {
     // Yikilan yapi haritadan kalkiyor, enkaz yok (ardindan `tower:remove`).
     room.onMessage("tower:destroyed", (message: { id?: unknown; ownerId?: unknown; definitionId?: unknown; x?: unknown; y?: unknown }) => this.showStructureDestroyed(message));
     room.onMessage("projectile:spawn", (projectile: ProjectileSpawnSnapshot) => {
+      // Sunucu'nun aktardigi atis (Yuk Dengeleme): mermi ortagin (B) govde
+      // merkezinden, ates eden kulenin (A) kendi mermisi.
+      const relay = projectile.relay;
       // Zeynep: Taht'in atisi (dizilim), kopyalanan Hiza mermisi (istemci
       // kimligi, kendi mizragi) ve Abarti rayina varis. Kuleler gelen son
-      // snapshot'tan.
+      // snapshot'tan. Aktarilan atis ortaktan cikiyor ama atan A: ortak Taht
+      // olsa da Hiza'nin kendi mermisi; Abarti rayi A'nin sahibinden.
       const latestTowers = this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot.towers;
       if (latestTowers) {
-        const remapped = this.zeynepReceipt.noteProjectileSpawn(projectile, latestTowers, this.updateCourtContext(), performance.now());
+        const remapped = this.zeynepReceipt.noteProjectileSpawn(projectile, latestTowers, this.updateCourtContext(), performance.now(), relay?.towerId);
         if (remapped) projectile.definitionId = remapped;
       }
       this.linearProjectileSnapshots.set(projectile.id, projectile);
@@ -8638,7 +8655,7 @@ export class GameScene extends Phaser.Scene {
           if (--drop <= 0) break;
         }
       }
-      const own = this.isOwnShotFrom(projectile.x, projectile.y);
+      const own = relay ? this.isOwnRelayShot(relay) : this.isOwnShotFrom(projectile.x, projectile.y);
       this.projectileOwnership.set(projectile.id, own);
       const definitionId = projectile.definitionId ?? "";
       const angle = Math.atan2(projectile.vy ?? 0, projectile.vx ?? 1);
@@ -8657,8 +8674,10 @@ export class GameScene extends Phaser.Scene {
         });
         // Atis sesi ve geri tepme namluyla ayni anda; sekme gizliyken biriken gec atis sessiz.
         if (isHitSoundFresh(receivedAt, performance.now(), this.playbackDelayMs)) {
-          this.fireFromTower(definitionId, projectile.tier, projectile.x, projectile.y, angle, own, projectile.id);
+          this.fireFromTower(definitionId, projectile.tier, projectile.x, projectile.y, angle, own, projectile.id, relay?.towerId);
         }
+        // Aktarim: Sunucu'dan A'ya ve B'ye giden bag kisa bir an kalinlasiyor.
+        if (relay) this.atakanSignatures?.noteServerRelay(relay.serverId, relay.towerId, relay.partnerId, performance.now());
       });
     });
     // Carpma cizimi her temasta (delip gecen ara temaslar dahil) ve her kulede:
@@ -11730,8 +11749,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       formationSize: tower.characterId === "zeynep" ? tower.zeynepFormationSize : undefined,
       evolution: tower.characterId === "archer" ? tower.melisEvolutionLevel : undefined,
       luck: tower.characterId === "onur" ? tower.lastLuckMultiplier : undefined,
-      luckyWindowRemainingMs: tower.characterId === "onur" ? tower.luckyWindowRemainingMs : undefined,
-      serverKnowledgeBonus: tower.definitionId === "warrior-2" ? getServerKnowledgeTopBonus(tower.serverKnowledge, tower.level) : undefined
+      luckyWindowRemainingMs: tower.characterId === "onur" ? tower.luckyWindowRemainingMs : undefined
     });
   }
 
@@ -13807,7 +13825,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     // ve zaten dogru yer burasi -- oyuncu hangi kuleyi sattigini gorerek basiyor.
     this.sellButtonRect = sellRect;
     const hasPerformanceControl = !hidden && this.acceptsTowerOperation(tower);
-    const usesAmmo = tower.resourceProvider === "ammunition" || tower.shotFuel !== "energy";
+    // Mermi deposu olmayan yapi (Sunucu) mühimmat kullanmiyor: bos 0/0 cubuk degil, ustu cizili.
+    const usesAmmo = tower.resourceProvider === "ammunition" || (tower.shotFuel !== "energy" && (tower.maxAmmo ?? 0) > 0);
     const ammoRatio = Phaser.Math.Clamp((tower.ammo ?? 0) / Math.max(1, tower.maxAmmo ?? 1), 0, 1);
     const energyRatio = Phaser.Math.Clamp((tower.energy ?? 0) / Math.max(1, tower.maxEnergy ?? 1), 0, 1);
     const temperatureRatio = Phaser.Math.Clamp((tower.temperature ?? 0) / 100, 0, 1);
@@ -15325,7 +15344,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const definition = selectedTower
       ? towerCatalog[selectedTower.characterId].find((tower) => tower.id === selectedTower.definitionId)
       : undefined;
-    const upgradeCost = definition ? getTowerLevelExpCost(definition.cost, selectedTower?.level ?? 1) : 0;
+    const upgradeCost = definition ? getTowerLevelExpCost(definition.cost, selectedTower?.level ?? 1, definition.id) : 0;
     const upgradeGoldCost = definition ? getTowerLevelGoldCost(definition.cost, selectedTower?.level ?? 1, definition.id) : 0;
     const refundState = selectedTower ? this.getTowerRefundState(selectedTower) : undefined;
     const sellRefund = refundState?.amount ?? 0;
@@ -15793,54 +15812,44 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
    * hepsi tek satirlik `selectedStats` metniydi.
    */
   /**
-   * Kule panelinin Sunucu bilgisi (`tower-sheet` "Bilgi birikimi"): Sunucu'nun
-   * kendisinde bes turun hepsi (sifirlar dahil) ve bag sayisi; Sunucu'ya bagli
-   * kulede bu kulenin tur basina aldigi artis. Kurallar sunucuyla ayni:
-   * birden cok Sunucu bagliyorsa her turde en bilgilisi sayiliyor, toplanmiyor.
+   * Kule panelinin Yuk Dengelemesi (`tower-sheet` "Yük dengeleme"): Sunucu'nun
+   * kendisinde aktarim gucu (simdiki, sonraki seviye), aktarimdaki enerji ve
+   * bag sayisi; Sunucu'ya bagli kulede ortaginin alanina hangi gucle ates
+   * ettigi. Kurallar sunucuyla ayni (`server-relay`): birden cok Sunucu
+   * bagliyorsa en yuksek seviyelisi; aktaramayan kule (aura, kendi dongusu)
+   * yalnizca ortagina alan veriyor.
    */
-  private getTowerSheetKnowledge(tower: TowerSnapshot): TowerSheetKnowledge | undefined {
-    const entry = (type: (typeof SERVER_KNOWLEDGE_TYPES)[number], kills: number, level: number, serverLevel?: number) => ({
-      type,
-      effect: SERVER_KNOWLEDGE_EFFECTS[type],
-      kills,
-      bonus: getServerKnowledgeBonus(kills, level),
-      next: getServerKnowledgeBonus(kills + 1, level),
-      serverLevel
-    });
+  private getTowerSheetRelay(tower: TowerSnapshot): TowerSheetRelay | undefined {
     if (tower.definitionId === "warrior-2") {
       return {
         role: "server",
-        level: tower.level,
-        weight: getServerKnowledgeWeight(tower.level),
+        power: getServerRelayDamageFraction(tower.level),
+        nextPower: tower.level < 10 ? getServerRelayDamageFraction(tower.level + 1) : undefined,
+        energyPerSecond: SERVER_RELAY_ENERGY_PER_SECOND,
         links: tower.linkedTowerIds?.length ?? 0,
-        linkLimit: SERVER_LINK_LIMIT,
-        entries: SERVER_KNOWLEDGE_TYPES.map((type) => entry(type, tower.serverKnowledge?.[type] ?? 0, tower.level))
+        linkLimit: SERVER_LINK_LIMIT
       };
     }
-    const servers: TowerSnapshot[] = [];
-    for (const candidate of this.towerSnapshots.values()) {
-      if (candidate.definitionId === "warrior-2" && candidate.linkedTowerIds?.includes(tower.id)) servers.push(candidate);
-    }
-    if (servers.length === 0) return undefined;
-    return {
-      role: "linked",
-      entries: SERVER_KNOWLEDGE_TYPES.map((type) => {
-        let best = entry(type, 0, 1);
-        for (const server of servers) {
-          const candidate = entry(type, server.serverKnowledge?.[type] ?? 0, server.level, server.level);
-          if (candidate.bonus > best.bonus) best = candidate;
-        }
-        return best;
-      })
-    };
+    const server = this.getLinkingServer(tower.id);
+    if (!server) return undefined;
+    return { role: "linked", power: getServerRelayDamageFraction(server.level), serverLevel: server.level, relays: this.canSnapshotTowerRelay(tower) };
   }
 
-  /** Kuleyi bir Sunucu bagliyor mu (anlik goruntudeki baglar). */
-  private isServerLinkedTower(towerId: string) {
+  /** Kuleyi baglayan en yuksek seviyeli Sunucu (anlik goruntudeki baglar); yoksa yok. */
+  private getLinkingServer(towerId: string) {
+    let best: TowerSnapshot | undefined;
     for (const candidate of this.towerSnapshots.values()) {
-      if (candidate.definitionId === "warrior-2" && candidate.linkedTowerIds?.includes(towerId)) return true;
+      if (candidate.definitionId !== "warrior-2" || !candidate.linkedTowerIds?.includes(towerId)) continue;
+      if (!best || candidate.level > best.level) best = candidate;
     }
-    return false;
+    return best;
+  }
+
+  /** Kule Sunucu uzerinden aktarabilir mi (paylasilan kural, katalog taniminden). */
+  private canSnapshotTowerRelay(tower: TowerSnapshot) {
+    towerDefinitionsById ??= new Map(Object.values(towerCatalog).flat().map((definition) => [definition.id, definition]));
+    const definition = towerDefinitionsById.get(tower.definitionId);
+    return definition ? canTowerRelayThroughServer(definition) : false;
   }
 
   private buildTowerSheetInput(
@@ -15866,11 +15875,19 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     if (context.towerOperations && tower.definitionId !== "warrior-2") notes.push({ section: "resources", text: this.getHeatBrakeLine(tower, definition) });
     if (context.towerOperations && tower.energyState && tower.energyState !== "powered") notes.push({ section: "status", text: t("scene.sheet.noEnergy") });
     if (tower.definitionId === WALL_TOWER_ID) notes.push({ section: "status", text: tower.gate ? t("scene.sheet.gateOpen") : t("scene.sheet.gateClosed") });
-    // Sunucu bilgisi kendi bolumunde (`getTowerSheetKnowledge`); bagin ne yaptigi da orada.
+    // Yuk Dengeleme kendi bolumunde (`getTowerSheetRelay`); bagin ne yaptigi da orada.
     if (tower.definitionId === "warrior-2") {
-      notes.push({ section: "knowledge", text: t("scene.sheet.linked", { n: tower.linkedTowerIds?.length ?? 0 }) });
-    } else if (this.isServerLinkedTower(tower.id)) {
-      notes.push({ section: "knowledge", text: t("scene.sheet.serverLinked") });
+      notes.push({ section: "relay", text: t("scene.sheet.linked", { n: tower.linkedTowerIds?.length ?? 0 }) });
+    } else {
+      const server = this.getLinkingServer(tower.id);
+      if (server) {
+        notes.push({
+          section: "relay",
+          text: this.canSnapshotTowerRelay(tower)
+            ? t("scene.sheet.serverLinked", { v: t("format.percent", { v: Math.round(getServerRelayDamageFraction(server.level) * 100) }) })
+            : t("scene.sheet.serverLinkedHost")
+        });
+      }
     }
     const owner = ownsTower ? undefined : this.playerSnapshots.find((player) => player.id === tower.ownerId)?.name ?? tower.ownerName;
     return {
@@ -15908,7 +15925,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         insight: tower.insight
       },
       notes,
-      knowledge: this.getTowerSheetKnowledge(tower),
+      relay: this.getTowerSheetRelay(tower),
       progress: {
         maxed: tower.level >= getTowerMaxLevel(definition ?? { resourceProvider: tower.resourceProvider }),
         upgradeXp: context.upgradeXp,

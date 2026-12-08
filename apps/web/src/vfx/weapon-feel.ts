@@ -99,7 +99,7 @@ const feel = (overrides: Partial<WeaponFeel> & Pick<WeaponFeel, "mass" | "death"
 export const WEAPON_FEELS: Readonly<Record<string, WeaponFeel>> = Object.freeze({
   // Takipci: hafif ve seri. Kuru tik, kucuk kivilcim; itme yok.
   "warrior-1": feel({ mass: "light", fire: "fireLight", fireGain: 0.85, recoil: tiers(0.6, 0.8, 1), death: "shards" }),
-  // Sunucu ates etmiyor (destek: bag ve bilgi); hissi yok. Saldiri dongusunde
+  // Sunucu ates etmiyor (destek: bag; aktarilan atis bagli kulenin kendi hissiyle); hissi yok. Saldiri dongusunde
   // atlanmasi MatchRoom'da (`warrior-2` -> continue).
   "warrior-2": feel({ mass: "light", death: "shards" }),
   // Izolasyon: kilitlenme. Gudum sesi; dusman kisa bir an tutuluyor, itilmiyor.

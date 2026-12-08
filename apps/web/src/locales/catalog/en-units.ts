@@ -2,6 +2,7 @@ import {
   ISOLATION_SLOW_FRACTION_LEVEL_1,
   ISOLATION_SLOW_FRACTION_LEVEL_10,
   KIN_SLOW_FAR_FRACTION,
+  SERVER_RELAY_DAMAGE_BY_LEVEL,
   TRACKING_MARK_DAMAGE_PER_STACK,
   ZEYNEP_PALACE_AURA_RADIUS_CELLS,
   ZEYNEP_PALACE_BOUNCE_BONUS,
@@ -16,6 +17,8 @@ import {
 
 /** Takip isaretinin yuzdesi; Turkce katalogla ayni hesap. */
 const trackingPercent = (stacks: number) => Math.round(TRACKING_MARK_DAMAGE_PER_STACK * stacks * 100);
+/** Sunucu'nun aktarim gucu (yuzde), seviyeye gore; Turkce katalogla ayni hesap. */
+const relayPercent = (level: number) => Math.round(SERVER_RELAY_DAMAGE_BY_LEVEL[level - 1] * 100);
 
 /**
  * Kulelerin, operatorlerin, becerilerin ve asamalarin Ingilizce metinleri
@@ -37,8 +40,8 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   },
   "warrior-2": {
     name: "Server",
-    role: "Global support",
-    description: "Does not attack on its own; it links to two towers. The two linked towers use each other's range and cooling: whichever is higher, the other reaches it too. When a linked tower lands the killing blow on an enemy, Server gathers knowledge about that enemy type; the knowledge stays on the Server even if the link is removed and keeps accumulating. Knowledge proportionally boosts what linked towers already do against that type: slow amount against Runners, shield damage against Shooters, armor break against Crushers, damage against Grunts and Siege. Server grants no new effect; a tower without armor break gains none. Returns diminish (about 20% at 40 kills) and higher Server levels count each kill for more. Its range is global, so it does not need to sit on the line. Not affected by AttackLord's solitude passive."
+    role: "Load balancing",
+    description: `Does not attack on its own; it links to two towers anywhere on the map. When a linked tower finds no target in its own range, it fires at an enemy in its partner's range: it turns to the target and the shot leaves from the partner. A relayed shot deals ${relayPercent(1)}% of the firing tower's damage (+5 points per level, ${relayPercent(10)}% at level 10); cards, items and solitude apply, and kills and gold go to the firing tower. The firing tower uses its own fire rate and spends its own ammo and heat; the partner spends nothing. Relaying drains the Server's energy fast (on every relayed shot, for the firing tower's fire interval); the Server burns no energy when idle, and if it runs short nothing is relayed. Single-target projectile towers and the Debug Laser's normal beam relay; aura towers and towers with their own cycle do not. Experience cost is doubled at levels 6–9 and quadrupled at level 10. Not affected by AttackLord's solitude passive.`
   },
   "warrior-3": {
     name: "Isolation Tower",
@@ -200,7 +203,7 @@ export const enCharacters: Readonly<Record<string, { role: string; theme?: strin
   warrior: {
     role: "Modular Strategist",
     theme: "A synergy game built on isolating, marking and linking tower placements.",
-    summary: "Its towers are not strong one by one; its power comes from placement. Its passive makes towers standing alone work more efficiently, enemies marked by Tracker take more damage from the whole team, and Server links two towers to share their range and cooling, learning from their kills to strengthen them against each enemy type. A well-built modular line multiplies raw power.",
+    summary: "Its towers are not strong one by one; its power comes from placement. Its passive makes towers standing alone work more efficiently, enemies marked by Tracker take more damage from the whole team, and Server links two towers: an idle tower fires at enemies in its partner's range, so the pair shares the load. A well-built modular line multiplies raw power.",
     passive: "Solitary Productivity: If all eight tiles around it are empty, an AttackLord tower works more efficiently: range x1.5, damage x1.5, fire rate unchanged — x1.5 DPS in total. Solitude is measured by tower adjacency: any tower on an adjacent tile breaks it, regardless of whose tower it is or whether it is a Server. Walls do not break it; a wall is not a tower, and walling a tower in does not turn the passive off. Server itself does not get this bonus. Rewards spreading towers along the line instead of stacking them in one spot.",
     ultimate: "Full Automation: On press, choose Attack or Repair mode and the energy is spent at once. Every AttackLord tower launches a mini drone. In Attack mode the drone goes to the nearest enemy and deals 110 damage — enough to one-shot the toughest enemy of the first wave; a tower with no enemy in range launches no drone. In Repair mode each drone restores 3 health to your base. Damage does not scale with waves: to grow it you must upgrade ultimate power with gold, and each tier doubles the damage. In return, AttackLord's ultimate bar fills 3 times slower, and after the drones launch every AttackLord tower stays Exhausted for 3 seconds, meaning it cannot fire."
   },

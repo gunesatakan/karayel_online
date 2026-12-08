@@ -130,7 +130,12 @@ const DEFAULTS = {
   advancedWorkers: true,
   airGuard: true,
   repair: true,
-  combatSpendEverySeconds: 2
+  combatSpendEverySeconds: 2,
+  // Atakan: kurulacak Sunucu sayisi (destek yuvasinda, `serverAt` savas
+  // kulesinden sonra). Varsayilan 0: kuruluslarin karisimi degismiyor. Bag
+  // kurali kalici (`relinkServers`): en cok hasar veren kule + ona en uzak kule.
+  servers: 0,
+  serverAt: 3
 };
 
 export function resolvePolicyOptions(name = "standard", overrides = {}) {
@@ -683,7 +688,7 @@ export function createBot(ctx, rawOptions = {}) {
   }
 
   function upgradeProvider(tower) {
-    const xp = getTowerLevelExpCost(tower.definition.cost, tower.level);
+    const xp = getTowerLevelExpCost(tower.definition.cost, tower.level, tower.definition.id);
     const gold = getTowerLevelGoldCost(tower.definition.cost, tower.level, tower.definition.id);
     if (player().experience < xp || player().gold < gold + 20) return false;
     const changed = attempt("upgradeTower", { towerId: tower.id }, () => tower.level);
@@ -789,16 +794,53 @@ export function createBot(ctx, rawOptions = {}) {
     return true;
   }
 
-  function afterBuild(tower) {
-    if (tower.definition.id === "warrior-2") linkServers();
+  function afterBuild() {
+    relinkServers();
   }
 
-  function linkServers() {
-    for (const server of findOwn("warrior-2")) {
-      if ((server.linkedTowerIds ?? []).length > 0) continue;
-      const target = combatTowers().filter((tower) => tower.definition.id !== "warrior-2").sort((a, b) => b.damageDealt - a.damageDealt)[0];
-      if (target) send("linkServer", { serverTowerId: server.id, targetTowerId: target.id });
+  /**
+   * Sunucu baglari (Yuk Dengeleme): en cok hasar veren kule ve ona en uzak
+   * kule. Bagli kule kendi menzili bosken ortaginin alanina ates ediyor; uzak
+   * cift alanlarini en az ortuyor, biri bostayken oteki en sik mesgul (olcum,
+   * docs/simulator.md "Sunucu"). Her kurulumdan sonra ve her hazirlik basinda
+   * yeniden: hasar siralamasi dalgayla degisiyor.
+   */
+  function relinkServers() {
+    const servers = findOwn("warrior-2");
+    if (servers.length === 0) return;
+    const ranked = combatTowers().filter((tower) => tower.definition.id !== "warrior-2" && tower.hp > 0)
+      .sort((a, b) => b.damageDealt - a.damageDealt);
+    if (ranked.length === 0) return;
+    const first = ranked[0];
+    const far = ranked.slice(1).sort((a, b) => Math.hypot(b.x - first.x, b.y - first.y) - Math.hypot(a.x - first.x, a.y - first.y))[0];
+    const wanted = far ? [first.id, far.id] : [first.id];
+    for (const server of servers) {
+      for (const id of [...(server.linkedTowerIds ?? [])]) {
+        if (!wanted.includes(id)) send("linkServer", { serverTowerId: server.id, targetTowerId: id });
+      }
+      const current = server.linkedTowerIds ?? [];
+      for (const id of wanted) {
+        if (!current.includes(id)) send("linkServer", { serverTowerId: server.id, targetTowerId: id });
+      }
     }
+  }
+
+  /** Atakan (`servers` > 0): Sunucu destek yuvasinda, `serverAt` savas kulesinden sonra. */
+  function ensureServer() {
+    if (!(options.servers > 0) || operator !== "warrior") return false;
+    if (findOwn("warrior-2").length >= options.servers) return false;
+    if (combatTowers().filter((tower) => tower.definition.id !== "warrior-2").length < options.serverAt) return false;
+    if (setupFailures.has("build:warrior-2")) return false;
+    const definition = findDefinition(operator, "warrior-2");
+    if (player().gold < getTowerBuildCost(definition.cost) + repairReserve()) return false;
+    const tower = tryPlace("warrior-2", supportSlots(), "support");
+    if (!tower) {
+      setupFailures.add("build:warrior-2");
+      return false;
+    }
+    decisions.push(`w${room.wave}:server`);
+    relinkServers();
+    return true;
   }
 
   function upgradeCandidates(goldBudget) {
@@ -807,7 +849,7 @@ export function createBot(ctx, rawOptions = {}) {
       .filter((tower) => tower.hp > 0 && tower.level < getTowerMaxLevel(tower.definition))
       .map((tower) => ({
         tower,
-        xp: getTowerLevelExpCost(tower.definition.cost, tower.level),
+        xp: getTowerLevelExpCost(tower.definition.cost, tower.level, tower.definition.id),
         gold: getTowerLevelGoldCost(tower.definition.cost, tower.level, tower.definition.id)
       }))
       .filter((entry) => entry.xp <= xp && entry.gold <= goldBudget)
@@ -1057,6 +1099,7 @@ export function createBot(ctx, rawOptions = {}) {
       starvation.ammoTicks = 0;
       starvation.energyTicks = 0;
       starvation.towerTicks = 0;
+      relinkServers();
     }
     setupTicks += 1;
     if (room.pendingCardChoices.has(playerId)) return chooseCard();
@@ -1087,6 +1130,8 @@ export function createBot(ctx, rawOptions = {}) {
       const budget = player().gold * options.shopShare;
       if (combatTowers().length >= 3 && shopping(budget)) actions += 1;
     }
+    // Sunucu (Atakan, `servers` > 0): destek yuvasinda.
+    if (actions === 0 && ensureServer()) actions += 1;
     // 4) Yukseltme (deneyim varsa), sonra yeni kule.
     if (actions === 0) {
       const under = combatTowers().length < desiredTowerCount();

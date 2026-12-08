@@ -2,8 +2,8 @@
  * Takimi etkileyen sessiz kararlarin sinyali.
  *
  * Sunucu (warrior-2) takim arkadasinin kulesine baglanabiliyor ve bag o
- * kuleye menzil, soguma ve bilgi artisi veriyor; kulenin sahibi baglandigini
- * gormuyordu.
+ * kuleye ortaginin alanina ates etme imkani veriyor (Yuk Dengeleme); kulenin
+ * sahibi baglandigini gormuyordu.
  *
  * Burasi tel mesajlarinin sekli ve metinler. Sunucu tek seferlik mesaj
  * yolluyor (her tick'te veri degil).

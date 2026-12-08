@@ -39,8 +39,9 @@ export function towerFiresProjectiles(tower: { id?: string; hitType?: HitType; r
 }
 
 /**
- * Hic saldirmayan kuleler. Sunucu yalnizca bagliyor: bagli kulelere menzil,
- * soguma ve bilgi artisi (server-knowledge); kendisi ne ates ediyor ne vuruyor.
+ * Hic saldirmayan kuleler. Sunucu yalnizca bagliyor: bagli kule ortaginin
+ * alanina ates ediyor (Yuk Dengeleme, server-relay); kendisi ne ates ediyor ne
+ * vuruyor.
  * Tanimdaki vurus tipi kimligi icin (gorsel, codex rengi) kaliyor; savas ve
  * mermi kartlari, atis hizi satiri ona islemiyor.
  */

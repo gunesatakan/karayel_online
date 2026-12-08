@@ -1,9 +1,13 @@
 import type { TowerDefinition } from "../../common/types.js";
 import { attachTowerEngine } from "../../common/engine.js";
 import { ISOLATION_SLOW_FRACTION_LEVEL_1, ISOLATION_SLOW_FRACTION_LEVEL_10, NON_FIRING_INTERVAL_MS, TRACKING_MARK_DAMAGE_PER_STACK } from "../../../tower-rules.js";
+import { SERVER_RELAY_DAMAGE_BY_LEVEL } from "../../../server-relay/index.js";
 
 /** Takip isaretinin yuzdesi: yigin sayisi kadar kat (1, 2, 3). */
 const trackingPercent = (stacks: number) => Math.round(TRACKING_MARK_DAMAGE_PER_STACK * stacks * 100);
+
+/** Sunucu'nun aktarim gucu (yuzde), seviyeye gore. */
+const relayPercent = (level: number) => Math.round(SERVER_RELAY_DAMAGE_BY_LEVEL[level - 1] * 100);
 
 const color = 0x22c55e;
 
@@ -38,8 +42,8 @@ export const atakanTowers: TowerDefinition[] = ([
     id: "warrior-2",
     characterId: "warrior",
     name: "Sunucu",
-    role: "Global destek",
-    description: "Kendisi saldırmaz; iki kuleye bağlanır. Bağlı iki kule birbirinin menzilini ve soğumasını kullanır: hangisininki yüksekse öteki de ona erişir. Bağlı bir kule bir düşmana son vuruşu yapınca Sunucu o düşman türü hakkında bilgi toplar; bağ kalksa da bilgi Sunucu'da kalır ve birikir. Bilgi, bağlı kulelerin o türe karşı zaten sahip olduğu etkiyi oransal olarak büyütür: Koşucu'ya yavaşlatma miktarı, Atıcı'ya kalkana verilen hasar, Ezici'ye zırh kırma, Sürü ve Kuşatma'ya hasar. Sunucu yeni etki vermez; zırh kırması olmayan kule zırh kırma kazanmaz. Getiri azalır (40 öldürmede yaklaşık %20) ve Sunucu'nun seviyesi her öldürmeyi daha çok saydırır. Menzili global olduğu için hattın dibinde durması gerekmez. AttackLord'un yalnızlık pasifinden etkilenmez.",
+    role: "Yük dengeleme",
+    description: `Kendisi saldırmaz; haritanın her yerinden iki kuleye bağlanır. Bağlı kule kendi menzilinde hedef bulamazsa ortağının menzilindeki düşmana ateş eder: hedefe döner, atış ortağın üstünden çıkar. Aktarılan atış ateş eden kulenin hasarının %${relayPercent(1)}'ü kadardır (her seviyede +5 puan, 10. seviyede %${relayPercent(10)}); kartlar, eşyalar ve yalnızlık geçerli, öldürme ve altın ateş edene yazılır. Ateş eden kule kendi atış hızıyla atar, kendi mermisini ve ısısını harcar; ortak hiçbir şey harcamaz. Aktarım Sunucu'nun enerjisini hızla tüketir (her aktarılan atışta, ateş edenin atış aralığı boyunca); Sunucu boştayken enerji yakmaz, enerjisi yetmezse aktarım olmaz. Aktaranlar tek hedefe mermi atan kuleler ve Debug Lazer'in normal ışınıdır; aura kuleleri ve kendi döngüsü olan kuleler aktarmaz. 6–9. seviyelerin deneyim bedeli iki, 10. seviyeninki dört kat. AttackLord'un yalnızlık pasifinden etkilenmez.`,
     classType: "hybrid",
     damageType: "electric",
     hitType: "impact",

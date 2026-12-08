@@ -119,7 +119,8 @@ test("sag-sol yeri: ekranin solu eksi, sagi arti, genislik sinirli", () => {
 test("sahne baglantisi: atis sesi + geri tepme, duraklama/ezilme/titreme, isin temasi, kritik, olumun bicimi", () => {
   const scene = read("apps/web/src/scenes/GameScene.ts");
   // Atis: dogrusal mermide namluyla ayni anda (gec atis sessiz), gudumlude ilk gorulmede.
-  assert.match(scene, /if \(isHitSoundFresh\(receivedAt, performance\.now\(\), this\.playbackDelayMs\)\) \{\n\s+this\.fireFromTower\(definitionId, projectile\.tier, projectile\.x, projectile\.y, angle, own, projectile\.id\);/);
+  // Sunucu'nun aktardigi atista geri tepme ates eden kulede (A), mermi ortagin merkezinden.
+  assert.match(scene, /if \(isHitSoundFresh\(receivedAt, performance\.now\(\), this\.playbackDelayMs\)\) \{\n\s+this\.fireFromTower\(definitionId, projectile\.tier, projectile\.x, projectile\.y, angle, own, projectile\.id, relay\?\.towerId\);/);
   assert.match(scene, /this\.fireFromTower\(definitionId, projectile\.tier, originX, originY, angle, own, projectile\.id\);/);
   assert.match(scene, /this\.feedback\?\.playFire\(feel\.fire, tier, own, key, this\.getStereoPan\(x\), feel\.fireGain\);/);
   assert.match(scene, /if \(!\(recoil > 0\) \|\| this\.feedback\?\.reducedMotion\) return;/, "hareket azaltmada geri tepme yok");

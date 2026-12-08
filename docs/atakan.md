@@ -93,59 +93,47 @@ Takipci, Atakan'in takim hasarini acan temel kulesidir. Dengeli tek hedef hasari
 
 ### 2. Sunucu
 
-**Rol:** Global destek
+**Rol:** Yuk dengeleme
 **Sinif:** Hibrit
 **Saldiri:** Yok (kendisi ates etmez, hasar vermez)
 
-Sunucu kendi basina saldirmaz. En fazla iki kuleye baglanir; gucu bagladigi kulelerden gelir. Ucuncu bir kuleye baglanirsa en eski bag duser. Ayni kuleye yeniden dokunmak bagi kaldirir.
+Sunucu kendi basina saldirmaz. Haritanin her yerinden en fazla iki kuleye baglanir; ucuncu bir kuleye baglanirsa en eski bag duser, ayni kuleye yeniden dokunmak bagi kaldirir. Takim arkadasinin kulesine de baglanir (kulenin sahibine `link:joined` bildirimi gider). Kurallar `packages/shared/src/server-relay` ve `MatchRoom` (`findServerRelayTarget`, `updateTowers`, `spawnTowerProjectile`, `fireDebugLaser`).
 
 | Ozellik | Deger |
 |---|---:|
 | Maliyet | 148 altin (tanim 74) |
-| Upgrade maliyeti | Deneyim + altin, insa bedeline orantili |
+| Upgrade maliyeti | Deneyim (6-9. seviye x2, 10. seviye x4) + altin (normal tablo) |
 | Menzil | Global (haritanin her yerindeki kuleye baglanir) |
 | Bag sayisi | 2 |
+| Enerji deposu | 100 (mermi deposu yok) |
 
-**Paylasim:**
+**Yuk Dengeleme (sahibin karari, 8 Aralik 2026):**
 
-- Bagli iki kule birbirinin menzilini ve sogumasini (isi sisteminin saniyelik sogumasi) kullanir: hangisininki yuksekse oteki de ona erisir.
-- Paylasilan deger ortagin kendi degeridir; paylasim zincirlenmez. Kuleyi birden cok Sunucu bagliyorsa butun ortaklarin en yuksegi gecerlidir.
-- Tek bagli kulenin paylasacagi bir ortagi yoktur.
+- Bagli kule (A) once kendi menzilinde, normal hedef secimiyle bakar. Hedef yoksa ortaginin (B) konumundan ve B'nin menzilinde, A'nin kendi hedefleme kipiyle (ilk, en guclu, isaretli...) ve A'nin hedefleyebildigi dusmanlar arasindan secer (Debug Lazer havayi vuramaz; siperin ardi B'nin yerinden bakilir). B'nin alani Debug Lazer asiri yuklemesinde bile normal menzilidir (haritayi kaplamaz).
+- A hedefe doner (kendi donus hiziyla); atis B'nin govde merkezinden cikar, B'den hedefe gider (namlu agzi ve koni sapmasi yok; oncul nisan varsa B'nin yerinden). A kendi atis araligiyla atar, kendi mermi/enerji/isisini harcar; B hicbir sey harcamaz, kendi atisi aksamaz.
+- Hedef namlunun kilidi gibi tutulur: hedef gecerli kaldikca ve A ona henuz atmadiysa ya da kilit suresi (1,5 sn + kart payi) dolmadiysa ayni hedef. A kendi menzilinde hedef bulunca aktarim biter.
+- Hasar = A'nin hasari x aktarim gucu (Sunucu seviyesine gore, tablo asagida). A'nin kart, esya ve yalnizlik (x1,5) carpanlari gecerli. Ayni cifti birden cok Sunucu bagliyorsa en yuksek seviyelisi (esitlikte once baglayan); enerjisi yetmeyen Sunucu aday degil.
+- Oldurme, altin, deneyim, kart ve kule yiginlari A'nindir. Takipci isaretini koyar; Obsesyon'un odagi surer; Ucube ve "kesintisiz ates" yiginlari (Isinma Turu) aktarim hedefi buldukca hedefsiz sayilmaz, surer. Cifte Namlu'nun ikinci mermisi de B'den cikar.
+- Mesafeye bakan her sey aktarimda atisin ciktigi yerden ve B'nin alaniyla olculur: merminin olu bolgesi (B'nin en kisa menzili; A'nin olu bolgesi degil), Lazer Telemetre'nin "menzilin dis yarisi" kritigi ve Uzak Menzil'in oldurme altini (`relayOrigin`, `getActiveRelayOrigin`). Aktarilan vurus A'nin menzilinin hep disinda oldugu icin A'dan olculseydi her vurus "uzak" sayilirdi.
+- Debug Lazer: normal isin aktarilir (B'nin merkezinden hedefe, A'nin isini). Aktarilan isinla oldurulen isaretli dusman asiri yuklemeyi tetiklemez; asiri yukleme turu aktarilmaz.
+- Aktaranlar (`canTowerRelayThroughServer`): yalnizca standart tek hedef atis (varsayilan balistik yurutucu) ve Debug Lazer'in normal isini. Bugun Takipci, Obsesyon, Debug Lazer, Ucube ve Zeynep'in Hiza Emri. Aktarmayanlar: aura kuleleri (Izolasyon, Saray Arsivi, Abarti), kaynak binalari, duvar, Tamir Merkezi, depo, Sunucu, ozel yurutuculu kuleler (yorunge, Sentez, Gosteri, Kin, lanet, fisilti) ve kendi hedef kilidi ya da dongusu olanlar (Hedefci, Parlama, Oluler Bagi, Kirik Ayna). Takim arkadasinin kulesinde de ayni kural. Aktarmayan kule yine ortagina alan verebilir (B olarak): ates eden ya da aura yuruten her kule (`canTowerHostServerRelay`).
+- Enerji ("anlik tuketim yuksek"): Sunucu bosta enerji yakmaz. Aktarim yaparken atis basina 12 x A'nin atis araligi (oyun saniyesi) kadar enerji ceker: oyun saniyesinde 12 (gercek saniyede 9,6). Depoda yetmezse aktarim olmaz (A bosta kalir; ayni tikte baska bir kule depoyu bitirdiyse o atis da olmaz). Isciler Sunucu'ya oteki kuleler gibi enerji tasir; mermi tasimaz.
+- Sunucu yikik, devre disi (`Tukenmis`, `offlineUntil`), beklemede ya da kolu kapaliyken aktarim yoktur.
+- Kalkanlar (8 Aralik 2026): menzil ve soguma paylasimi, bilgi sistemi (tur basina bilgi, artislar, Bilgi Bankasi nisani, panel bolumu, tel alani).
+- Degismeyen: Sunucu kontenjandan 1 yer tutar, komsu sayilir (yalnizligi bozar), yalnizlik bonusu almaz, ates etmez, insa bedeli ayni.
 
-**Bilgi:**
+| Lv | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Aktarim gucu | %33 | %38 | %43 | %48 | %53 | %58 | %63 | %68 | %73 | %100 |
 
-- Bagli bir kule bir dusmana son vurusu yapinca Sunucu o dusmanin turunden +1 bilgi yazar. Ozel dusmanlar (Kule Avcisi, Isitici...) ve sampiyonlar taban turlerine sayilir.
-- Bilgi Sunucu'nundur: bag kalksa da silinmez, yalnizca birikir. Sunucu satilirsa bilgisi de gider.
-- Bilgi bagli kulelere o ture karsi oransal artis verir. Artis yeni bir etki vermez, kulenin zaten sahip oldugunu buyutur:
+**Panel ve gorsel:**
 
-| Tur | Buyuyen etki |
-|---|---|
-| Kosucu | Yavaslatma miktari (hizdan dusulen kesir; %90 tavan) |
-| Atici | Kalkana verilen hasar (kalkani asan kisim degismez) |
-| Ezici | Zirh kirma (karttan, esyadan ya da kulenin kendisinden) |
-| Suru | Hasar |
-| Kusatma | Hasar |
+- Sunucu panelinde "Yuk dengeleme" bolumu: aktarim gucu (sonraki seviye), aktarim enerjisi (gercek saniyede 9,6) ve bag sayisi; nasil calistigi varsayilan kapali notta. Bagli kulenin panelinde "Sunucu bagi": "bostayken ortaginin alanina %N hasarla ates eder" (en yuksek seviyeli Sunucu) ya da kule aktarmiyorsa "aktarmaz".
+- Aktarilan atis (sahibin onayi): A'nin namlusu teper (A'dan mermi cikmaz); Sunucu'dan A'ya ve B'ye giden ince bag cizgileri ve kose ayraclari 220 ms boyunca kalinlasip sertlesir (`apps/web/src/vfx/atakan-signatures.ts`, `drawServerLinks`); B'nin govde merkezinden A'nin kendi mermisi ya da isini cikar. Kayan nokta, veri paketi, kod kivilcimi yok. Tel: `projectile:spawn` ve isinin `relay` alani (`ServerRelayWire`: Sunucu, A, B).
+- Reaktorun cevresine sizan elektrik arklari canli cizilir ve hafifce dalgalanir (`apps/web/src/vfx/server-reactor.ts`). Bag calismadiginda arklar soner.
+- Istege bagli egik 3D gorunum (`render3d`, varsayilan kapali) aktarimi ayirmiyor: orada atis B'nin namlusundan gorunur.
 
-- Zirh kirmasi olmayan kule zirh kirma kazanmaz; yavaslatmayan kule yavaslatma kazanmaz.
-- Formul (azalan getiri; `packages/shared/src/server-knowledge`):
-
-```txt
-n = oldurme * (1 + (SunucuSeviyesi - 1) / 9)
-artis = n / (n + 160)
-```
-
-| Oldurme | Lv1 | Lv5 | Lv10 |
-|---:|---:|---:|---:|
-| 10 | %5.9 | %8.3 | %11.1 |
-| 40 | %20.0 | %26.5 | %33.3 |
-| 100 | %38.5 | %47.4 | %55.6 |
-| 160 | %50.0 | %59.1 | %66.7 |
-| 400 | %71.4 | %78.3 | %83.3 |
-
-- Bir kuleyi birden cok Sunucu bagliyorsa her tur icin en bilgili Sunucu gecerlidir; artislar toplanmaz.
-- Sunucu devre disiyken (`Tukenmis`) ya da yikikken bag calismaz: paylasim, artis ve bilgi toplama durur. Bilgi kaybolmaz.
-- Kule panelinde Sunucu tur basina bilgiyi ve verdigi artisi gosterir; bagli kule paylasimi not olarak gosterir.
-- Gorsel: reaktorun cevresine sizan elektrik arklari canli cizilir ve hafifce dalgalanir (`apps/web/src/vfx/server-reactor.ts`). Bag calismadiginda arklar soner.
+**Olcum (bot, asama 1, 120 tohum, `docs/simulator.md` "Sunucu: Yuk Dengeleme"):** Sunucu'suz 6,12 dalga; Sunucu Sv 1 6,24 (+0,13 ± 0,20, 1-4. dalga sizintisi 2,31 -> 1,87); Sv 10 6,28 (+0,17 ± 0,20; 1-4. dalga 1,46). Mac basina ~106 aktarilan atis, toplam hasarin %3,8'i. Prototip (eski kod, menzil paylasimi acik: aktarim alani iki menzilden buyugu) 6,45 / 6,56 vermisti; alani ayni yapan deneme 6,38.
 
 ### 3. Izolasyon Kulesi
 
@@ -478,7 +466,7 @@ deneyim     = insa bedeli * mevcutSeviye
 altin       = round(insa bedeli * oran[hedefSeviye])
 ```
 
-Bu nedenle ayni hedef level icin daha pahali kulelerin upgrade ucreti her zaman daha ucuz kulelerden yuksektir. Sunucu ve Debug Lazer de bu formulu kullanir; eski ozel maliyet tablolari kalkti.
+Bu nedenle ayni hedef level icin daha pahali kulelerin upgrade ucreti her zaman daha ucuz kulelerden yuksektir. Debug Lazer de bu formulu kullanir; eski ozel maliyet tablolari kalkti. Sunucu'nun deneyimi hedef seviyeye gore carpanli (`getServerLevelExpMultiplier`: 6-9. seviye x2, 10. seviye x4; toplam 14.504), altini normal tablo.
 
 Altin oranlari (`TOWER_LEVEL_GOLD_COST_RATIOS`):
 
@@ -600,22 +588,22 @@ Takipci'nin isaret mekanigi level esiklerine gore stacklenir:
 
 ### Sunucu - Level Statlari
 
-Sunucu saldirmaz; hasar, atis araligi ve DPS'i yoktur. Level iki seyi degistirir: upgrade maliyeti ve bilginin agirligi (her oldurmenin kac sayildigi).
+Sunucu saldirmaz; hasar, atis araligi ve DPS'i yoktur. Level aktarim gucunu (bagli kulenin ortaginin alanina ates ettigi hasar payi) ve upgrade maliyetini degistirir.
 
-| Lv | Oldurme agirligi | 40 oldurmede artis | 160 oldurmede artis | Sonraki seviye (deneyim / altin) |
-|---:|---:|---:|---:|---:|
-| 1 | 1.00 | %20.0 | %50.0 | 148 / 74 |
-| 2 | 1.11 | %21.7 | %52.6 | 296 / 104 |
-| 3 | 1.22 | %23.4 | %55.0 | 444 / 133 |
-| 4 | 1.33 | %25.0 | %57.1 | 592 / 1480 |
-| 5 | 1.44 | %26.5 | %59.1 | 740 / 178 |
-| 6 | 1.56 | %28.0 | %60.9 | 888 / 222 |
-| 7 | 1.67 | %29.4 | %62.5 | 1036 / 281 |
-| 8 | 1.78 | %30.8 | %64.0 | 1184 / 355 |
-| 9 | 1.89 | %32.1 | %65.4 | 1332 / 5920 |
-| 10 | 2.00 | %33.3 | %66.7 | - |
+| Lv | Aktarim gucu | Sonraki seviye (deneyim / altin) |
+|---:|---:|---:|
+| 1 | %33 | 148 / 74 |
+| 2 | %38 | 296 / 104 |
+| 3 | %43 | 444 / 133 |
+| 4 | %48 | 592 / 1480 |
+| 5 | %53 | 1480 / 178 |
+| 6 | %58 | 1776 / 222 |
+| 7 | %63 | 2072 / 281 |
+| 8 | %68 | 2368 / 355 |
+| 9 | %73 | 5328 / 5920 |
+| 10 | %100 | - |
 
-Sunucu upgrade maliyeti genel formulu kullanir (eski yumusak egri, Lv1->2 20g ... Lv9->10 200g, kalkti).
+Aktarimda enerji: oyun saniyesinde 12 (gercek saniyede 9,6). Toplam deneyim 14.504 (normal formulle 6.660; 10. seviye Debug Lazer 6.750).
 
 ### Izolasyon Kulesi - Level Statlari
 
