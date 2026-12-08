@@ -472,7 +472,9 @@ test("sahne kancalari yonetmeni cagiriyor", () => {
   assert.match(observe, /atlas\.welcome\(\);\s*writeAtlasWelcomed\(key\);/);
   assert.match(observe, /atlasWaveWatch\.observe[\s\S]*atlas\.waveStarted\(started\);\s*[\s\S]*atlas\.prefetchRest\(\);/);
   assert.match(observe, /atlas\.nexusHealth\(snapshot\.team\.health, snapshot\.team\.maxHealth\)/);
-  assert.match(observe, /atlasTowerWatch\.observe\(snapshot\.towers, this\.localSessionId, \(id\) => id === WALL_TOWER_ID\) > 0[\s\S]*atlas\.towerDestroyed\(\)/);
+  // "Kule yikildi" artik sunucunun `tower:destroyed`inden: yikilan yapi
+  // snapshot'a can 0 olarak dusmuyor (tests/structure-destroyed.test.mjs).
+  assert.doesNotMatch(observe, /atlas\.towerDestroyed\(\)/);
   assert.match(observe, /surge\.cut[\s\S]*this\.atlasSurgeCuts\.first\(surge\.id\)\) atlas\.praise\(\)/);
   assert.match(observe, /snapshot\.result \|\| this\.matchResultShown\) return;/);
   // Dalga sonu, sampiyon, ozel tehdit, mac sonu.

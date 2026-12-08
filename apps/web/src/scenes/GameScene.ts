@@ -391,7 +391,6 @@ import {
   ATLAS_DUCK_GAIN,
   ATLAS_DUCK_TIME_CONSTANT,
   AtlasOnceSet,
-  AtlasTowerWatch,
   AtlasVoice,
   AtlasWaveWatch,
   createAtlasWebAudio,
@@ -1697,7 +1696,6 @@ export class GameScene extends Phaser.Scene {
   private atlasEnabled = readAtlasEnabled();
   /** ATLAS'in bu macin anahtari (oda:asama); degisince izciler sifirlaniyor. */
   private atlasMatchKey?: string;
-  private readonly atlasTowerWatch = new AtlasTowerWatch();
   private readonly atlasWaveWatch = new AtlasWaveWatch();
   private readonly atlasSurgeCuts = new AtlasOnceSet();
   /** ATLAS konusurken muzigin carpani (dalga muzigi de kisiliyor). */
@@ -2516,7 +2514,6 @@ export class GameScene extends Phaser.Scene {
       this.atlas?.destroy();
       this.atlas = undefined;
       this.atlasMatchKey = undefined;
-      this.atlasTowerWatch.reset();
       this.atlasWaveWatch.reset();
       this.atlasSurgeCuts.reset();
       this.atlasNexusDropWatch.reset();
@@ -3188,7 +3185,6 @@ export class GameScene extends Phaser.Scene {
     const key = `${this.room.roomId}:${snapshot.stage ?? this.roomStage ?? 0}`;
     if (this.atlasMatchKey !== key) {
       this.atlasMatchKey = key;
-      this.atlasTowerWatch.reset();
       this.atlasWaveWatch.reset();
       this.atlasSurgeCuts.reset();
       this.atlasNexusDropWatch.reset();
@@ -3214,9 +3210,8 @@ export class GameScene extends Phaser.Scene {
     // (conv-5) seviye-3 uyarisi konusmanin icinde kaliyor ve dusuyor.
     this.observeAtlasDialogues(snapshot, key);
     atlas.nexusHealth(snapshot.team.health, snapshot.team.maxHealth);
-    if (this.atlasTowerWatch.observe(snapshot.towers, this.localSessionId, (id) => id === WALL_TOWER_ID) > 0) {
-      atlas.towerDestroyed();
-    }
+    // "Kule yikildi" sozu sunucunun `tower:destroyed`inden (`showStructureDestroyed`):
+    // yikilan yapi snapshot'a can 0 olarak hic dusmuyor.
     for (const surge of snapshot.surges ?? []) {
       if (Array.isArray(surge.cut) && surge.cut.length > 0 && this.atlasSurgeCuts.first(surge.id)) atlas.praise();
     }
@@ -7063,7 +7058,8 @@ export class GameScene extends Phaser.Scene {
 
   /** Kule oyuncunun mu; baskasinin kulesi satilamaz. */
   private canSellSelectedTower(tower: TowerSnapshot) {
-    return tower.id === this.selectedPlacedTowerId && tower.ownerId === this.localSessionId;
+    // Yikilan yapi satilmiyor (para etmiyor); zaten haritadan kalkiyor.
+    return tower.id === this.selectedPlacedTowerId && tower.ownerId === this.localSessionId && (tower.hp ?? 1) > 0;
   }
 
   /**
@@ -8620,6 +8616,8 @@ export class GameScene extends Phaser.Scene {
       this.dynamicTowerSnapshots.delete(message.id);
       this.freshTowerSpawns.forget(message.id);
     });
+    // Yikilan yapi haritadan kalkiyor, enkaz yok (ardindan `tower:remove`).
+    room.onMessage("tower:destroyed", (message: { id?: unknown; ownerId?: unknown; definitionId?: unknown; x?: unknown; y?: unknown }) => this.showStructureDestroyed(message));
     room.onMessage("projectile:spawn", (projectile: ProjectileSpawnSnapshot) => {
       // Zeynep: Taht'in atisi (dizilim), kopyalanan Hiza mermisi (istemci
       // kimligi, kendi mizragi) ve Abarti rayina varis. Kuleler gelen son
@@ -12935,8 +12933,9 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
 
     const segments = this.getAbartiEdgeSegments(tower.x, tower.y, tower.orientation ?? "horizontal", this.getEdgeLength(tower.definitionId));
     const selected = tower.id === this.selectedPlacedTowerId;
-    // Yikilan yapi haritadan silinmez -- onarilabilmesi buna bagli -- ama ayakta
-    // duruyormus gibi de gorunmemeli: govde sonuyor ve ortasindan aciliyor.
+    // Devre disi yapi ayakta duruyormus gibi gorunmemeli: govde sonuyor ve
+    // ortasindan aciliyor. Yikilan yapi artik haritadan kalkiyor (enkaz yok,
+    // `tower:destroyed`); bu cizim devre disi yapi icin.
     const broken = tower.disabled === true || (tower.hp !== undefined && tower.hp <= 0);
     // Cekirdek nabzi yok: govde duragan cizilip onbellekte tutuluyor.
     const pulse = 0.78;
@@ -13587,6 +13586,38 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     graphics.fillStyle(0x020617, 0.9).fillRect(x - 1, y - 1, width + 2, height + 2);
     graphics.fillStyle(clamped > 0.5 ? 0x22c55e : clamped > 0.25 ? 0xf59e0b : 0xef4444, 1)
       .fillRect(x, y, width * clamped, height);
+  }
+
+  /**
+   * Yikilan yapi (sunucunun `tower:destroyed`i): enkaz kalmiyor, yerinde kisa
+   * bir yikilis halkasi (iscinin olum halkasinin yapi olcusu). Kendi kulesi
+   * (duvar degil) yikildiysa ATLAS'in "kule yikildi" sozu: eskiden snapshot'ta
+   * cani sifira inen kuleden okunuyordu, yapi artik o hali gostermeden
+   * kalkiyor. Secili yapi yikildiysa secim bitiyor.
+   */
+  private showStructureDestroyed(message: { id?: unknown; ownerId?: unknown; definitionId?: unknown; x?: unknown; y?: unknown }) {
+    const id = typeof message.id === "string" ? message.id : undefined;
+    const x = typeof message.x === "number" ? message.x : Number.NaN;
+    const y = typeof message.y === "number" ? message.y : Number.NaN;
+    if (!id || !Number.isFinite(x) || !Number.isFinite(y)) return;
+    const definitionId = typeof message.definitionId === "string" ? message.definitionId : "";
+    if (this.selectedPlacedTowerId === id) this.clearPlacedTowerSelection();
+    const cellSize = this.getMapCellSize();
+    const radius = this.isEdgePlacedDefinition(definitionId)
+      ? cellSize * 0.5
+      : getTowerBodySize(definitionId, cellSize * getTowerGridSpan(definitionId)) * 0.55;
+    const ring = this.add.circle(x, y, radius * 0.4, 0xef4444, 0)
+      .setStrokeStyle(2, 0xfca5a5, 0.9)
+      .setDepth(43);
+    this.tweens.add({
+      targets: ring,
+      radius: radius * 1.3,
+      alpha: 0,
+      duration: 380,
+      ease: "Quad.easeOut",
+      onComplete: () => ring.destroy()
+    });
+    if (message.ownerId === this.localSessionId && definitionId !== WALL_TOWER_ID && !this.matchResultShown) this.atlas?.towerDestroyed();
   }
 
   /**
@@ -15305,7 +15336,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const upgradePriceLabel = upgradeGoldCost > 0
       ? t("scene.upgrade.price", { xp: upgradeCost, gold: upgradeGoldCost })
       : `${upgradeCost} XP`;
-    const canSell = Boolean(selectedTower && selectedTower.ownerId === this.localSessionId);
+    const canSell = Boolean(selectedTower && selectedTower.ownerId === this.localSessionId && (selectedTower.hp ?? 1) > 0);
     // Onarim yalnizca hasarli ve ayakta duran yapilarda anlamli: yikilan yapi
     // geri gelmez, yeniden insa edilir. Bedel sunucudaki formulun aynisi.
     const repairState = this.getRepairState(selectedTower, definition);

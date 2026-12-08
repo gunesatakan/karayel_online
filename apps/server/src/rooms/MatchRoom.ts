@@ -4087,6 +4087,12 @@ export class MatchRoom extends Room<MatchState> {
   private shopPlacementCharges = new Map<string, { bariyer: number; "ziftli-zemin": number }>();
   private tarredCells = new Set<string>();
   private debrisCells = new Map<string, number>();
+  /**
+   * Dalga ortasinda yikilan kulelerin dalga sonu deneyim primi (Ders
+   * Defteri): kule kalkiyor ama verdigi hasarin deneyimi dalga sonunda
+   * oyuncuya. Altin primi (Savas Tazminati) yok: yikilan yapi para etmiyor.
+   */
+  private destroyedWaveExperience: Array<{ ownerId: string; dealt: number; perThousand: number }> = [];
   private autoStartOnFirstJoin = false;
   /** Kule -> onu baglayan Sunucular (`refreshServerLinkIndex`). */
   private serverLinkIndex = new Map<string, TowerModel[]>();
@@ -6091,6 +6097,12 @@ export class MatchRoom extends Room<MatchState> {
       if (!player) continue;
       player.experience = (player.experience ?? 0) + Math.floor((tower.waveDamageDealt ?? 0) / DAMAGE_GOLD_PER_DAMAGE) * perThousand;
     }
+    // Dalga ortasinda yikilan kulelerin payi (`clearDestroyedStructures`).
+    for (const entry of this.destroyedWaveExperience) {
+      const player = this.state.players.get(entry.ownerId);
+      if (player) player.experience = (player.experience ?? 0) + Math.floor(entry.dealt / DAMAGE_GOLD_PER_DAMAGE) * entry.perThousand;
+    }
+    this.destroyedWaveExperience = [];
   }
 
   private awardWaveEndBonusGold(completedWave: number, clean: boolean) {
@@ -6115,7 +6127,8 @@ export class MatchRoom extends Room<MatchState> {
       if (bonus > 0) player.gold += bonus;
     }
     // Savas Tazminati: her kule o dalga verdigi hasarin karsiligini aliyor.
-    // Sayac her kulede sifirlaniyor (primi olmasa da).
+    // Sayac her kulede sifirlaniyor (primi olmasa da). Dalga ortasinda yikilan
+    // kule burada yok: yikilan yapi para etmiyor (sahibin karari, 2026-12-08).
     for (const tower of this.towers.values()) {
       const perThousand = getModifierAdd(this.getTowerRunModifiers(tower), "damageGold");
       const dealt = tower.waveDamageDealt ?? 0;
@@ -6522,6 +6535,9 @@ export class MatchRoom extends Room<MatchState> {
     this.chargeUltimates(seconds);
     this.settleUltimateReports();
     timings.ultimatesMs = performance.now() - sectionStart;
+
+    // Bu tick yikilan yapilar snapshot'tan once haritadan kalkiyor: enkaz yok.
+    this.clearDestroyedStructures();
 
     // Yayin zamanlamasi odanin monoton saatiyle (tohumlu kipte tick toplami).
     const now = this.runtime.mono();
@@ -14300,7 +14316,8 @@ export class MatchRoom extends Room<MatchState> {
     const player = this.state.players.get(client.sessionId);
     const item = message.itemId ? getShopItem(message.itemId) : undefined;
     const tower = message.towerId ? this.towers.get(message.towerId) : undefined;
-    if (!player || !item || !tower || tower.ownerId !== client.sessionId) return;
+    // Yikilan yapiya esya takilmiyor: tick sonunda kalkiyor, esya kaybolurdu.
+    if (!player || !item || !tower || tower.ownerId !== client.sessionId || tower.hp <= 0) return;
 
     const inventoryIndex = player.inventoryItemIds.indexOf(item.id);
     if (inventoryIndex < 0) return;
@@ -16814,13 +16831,52 @@ export class MatchRoom extends Room<MatchState> {
         tower.debugOverdriveUntil = 0;
         this.beams.delete(`beam-${tower.id}`);
         this.deleteDebugLaserOverdriveBeams(tower);
+        // "Tarama: N öldü" damgasi kuleyi istiyor; kule tick sonunda kalkiyor.
+        this.finishDebugSweepRun(tower.id);
       }
       this.runTowerTriggers(tower, "towerDeath");
       if (this.towerHasUnlock(tower, "trigger:debrisOnDeath")) {
         const cell = worldToGrid(tower.x, tower.y, this.activeMap);
         this.debrisCells.set(`${cell.col}:${cell.row}`, this.runtime.now() + 12000);
       }
+      // Kayit tick sonunda siliniyor (`clearDestroyedStructures`): bu tick'in
+      // geri kalani (dusman donguleri, mermiler) yapiyi cani sifir olarak goruyor.
     }
+  }
+
+  /**
+   * Yikilan yapilar haritadan kalkiyor (sahibin istegi, 2026-12-08: "tamamen
+   * yikilan bir bina yok olsun, enkaz kalmasin"). Eskiden cani sifira inen
+   * yapi enkaz olarak duruyor; karesini ve kule hakkini satilana kadar
+   * tutuyordu. Olum aninin isleri (tetikler, enkaz kartinin `debrisCells`i,
+   * kiris ve baglar) `damageTower`da yapildi; burada satista oldugu gibi
+   * kayit siliniyor ve kule hakki bosaliyor. Iade yok: yikilan yapi para
+   * etmiyor (sahibin karari: eskiden enkaz satilabiliyordu). Tick sonunda,
+   * snapshot'tan once: istemci yapiyi hic enkaz olarak gormuyor;
+   * `tower:destroyed` ile yikilisi oynatiyor.
+   */
+  private clearDestroyedStructures() {
+    let removed = false;
+    for (const tower of this.towers.values()) {
+      if (tower.hp > 0) continue;
+      // Bu dalga verdigi hasarin deneyim primi dalga sonunda (Ders Defteri);
+      // carpan kule kayitliyken okunuyor. Altin primi yok: yikilan yapi para etmiyor.
+      const dealt = tower.waveDamageDealt ?? 0;
+      if (dealt > 0) {
+        const perThousand = getModifierAdd(this.getTowerRunModifiers(tower), "damageExperience");
+        if (perThousand > 0) this.destroyedWaveExperience.push({ ownerId: tower.ownerId, dealt, perThousand });
+      }
+      const player = this.state.players.get(tower.ownerId);
+      if (player && occupiesTowerSlot(tower.definition)) player.towersBuilt = Math.max(0, player.towersBuilt - 1);
+      this.removeTowerReferences(tower.id);
+      this.beams.delete(`beam-${tower.id}`);
+      this.deleteDebugLaserOverdriveBeams(tower);
+      this.towers.delete(tower.id);
+      this.broadcast("tower:destroyed", { id: tower.id, ownerId: tower.ownerId, definitionId: tower.definition.id, x: tower.x, y: tower.y });
+      this.broadcast("tower:remove", { id: tower.id });
+      removed = true;
+    }
+    if (removed) this.markNavigationDirty();
   }
 
   /**
@@ -18343,7 +18399,8 @@ export class MatchRoom extends Room<MatchState> {
 
     const player = this.state.players.get(client.sessionId);
     const tower = this.towers.get(message.towerId);
-    if (!player || !tower || tower.ownerId !== client.sessionId || tower.level >= getTowerMaxLevel(tower.definition)) {
+    // Yikilan yapi gelistirilmiyor: tick sonunda kalkiyor.
+    if (!player || !tower || tower.ownerId !== client.sessionId || tower.hp <= 0 || tower.level >= getTowerMaxLevel(tower.definition)) {
       return;
     }
 
@@ -18395,7 +18452,9 @@ export class MatchRoom extends Room<MatchState> {
 
     const player = this.state.players.get(client.sessionId);
     const tower = this.towers.get(message.towerId);
-    if (!player || !tower || tower.ownerId !== client.sessionId) {
+    // Yikilan yapi satilmiyor: para etmiyor, tick sonunda haritadan kalkiyor
+    // (tick disinda yikilan yapi bir sonraki tick'e kadar bekliyor).
+    if (!player || !tower || tower.ownerId !== client.sessionId || tower.hp <= 0) {
       return;
     }
 
@@ -19530,9 +19589,8 @@ export class MatchRoom extends Room<MatchState> {
   /**
    * Sirasi gelen drone'u cikarir; cikan drone karnesine yaziliyor.
    *
-   * Kule sirasini beklerken satildiysa drone'u da yok. Yikilan kule (cani
-   * bitmis enkaz) haritada kaliyor ve atis aninda da drone veriyordu; sirada
-   * da veriyor, kural atistakiyle ayni.
+   * Kule sirasini beklerken satildi ya da yikildiysa drone'u da yok: yikilan
+   * yapi haritadan kalkiyor (enkaz yok, 2026-12-08), satilan gibi.
    *
    * Drone AttackLord'un bedeninden cikip sahaya yayiliyor, hedefini yine
    * kendi kulesinin yakinindan seciyor; beden cikis aninda dustuyse ya da

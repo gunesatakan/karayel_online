@@ -390,17 +390,25 @@ test("yikilan duvar anlik goruntude devre disi isaretlenir", () => {
   assert.equal(wallSnapshot.hp, 0);
 });
 
-test("yikilan duvar satilarak kenar geri acilir", () => {
-  // Yikilan yapi onarilamaz ve yerini tutmaya devam eder -- kule enkazlariyla
-  // ayni kural. Oyuncunun cikis yolu enkazi satmak; bu yol kapaliysa kenar
-  // kalici olarak olu bir duvarla dolu kalirdi.
+test("yikilan duvar para etmiyor; tick sonunda kalkiyor, kenar geri aciliyor", () => {
+  // Eskiden yikilan yapi enkaz olarak kalip kenari tutuyordu ve oyuncu onu
+  // satarak (iadesini alarak) aciyordu. Sahibin karari (2026-12-08): yikilan
+  // yapi yok oluyor ve para etmiyor -- satilmiyor, tick sonunda kendisi
+  // kalkiyor (tests/structure-destroyed.test.mjs).
   const { room, wall } = buildWall("warrior", "vertical");
+  room.broadcast = () => {};
   const spot = { x: wall.x, y: wall.y };
   room.damageTower(wall, wall.maxHp + 999);
   assert.equal(wall.hp, 0);
-  assert.equal(room.canPlaceTower(spot.x, spot.y, WALL_TOWER_ID, "vertical"), false, "enkaz dururken kenar dolu olmali");
+  // Ayni tick icinde kayit duruyor.
+  assert.equal(room.canPlaceTower(spot.x, spot.y, WALL_TOWER_ID, "vertical"), false, "yikildigi tick icinde kenar dolu olmali");
 
+  const player = room.state.players.get("p1");
+  const gold = player.gold;
   room.sellTower({ sessionId: "p1" }, { towerId: wall.id });
-  assert.equal(room.towers.has(wall.id), false, "enkaz satilamadi");
+  assert.equal(player.gold, gold, "yikik duvar para etti");
+
+  room.clearDestroyedStructures();
+  assert.equal(room.towers.has(wall.id), false, "enkaz kaldi");
   assert.equal(room.canPlaceTower(spot.x, spot.y, WALL_TOWER_ID, "vertical"), true, "kenar geri acilmadi");
 });

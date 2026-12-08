@@ -832,20 +832,6 @@ export function createBot(ctx, rawOptions = {}) {
     send("ucube:choose", { towerId: tower.id, perkId: option.id });
   }
 
-  /** Yikik yapilar (can 0) haritada kaliyor ve kontenjan tutuyor: satilip yeniden kuruluyor. */
-  function clearRuins() {
-    let acted = false;
-    for (const tower of ownTowers()) {
-      if (tower.hp > 0) continue;
-      send("sellTower", { towerId: tower.id });
-      if (!room.towers.has(tower.id)) {
-        acted = true;
-        decisions.push(`w${room.wave}:clear:${tower.definition.id}`);
-      }
-    }
-    return acted;
-  }
-
   function repairReserve() {
     return Math.min(120, 20 + room.wave * 5);
   }
@@ -1087,7 +1073,7 @@ export function createBot(ctx, rawOptions = {}) {
     if (combatTowers().length === 0) {
       if (buildCombatTower()) return true;
     }
-    if (clearRuins()) return true;
+    // Yikik yapi satma adimi yok: yikilan yapi haritadan kendisi kalkiyor (2026-12-08).
     if (missingWalls().length > 0 && buildWalls(6) > 0) return true;
     if (ensureEconomy()) actions += 1;
     if (actions === 0 && combatTowers().length < 2 && buildCombatTower()) return true;
@@ -1186,7 +1172,6 @@ export function createBot(ctx, rawOptions = {}) {
     if (ownBase() && ctx.tick - lastCombatSpendTick >= spendEvery) {
       lastCombatSpendTick = ctx.tick;
       setupFailures = new Set();
-      clearRuins();
       answerFrozenEnemies();
       if (missingWalls().length > 0) buildWalls(2);
       repairStructures(0.4);
