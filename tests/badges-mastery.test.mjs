@@ -322,8 +322,9 @@ test("ulasilabilir: sunucunun champion:down mesaji iki sampiyon nisanini besliyo
 });
 
 /** Ultinin sonucu sunucudan: `ultimate:result` yalnizca atana. */
-function castUltimate(characterId, { wave = 2, enemies = 20, health = 50, message = {}, place } = {}) {
+function castUltimate(characterId, { wave = 2, enemies = 20, health = 50, message = {}, place, ultimatePower = 0 } = {}) {
   const room = createRoom(characterId);
+  room.state.players.get("p1").ultimatePower = ultimatePower;
   const sent = [];
   const client = { sessionId: "p1", send: (type, payload) => sent.push({ type, payload }) };
   room.clients = [client];
@@ -345,7 +346,9 @@ function castUltimate(characterId, { wave = 2, enemies = 20, health = 50, messag
 }
 
 test("ulasilabilir: Baransel meteoru, Omer kilidi ve Ulku can dalgasi sunucunun karnesinden", () => {
-  const [meteor] = castUltimate("mage");
+  // Erken dalga tabanindan (2026-12-08) beri 2. dalga grunt'u 93 can: gelistirmesiz
+  // meteor (85) onu oldurmuyor. Nisan bir kademe ulti gucuyle (170) ulasilabilir.
+  const [meteor] = castUltimate("mage", { ultimatePower: 1 });
   assert.ok(meteor.kills >= METEOR_KILLS, `meteor ${meteor.kills} oldurdu`);
   const [lock] = castUltimate("tank");
   assert.ok(lock.hits >= LOCK_CROWD_HITS, `kilit ${lock.hits} vurdu`);

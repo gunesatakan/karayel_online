@@ -134,11 +134,10 @@ export function getArenaWaveEnemyCount(wave: number, mapScale: number, playerCou
  * hizlanarak `EARLY_WAVE_CONVERGENCE_WAVE` dalgasinda mevcut egriye tam olarak
  * oturuyor. O dalgadan sonrasi hic degismiyor.
  *
- * Referans olarak seviye 1 Hiza Emri ilk uc dalgada normal dusmani tek,
- * zirhliyi iki vurusta oldrmeli; `wave-balance` testi bunu sabitliyor. Tek bir
- * geometrik egri bu sarti tutturamiyor -- 10. dalgaya yetismek icin gereken hiz
- * 3. dalgayi zaten bandin disina tasiyor -- bu yuzden rampa ussel bir hizlanma
- * tasiyor.
+ * Tek bir geometrik egri 10. dalgaya yetisirken ilk dalgalari yumusak
+ * tutamiyordu, bu yuzden rampa ussel bir hizlanma tasiyor. Rampanin ilk alti
+ * dalgasini artik erken dalga tabani (`EARLY_WAVE_HP_FLOOR`) belirliyor; rampa
+ * 7-9. dalgalari sekillendiriyor.
  */
 /*
  * Deger telafi carpaniyla birlikte hareket etmek zorunda. Erken dalga cani
@@ -153,6 +152,44 @@ export const EARLY_WAVE_HP_RATIO = 0.3775;
 export const EARLY_WAVE_RAMP_EXPONENT = 2.3;
 export const EARLY_WAVE_CONVERGENCE_WAVE = 10;
 
+/**
+ * Erken dalgalarin can tabani.
+ *
+ * Sahibin istegi (2026-12-08): "Dusmanlar oyun basi ilk 5-6 dalga hep tek
+ * vurusta oluyor; erken oyunda can degerlerini biraz artiralim." Rampa 1-4.
+ * dalgalarda neredeyse duz kaliyordu (carpan 0,38-0,46) ve can ancak 7.
+ * dalgada siciyordu (6 -> 7 x1,38): 1. asamada seviye 1 Hiza Emri ve Gosteri
+ * Kulesi grunt ile runner'i 5. dalgaya kadar tek vurusta indiriyordu.
+ *
+ * Taban 1. dalgada tam egrinin `EARLY_WAVE_HP_FLOOR` katindan basliyor ve
+ * dalga basina `EARLY_WAVE_HP_FLOOR_GROWTH` kat buyuyor; rampa tabani astigi
+ * dalgadan (7) itibaren rampa geciyor. 7. dalga ve sonrasi bu yuzden hic
+ * degismedi. 6 -> 7 adimi x1,10'a indi: can artik 7. dalgada sicramiyor.
+ *
+ * Referans his (`wave-balance` testi sabitliyor, irk direnci olmadan):
+ * seviye 1 Hiza Emri 1-6. dalgalarda grunt'u iki, brute'u en az uc vurusta
+ * oldurur. 1. asamanin golemleri fiziksel hasara zayif (x1,4); orada 1-2.
+ * dalganin grunt'u Hiza Emri'nden yine tek gidiyor. Seviye atlamis kule (3+)
+ * ilk dalgalarda yine tek atar; yukseltmenin karsiligi bu.
+ *
+ * Telafi carpani (`PLAYER_POWER_COMPENSATION`) degisirse 1-6. dalganin
+ * mutlak cani tabanla birlikte kayar: yukaridaki rampa orani duzeltmesi artik
+ * yalnizca 7-9. dalgayi tutuyor.
+ *
+ * Bot olcumu (1. asama, 60 tohum, `standard`): Zeynep 7,2 -> 6,8 dalga
+ * (gurultu icinde), Atakan 6,3 -> 5,1; Atakan'in kaybi 3. dalgada (sizinti
+ * 1,2 -> 4,0). Daha yumusak taban (0,5 / x1,10) Atakan'i yine 5,4'e indirdi
+ * ama 1. asamada Hiza Emri'nin tek vurusunu 4. dalgaya kadar birakiyordu.
+ */
+export const EARLY_WAVE_HP_FLOOR = 0.6;
+export const EARLY_WAVE_HP_FLOOR_GROWTH = 1.08;
+
+/** Erken dalga tabaninin o dalgadaki degeri (tam egrinin 1. dalgasina gore). */
+export function getEarlyWaveHpFloor(wave: number) {
+  const safeWave = Math.max(1, wave);
+  return EARLY_WAVE_HP_FLOOR * EARLY_WAVE_HP_FLOOR_GROWTH ** (safeWave - 1);
+}
+
 export function getWaveHpMultiplier(wave: number) {
   const safeWave = Math.max(1, wave);
   const fullCurve = ENEMY_HP_WAVE_MULTIPLIER ** (safeWave - 1);
@@ -162,7 +199,8 @@ export function getWaveHpMultiplier(wave: number) {
 
   const convergence = ENEMY_HP_WAVE_MULTIPLIER ** (EARLY_WAVE_CONVERGENCE_WAVE - 1);
   const progress = (safeWave - 1) / (EARLY_WAVE_CONVERGENCE_WAVE - 1);
-  return EARLY_WAVE_HP_RATIO * (convergence / EARLY_WAVE_HP_RATIO) ** (progress ** EARLY_WAVE_RAMP_EXPONENT);
+  const ramp = EARLY_WAVE_HP_RATIO * (convergence / EARLY_WAVE_HP_RATIO) ** (progress ** EARLY_WAVE_RAMP_EXPONENT);
+  return Math.max(ramp, getEarlyWaveHpFloor(safeWave));
 }
 
 export function getWaveEnemyMaxHp(baseHp: number, wave: number, healthMultiplier = 1) {
@@ -173,12 +211,13 @@ export function getWaveEnemyMaxHp(baseHp: number, wave: number, healthMultiplier
  * Agir dalga uyarisinin esigi: dusman basina can bir onceki kara dalgasina
  * gore bu oranin ustunde buyuyorsa kurulum ongorusu "Can ×1,49" yaziyor.
  *
- * Erken rampa 10. dalgada tam egriye yetismek icin 6-9. dalgalarda dusman
- * basina cani x1.38-1.62 buyutuyor (6. dalga 4'e gore, 11. dalga 9'a gore
- * daha da sert). Oyuncu bunu dalga numarasindan okuyamiyordu: kurulum hep
- * "N dusman" yaziyordu, canin bir anda bir bucuk katina ciktigini degil.
- * Tam egride adim 1.17; esik onu ve erken dalgalarin yumusak adimlarini
- * disarida birakip yalnizca gercek sicramalari isaretliyor.
+ * Erken rampa 10. dalgada tam egriye yetismek icin 8-9. dalgalarda dusman
+ * basina cani x1,49-1,62 buyutuyor (11. dalga 9'a gore daha da sert). Oyuncu
+ * bunu dalga numarasindan okuyamiyordu: kurulum hep "N dusman" yaziyordu,
+ * canin bir anda bir bucuk katina ciktigini degil. Tam egride adim 1.17,
+ * erken dalga tabaninda 1.08 (6. dalga 4'e gore 1.17, 7. dalga 6'ya gore
+ * 1.10); esik onlari disarida birakip yalnizca gercek sicramalari
+ * isaretliyor. 6. ve 7. dalga erken dalga tabanindan once agirdi.
  */
 export const HEAVY_WAVE_HP_STEP = 1.35;
 
@@ -571,12 +610,13 @@ export function canUpgradeUltimatePower(level: number, gold: number) {
  *
  * Olcu ultinin kendi sozu: "her drone hedefini tek atar".
  *
- * Ilk dalganin en dayanikli dusmani brute: 90 can + 7 kalkan. Ama kalkan yarim
+ * Ilk dalganin en dayanikli dusmani brute: 142 can + 11 kalkan (erken dalga
+ * tabaniyla, 2026-12-08; once 90 + 7 ve hasar 110'du). Ama kalkan yarim
  * oranda soguruyor -- bir kalkan puani iki hasara mal oluyor -- yani onu
- * dusurmek 104 hasar istiyor, 97 degil. Can ile kalkani toplayip gecmek bu
- * yuzden yanlis hesap: drone gider, brute dort canla ayakta kalir.
+ * dusurmek 164 hasar istiyor, 153 degil. Can ile kalkani toplayip gecmek bu
+ * yuzden yanlis hesap: drone gider, brute ayakta kalir.
  */
-export const ATAKAN_ULTIMATE_DRONE_DAMAGE = 110;
+export const ATAKAN_ULTIMATE_DRONE_DAMAGE = 170;
 
 /**
  * Zeynep sutun ultisinin dusman basina hasari.
@@ -584,6 +624,8 @@ export const ATAKAN_ULTIMATE_DRONE_DAMAGE = 110;
  * Once "uc grunt canlik" diye yaziliyordu ve dalgayla buyuyordu; sabit deger
  * o formulun 1. dalgadaki karsiligi, yani ulti ilk turda oldugu gibi kaliyor.
  * Sonraki dalgalarda agirligini korumak artik ulti gucu yatirimina bagli.
+ * Erken dalga tabaniyla (2026-12-08) 1. dalga grunt'u 54 yerine 86 can; deger
+ * yerinde kaldi (bu ultinin tek atma sozu yok).
  */
 export const ZEYNEP_COLUMN_ULTIMATE_DAMAGE = 160;
 

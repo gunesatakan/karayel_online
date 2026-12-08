@@ -512,7 +512,9 @@ test("agir dalga: dusman basina can adimi bir onceki kara dalgasina gore", () =>
   for (let wave = 1; wave <= FINAL_WAVE; wave += 1) {
     if (getHeavyWaveHpStep(wave) !== undefined) heavy.push(wave);
   }
-  assert.deepEqual(heavy, [6, 7, 8, 9, 11]);
+  // Erken dalga tabanindan (2026-12-08) once 6. ve 7. dalga da agirdi
+  // (x1,53 ve x1,38): can 7. dalgaya kadar neredeyse duz kalip orada sicriyordu.
+  assert.deepEqual(heavy, [8, 9, 11]);
   // 6. dalga 4'e (5 tam hava), 11. dalga 9'a gore.
   assert.ok(Math.abs(getWaveHpStep(6) - getWaveHpMultiplier(6) / getWaveHpMultiplier(4)) < 1e-12);
   assert.ok(Math.abs(getWaveHpStep(11) - getWaveHpMultiplier(11) / getWaveHpMultiplier(9)) < 1e-12);
@@ -521,7 +523,8 @@ test("agir dalga: dusman basina can adimi bir onceki kara dalgasina gore", () =>
   assert.equal(getWaveHpStep(10), undefined);
   assert.ok(Math.abs(getWaveHpStep(13) - 1.17) < 1e-9, "tam egride adim 1.17");
   assert.equal(formatWaveHpStep(getWaveHpStep(8)), "Can ×1,49");
-  assert.equal(formatWaveHpStep(getWaveHpStep(6)), "Can ×1,53");
+  assert.equal(formatWaveHpStep(getWaveHpStep(6)), "Can ×1,17");
+  assert.equal(formatWaveHpStep(getWaveHpStep(9)), "Can ×1,62");
   assert.equal(formatWaveHpStep(1.4), "Can ×1,40");
 });
 
