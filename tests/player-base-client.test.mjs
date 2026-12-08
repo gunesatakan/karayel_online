@@ -320,7 +320,7 @@ test("sahne: katilim secenegi, kurma kipi, dokunus yolu, mesajlar ve kule onizle
   // Usler kurulum kutusundan ve HUD'dan once; kare basina nabiz.
   const payload = method("renderSnapshotPayload");
   assert.ok(payload.indexOf("this.syncPlayerBases(snapshot);") >= 0 && payload.indexOf("this.syncPlayerBases(snapshot);") < payload.indexOf("this.renderSetupPhase(snapshot);"));
-  assert.match(scene, /this\.renderWorkerPickMarks\(now\);\n\s+this\.tickPlayerBases\(now\);/);
+  assert.match(scene, /this\.renderWorkerPickMarks\(now\);\n\s+this\.renderEquipPickMarks\(now\);\n\s+this\.tickPlayerBases\(now\);/);
   // Kurma kipi: yalnizca us duzenindeki sunucuda (arena kurulunca kenarlar telde),
   // ussu olmayan oyuncuda kendiliginden; kart perdesi acikken bekliyor.
   const sync = method("syncPlayerBases");

@@ -266,6 +266,10 @@ type ControlState = {
     open: boolean;
     /** Bir esya secildiyse oyuncu simdi kule bekliyor demektir. */
     pendingItemId?: string;
+    /** Secili esyanin adi (seridin basligi). */
+    pendingItemName?: string;
+    /** Secili esyanin takilabilecegi kule sayisi (haritada halkali). */
+    pendingTargets?: number;
     /** "Tumunu Onar": metin yapi sayisi ve bedelle; onarilacak ya da karsilanacak yapi yoksa kapali. */
     repairAll?: { label: string; enabled: boolean };
     /** `alreadyUnlocked`: kilidi kartlardan zaten geliyor (`isShopItemAlreadyUnlocked`). */
@@ -853,6 +857,8 @@ export function setupGameControlUi(game: Phaser.Game) {
    */
   type DrawerId = "towers" | "skills" | "inventory" | "creative" | "worker";
   let openDrawer: DrawerId | undefined;
+  /** Envanterden esya secili mi (onceki durum): secim baslayinca cekmeceler kapaniyor. */
+  let equipPickActive = false;
   /**
    * Isci cekmecesinin bolumu: Yonetim (atama), Ise Al, Agac. Oyuncu secene
    * kadar bos; o zaman iscisi olan Yonetim'i, olmayan Ise Al'i gorur
@@ -895,6 +901,9 @@ export function setupGameControlUi(game: Phaser.Game) {
 
   const toggleDrawer = (next: DrawerId) => {
     openDrawer = openDrawer === next ? undefined : next;
+    // Esya seciliyken bir cekmece acmak secimi birakiyor: serit cekmecenin
+    // yerinde, ikisi birlikte duramaz. Envanter'e donmek baska esya secmek.
+    if (latestState?.inventory?.pendingItemId) dispatch({ action: "cancelEquip" });
     // Hedef bekleyen isci cekmecesiyle birlikte kapanir: serit gorunmezken
     // haritaya her dokunus atamaya gitmesin. Sahne durumu hemen yeniden
     // yayinliyor, asagidaki cizim onu goruyor; acilan cekmece basilan dugmenin.
@@ -1182,6 +1191,33 @@ export function setupGameControlUi(game: Phaser.Game) {
   };
 
   /**
+   * Esya takma seridi: envanterden esya secilince butun cekmeceler kapaniyor
+   * ve bu tek satir cekmecenin yerinde duruyor (isci hedef seridiyle ayni
+   * dil). Harita gorunur ve dokunulur; takilabilecek kuleler haritada halkali
+   * (`renderEquipPickMarks`), takilamayanlar soluk. Serit esyanin adini, kac
+   * kuleye takilabildigini ve vazgecmeyi sunuyor.
+   */
+  const buildEquipPickStrip = (inventory: NonNullable<ControlState["inventory"]>) => {
+    const strip = document.createElement("div");
+    strip.className = "game-controls__drawer worker-pick equip-pick";
+    strip.setAttribute("role", "group");
+    strip.setAttribute("aria-label", t("controls.equip.pickLabel"));
+    const line = document.createElement("div");
+    line.className = "worker-pick__line";
+    const hint = document.createElement("p");
+    hint.className = "worker-pick__hint";
+    const what = document.createElement("strong");
+    what.textContent = inventory.pendingItemName ?? t("controls.equip.pickLabel");
+    const how = document.createElement("span");
+    const targets = inventory.pendingTargets ?? 0;
+    how.textContent = targets > 0 ? t("controls.equip.pickHint", { n: targets }) : t("controls.equip.noTarget");
+    hint.append(what, how);
+    line.append(hint, makeActionButton(t("controls.inventory.cancelEquip"), "worker-pick__cancel", true, () => dispatch({ action: "cancelEquip" })));
+    strip.append(line);
+    return strip;
+  };
+
+  /**
    * Ise Al: kademe secimi ve alim dugmesi. Eskiden Envanter'deki bir dugmenin
    * actigi tam ekran perdeydi; artik cekmecenin bir bolumu. Tek tip isci
    * (sahibin istegi 2026-11-24): uzmanlik secimi yok; alinan isci secili
@@ -1415,9 +1451,6 @@ export function setupGameControlUi(game: Phaser.Game) {
     body.push(list);
 
     const actions: HTMLElement[] = [];
-    if (state.inventory?.pendingItemId) {
-      actions.push(makeActionButton(t("controls.inventory.cancelEquip"), "game-controls__inventory-button", true, () => dispatch({ action: "cancelEquip" })));
-    }
     // Tumunu Onar: kac yapi ve ne kadar altin, dokunmadan once dugmede.
     if (state.inventory?.repairAll) {
       const repairAll = state.inventory.repairAll;
@@ -2019,6 +2052,11 @@ export function setupGameControlUi(game: Phaser.Game) {
     // Hedef bekleyen iscinin seridi Isci cekmecesinin yerinde duruyor; serit
     // gorunmeden secim acik kalirsa haritaya dokunuslar sessizce yutulurdu.
     if (state.workerRoster?.picking) openDrawer = "worker";
+    // Esya secimi basladi: butun cekmeceler kapaniyor, harita acik kalsin
+    // (sahibin istegi, 2026-12-08). Serit cekmecenin yerinde.
+    const equipping = Boolean(state.inventory?.pendingItemId);
+    if (equipping && !equipPickActive) openDrawer = undefined;
+    equipPickActive = equipping;
     // Elenen oyuncu: acik Kuleler/Beceriler cekmecesi kapaniyor.
     if (state.eliminated && (openDrawer === "towers" || openDrawer === "skills")) openDrawer = undefined;
     // Bolum secimi maca ait: yeni mac varsayilandan baslar.
@@ -2105,7 +2143,10 @@ export function setupGameControlUi(game: Phaser.Game) {
     let drawerId = "";
     sheetElement = undefined;
     workerLiveCells.clear();
-    if (openDrawer === "creative" && state.creative) {
+    if (state.inventory?.pendingItemId && !openDrawer) {
+      drawerId = "equip:pick";
+      drawer = buildEquipPickStrip(state.inventory);
+    } else if (openDrawer === "creative" && state.creative) {
       drawerId = "creative";
       drawer = makeDrawer(t("controls.drawer.creative"), buildCreativeDrawer(state), () => toggleDrawer("creative"));
     } else if (openDrawer === "towers") {

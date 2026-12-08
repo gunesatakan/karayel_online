@@ -86,6 +86,9 @@ export const trControls = {
   // ------------------------------------------------------------ Envanter ve kartlar
   "controls.inventory.empty": "Envanterin boş. Mağazadan aldığın eşyalar burada birikir.",
   "controls.inventory.cancelEquip": "Takmayı iptal et",
+  "controls.equip.pickLabel": "Eşya takma",
+  "controls.equip.pickHint": "Halkalı {n} kuleden birine dokun",
+  "controls.equip.noTarget": "Bu eşyayı takabileceğin kule yok",
   "controls.repairAll.action": "Tümünü Onar · {count} yapı · {cost}g",
   "controls.repairAll.actionOne": "Tümünü Onar · {count} yapı · {cost}g",
   "controls.repairAll.partial": "Tümünü Onar · {affordable}/{count} yapı · {cost}g",
@@ -351,6 +354,9 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   // ------------------------------------------------------------ Inventory and cards
   "controls.inventory.empty": "Inventory empty. Items bought in the shop collect here.",
   "controls.inventory.cancelEquip": "Cancel equip",
+  "controls.equip.pickLabel": "Equip item",
+  "controls.equip.pickHint": "Tap one of the {n} ringed towers",
+  "controls.equip.noTarget": "No tower can take this item",
   "controls.repairAll.action": "Repair all · {count} structures · {cost}g",
   "controls.repairAll.actionOne": "Repair all · {count} structure · {cost}g",
   "controls.repairAll.partial": "Repair all · {affordable}/{count} structures · {cost}g",

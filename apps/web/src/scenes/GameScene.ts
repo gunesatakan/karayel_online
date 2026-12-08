@@ -470,6 +470,9 @@ import { EnemyHeadingTracker, findContactEnemy, getContactServerTime, resolveHit
 import { PlacementRangePreview } from "../vfx/placement-range";
 import { WallLineView, type WallHandleMark } from "../vfx/wall-line";
 
+/** Esya takilabilecek kulenin halkasi: seridin camgobegi tonu. */
+const EQUIP_TARGET_COLOR = 0x5eead4;
+
 /** Yollanan cercevenin "Örülüyor…" suresi: beden yurur ve parcalari sirayla orer. */
 const WALL_RECT_PENDING_MS = 30_000;
 
@@ -1335,6 +1338,8 @@ export class GameScene extends Phaser.Scene {
   private mapPickFrame?: Phaser.GameObjects.Graphics;
   /** Secili isciyle uygun kaynaklar ve gorev binalari (isin renginde halka). */
   private workerPickMarks?: Phaser.GameObjects.Graphics;
+  /** Envanterden secilen esyanin takilabilecegi kulelerin halkalari. */
+  private equipPickMarks?: Phaser.GameObjects.Graphics;
   /** Yeni alinan iscinin secimi onun anlik goruntude gorunmesini bekliyor. */
   private workerPickAwaitUntil = 0;
   private latestDefenseSummary?: DefenseSummary;
@@ -2593,6 +2598,7 @@ export class GameScene extends Phaser.Scene {
     this.tickWallLine(now);
     this.renderMapPickFrame(now);
     this.renderWorkerPickMarks(now);
+    this.renderEquipPickMarks(now);
     this.tickPlayerBases(now);
   }
 
@@ -2621,6 +2627,48 @@ export class GameScene extends Phaser.Scene {
       const radius = getTowerBodySize(tower.definitionId, cellSize * getTowerGridSpan(tower.definitionId)) * 0.62;
       graphics.lineStyle(2, color, 0.9 * pulse).strokeCircle(tower.x, tower.y, radius);
     }
+  }
+
+  /**
+   * Envanterden esya seciliyken takilabilecegi kuleler halkali: oyuncunun
+   * kendi, ayakta ve esyanin is gordugu kuleleri (`getEquipTargetTowers`).
+   * Takilamayanlar soluk (`getTowerEquipAlpha`). Isci secimindeki halkalarla
+   * ayni dil (`renderWorkerPickMarks`); hareket azaltmada nabiz yok.
+   */
+  private renderEquipPickMarks(now: number) {
+    const marks = this.equipPickMarks;
+    const targets = this.getEquipTargetTowers();
+    if (targets.length === 0) {
+      if (marks?.visible) marks.clear().setVisible(false);
+      return;
+    }
+    const graphics = marks ?? (this.equipPickMarks = this.add.graphics().setDepth(57));
+    graphics.clear().setVisible(true);
+    const pulse = this.feedback?.reducedMotion ? 1 : 0.6 + 0.4 * (0.5 + 0.5 * Math.sin(now / 320));
+    const cellSize = this.getMapCellSize();
+    for (const tower of targets) {
+      const radius = getTowerBodySize(tower.definitionId, cellSize * getTowerGridSpan(tower.definitionId)) * 0.62;
+      graphics.lineStyle(2, EQUIP_TARGET_COLOR, 0.9 * pulse).strokeCircle(tower.x, tower.y, radius);
+    }
+  }
+
+  /**
+   * Secili esyanin takilabilecegi yerel kuleler: ayakta, tanimi bilinen ve
+   * esyanin kurali (`canEquipShopItem`, sunucuyla ayni) izin veren. Esya
+   * secili degilse bos.
+   */
+  private getEquipTargetTowers() {
+    const itemId = this.pendingEquipItemId;
+    const item = itemId ? getShopItem(itemId) : undefined;
+    if (!item) return [];
+    const targets: TowerSnapshot[] = [];
+    for (const tower of this.towerSnapshots.values()) {
+      if (tower.ownerId !== this.localSessionId || (tower.hp ?? 1) <= 0) continue;
+      const definition = towerCatalog[tower.characterId]?.find((entry) => entry.id === tower.definitionId);
+      if (!definition || !canEquipShopItem(item, definition, tower.equippedShopItemIds ?? []).ok) continue;
+      targets.push(tower);
+    }
+    return targets;
   }
 
   private drawMap() {
@@ -4484,9 +4532,14 @@ export class GameScene extends Phaser.Scene {
         this.emitControlState();
         break;
       case "selectInventoryItem":
-        // Esya secildi; panel kapanir ve oyuncu haritadan bir kule secer.
+        // Esya secildi: butun cekmeceler ve kule paneli kapanir (arayuz secim
+        // baslayinca cekmeceyi kapatiyor); harita acik, takilabilecegi kuleler
+        // halkali (`renderEquipPickMarks`). Oyuncu bir kuleye dokunur; Vazgec
+        // cekmecenin yerindeki seritte.
         this.pendingEquipItemId = detail.itemId;
         this.inventoryOpen = false;
+        this.hideZeynepTierChoicesIfOpen();
+        this.clearPlacedTowerSelection();
         this.emitControlState();
         break;
       case "cancelEquip":
@@ -7298,7 +7351,10 @@ export class GameScene extends Phaser.Scene {
       if (this.tryLinkServerTower(tower)) {
         return;
       }
-      this.tryEquipPendingItem(tower.id);
+      // Esya seciliyken dokunus takma: kule paneli acilmiyor, harita acik kaliyor.
+      if (this.tryEquipPendingItem(tower.id)) {
+        return;
+      }
       this.selectedPlacedTowerId = tower.id;
       this.updateSelectionUi();
       return;
@@ -15423,6 +15479,9 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       inventory: {
         open: this.inventoryOpen,
         pendingItemId: this.pendingEquipItemId,
+        // Seridin metni: esyanin adi ve kac kuleye takilabildigi (haritada halkali).
+        pendingItemName: this.pendingEquipItemId ? getShopItem(this.pendingEquipItemId)?.name : undefined,
+        pendingTargets: this.pendingEquipItemId ? this.getEquipTargetTowers().length : undefined,
         repairAll: this.getRepairAllState(),
         // Ayni esyadan birden fazla olabilir; listede tek satirda sayilir.
         items: Object.values(

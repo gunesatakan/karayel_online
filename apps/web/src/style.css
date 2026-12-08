@@ -2161,6 +2161,10 @@ button.wave-report:active { transform: scale(0.99); }
   border-color: rgba(56, 189, 248, 0.7);
 }
 
+/* Esya takma seridi: isci seridiyle ayni, haritadaki halkalarin camgobegi tonunda. */
+.game-controls__drawer.equip-pick { border-color: rgba(94, 234, 212, 0.7); }
+.equip-pick .worker-pick__hint > strong { color: #5eead4; }
+
 .worker-pick__line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

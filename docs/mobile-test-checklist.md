@@ -46,6 +46,7 @@ Her maddenin sonuna ✅ / ❌ ve kısa bir not yaz. ❌ için cihaz modelini, ta
 - [ ] **Mağaza:**
   - Kaydırma çalışıyor ve "Mağazayı Kapat" görünüyor.
   - Eşya alınıyor; Envanter'den bir kuleye takılıyor.
+  - Envanter'de eşyaya dokununca bütün çekmeceler ve kule paneli kapanıyor; takılabileceği kuleler halkalı, takılamayanlar soluk; altta tek satır şerit (eşyanın adı, kaç kule, "Takmayı iptal et"). Halkalı kuleye dokunmak önizlemeyi açıyor, kule panelini açmıyor. Başka bir çekmece açmak seçimi bırakıyor.
 - [ ] **İşçi:**
   - İşçi › İşe Al ile işçi alınıyor; Envanter'de işçi alımı yok.
   - Uzmanlık penceresi çıkıyor ve seçilebiliyor.
