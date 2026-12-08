@@ -10237,7 +10237,10 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const choosingCard = this.cardChoiceRoot !== undefined;
     // Us kurma kipinde kutu yok: ustteki serit ayni yerde. Elenen oyuncu
     // kurulumda bir sey yapmiyor (sunucu onu beklemiyor), kutu ve Devam yok.
-    const forecastVisible = active && !choosingCard && !this.isGoldShopOpen(snapshot, localPlayer) && !this.basePick && !this.localEliminated;
+    // Kule paneli uste yaslaninca da kutu yok: cubugun altina asili kutu
+    // panelin basligini ve sekmelerini ortuyordu (sahibin istegi, 2026-12-08).
+    // Panel kapaninca ya da alta gecince kutu geri geliyor.
+    const forecastVisible = active && !choosingCard && !this.isGoldShopOpen(snapshot, localPlayer) && !this.basePick && !this.localEliminated && !this.isTowerSheetOnTop();
     const airWarning = active && Boolean(localPlayer?.noAirDefense) && !this.localEliminated;
     const hudPatch: Partial<HudState> = {
       continueVisible: active && !this.localEliminated,
@@ -15658,10 +15661,21 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   private applyTowerSheetReport(report: TowerSheetReport) {
     if (!report || !Number.isFinite(report.heightRatio)) return;
     const becameVisible = report.visible && !this.towerSheetReport.visible;
+    const visibilityChanged = report.visible !== this.towerSheetReport.visible;
     const resized = Math.abs(report.heightRatio - this.towerSheetReport.heightRatio) >= 0.01 || report.expanded !== this.towerSheetReport.expanded;
     this.towerSheetReport = { ...report, heightRatio: report.heightRatio > 0 ? report.heightRatio : this.towerSheetReport.heightRatio };
     if (becameVisible && this.selectedPlacedTowerId) this.requestTowerStats(this.selectedPlacedTowerId);
     if (resized && report.visible && this.selectedPlacedTowerId) this.emitControlState();
+    // Panel acildi ya da kapandi: kurulum kutusu (uste yaslanan panelin altinda kalmasin) hemen.
+    if (visibilityChanged) this.refreshSetupForecast();
+  }
+
+  /**
+   * Kule paneli ekranda ve ust cubugun altina yaslanmis mi. Kurulum kutusu o
+   * sirada gizli (`renderSetupPhase`): ikisi ayni yeri kapliyor.
+   */
+  private isTowerSheetOnTop() {
+    return Boolean(this.selectedPlacedTowerId) && this.towerSheetReport.visible && this.towerSheetDock === "top";
   }
 
   /**
@@ -15671,6 +15685,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   private applyTowerSheetRect(rect: TowerSheetRect) {
     if (!rect || ![rect.left, rect.top, rect.right, rect.bottom].every(Number.isFinite)) return;
     this.towerSheetRect = rect;
+    // Panel kenar degistirmis olabilir (alttan uste): kurulum kutusu hemen.
+    this.refreshSetupForecast();
     const tower = this.selectedPlacedTowerId ? this.towerSnapshots.get(this.selectedPlacedTowerId) : undefined;
     if (tower && this.selectedResourceGraphics?.visible) {
       this.drawSelectedTowerResources(tower, this.getMapCellSize() * getTowerGridSpan(tower.definitionId));
