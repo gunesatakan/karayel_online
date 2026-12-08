@@ -35,7 +35,7 @@ import {
   rollRaceTrait,
   worldToGrid
 } from "../packages/shared/dist/index.js";
-import { createRoom } from "./helpers/match-room-harness.mjs";
+import { clearBuildZones, createRoom } from "./helpers/match-room-harness.mjs";
 
 const oyun = (ms) => ms / GAME_SPEED_MULTIPLIER;
 
@@ -52,8 +52,11 @@ function oda(stage) {
   room.clients = [client];
   room.mapScale = 1;
   room.configureArenaForScale();
-  // Kurulum yasak bolgeleri (rastgele) bu testlerin konusu degil.
-  room.buildZones = undefined;
+  // Kurulum yasak bolgeleri ve kaynak dugumleri (ikisi de rastgele dizilen,
+  // dugum kara dusmanina engel) bu testlerin konusu degil. Dugum katlananin
+  // onundeki kareye dusunce gezgin yon degistiriyor ve sicrama sola gidiyordu:
+  // katlanma testi kosularin ~%5'inde dusuyordu (CI dagitimini da durdurdu).
+  clearBuildZones(room);
   room.stage = stage;
   room.wave = 8;
   room.sent = sent;
