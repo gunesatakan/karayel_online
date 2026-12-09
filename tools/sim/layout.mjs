@@ -23,9 +23,11 @@
  * - dort yuzun kapi yolu (kapinin agzindan usse, dusmanin kendi kuraliyla
  *   yurutulmus; kapilar sonradan aciliyor) ve us bos kaliyor;
  * - dusmanin yolu tahmin edilmiyor, yurutuluyor: her acik kenar karesinden
- *   iki elle, odanin kendi kor gezinme kuraliyla (`stepBlindNavigator`, capraz
- *   adim dahil), planlanan halka ve mevcut yapilarla. Ucanlar dogduklari
- *   yerden ussun ortasina duz ucuyor;
+ *   surunun ogrenilmis yoluyla (odanin gorusle gezinme alani, `walkGoalField`,
+ *   capraz adim dahil), planlanan halka ve mevcut yapilarla. Gorusle
+ *   gezinmede ilk dusmanlar kesfediyor, surunun cogu bilinen haritada en
+ *   kisa yoldan gidiyor; bot o yolu bekliyor (odanin ana kapi uyarisi da
+ *   ayni). Ucanlar dogduklari yerden ussun ortasina duz ucuyor;
  * - savas kuleleri halkanin icinde, yurunen karelere menzilden bakan
  *   yuvalara (ic yer dolarsa halkanin hemen disinda yurunmeyen kareler);
  * - kaynak binalari halkanin icinde, acik kapilarin yolundan uzak; halkanin
@@ -53,14 +55,12 @@ const {
   getEdgeCell,
   getWaveEdges,
   getNewWaveEdges,
-  createBlindNavigatorState,
-  createBlindRectGoal,
-  stepBlindNavigator
+  computeGoalField,
+  walkGoalField
 } = shared;
 
 /** Halkanin yuzleri, harita kenarlariyla ayni numara: 0 ust, 1 sag, 2 alt, 3 sol. */
 const SIDES = [0, 1, 2, 3];
-const HANDS = ["left", "right"];
 
 export function getGeometry(room) {
   const map = room.activeMap;
@@ -235,23 +235,25 @@ function createWalkability(cols, rows, blockedCells, blockedEdges) {
 }
 
 /**
- * Bir kor yuruyus (odanin `findBaseModeMainGateCell`iyla ayni dongu): hedef
- * usse varinca `true`; kirmak zorunda kalirsa ya da takilirsa `false`.
- * Ugranan her kare (baslangic dahil, hedef haric) `visit`e.
+ * Her seyi bilen yol alani (odanin `findBaseModeMainGateCell`iyla ayni):
+ * yurunebilirlik `createWalkability`den, capraz adim kose kesmeden.
  */
-function walkToBase(start, goal, hand, walkability, limit, visit) {
-  let cell = start;
-  let state = createBlindNavigatorState(hand);
-  for (let step = 0; step < limit; step += 1) {
-    if (goal.distance(cell.col, cell.row) === 0) return true;
-    visit(cell);
-    const from = cell;
-    const result = stepBlindNavigator(from, state, (c, r) => walkability.isOpen(from, c, r), () => hand, goal, (c, r) => walkability.isDiagonalOpen(from, c, r));
-    state = result.state;
-    if (result.kind !== "move" || (result.col === from.col && result.row === from.row)) return false;
-    cell = { col: result.col, row: result.row };
-  }
-  return false;
+function createFieldGraph(cols, rows, walkability) {
+  return {
+    cols,
+    rows,
+    diagonals: true,
+    passCost: (fromCol, fromRow, toCol, toRow) => (walkability.isOpen({ col: fromCol, row: fromRow }, toCol, toRow) ? 0 : Number.POSITIVE_INFINITY)
+  };
+}
+
+/**
+ * Usse bir yuruyus, surunun ogrenilmis yoluyla: hedef usse varinca `true`;
+ * yol yoksa (kirmak zorunda kalirdi) `false`. Ugranan her kare (baslangic
+ * dahil, hedef haric) `visit`e.
+ */
+function walkToBase(start, graph, field, limit, visit) {
+  return walkGoalField(graph, field, start, { limit, visit });
 }
 
 /**
@@ -264,13 +266,15 @@ function getGateLanes(geometry, nodes, base, radius, gates) {
   const { cols, rows } = geometry;
   const ring = getRingRect(base, radius);
   const segments = getRingSegments(base, radius);
-  const goal = createBlindRectGoal(getBaseRect(base));
+  const goalCells = getBaseCells(base);
   const lanes = new Map();
   for (const side of SIDES) {
     const indices = getGateIndices(radius, gates, side);
     const gate = segments.filter((segment) => segment.side === side && indices.includes(segment.index));
     const blockedEdges = new Set(segments.filter((segment) => !gate.includes(segment)).map((segment) => edgeKey(segment.orientation, segment.col, segment.row)));
     const walkability = createWalkability(cols, rows, nodes, blockedEdges);
+    const graph = createFieldGraph(cols, rows, walkability);
+    const field = computeGoalField(graph, goalCells);
     const lane = new Set();
     const inMap = (cell) => cell.col >= 0 && cell.row >= 0 && cell.col < cols && cell.row < rows;
     for (const segment of gate) {
@@ -278,11 +282,9 @@ function getGateLanes(geometry, nodes, base, radius, gates) {
       if (!inMap(mouth)) continue;
       lane.add(mouth.row * cols + mouth.col);
       if (nodes.has(mouth.row * cols + mouth.col)) continue;
-      for (const hand of HANDS) {
-        walkToBase(mouth, goal, hand, walkability, cols * rows, (cell) => {
-          if (insideRect(ring, cell.col, cell.row)) lane.add(cell.row * cols + cell.col);
-        });
-      }
+      walkToBase(mouth, graph, field, cols * rows, (cell) => {
+        if (insideRect(ring, cell.col, cell.row)) lane.add(cell.row * cols + cell.col);
+      });
     }
     lanes.set(side, lane);
   }
@@ -424,7 +426,8 @@ export function simulateWalks(room, { bases, edges, blockers = getBlockers(room)
   for (const edge of openEdges) blockedEdges.delete(edgeKey(edge.orientation, edge.col, edge.row));
   const blockedCells = new Set([...nodes, ...blockers.cells]);
   const walkability = createWalkability(cols, rows, blockedCells, blockedEdges);
-  const goals = bases.map((base) => ({ rect: getBaseRect(base), goal: createBlindRectGoal(getBaseRect(base)) }));
+  const graph = createFieldGraph(cols, rows, walkability);
+  const goals = bases.map((base) => ({ rect: getBaseRect(base), cells: getBaseCells(base), field: undefined }));
   const weights = new Map();
   const starts = [];
   for (const edge of edges) {
@@ -443,11 +446,10 @@ export function simulateWalks(room, { bases, edges, blockers = getBlockers(room)
     for (const candidate of goals) {
       if (getCellDistanceToRect(candidate.rect, start.col, start.row) < getCellDistanceToRect(target.rect, start.col, start.row)) target = candidate;
     }
-    for (const hand of HANDS) {
-      if (!walkToBase(start, target.goal, hand, walkability, cols * rows, (cell) => visits.push(cell.row * cols + cell.col))) sealed += 1;
-    }
+    target.field ??= computeGoalField(graph, target.cells);
+    if (!walkToBase(start, graph, target.field, cols * rows, (cell) => visits.push(cell.row * cols + cell.col))) sealed += 1;
   }
-  const walks = starts.length * HANDS.length;
+  const walks = starts.length;
   for (const key of visits) weights.set(key, (weights.get(key) ?? 0) + 1 / walks);
   return { weights, walks, sealed, starts };
 }

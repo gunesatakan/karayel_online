@@ -2473,6 +2473,19 @@ export {
   stepBlindNavigator
 } from "./navigation/index.js";
 export type { BlindGoal, BlindHand, BlindHeading, BlindNavigatorState, BlindStepResult } from "./navigation/index.js";
+export {
+  ENEMY_SIGHT_RADIUS_CELLS,
+  ENEMY_UNSEEN_CELL_COST,
+  ENEMY_BREAK_STRUCTURE_COST,
+  ENEMY_BREAK_HP_PER_CELL,
+  ENEMY_FIELD_REFRESH_MS,
+  FIELD_DIRECTIONS,
+  computeGoalField,
+  pickFieldStep,
+  castSight,
+  walkGoalField
+} from "./navigation/sighted.js";
+export type { FieldCell, FieldStep, GoalFieldGraph } from "./navigation/sighted.js";
 export * from "./base/index.js";
 export * from "./defense-insights.js";
 export * from "./worker-skills.js";

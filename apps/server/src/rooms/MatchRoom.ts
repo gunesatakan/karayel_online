@@ -1,4 +1,16 @@
 import { HARVESTER_QUOTA, HARVESTER_GATHER_PER_SECOND, getHarvesterRaidCount } from "@karayel/shared";
+import {
+  ENEMY_BREAK_HP_PER_CELL,
+  ENEMY_BREAK_STRUCTURE_COST,
+  ENEMY_FIELD_REFRESH_MS,
+  ENEMY_SIGHT_RADIUS_CELLS,
+  ENEMY_UNSEEN_CELL_COST,
+  castSight,
+  computeGoalField,
+  pickFieldStep,
+  walkGoalField,
+  type GoalFieldGraph
+} from "@karayel/shared";
 import { getTowerRangePerLevel } from "@karayel/shared";
 import { ZEYNEP_PALACE_AURA_RADIUS, ZEYNEP_PALACE_ID, getZeynepPalaceEffects } from "@karayel/shared";
 import { DAMAGE_SHARE_CAP, IDLE_REGEN_DELAY_MS, LAST_STAND_HP, getVeteranHealthMultiplier, getWoundedDamageMultiplier } from "@karayel/shared";
@@ -1656,6 +1668,11 @@ type EnemyModel = {
   /** Bu hucre icin verilmis karar; hucre degisene kadar tekrarlanir. */
   navigatorStep?: { fromCol: number; fromRow: number; toCol: number; toRow: number };
   /**
+   * Gorusle gezinme: dusmanin en son etrafina baktigi hucre (indeks). Yeni
+   * hucreye girince yeniden bakiyor; isinlanma ve zorla yonlendirme siliyor.
+   */
+  sightCell?: number;
+  /**
    * Zorla yeniden yonlendirmede secilen el. Bir sonraki ilk temasta zar
    * yerine bu kullaniliyor (bkz. `forceEnemyReroute`); oda zarina dokunmuyor.
    */
@@ -1961,6 +1978,53 @@ type EnemyRoute = {
   reachedBase?: PlayerBaseModel;
 };
 
+/**
+ * Ana kapi esigi (us duzeni): bir hucre yapisiz haritadakinden bu kadardan
+ * fazla yuruyusle cignenmeli. Dogum karesi basina tek yuruyus var (kor
+ * gezinmede iki el vardi, esik de 2 idi); 1 tek bir yolun kaymasini huni
+ * saymiyor, en az iki dogumun orada birlesmesini istiyor.
+ */
+const MAIN_GATE_EXCESS = 1;
+
+/** Gorusle gezinmenin ortak hafizasi (`MatchRoom.sightKnowledge`). */
+type SightKnowledge = {
+  cols: number;
+  rows: number;
+  /** Kenar dizilerinin satir adimi: `cols + 1` (odanin kenar indeksiyle ayni). */
+  stride: number;
+  /** Dalganin basladigi sira (`nextSightSequence`); ondan once gorulen bilinmiyor sayiliyor. */
+  epoch: number;
+  /** `row * cols + col`: hucrenin en son goruldugu sira. */
+  cellSeenAt: Float64Array;
+  /** `row * stride + col`: col-1 ile col arasindaki kenar. */
+  verticalSeenAt: Float64Array;
+  /** `row * stride + col`: row-1 ile row arasindaki kenar. */
+  horizontalSeenAt: Float64Array;
+  /**
+   * Bilinen engel kumesi degistikce artiyor: bir yapi ilk kez goruldu. Alan
+   * bunu beklemeden izliyor; yoksa dusman az once gordugu duvara yurur.
+   */
+  blockVersion: number;
+  /**
+   * Bu dalga ilk kez gorulen hucre: yalnizca ihtiyat bedeli degisiyor. Alan
+   * bunu en sik `ENEMY_FIELD_REFRESH_MS`de bir izliyor (dalga basinda her
+   * bakis yeni hucre aciyor).
+   */
+  seenVersion: number;
+};
+
+/** Us basina yol alani onbellegi (`MatchRoom.getSightField`). */
+type SightFieldCache = {
+  blockVersion: number;
+  seenVersion: number;
+  navigationVersion: number;
+  shielded: boolean;
+  /** Ussun yeri ve harita olcusu: degisince alan yeniden. */
+  signature: string;
+  at: number;
+  field: Float64Array;
+};
+
 const SPECIAL_ROUTE_COL_STEPS = [0, -1, 1, 0] as const;
 const SPECIAL_ROUTE_ROW_STEPS = [1, 0, 0, -1] as const;
 
@@ -2175,6 +2239,12 @@ type TowerModel = EconomyStock & {
   buildGold: number;
   /** Kuruldugu kurulum arasi; dalga sirasinda kurulduysa yok. */
   builtInSetupSession?: number;
+  /**
+   * Kurulma sirasi (`nextSightSequence`). Gorusle gezinme: dusmanlar bir
+   * yapiyi ancak kurulduktan sonra yerini gormusse biliyor (`isSightKnown`).
+   * Saat degil sayac: son bakisla ayni ms'de kurulan yapi gorulmus sayilirdi.
+   */
+  sightBuiltSeq?: number;
   x: number;
   y: number;
   orientation: TowerOrientation;
@@ -3587,6 +3657,34 @@ export class MatchRoom extends Room<MatchState> {
    */
   private deadEndCells = new Set<string>();
   /**
+   * Gorusle gezinmenin ortak hafizasi (us duzeni, `navigation/sighted.ts`).
+   *
+   * Dalganin dusmanlarinin gordugu her hucre ve kenar, en son goruldugu
+   * anla. Dalga basinda bosaliyor (`resetSightKnowledge`). Bir yapi ancak
+   * kurulduktan sonra yeri gorulmusse biliniyor; yikilan ya da satilan yapi
+   * hemen bilinmez sayiliyor (gercekte acik olan gecis acik).
+   */
+  private sightKnowledge?: SightKnowledge;
+  /** Us basina yol alanlari (normal ve kirma); bilgi ve yerlesim surumuyle. */
+  private sightFields = new Map<string, SightFieldCache>();
+  /** Yapi ya da kalkan degistikce artiyor: gorus alanlari beklemeden yenileniyor. */
+  private navigationVersion = 0;
+  /** Takilan dusman zorla yonlendirildi: bir sonraki alan beklemeden kuruluyor. */
+  private forceSightRefresh = false;
+  /**
+   * Gorusle gezinmenin sira sayaci: her bakis, her yapi kurulusu ve her dalga
+   * basi bir sonraki sayiyi aliyor. Hafizanin "en son goruldugu an"lari ve
+   * yapilarin kurulma sirasi bununla karsilastiriliyor; saat ayni ms'de
+   * esitlik uretiyordu. Belirlenimli: islem sirasi ayniysa sayilar ayni.
+   */
+  private sightSequence = 0;
+  /**
+   * Gorus alanlarinin bekleme saati (oyun ms'si; `updateEnemies` her tikin
+   * suresini ekliyor). Duvar saati degil: tikler arasi gercek sure sunucunun
+   * yukune gore degisiyor, testler tiki duvar saatinden hizli suruyor.
+   */
+  private sightClockMs = 0;
+  /**
    * Oyuncunun iscilerine kapattigi kareler.
    *
    * Cikmaz sokak hafizasindan farki: bu bir **karar**, kesif degil. Oyuncu
@@ -3626,6 +3724,7 @@ export class MatchRoom extends Room<MatchState> {
 
   /** Yapi eklendi, yikildi, satildi ya da harita degisti. */
   private markNavigationDirty() {
+    this.navigationVersion += 1;
     // Yerlesim degisti: tick ici yerlesim onbellegi artik eski.
     if (this.tickLayoutCache) this.tickLayoutCache = { isolated: new Map(), synthesisGroups: new Map() };
     this.mainGateDirty = true;
@@ -3656,6 +3755,7 @@ export class MatchRoom extends Room<MatchState> {
    * degistirmis sayilmaz, oyuncuya iki bos uyari giderdi (bkz. `updateEnemies`).
    */
   private markShieldNavigationDirty() {
+    this.navigationVersion += 1;
     if (this.specialRouteFields.size > 0) this.specialRouteFields.clear();
     this.sealedCells.clear();
     this.deadEndCells.clear();
@@ -3886,54 +3986,56 @@ export class MatchRoom extends Room<MatchState> {
    * Us duzeninde surunun yogunlastigi hucre.
    *
    * Yuruyusler siradaki (kurulumda) ya da suregiden dalganin acik
-   * kenarlarinin her hucresinden, iki elle, o hucreye en yakin usse; dusmanin
-   * kendi kurali (capraz adim dahil). Bos haritada da yollar ussun onunde
-   * birlesiyor -- o huni oyuncunun kurdugu bir sey degil. Bu yuzden ayni
-   * yuruyusler yapisiz haritada da kosuluyor ve uyari farka bakiyor: bir
-   * hucre bos haritadakinden el sayisindan fazla cignendiyse orasi oyuncunun
-   * huni agzi. Esitlikte satir-oncelikli dusuk indeks (belirlenimli).
+   * kenarlarinin her hucresinden o hucreye en yakin usse, surunun ogrenilmis
+   * yoluyla: gorusle gezinmede ilk dusmanlar kesfediyor, arkadakiler (surunun
+   * cogu) bilinen haritada en kisa yoldan gidiyor. Yuruyus bu yuzden her
+   * seyi bilen alanda (`walkGoalField`, capraz adim dahil). Bos haritada da
+   * yollar ussun onunde birlesiyor -- o huni oyuncunun kurdugu bir sey
+   * degil. Bu yuzden ayni yuruyusler yapisiz haritada da kosuluyor ve uyari
+   * farka bakiyor: bir hucre bos haritadakinden `MAIN_GATE_EXCESS`ten fazla
+   * cignendiyse orasi oyuncunun huni agzi. Esitlikte satir-oncelikli dusuk
+   * indeks (belirlenimli).
    */
   private findBaseModeMainGateCell() {
     const { cols, rows } = this.activeMap;
-    const limit = cols * rows;
-    const hands: BlindHand[] = ["left", "right"];
     const starts: Array<{ col: number; row: number }> = [];
     for (const edge of this.getCurrentWaveEdges()) {
       const length = getEdgeLength(edge, cols, rows);
       for (let index = 0; index < length; index += 1) starts.push(getEdgeCell(edge, index, cols, rows));
     }
-    const walk = (isOpen: (from: { col: number; row: number }, col: number, row: number) => boolean) => {
+    const walk = (passCost: GoalFieldGraph["passCost"]) => {
+      const graph: GoalFieldGraph = { cols, rows, diagonals: this.metalShields.length === 0, passCost };
+      const fields = new Map<string, Float64Array>();
       const visits = new Map<string, { col: number; row: number; count: number }>();
       for (const start of starts) {
         const centre = gridToWorld(start.col, start.row, this.activeMap);
         const base = this.pickNearestBase(centre.x, centre.y);
         if (!base) continue;
-        for (const hand of hands) {
-          let cell = start;
-          let state = createBlindNavigatorState(hand);
-          for (let step = 0; step < limit; step += 1) {
-            if (base.goal.distance(cell.col, cell.row) === 0) break;
-            if (step > 0) {
-              const key = `${cell.col}:${cell.row}`;
-              const entry = visits.get(key) ?? { col: cell.col, row: cell.row, count: 0 };
-              entry.count += 1;
-              visits.set(key, entry);
-            }
-            const from = cell;
-            const result = stepBlindNavigator(from, state, (c, r) => isOpen(from, c, r), () => hand, base.goal,
-              (c, r) => isOpen(from, c, from.row) && isOpen(from, from.col, r) && isOpen({ col: c, row: from.row }, c, r) && isOpen({ col: from.col, row: r }, c, r));
-            state = result.state;
-            if (result.kind !== "move" || (result.col === from.col && result.row === from.row)) break;
-            cell = { col: result.col, row: result.row };
-          }
+        let field = fields.get(base.ownerId);
+        if (!field) {
+          field = computeGoalField(graph, getBaseCells(base));
+          fields.set(base.ownerId, field);
         }
+        let first = true;
+        walkGoalField(graph, field, start, {
+          visit: (cell) => {
+            if (first) {
+              first = false;
+              return;
+            }
+            const key = `${cell.col}:${cell.row}`;
+            const entry = visits.get(key) ?? { col: cell.col, row: cell.row, count: 0 };
+            entry.count += 1;
+            visits.set(key, entry);
+          }
+        });
       }
       return visits;
     };
-    const actual = walk((from, col, row) => this.isCellWalkable(from, col, row));
-    const open = walk((_from, col, row) => col >= 0 && col < cols && row >= 0 && row < rows);
+    const actual = walk((fromCol, fromRow, toCol, toRow) => (this.isCellWalkable({ col: fromCol, row: fromRow }, toCol, toRow) ? 0 : Number.POSITIVE_INFINITY));
+    const open = walk(() => 0);
     let best: { col: number; row: number } | undefined;
-    let bestExcess = hands.length;
+    let bestExcess = MAIN_GATE_EXCESS;
     for (const entry of [...actual.values()].sort((a, b) => (a.row - b.row) || (a.col - b.col))) {
       const excess = entry.count - (open.get(`${entry.col}:${entry.row}`)?.count ?? 0);
       if (excess > bestExcess) {
@@ -5809,6 +5911,8 @@ export class MatchRoom extends Room<MatchState> {
    * dusmanlar bu sayinin uzerine eskisi gibi oturuyor.
    */
   private planWaveSpawns(wave: number) {
+    // Yeni dalganin dusmanlari haritayi bastan kesfediyor (hafiza dalgayla bitiyor).
+    this.resetSightKnowledge();
     if (this.tutorialMode) {
       // Ogretici: paternsiz, sampiyonsuz, ozelsiz; birkac duz dusman.
       this.wavePatternPlan = undefined;
@@ -11118,6 +11222,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private updateEnemies(seconds: number) {
+    this.sightClockMs += Math.max(0, seconds) * 1000;
     const deepFreezeTowers = this.collectDeepFreezeTowers();
     // Metal Kalkan: suresi dolan kalkiyor ve gezinme tazeleniyor. Kalkan
     // yokken (macin neredeyse tamami) tek bir uzunluk karsilastirmasi.
@@ -12379,6 +12484,7 @@ export class MatchRoom extends Room<MatchState> {
   private resetEnemyNavigation(enemy: EnemyModel) {
     if (enemy.navigator) enemy.navigator = createBlindNavigatorState(enemy.navigator.hand);
     enemy.navigatorStep = undefined;
+    enemy.sightCell = undefined;
     enemy.structureTargetId = undefined;
     enemy.shieldTouched = undefined;
     enemy.shieldBreachLock = undefined;
@@ -15298,10 +15404,10 @@ export class MatchRoom extends Room<MatchState> {
   /**
    * Dusmanin bu tick ne yapacagi: yurumek, saldirmak ya da cikisa varmak.
    *
-   * Yol artik dusman basina aranmiyor; ortak akis alanindan tek hucrelik yon
-   * okunuyor. Alanin bilmedigi tek sey Abarti'nin kenar engeli: o kare kaplamaz,
-   * iki hucre arasindaki gecisi kapatir. Alan hucre tabanli oldugu icin bu
-   * durum adim atilirken ayrica kontrol ediliyor.
+   * Us duzeninde gorusle gezinme (`findSightedRoute`): dusman gordugu ve
+   * surunun ogrendigi kadarini bilerek usse en kisa yolu izliyor. Eski
+   * kuralda (us yok) kor gezinme: alt satira dogru yuruyup onune cikan
+   * duvari tutarak dolasiyor.
    */
   private findEnemyRoute(enemy: EnemyModel): EnemyRoute {
     const start = worldToGrid(enemy.x, enemy.y, this.activeMap);
@@ -15364,6 +15470,9 @@ export class MatchRoom extends Room<MatchState> {
     }
     enemy.structureTargetId = undefined;
 
+    // Us duzeni: yeni hucreye giren dusman etrafina bakiyor (ortak hafiza).
+    if (base) this.updateEnemySight(enemy, start);
+
     // Karar hucre basina bir kez verilir.
     //
     // Dusman bir hucreyi gecmek icin onlarca tick yuruyor, ama yonlendirme her
@@ -15382,11 +15491,23 @@ export class MatchRoom extends Room<MatchState> {
       }
       // Oyuncu tam o araliga yapi kurmus (ya da kalkan cekmis): karar gecersiz.
       enemy.navigatorStep = undefined;
+    } else if (committed && committed.toCol !== committed.fromCol && committed.toRow !== committed.fromRow
+      && ((start.col === committed.toCol && start.row === committed.fromRow) || (start.col === committed.fromCol && start.row === committed.toRow))
+      && this.isEnemyStepOpen(enemy, start, committed.toCol, committed.toRow)) {
+      // Capraz adimin ara hucresi: dusman hucre merkezinden cikmadiysa capraz
+      // cizgi koseden degil yan hucreden geciyor. Karar burada yenilenseydi her
+      // ara hucrede yeni bir capraz secilir ve dusman koseye hic oturmadan
+      // zikzak cizerdi; karar hedef hucreye kadar suruyor.
+      return { cells: [start, { col: committed.toCol, row: committed.toRow }], reachedGoal: false, targetTower: undefined, exitPoint: undefined };
     }
 
+    // Us duzeni: gorusle gezinme (gordugu ve surunun ogrendigi kadarini bilerek).
+    if (base) return this.findSightedRoute(enemy, base, start);
+
+    // Eski kural (us yok): kor gezinme.
     // Bu hucrenin turu daha once kapanmissa dolasmanin anlami yok: onceki
     // dusman oradan cikis olmadigini ogrendi ve haber verdi.
-    const goal = base?.goal ?? BLIND_DOWN_GOAL;
+    const goal = BLIND_DOWN_GOAL;
     if (this.sealedCells.has(this.getSealedCellKey(enemy, start.col, start.row))) {
       enemy.navigatorStep = undefined;
       return this.breakThrough(enemy, start, this.getGoalStep(goal, start));
@@ -15401,8 +15522,7 @@ export class MatchRoom extends Room<MatchState> {
       enemy.navigator,
       (col, row) => this.isEnemyStepOpen(enemy, start, col, row),
       () => this.takeNavigatorHand(enemy),
-      goal,
-      base ? (col, row) => this.isEnemyDiagonalOpen(enemy, start, col, row) : undefined
+      goal
     );
     enemy.navigator = result.state;
 
@@ -15421,6 +15541,260 @@ export class MatchRoom extends Room<MatchState> {
     // Kalkan dururken eski davranis: dusman kalkanin kalkmasini bekler.
     if (broken.targetTower || this.metalShields.length > 0) this.rememberSealedCell(enemy, closedTour);
     return broken;
+  }
+
+  /**
+   * Gorusle gezinme: usse bir adim.
+   *
+   * Alan surunun bildigiyle kurulu (`getSightField`): bilinen yapi kapali,
+   * gorulmemis kare ihtiyat kadar pahali. Adim gercekte de acik olmali; alan
+   * acik sanip gercekte kapali cikan tek durum dusman bu hucredeyken kurulan
+   * yapi -- dusman yeniden bakip alani beklemeden kuruyor. Bilinen haritada
+   * usse yol yoksa kirma alani: en ucuz kirilacak yapiya yuruyup onu kiriyor.
+   * Kirma alaninda da yol yoksa (yalnizca kalkan ya da dugum kapatiyor)
+   * bekliyor.
+   */
+  private findSightedRoute(enemy: EnemyModel, base: PlayerBaseModel, start: { col: number; row: number }): EnemyRoute {
+    const previous = enemy.navigatorStep;
+    const heading = previous ? { col: previous.toCol - previous.fromCol, row: previous.toRow - previous.fromRow } : undefined;
+    const canStep = (fromCol: number, fromRow: number, toCol: number, toRow: number) =>
+      this.isEnemyStepOpen(enemy, { col: fromCol, row: fromRow }, toCol, toRow);
+    // Dusmanin kendi hucresinden cikis: gercekte acik gecis acik. Alan
+    // gecisleri hucre merkezinden soruyor; Metal Kalkan hucreyi dusmanla
+    // merkez arasindan kesince alan acik yonu kapali, kapali yonu acik
+    // sayiyor ve dusman kalkan bitene kadar donuyordu.
+    const fromStart = (graph: GoalFieldGraph): GoalFieldGraph => ({
+      ...graph,
+      passCost: (fromCol, fromRow, toCol, toRow) => (fromCol === start.col && fromRow === start.row && canStep(fromCol, fromRow, toCol, toRow)
+        ? 0
+        : graph.passCost(fromCol, fromRow, toCol, toRow))
+    });
+    let field = this.getSightField(base, false);
+    let next = pickFieldStep(fromStart(this.getSightGraph(false)), field, start, { heading });
+    if (next && !this.isSightStepOpen(enemy, start, next)) {
+      // Alanin en iyi adimi gercekte kapali: bilinmeyen bir yapiya toslandi
+      // (dusman bu hucredeyken kuruldu) ya da alan bayat. Yeniden bak, alani
+      // beklemeden kur ve yalnizca gercekte acik adimlar arasindan sec.
+      this.lookAround(enemy, start);
+      field = this.getSightField(base, false, true);
+      next = pickFieldStep(fromStart(this.getSightGraph(false)), field, start, { canStep, heading });
+    }
+    if (!next) {
+      const breakField = this.getSightField(base, true);
+      next = pickFieldStep(fromStart(this.getSightGraph(true)), breakField, start, { canStep, heading });
+      if (next && next.pass > 0) {
+        enemy.navigatorStep = undefined;
+        // Kalkan sahadayken kirma karari kalkana bagli olabilir (yol
+        // yalnizca kalkan yuzunden kapali). Dusman kalkanin kestigi adimi hic
+        // denemedigi icin (alan kalkani biliyor) "kalkana degdi" isareti
+        // kendiliginden kurulmuyordu ve kalkan kalkinca kilit dusmuyordu:
+        // dusman kapi acikken kuleyi dovmeye devam ediyordu. Isaretle kilit
+        // kalkanla birlikte birakiliyor (`releaseShieldNavigation`).
+        if (this.metalShields.length > 0) enemy.shieldTouched = true;
+        return this.breakThrough(enemy, start, { col: next.col, row: next.row });
+      }
+    }
+    if (!next) {
+      enemy.navigatorStep = undefined;
+      return { cells: [start], reachedGoal: false, targetTower: undefined, exitPoint: undefined };
+    }
+    enemy.navigatorStep = { fromCol: start.col, fromRow: start.row, toCol: next.col, toRow: next.row };
+    return { cells: [start, { col: next.col, row: next.row }], reachedGoal: false, targetTower: undefined, exitPoint: undefined };
+  }
+
+  /** Alanin sectigi adim gercekte atilabilir mi (capraz: kose kesmeden). */
+  private isSightStepOpen(enemy: EnemyModel, start: { col: number; row: number }, next: { col: number; row: number; diagonal: boolean }) {
+    return next.diagonal
+      ? this.isEnemyDiagonalOpen(enemy, start, next.col, next.row)
+      : this.isEnemyStepOpen(enemy, start, next.col, next.row);
+  }
+
+  /** Ortak hafiza; harita olcusu degistiyse yeniden kuruluyor. */
+  private getSightKnowledge(): SightKnowledge {
+    const { cols, rows } = this.activeMap;
+    let knowledge = this.sightKnowledge;
+    if (!knowledge || knowledge.cols !== cols || knowledge.rows !== rows) {
+      const stride = cols + 1;
+      knowledge = {
+        cols,
+        rows,
+        stride,
+        epoch: knowledge?.epoch ?? this.sightSequence,
+        cellSeenAt: new Float64Array(cols * rows).fill(Number.NEGATIVE_INFINITY),
+        verticalSeenAt: new Float64Array((rows + 1) * stride).fill(Number.NEGATIVE_INFINITY),
+        horizontalSeenAt: new Float64Array((rows + 1) * stride).fill(Number.NEGATIVE_INFINITY),
+        blockVersion: (knowledge?.blockVersion ?? 0) + 1,
+        seenVersion: (knowledge?.seenVersion ?? 0) + 1
+      };
+      this.sightKnowledge = knowledge;
+      this.sightFields.clear();
+    }
+    return knowledge;
+  }
+
+  /** Gorusle gezinmenin bir sonraki sira sayisi (bakis, kurulus, dalga basi). */
+  private nextSightSequence() {
+    this.sightSequence += 1;
+    return this.sightSequence;
+  }
+
+  /** Dalga basi: hafiza bosaliyor, yeni dalga haritayi bastan kesfediyor. */
+  private resetSightKnowledge() {
+    const knowledge = this.getSightKnowledge();
+    knowledge.epoch = this.nextSightSequence();
+    knowledge.cellSeenAt.fill(Number.NEGATIVE_INFINITY);
+    knowledge.verticalSeenAt.fill(Number.NEGATIVE_INFINITY);
+    knowledge.horizontalSeenAt.fill(Number.NEGATIVE_INFINITY);
+    knowledge.blockVersion += 1;
+    knowledge.seenVersion += 1;
+    this.sightFields.clear();
+  }
+
+  /** Yapi biliniyor mu: yeri bu dalga, kurulduktan sonra gorulmus (sira sayilari tekil). */
+  private isSightKnown(structure: TowerModel, seenAt: number, epoch: number) {
+    return seenAt > epoch && seenAt > (structure.sightBuiltSeq ?? Number.NEGATIVE_INFINITY);
+  }
+
+  /** Kirma alaninda yapidan gecmenin bedeli (kare cinsinden). */
+  private getSightBreakCost(structure: TowerModel) {
+    return ENEMY_BREAK_STRUCTURE_COST + Math.max(0, structure.hp) / ENEMY_BREAK_HP_PER_CELL;
+  }
+
+  /** Dusman yeni bir hucreye girdiyse etrafina bakiyor. */
+  private updateEnemySight(enemy: EnemyModel, cell: { col: number; row: number }) {
+    const index = cell.row * this.activeMap.cols + cell.col;
+    if (enemy.sightCell === index) return;
+    enemy.sightCell = index;
+    this.lookAround(enemy, cell);
+  }
+
+  /**
+   * Bakis: `ENEMY_SIGHT_RADIUS_CELLS` kare yaricapli daire, duvar ve kare
+   * kaplayan yapi gorusu kesiyor. Gorulen hucre ve dort kenari ortak
+   * hafizaya o anla yaziliyor. Bilinmeyen bir yapi goruldu: engel surumu;
+   * hucre bu dalga ilk kez goruldu: gorulen surumu.
+   */
+  private lookAround(_enemy: EnemyModel, cell: { col: number; row: number }) {
+    const knowledge = this.getSightKnowledge();
+    const { cols, rows, stride, epoch } = knowledge;
+    const now = this.nextSightSequence();
+    this.getTowerCellIndex();
+    const grid = this.towerCellGrid;
+    const occupants = grid && grid.cols === cols && grid.rows === rows ? grid.cells : undefined;
+    const edges = this.getEdgeStructureGrid();
+    const occupantAt = (index: number, col: number, row: number) => occupants ? occupants[index] : this.getTowerAtCell(col, row);
+    const markEdge = (seen: Float64Array, structures: Array<TowerModel | undefined>, index: number) => {
+      const before = seen[index];
+      const structure = structures[index];
+      if (structure && structure.hp > 0 && !this.isSightKnown(structure, before, epoch)) knowledge.blockVersion += 1;
+      seen[index] = now;
+    };
+    castSight({
+      cols,
+      rows,
+      origin: cell,
+      radius: ENEMY_SIGHT_RADIUS_CELLS,
+      isEdgeOpaque: (fromCol, fromRow, toCol, toRow) => {
+        const edge = fromRow === toRow
+          ? edges.vertical[fromRow * stride + Math.max(fromCol, toCol)]
+          : edges.horizontal[Math.max(fromRow, toRow) * stride + fromCol];
+        return Boolean(edge && edge.hp > 0);
+      },
+      isCellOpaque: (col, row) => {
+        const occupant = occupantAt(row * cols + col, col, row);
+        return Boolean(occupant && occupant.hp > 0);
+      },
+      visit: (col, row) => {
+        const index = row * cols + col;
+        const before = knowledge.cellSeenAt[index];
+        const occupant = occupantAt(index, col, row);
+        if (before <= epoch) knowledge.seenVersion += 1;
+        if (occupant && occupant.hp > 0 && !this.isSightKnown(occupant, before, epoch)) knowledge.blockVersion += 1;
+        knowledge.cellSeenAt[index] = now;
+        markEdge(knowledge.verticalSeenAt, edges.vertical, row * stride + col);
+        markEdge(knowledge.verticalSeenAt, edges.vertical, row * stride + col + 1);
+        markEdge(knowledge.horizontalSeenAt, edges.horizontal, row * stride + col);
+        markEdge(knowledge.horizontalSeenAt, edges.horizontal, (row + 1) * stride + col);
+      }
+    });
+  }
+
+  /**
+   * Surunun bildigiyle cizilmis harita (`GoalFieldGraph`).
+   *
+   * Kapali: harita disi, kaynak dugumu ve Metal Kalkan (her zaman biliniyor;
+   * dugum haritanin kendisi, kalkan parliyor) ile bilinen yapi. Bilinmeyen
+   * yapi acik sayiliyor (iyimser plan). Kirma alaninda (`breaking`) bilinen
+   * yapi kapali degil, bedeli `getSightBreakCost`. Gorulmemis hucreye girmek
+   * `ENEMY_UNSEEN_CELL_COST - 1` kare fazla (ihtiyat). Kalkan varken capraz yok.
+   */
+  private getSightGraph(breaking: boolean): GoalFieldGraph {
+    const knowledge = this.getSightKnowledge();
+    const { cols, rows, stride, epoch } = knowledge;
+    this.getTowerCellIndex();
+    const grid = this.towerCellGrid;
+    const occupants = grid && grid.cols === cols && grid.rows === rows ? grid.cells : undefined;
+    const edges = this.getEdgeStructureGrid();
+    const shielded = this.metalShields.length > 0;
+    return {
+      cols,
+      rows,
+      diagonals: !shielded,
+      enterPenalty: (col, row) => (knowledge.cellSeenAt[row * cols + col] > epoch ? 0 : ENEMY_UNSEEN_CELL_COST - 1),
+      passCost: (fromCol, fromRow, toCol, toRow) => {
+        if (this.isResourceNodeCell(toCol, toRow)) return Number.POSITIVE_INFINITY;
+        if (shielded && this.isShieldBetweenCells(fromCol, fromRow, toCol, toRow)) return Number.POSITIVE_INFINITY;
+        let extra = 0;
+        const index = toRow * cols + toCol;
+        const occupant = occupants ? occupants[index] : this.getTowerAtCell(toCol, toRow);
+        if (occupant && occupant.hp > 0 && this.isSightKnown(occupant, knowledge.cellSeenAt[index], epoch)) {
+          if (!breaking) return Number.POSITIVE_INFINITY;
+          extra += this.getSightBreakCost(occupant);
+        }
+        const sameRow = fromRow === toRow;
+        const edgeIndex = sameRow ? fromRow * stride + Math.max(fromCol, toCol) : Math.max(fromRow, toRow) * stride + fromCol;
+        const edge = sameRow ? edges.vertical[edgeIndex] : edges.horizontal[edgeIndex];
+        if (edge && edge.hp > 0 && this.isSightKnown(edge, sameRow ? knowledge.verticalSeenAt[edgeIndex] : knowledge.horizontalSeenAt[edgeIndex], epoch)) {
+          if (!breaking) return Number.POSITIVE_INFINITY;
+          extra += this.getSightBreakCost(edge);
+        }
+        return extra;
+      }
+    };
+  }
+
+  /**
+   * Usse yol alani (normal ya da kirma). Yapi ya da kalkan degistiyse ya da
+   * bir yapi ilk kez goruldu ise hemen; yalnizca yeni hucre goruldu ise en
+   * sik `ENEMY_FIELD_REFRESH_MS`de bir yeniden kuruluyor. `force` bekleme
+   * suresini atliyor (alanin onerdigi adim gercekte kapali cikti).
+   */
+  private getSightField(base: PlayerBaseModel, breaking: boolean, force = false): Float64Array {
+    const knowledge = this.getSightKnowledge();
+    const now = this.sightClockMs;
+    const key = `${base.ownerId}|${breaking ? "kir" : "yol"}`;
+    const shielded = this.metalShields.length > 0;
+    const signature = `${base.col}:${base.row}:${knowledge.cols}x${knowledge.rows}`;
+    const cached = this.sightFields.get(key);
+    const fresh = cached
+      && cached.navigationVersion === this.navigationVersion
+      && cached.shielded === shielded
+      && cached.signature === signature
+      && cached.blockVersion === knowledge.blockVersion
+      && (cached.seenVersion === knowledge.seenVersion || (!force && !this.forceSightRefresh && now - cached.at < ENEMY_FIELD_REFRESH_MS && now >= cached.at));
+    if (fresh) return cached.field;
+    const field = computeGoalField(this.getSightGraph(breaking), getBaseCells(base));
+    this.sightFields.set(key, {
+      blockVersion: knowledge.blockVersion,
+      seenVersion: knowledge.seenVersion,
+      navigationVersion: this.navigationVersion,
+      shielded,
+      signature,
+      at: now,
+      field
+    });
+    this.forceSightRefresh = false;
+    return field;
   }
 
   /** Hedefe dogru tek adim (en iyi yaklasan yon); eski kuralda bir alt hucre. */
@@ -15539,6 +15913,9 @@ export class MatchRoom extends Room<MatchState> {
     if (!this.isCellPassable(from, col, row)) {
       return false;
     }
+    // Us duzeninde cikmaz sokak hafizasi yok: dusman sokagin kapali oldugunu
+    // gorerek ogreniyor (gorusle gezinme). Hafiza her seyi bilen bir kisayoldu.
+    if (this.isBaseMode()) return true;
     // Cikmaz sokaktan **cikmak** her zaman serbest: kural iceri girmeyi
     // yasakliyor, iceride kalmis bir dusmani hapsetmeyi degil. Aksi halde
     // sokak haritalanmadan once iceri girmis dusman, yuruyerek cikabilecekken
@@ -15568,6 +15945,7 @@ export class MatchRoom extends Room<MatchState> {
       enemy.shieldTouched = true;
       return false;
     }
+    if (this.isBaseMode()) return true;
     if (this.deadEndCells.has(`${from.col}:${from.row}`)) return true;
     return !this.isDeadEnd(col, row);
   }
@@ -15667,6 +16045,9 @@ export class MatchRoom extends Room<MatchState> {
     this.sealedCells.delete(this.getSealedCellKey(enemy, cell.col, cell.row));
     this.resetEnemyNavigation(enemy);
     if (hand) enemy.navigatorHandHint = hand === "left" ? "right" : "left";
+    // Gorusle gezinme: takilan dusman etrafina yeniden bakiyor (bilmedigi bir
+    // yapi onu durdurmus olabilir) ve alan beklemeden yenileniyor.
+    this.forceSightRefresh = true;
     enemy.stallAnchorX = enemy.x;
     enemy.stallAnchorY = enemy.y;
     enemy.stallSeconds = 0;
@@ -17257,6 +17638,7 @@ export class MatchRoom extends Room<MatchState> {
       definition,
       buildGold: buildCost,
       builtInSetupSession: options.setupSession ?? (this.setupPhase ? this.setupSession : undefined),
+      sightBuiltSeq: this.nextSightSequence(),
       x: placement.x,
       y: placement.y,
       orientation,
