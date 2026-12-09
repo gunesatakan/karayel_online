@@ -1,0 +1,17 @@
+{
+  "key": "warrior-1-tier-2",
+  "sourceId": "3be6b48e-7057-4669-9cca-dbc04a5c2207",
+  "modelSha256": "2045d0f5cb4aa17a7498e1c7f6bcb663c4fd544af6ffea2873f73f94dc1e6b44",
+  "modelBytes": 4738872,
+  "triangleCount": 39999,
+  "footprintSpan": 1,
+  "radiusCells": 0.418,
+  "muzzle": {
+    "length": 1.8790903091430664,
+    "height": 1.317524492740631,
+    "offset": 0.20126443209938383,
+    "centerOffset": 0.050710588693618774
+  },
+  "front": -7.3,
+  "split": 0.275
+}

@@ -12,6 +12,7 @@ import {
   TOWER_TIER_2_LEVEL,
   TOWER_TIER_3_LEVEL,
   UNBROKEN_CLEAN_STREAK,
+  streakThresholdText,
   WORKER_REPAIR_PER_SECOND,
   type AmmoType,
   type BadgeGroup,
@@ -88,7 +89,7 @@ export const enWorkerSkills: Readonly<Record<WorkerSkillId | HirableWorkerRole, 
   "repair-thermal-welder": { name: "Thermal Welder", description: "A repaired tower cannot enter heat lock and cools 30% faster per second." },
   "repair-fortification-seal": { name: "Fortification Seal", description: "When the repair completes, the tower gains a barrier that absorbs 30 damage or lasts 10 s." },
   "repair-emergency-rebuild": { name: "Emergency Rebuild", description: "Once per wave, a destroyed structure can be rebuilt within 5 s at 20% HP." },
-  "repair-nexus-watch": { name: "Nexus Watch", description: "When team HP drops below 40%, the repairer leaves the towers and repairs the nexus for 2 HP per second." },
+  "repair-nexus-watch": { name: "Nexus Watch", description: "When team HP drops below 40%, the repairer leaves the towers and repairs the nexus for 3 HP per second." },
   "repair-breach-engineer": { name: "Breach Engineer", description: "Saving a tower below 20% HP creates an enemy slow field around it for 5 s." },
 
   // --- Enerji tasiyici: yon / derinlestirme (WORKER_DEVELOPMENT_ROWS) --------
@@ -194,8 +195,8 @@ export const enBadges: Readonly<Record<string, { name: string; condition: string
   "hava-sahasi": { name: "Airspace", condition: "Clear wave 10 (all air) without a leak." },
   kesintisiz: { name: "Unbroken", condition: `Clear ${UNBROKEN_CLEAN_STREAK} waves in a row without a leak in one run.` },
   kusursuz: { name: "Flawless", condition: `Clear a stage with ${FINAL_WAVE}/${FINAL_WAVE} clean waves (★★★).` },
-  kiyim: { name: "Carnage", condition: "Reach a RAMPAGE streak in one run (16 kills in 8 s)." },
-  efsane: { name: "Legend", condition: "Reach a LEGENDARY streak in one run (22 kills in 11 s)." },
+  kiyim: { name: "Carnage", condition: `Reach a RAMPAGE streak in one run (${streakThresholdText("rampage", true)}).` },
+  efsane: { name: "Legend", condition: `Reach a LEGENDARY streak in one run (${streakThresholdText("legendary", true)}).` },
   "sampiyon-avcisi": { name: "Champion Hunter", condition: "Take down a champion (they appear from wave 6)." },
   "hizlanan-av": { name: "Quickening Hunt", condition: "Take down a champion faster than the previous one." },
   "kademe-2": { name: "Tier 2", condition: `Raise one of your towers to level ${TOWER_TIER_2_LEVEL} (TIER 2).` },
@@ -210,7 +211,6 @@ export const enBadges: Readonly<Record<string, { name: string; condition: string
   // --- Operator imzalari ---
   "tam-dizilim": { name: "Full Formation", condition: "ZentaX: place three towers in a triangle (three corners of a 2×2 tile square) to form a trio formation." },
   "mukemmel-sutun": { name: "Perfect Column", condition: "ZentaX: drop the Column ultimate on the most crowded column (at least 3 enemies)." },
-  "bilgi-bankasi": { name: "Knowledge Bank", condition: "AttackLord: raise a Server's bonus against a single enemy type to 50%." },
   "yalniz-kurt": {
     name: "Lone Wolf",
     condition: `AttackLord: have your isolation share pass ~${SYNERGY_SHARE_RUN_FLOOR.toLocaleString("en-US")} damage in one run (build towers with no neighbors).`
@@ -263,7 +263,8 @@ export const enArchiveRarityLabels: Readonly<Record<CardRarity, string>> = {
   common: "Common",
   uncommon: "Uncommon",
   rare: "Rare",
-  epic: "Epic"
+  epic: "Epic",
+  legendary: "Legendary"
 };
 
 export const enShopCategoryLabels: Readonly<Record<ShopItemCategory, string>> = {
@@ -283,10 +284,15 @@ export const enRoleTitleLabels: Readonly<Record<RoleTitleKind, string>> = {
 };
 
 export const enKillStreakTierLabels: Readonly<Record<KillStreakTier, string>> = {
+  notBad: "NOT BAD",
+  good: "GOOD",
   granted: "GRANTED",
   unstoppable: "UNSTOPPABLE",
   rampage: "RAMPAGE",
-  legendary: "LEGENDARY"
+  slaughter: "SLAUGHTER",
+  legendary: "LEGENDARY",
+  madeForThis: "I MADE YOU FOR THIS",
+  whatAreYou: "WHAT ARE YOU?"
 };
 
 export const enRunRoleTitles: Readonly<Record<keyof typeof RUN_ROLE_TITLES, string>> = {
@@ -363,7 +369,8 @@ export const enCardRarityLabels: Readonly<Record<CardRarity, string>> = {
   common: "common",
   uncommon: "uncommon",
   rare: "rare",
-  epic: "epic"
+  epic: "epic",
+  legendary: "legendary"
 };
 
 export const enAttackShapeLabels: Readonly<Record<TowerAttackShape, string>> = {
@@ -378,5 +385,5 @@ export const enAttackShapeLabels: Readonly<Record<TowerAttackShape, string>> = {
 export const enAmmoTypeLabels: Readonly<Record<AmmoType, string>> = {
   bullet: "Bullet",
   auraCrystal: "Aura crystal",
-  powerCrystal: "Power crystal"
+  powerCrystal: "Power core"
 };

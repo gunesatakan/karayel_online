@@ -1,6 +1,7 @@
 import { TOWER_GRID_SIZE, getTowerGridSpan } from "../index.js";
 import type { TowerDefinition } from "../characters/common/types.js";
 import { calculateTowerScaledBaseDamage } from "../tower-rules.js";
+import { ZEYNEP_PALACE_AURA_RADIUS, ZEYNEP_PALACE_ID } from "../zeynep-palace/index.js";
 
 /**
  * Single source of truth for what a tower is worth at a given level.
@@ -92,17 +93,41 @@ export const DEBUG_LASER_OVERDRIVE_UNLOCK_LEVEL = 5;
  */
 export const DEBUG_LASER_BEAM_WIDTH = 8 / 3;
 export const DEBUG_LASER_OVERDRIVE_BEAM_WIDTH = 8 / 3;
-/** Bu seviyede asiri yuklemenin zincir kirisi yerini sola ve saga supuren iki kirise birakiyor. */
+/**
+ * Bu seviyede asiri yuklemenin tek kirisi yerini iki kirise birakiyor: ikisi
+ * de ayni yonden cikip biri saat yonunde, digeri tersine tam tur atiyor.
+ */
 export const DEBUG_LASER_TWIN_OVERDRIVE_LEVEL = 10;
 /**
- * Supuren iki kirisin kimlik ekleri, kulenin kendi kirisine (`beam-<kule>`)
- * eklenerek: `-b` sola, `-c` saga supuren.
+ * Asiri yuklemenin suresi (oyun ms'si; gercek sure oyun hizina bolunuyor):
+ * 5-9. seviyede 3 sn, 10. seviyede 4 sn. Sahibin istegi (2026-12-06): us
+ * haritanin ortasinda, dusman dort yandan geliyor; kiris tam tur atiyor ve
+ * tur eskisinden (2 ve 3 sn) uzun.
+ */
+export const DEBUG_LASER_OVERDRIVE_DURATION_MS = 3000;
+export const DEBUG_LASER_TWIN_OVERDRIVE_DURATION_MS = 4000;
+/**
+ * Iki kirisin kimlik ekleri, kulenin kendi kirisine (`beam-<kule>`)
+ * eklenerek: `-b` saat yonunun tersine, `-c` saat yonunde donen.
  */
 export const DEBUG_LASER_TWIN_BEAM_SUFFIXES = ["-b", "-c"] as const;
 
-/** Supuren iki kirisin kimligi: sola supuren once. */
+/** Iki kirisin kimligi: saat yonunun tersine donen once. */
 export function getDebugLaserTwinBeamIds(towerId: string) {
   return DEBUG_LASER_TWIN_BEAM_SUFFIXES.map((suffix) => `beam-${towerId}${suffix}`);
+}
+
+/**
+ * Asiri yukleme turunun ne kadari donuldu (0..1), surenin gecen payina
+ * (`progress`, 0..1) gore.
+ *
+ * Kiris yavas basliyor, ortada en hizli, sonda yine yavasliyor (sahibin
+ * istegi): yarim kosinus egrisi. Hiz basta ve sonda sifir, ortada ortalamanin
+ * pi/2 kati. Tur tam: sonda kiris basladigi yone donmus oluyor.
+ */
+export function getDebugLaserOverdriveTurn(progress: number) {
+  const t = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
+  return (1 - Math.cos(Math.PI * t)) / 2;
 }
 
 /**
@@ -231,12 +256,20 @@ export function hasGlobalTowerRange(definitionId: string) {
 }
 
 /** World-unit attack radius on an unscaled map with no range auras. */
+/** Kulenin seviye basina menzil artisi: tanimdaki deger ya da ortak artis. */
+export function getTowerRangePerLevel(definition: Pick<TowerDefinition, "rangePerLevel">) {
+  return definition.rangePerLevel ?? TOWER_RANGE_PER_LEVEL;
+}
+
 export function getTowerBaseLevelRange(definition: TowerDefinition, level: number) {
   if (hasGlobalTowerRange(definition.id)) return Infinity;
+  // Saray Arsivi'nin menzili aura yaricapi: seviyeyle buyumuyor, global
+  // menzil carpani islemiyor (2,5 kare sabit).
+  if (definition.id === ZEYNEP_PALACE_ID) return ZEYNEP_PALACE_AURA_RADIUS;
 
   const scaledRange = definition.id === "zeynep-2"
     ? getZeynepShowcaseBeamLength(level) * GLOBAL_TOWER_RANGE_MULTIPLIER
-    : (definition.range + (level - 1) * TOWER_RANGE_PER_LEVEL) * GLOBAL_TOWER_RANGE_MULTIPLIER;
+    : (definition.range + (level - 1) * getTowerRangePerLevel(definition)) * GLOBAL_TOWER_RANGE_MULTIPLIER;
 
   if (!definition.engine?.attack.rangeStartsAtFootprint) return scaledRange;
 

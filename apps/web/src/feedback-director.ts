@@ -27,10 +27,13 @@ import {
   KillSoundLimiter,
   getKillSoundCue,
   type KillSoundCue,
+  type SampleFamilyId,
   type SampleLoader,
   type SfxSampleFamily
 } from "./sfx-samples";
 import { fnvUnit } from "./vfx/kit";
+import { FireSoundGovernor, FIRE_SOUND_LIMITS, getFireTier } from "./fire-sounds";
+import type { FireVoiceId } from "./vfx/weapon-feel";
 
 export type { FeedbackDecision, FeedbackInput, FeedbackKind, FeedbackPriority } from "@karayel/shared";
 
@@ -85,7 +88,9 @@ type HitVoiceHandle = {
  */
 const SFX_SAMPLE_FAMILY: Partial<Record<FeedbackKind, SfxSampleFamily>> = {
   crit: "crit",
-  execute: "execute"
+  execute: "execute",
+  // Metal Kalkan: agir celik levha darbesi (Kenney impactPlate_heavy; gulle ailesi).
+  metalShield: "ball"
 };
 
 /** Oldurmenin sesi bilinmiyorsa (onizleme, eski cagiran): siradan dusman, kucuk portal. */
@@ -303,6 +308,14 @@ const SFX_RECIPES: Partial<Record<FeedbackKind, (r: number) => Tone[]>> = {
     { wave: "sawtooth", from: 420, to: 60, at: 0.05, dur: 0.12, gain: 0.05 },
     { wave: "sine", from: 150, to: 38, at: 0.05, dur: 0.22, gain: 0.32 }
   ],
+  // Metal Kalkan: asil ses kayitli ornek ("ball" ailesi: agir celik levha).
+  // Bu tarif yalnizca ornek yokken caliyor: kuru bir metal tik ve kisa, inen
+  // bir govde. Nota, akor ya da parilti yok.
+  metalShield: () => [
+    { wave: "square", from: 1900, to: 1200, at: 0, dur: 0.02, gain: 0.04 },
+    { wave: "sawtooth", from: 520, to: 140, at: 0.01, dur: 0.07, gain: 0.05 },
+    { wave: "sine", from: 190, to: 60, at: 0.01, dur: 0.16, gain: 0.26 }
+  ],
   // Kulene bag kuruldu: iki kisa dijital tik (kod), sonra baglanti notasi.
   linkJoined: () => [
     { wave: "square", from: 1800, to: 1500, at: 0, dur: 0.02, gain: 0.03 },
@@ -343,10 +356,13 @@ export class FeedbackDirector {
   private sfxBus?: GainNode;
   private voices: Voice[] = [];
   private sfxVolume: number;
+  /** ATLAS kismasi (`setDuck`); efekt kanalinin seviyesine carpan. */
+  private duckGain = 1;
   private hitVolume: number;
   private hitBus?: GainNode;
   private noiseBuffer?: AudioBuffer;
   private readonly hitGovernor = new HitSoundGovernor();
+  private readonly fireGovernor = new FireSoundGovernor();
   private readonly hitSlots: HitVoiceHandle[] = [];
   /** Kaldirilan (sonen) vurus seslerinin dugumleri; ayrilmayi bekliyor. */
   private readonly hitGraveyard: HitVoiceHandle[] = [];
@@ -609,8 +625,24 @@ export class FeedbackDirector {
     this.sfxVolume = clampVolume(value);
     if (this.context && this.sfxBus) {
       // Aniden atlayan seviye tik sesi cikariyor; kisa bir yumusatma yeterli.
-      this.sfxBus.gain.setTargetAtTime(this.sfxVolume, this.context.currentTime, 0.015);
+      this.sfxBus.gain.setTargetAtTime(this.sfxVolume * this.duckGain, this.context.currentTime, 0.015);
     }
+  }
+
+  /**
+   * ATLAS konusurken efekt (ve vurus) kanalinin carpani: 1 normal, ~0.65
+   * kisik. Yumusak rampa (`timeConstant` sn); kaydirici degeri degismiyor.
+   */
+  setDuck(gain: number, timeConstant = 0.12) {
+    this.duckGain = Math.min(1, Math.max(0, gain));
+    if (this.context && this.sfxBus) {
+      this.sfxBus.gain.setTargetAtTime(this.sfxVolume * this.duckGain, this.context.currentTime, timeConstant);
+    }
+  }
+
+  /** Tek ortak baglam: ATLAS seslendirmesi de bunu kullaniyor (iOS kilidi bir kez). */
+  getSharedAudioContext() {
+    return this.getAudioContext();
   }
 
   /** "Vurus sesleri" kaydiricisi; Efektler'in ustune carpan. */
@@ -633,7 +665,7 @@ export class FeedbackDirector {
    * `HitSoundGovernor` tutuyor; dolu butcede takim arkadasinin sesi kisilip
    * yer aciliyor ya da gelen ses dusuyor.
    */
-  playHit(voice: HitVoiceId, tier: number | undefined, own: boolean, key?: string, tick = false) {
+  playHit(voice: HitVoiceId, tier: number | undefined, own: boolean, key?: string, tick = false, pan = 0, rate = 1) {
     if (this.hitVolume <= 0 || this.sfxVolume <= 0) {
       return false;
     }
@@ -668,7 +700,7 @@ export class FeedbackDirector {
 
     const now = context.currentTime;
     this.sweepHitVoices(now);
-    this.synthesizeHit(context, this.hitSlots[slot], voice, tier, own, key, this.hitGovernor.stole);
+    this.synthesizeHit(context, this.hitSlots[slot], voice, tier, own, key, this.hitGovernor.stole, pan, rate);
     return true;
   }
 
@@ -709,7 +741,7 @@ export class FeedbackDirector {
    * saati; iOS askidan donunce ayrisiyor) once sonduruluyor -- kesilen ses tik
    * yapar. Bitmisse dugumleri hemen ayriliyor.
    */
-  private synthesizeHit(context: AudioContext, handle: HitVoiceHandle, voice: HitVoiceId, tier: number | undefined, own: boolean, key: string | undefined, stole: boolean) {
+  private synthesizeHit(context: AudioContext, handle: HitVoiceHandle, voice: HitVoiceId, tier: number | undefined, own: boolean, key: string | undefined, stole: boolean, pan = 0, rate = 1) {
     const now = context.currentTime;
     if (handle.gain) {
       if (stole || handle.endsAt > now) {
@@ -721,7 +753,7 @@ export class FeedbackDirector {
 
     const buffer = this.samples.pick(voice, key);
     if (buffer) {
-      return this.playHitSample(context, handle, voice, buffer, tier, own, key, now);
+      return this.playHitSample(context, handle, voice, buffer, tier, own, key, now, pan, rate);
     }
 
     const recipe = getHitVoiceRecipe(voice, tier);
@@ -729,7 +761,7 @@ export class FeedbackDirector {
     const noiseOffset = key ? fnvUnit(key, 0x9e) * (HIT_NOISE_SECONDS - 0.3) : 0;
     const voiceGain = context.createGain();
     voiceGain.gain.value = own ? 1 : HIT_SOUND_LIMITS.teammateGain;
-    voiceGain.connect(this.getHitBus(context));
+    this.connectPanned(context, voiceGain, this.getHitBus(context), pan, handle.nodes);
     handle.gain = voiceGain;
     let endsAt = now;
     for (const layer of recipe) {
@@ -784,12 +816,12 @@ export class FeedbackDirector {
    * (takim arkadasi kisik); hiz olay kimliginden +-4%, kademede biraz yavas.
    * Ornekler zaten sonumlu kesildi, zarf dugumu yok.
    */
-  private playHitSample(context: AudioContext, handle: HitVoiceHandle, voice: HitVoiceId, buffer: AudioBuffer, tier: number | undefined, own: boolean, key: string | undefined, now: number) {
+  private playHitSample(context: AudioContext, handle: HitVoiceHandle, voice: HitVoiceId, buffer: AudioBuffer, tier: number | undefined, own: boolean, key: string | undefined, now: number, pan = 0, rateScale = 1) {
     const shape = getSampleTier(tier);
-    const rate = getSampleRateJitter(key) * shape.rate;
+    const rate = getSampleRateJitter(key) * shape.rate * (rateScale > 0 ? rateScale : 1);
     const voiceGain = context.createGain();
     voiceGain.gain.value = SAMPLE_FAMILIES[voice].gain * shape.gain * (own ? 1 : HIT_SOUND_LIMITS.teammateGain);
-    voiceGain.connect(this.getHitBus(context));
+    this.connectPanned(context, voiceGain, this.getHitBus(context), pan, handle.nodes);
     handle.gain = voiceGain;
     let endsAt = now + this.startHitSource(context, handle, buffer, rate, voiceGain, now);
     if (shape.heft) {
@@ -830,6 +862,76 @@ export class FeedbackDirector {
     return handle;
   }
 
+  /**
+   * Kulenin atis sesi: namlunun kisa vurusu (vfx/weapon-feel.ts).
+   *
+   * Vurus kanalinda (kaydirici "Vuruş sesleri" onu da kisiyor); kendi
+   * butcesiyle (`FireSoundGovernor`), vuruslarin yuvalarina dokunmadan.
+   * Sentez yedegi yok: ornek yoksa ya da cozuluyorsa atis sessiz. `pan`
+   * sesin sag-sol yeri (-1..1), ekrandaki konumdan.
+   */
+  playFire(voice: FireVoiceId, tier: number | undefined, own: boolean, key?: string, pan = 0, gainScale = 1) {
+    if (this.hitVolume <= 0 || this.sfxVolume <= 0 || !(gainScale > 0)) {
+      return false;
+    }
+    const context = this.context;
+    if (!context || context.state !== "running") {
+      return false;
+    }
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+      return false;
+    }
+    if (!this.samples.has(voice)) {
+      return false;
+    }
+    const shape = getFireTier(tier);
+    const rate = getSampleRateJitter(key) * shape.rate;
+    const seconds = this.samples.duration(voice) / (shape.rate * (1 - SAMPLE_RATE_SPREAD));
+    if (!this.fireGovernor.admit(voice, own, seconds * 1000, performance.now())) {
+      return false;
+    }
+    const buffer = this.samples.pick(voice, key);
+    if (!buffer) {
+      return false;
+    }
+    const voiceGain = context.createGain();
+    voiceGain.gain.value = SAMPLE_FAMILIES[voice].gain * shape.gain * gainScale * (own ? 1 : FIRE_SOUND_LIMITS.teammateGain);
+    const nodes: AudioNode[] = [];
+    this.connectPanned(context, voiceGain, this.getHitBus(context), pan, nodes);
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    source.connect(voiceGain);
+    source.onended = () => {
+      try {
+        source.disconnect();
+        voiceGain.disconnect();
+        for (const node of nodes) node.disconnect();
+      } catch {
+        // Ayrilmis dugum; zarari yok.
+      }
+    };
+    source.start(context.currentTime, this.samples.lead(buffer));
+    return true;
+  }
+
+  /**
+   * Sesi otobuse bagla; `pan` sifir degilse arada bir StereoPannerNode
+   * (eski tarayicida yoksa dogrudan). Panner `nodes`a ekleniyor: yuva
+   * birakilinca onu da ayiriyor.
+   */
+  private connectPanned(context: AudioContext, node: AudioNode, bus: AudioNode, pan: number, nodes: AudioNode[]) {
+    if (pan !== 0 && Number.isFinite(pan) && typeof context.createStereoPanner === "function") {
+      const panner = context.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, pan));
+      node.connect(panner);
+      panner.connect(bus);
+      nodes.push(panner);
+      return;
+    }
+    node.connect(bus);
+  }
+
   setVibration(on: boolean) {
     this.governor.setVibration(on);
   }
@@ -845,6 +947,39 @@ export class FeedbackDirector {
       reducedMotion: this.governor.isReducedMotion(),
       limits: FEEDBACK_LIMITS
     };
+  }
+
+  /**
+   * Kayitli bir ornegi kendi perdesi ve seviyesiyle calar: karsi atak
+   * cesitleri ayni CC0 dosyalardan farkli sesler cikariyor (yeni dosya yok).
+   * Uyari gibi seyrek; efekt butcesine girmiyor. Baglam kapali, ses kapali
+   * ya da ornek henuz yuklenmemisse sessizce `false`.
+   */
+  playSampleCue(id: SampleFamilyId, rate: number, gain: number, key?: string) {
+    if (this.sfxVolume <= 0 || !(rate > 0) || !(gain > 0)) {
+      return false;
+    }
+    const context = this.context;
+    if (!context || context.state !== "running" || !this.samples.has(id)) {
+      return false;
+    }
+    const buffer = this.samples.pick(id, key);
+    if (!buffer) {
+      return false;
+    }
+    const voiceGain = context.createGain();
+    voiceGain.gain.value = SAMPLE_FAMILIES[id].gain * gain;
+    voiceGain.connect(this.getSfxBus(context));
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    source.connect(voiceGain);
+    source.onended = () => {
+      source.disconnect();
+      voiceGain.disconnect();
+    };
+    source.start(context.currentTime, this.samples.lead(buffer));
+    return true;
   }
 
   /**
@@ -946,6 +1081,7 @@ export class FeedbackDirector {
     for (const handle of this.hitGraveyard) this.releaseHitVoice(handle);
     this.releaseHitVoice(this.previewHandle);
     this.hitGovernor.reset();
+    this.fireGovernor.reset();
     this.hitBus = undefined;
     this.noiseBuffer = undefined;
     this.pendingSfx = undefined;
@@ -990,7 +1126,7 @@ export class FeedbackDirector {
       compressor.release.value = 0.12;
       compressor.connect(limiter);
       const bus = context.createGain();
-      bus.gain.value = this.sfxVolume;
+      bus.gain.value = this.sfxVolume * this.duckGain;
       bus.connect(compressor);
       this.sfxBus = bus;
     }

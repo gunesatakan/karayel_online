@@ -1,4 +1,5 @@
 import type { EditableMapData, MapScale } from "./map.js";
+import type { BuildZoneMap } from "./build-zones.js";
 import { getMapWorldBounds } from "./map.js";
 import type { EnemyRace, HitType, MovementKind } from "./combat.js";
 import type { TowerTier } from "./tower-stats/index.js";
@@ -8,13 +9,15 @@ import { ENEMY_EXP_MULTIPLIER, getStructureRepairCost } from "./balance/index.js
 import { lt } from "./i18n/index.js";
 // getTowerGridSpan kule izini motor tanimindan okuyor.
 import { towerCatalog } from "./characters/index.js";
+import { ZEYNEP_PALACE_ID, getZeynepPalaceUpgradeGold } from "./zeynep-palace/index.js";
+import { getServerLevelExpMultiplier } from "./server-relay/index.js";
 
 export type CharacterId = "zeynep" | "warrior" | "archer" | "mage" | "healer" | "tank" | "onur";
 export type UpgradeId = "damage" | "fireRate" | "projectileSpeed" | "heal";
 export type EnemyType = "grunt" | "brute" | "runner" | "shooter" | "siege";
 export type ProjectileKind = "arrow" | "bolt" | "orb" | "light" | "chain" | "enemy" | "tower";
 export type { DamageType, EnemyRace, HitType, MovementKind, StatusEffectId } from "./combat.js";
-export { SHIELD_DAMAGE_TAKEN_MULTIPLIER, applyStatusResistance, calculateArmorDamageMultiplier, calculateDamageTaken, enemyCombatDefinitions, enemyRaceDefinitions, getEnemyCombatDefinition, getEnemyDamageResistances, shapeEnemyResistance } from "./combat.js";
+export { RACE_DAMAGE_AFFINITY, SHIELD_DAMAGE_TAKEN_MULTIPLIER, applyStatusResistance, calculateArmorDamageMultiplier, calculateDamageTaken, enemyCombatDefinitions, enemyRaceDefinitions, getEnemyCombatDefinition, getEnemyDamageResistances, shapeEnemyResistance } from "./combat.js";
 
 export const GAME_WORLD_WIDTH = 390;
 export const GAME_WORLD_HEIGHT = 844;
@@ -85,7 +88,7 @@ export const UCUBE_PERK_TIERS: UcubePerkTier[] = [
     level: 10,
     options: [
       { id: "damage-double", name: "Asiri Yuk", description: "Hasar iki katina cikar." },
-      { id: "stacks-20", name: "Derin Sarj", description: "Atis hizi yigin tavani 20'ye cikar." }
+      { id: "stacks-20", name: "Derin Sarj", description: "Atis hizi yigin tavani 20'ye cikar; zorunlu kapanma 25. saniyeye kayar, tavanda 5 saniye ates eder." }
     ]
   }
 ];
@@ -540,12 +543,40 @@ export type EnemySnapshot = {
   special?: import("./waves/special-enemies.js").SpecialEnemyKind;
   /** Enerji yiyici su anda bu yapiyi emiyor (yapi kimligi); yalnizca emerken. */
   drain?: string;
+  cargo?: number;
+  escaping?: boolean;
+  /**
+   * Irk mekanikleri (`races/race-mechanics`). Hepsi kisa anahtarli ve yalnizca
+   * dolu iken telde; delta yolunda degismeyen alan kare basina gitmiyor.
+   * `rt`: ozellik kodu (`RACE_TRAIT_CODES`). `ga`: golem Taslasma yigini
+   * (zirh `armor` alaninda zaten). `bu`: yer altinda: cikis sutunu, satiri ve
+   * sunucu saatinde cikis ani. `ds`: ruh cekici yigini. `ph`: fazda
+   * (hedeflenemez). `fj`: katlanma uyarisi: hedef x, y ve sicrama ani.
+   */
+  rt?: number;
+  ga?: number;
+  bu?: [number, number, number];
+  ds?: number;
+  ph?: true;
+  fj?: [number, number, number];
+  /**
+   * Govdenin yonu (birim vektor). Telde yalnizca tam statik kayitta
+   * (`snapshot:full`) ve dondurulmemis dokudan (+y) farkliysa: sonradan
+   * gelen ya da yeniden baglanan istemcinin izi (`EnemyHeadingTracker`)
+   * dusmani sunucunun son olctugu yonle baslatiyor. Yoksa duran dusman
+   * yuruyene kadar +y'de kalirdi, sunucunun govdesi baska yone bakarken.
+   * Karelerde hic yok (yon telde gitmiyor; iki yan ayni kuralla olcuyor).
+   * Istemcide hidratlanmis kayitta o snapshot'taki yon (iz yaziyor): doku
+   * oynatmada onu ciziyor.
+   */
+  hx?: number;
+  hy?: number;
 };
 
 export type StaticEnemySnapshot = Required<Pick<EnemySnapshot,
   "id" | "type" | "race" | "maxHp" | "attack" |
   "healthRegenPerSecond" | "maxShield" | "movementKind"
->> & Pick<EnemySnapshot, "pathId" | "champion" | "special">;
+>> & Pick<EnemySnapshot, "pathId" | "champion" | "special" | "hx" | "hy">;
 export type DynamicEnemySnapshot = Omit<EnemySnapshot, keyof StaticEnemySnapshot> & { id: string };
 
 export type TowerSnapshot = import("./resource-economy.js").EconomyStock & {
@@ -567,6 +598,12 @@ export type TowerSnapshot = import("./resource-economy.js").EconomyStock & {
    * hesaplasaydik ikisi de yanlis olurdu.
    */
   buildGold?: number;
+  /**
+   * Seviye atlamalarina odenen altinin toplami. Ayni kurulum arasinda geri
+   * alinan kule bunu da iade ediyor (`resolveTowerRefund`). Yalnizca buyudugu
+   * icin delta kaydindan hic dusmuyor; sifirken yazilmiyor.
+   */
+  upgradeGold?: number;
   /**
    * Onarim bedelinin kart ve esya carpani.
    *
@@ -703,11 +740,6 @@ export type TowerSnapshot = import("./resource-economy.js").EconomyStock & {
   t?: string;
   u?: number;
   m?: number;
-  /**
-   * Sunucu'nun biriktirdigi bilgi: bagli kulelerin oldurdugu dusman turleri
-   * (server-knowledge). Yalnizca Sunucu'da ve sifir olmayan turler.
-   */
-  serverKnowledge?: import("./server-knowledge/index.js").ServerKnowledge;
   linkedTowerIds?: string[];
   zeynepFormationSize?: number;
   zeynepFormationLevel?: number;
@@ -746,6 +778,12 @@ export type StaticSnapshot = {
    * istemcinin kendi istedigi an geldigi icin yaris barindirmaz.
    */
   map?: EditableMapData;
+  /**
+   * Kurulum yasak bolgeler: mac basinda bir kez uretiliyor, yalnizca tam
+   * statik anlik goruntude gidiyor (her karede degil). Kare indeksleri
+   * (`row * cols + col`); `cols`/`rows` haritayla tutmazsa yok sayiliyor.
+   */
+  buildZones?: BuildZoneMap;
 };
 
 export type ProjectileSnapshot = {
@@ -766,7 +804,15 @@ export type ProjectileSnapshot = {
   tier?: TowerTier;
 };
 
-export type ProjectileSpawnSnapshot = ProjectileSnapshot & { spawnedAt: number };
+/**
+ * Sunucu'nun aktardigi atis (Yuk Dengeleme, `server-relay`): atis `partnerId`
+ * kulesinin (B) govde merkezinden cikiyor ama `towerId` kulesinin (A) atisi.
+ * Istemci A'nin namlusunu tepiyor ve `serverId`'nin A'ya ve B'ye giden bag
+ * cizgilerini kisa bir an kalinlastiriyor. Aktarilmayan atista alan yok.
+ */
+export type ServerRelayWire = { serverId: string; towerId: string; partnerId: string };
+
+export type ProjectileSpawnSnapshot = ProjectileSnapshot & { spawnedAt: number; relay?: ServerRelayWire };
 export type ProjectileHitSnapshot = { id: string; x: number; y: number; tier?: TowerTier };
 /**
  * Every physical contact, including intermediate pierces; removal is a separate event.
@@ -777,6 +823,8 @@ export type ProjectileHitSnapshot = { id: string; x: number; y: number; tier?: T
 export type ProjectileContactSnapshot = ProjectileHitSnapshot & { definitionId: string; angle: number; r?: number };
 
 export * from "./resource-economy.js";
+export * from "./resource-layout.js";
+export * from "./build-zones.js";
 
 export type DroneSnapshot = {
   /**
@@ -859,6 +907,11 @@ export type BeamSnapshot = {
    * duz bir kiris (chord) ciziliyordu ve sekme hic gorunmuyordu.
    */
   b?: number[];
+  /**
+   * Sunucu'nun aktardigi isin (Debug Lazer'in normal isini, `server-relay`):
+   * isin ortagin (B) govde merkezinden cikiyor. Aktarilmayan isinda alan yok.
+   */
+  relay?: ServerRelayWire;
 };
 
 /**
@@ -949,6 +1002,19 @@ export type TeamSnapshot = {
   waveEnemyCount?: number;
   /** `wave` dalgasindaki ucanlar (`getWaveAirMode`); hic ucan yoksa alan yok. */
   waveAirMode?: Exclude<import("./balance/index.js").WaveAirMode, "none">;
+  /**
+   * `wave` dalgasinin paterni (`waves/wave-patterns`): ongoru kutusu "Sürü",
+   * "Zırhlı kol" yaziyor. Plan yoksa (eski sunucu, test duzenegi) alan yok.
+   */
+  wavePattern?: import("./waves/wave-patterns.js").WavePatternId;
+  /**
+   * `wave` dalgasinin acik kenarlari (`base/getWaveEdges`): kurulumda
+   * siradaki dalganinki, dalgada suregidenin. Yalnizca us duzeninde (us
+   * varken); eski kuralda dusman hep ust kenardan geliyordu ve alan yok.
+   */
+  edges?: import("./base/index.js").ArenaEdge[];
+  /** `edges`ten bu dalgada ilk kez acilanlar; yoksa alan yok. */
+  newEdges?: import("./base/index.js").ArenaEdge[];
   enemiesLeft: number;
   kills: number;
   energy: number;
@@ -1020,6 +1086,8 @@ export type GameSnapshot = {
   setupReadyPlayerIds?: string[];
   /** Yaratici mod acik: istemci serbest kurulum panelini gosterir. */
   creative?: boolean;
+  /** Ogretici asamasi (Eğitim): istemcinin adim motoru ve ilerleme kapilari bunu okuyor. */
+  tutorial?: boolean;
   /** Odanin asamasi; dusman irki buradan cikiyor. */
   stage?: number;
   /**
@@ -1027,6 +1095,24 @@ export type GameSnapshot = {
    * varken telde; dalgada en fazla bir tane.
    */
   surges?: import("./waves/special-enemies.js").CounterSurgeSnapshot[];
+  /**
+   * Sahadaki Metal Kalkanlar (AttackLord, yuva 1). Yalnizca kalkan varken
+   * telde; her karede tam gidiyor, yani yeni katilan ve yeniden baglanan da
+   * ilk karede goruyor.
+   */
+  shields?: import("./characters/atakan/skills/metal-shield.js").MetalShieldSnapshot[];
+  /** Meka kalkan aticilarinin kalkanlari (ucan ve inmis). Yalnizca varken; her karede tam. */
+  mshields?: import("./races/race-mechanics.js").MekaShieldSnapshot[];
+  /**
+   * Operator bedenleri (ZentaX, AttackLord). Yalnizca beden varken; her
+   * karede tam (en fazla dort kayit), yeni katilan da ilk karede goruyor.
+   */
+  bodies?: import("./operator-body/index.js").OperatorBodySnapshot[];
+  /**
+   * Oyuncu usleri (`base/`). Her karede tam (en fazla dort kayit); us yokken
+   * (eski kural, test duzenegi) anahtar yok.
+   */
+  bases?: import("./base/index.js").BaseSnapshot[];
   perf?: ServerPerfSnapshot;
 };
 
@@ -1145,6 +1231,9 @@ export {
   STREAK_GLOW_FADE_IN_MS,
   STREAK_GLOW_FADE_OUT_MS,
   StreakBannerQueue,
+  KILL_STREAK_VOICE_URLS,
+  STREAK_VOICE_HOLD_MAX_MS,
+  STREAK_BANNER_MAX_WAIT_MS,
   getComboHeat,
   getComboWindowMs,
   getKillStreakBuffRealMs,
@@ -1163,6 +1252,7 @@ export {
   getInventoryEquipCue,
   getInventoryEquipRejectedCue,
   getShopPurchaseCue,
+  getStructureRepairAllCue,
   getStructureRepairCue,
   getUltimateUpgradeCue,
   getWorkerDevelopmentCue
@@ -1174,6 +1264,7 @@ export type {
   InventoryEquippedMessage,
   ServerConfirmationCue,
   ShopPurchasedMessage,
+  StructureRepairedAllMessage,
   StructureRepairedMessage,
   UltimateUpgradedMessage,
   WorkerDevelopmentUnlockedMessage
@@ -1373,6 +1464,7 @@ export type {
 } from "./progress/records.js";
 export {
   KILL_STREAK_TIER_LABELS,
+  KILL_STREAK_MOMENT_SCORES,
   MatchResultLatch,
   QUICK_START_MAX_AGE_MS,
   QUICK_START_VERSION,
@@ -1478,6 +1570,7 @@ export {
   ARCHIVIST_CARD_TARGET,
   BADGE_BOOK_VERSION,
   BADGE_CATALOG,
+  streakThresholdText,
   BADGE_GROUP_LABELS,
   BadgeNoticeQueue,
   BadgeRunWatch,
@@ -1588,6 +1681,10 @@ export type { RunProgressSummary } from "./progress/run-progress.js";
 export type { CharacterDefinition, SkillDefinition, TowerDefinition } from "./characters/index.js";
 export { ATAKAN_EXECUTE_SLOT, ATAKAN_EXECUTE_SOURCE_ID, getExecuteRejectText, isExecuteImmune, isExecuteTeamSide, pickExecuteTapTarget } from "./characters/atakan/skills/index.js";
 export type { ExecuteRejectReason, ExecuteTapCandidate, SkillExecuteMessage, SkillRejectedMessage } from "./characters/atakan/skills/index.js";
+export * from "./characters/atakan/skills/metal-shield.js";
+export * from "./waves/surge-absorption.js";
+export * from "./waves/counter-surge.js";
+export * from "./waves/wave-patterns.js";
 export type {
   AmmoType,
   TowerAxis,
@@ -1628,6 +1725,7 @@ export {
   ORBIT_CONTINUOUS_HEAT_PER_SECOND,
   ENERGY_OUTAGE_TRACKING_DELAY_MS,
   ENERGY_OUTAGE_AURA_DELAY_MS,
+  TRACKING_MARK_DAMAGE_PER_STACK,
   TOWER_OPERATING_ENERGY_BY_HIT_TYPE,
   getTowerFuelCostMultiplier,
   getTowerShotFuel,
@@ -1667,21 +1765,30 @@ export {
   getIsolationSlowFraction,
   getStatusSlowFraction,
   getCriticalSlowFraction,
+  scaleSlowFraction,
+  AURA_SLOW_LINGER_MS_PER_DURATION,
+  getAuraSlowLingerMs,
   getTowerHitSlowFraction,
   calculateTowerScaledBaseDamage,
-  inferTowerAmmoType
+  inferTowerAmmoType,
+  getTowerAmmoUsage,
+  type TowerAmmoUsage
 } from "./tower-rules.js";
 export {
   DEEP_FREEZE_COOLDOWN_MS,
   DEEP_FREEZE_DURATION_MS,
   DEEP_FREEZE_SPEED_THRESHOLD,
+  MIN_SLOWED_SPEED_MULTIPLIER,
   STATUS_EFFECTS,
   applyTowerStatusEffect,
+  combineSlowKinds,
+  getActiveStatusKindMagnitudes,
   getActiveStatusMagnitude,
   getTowerStatusOutcomes,
-  isStatusEffectActive
+  isStatusEffectActive,
+  noteSlowKind
 } from "./statuses/index.js";
-export type { ApplyStatusEffectOptions, StatusEffectRuntimeState } from "./statuses/index.js";
+export type { ApplyStatusEffectOptions, StatusEffectLevel, StatusEffectRuntimeState } from "./statuses/index.js";
 export { applyTowerStack, getTowerStackMultiplier, resetTowerStack } from "./stacks/index.js";
 export type { ApplyTowerStackOptions, TowerStackRuntimeState } from "./stacks/index.js";
 export {
@@ -1731,6 +1838,8 @@ export {
   RUN_HOT_HEAT_LOCK_THRESHOLD,
   cardCatalog,
   canTowerHoldTargetedCard,
+  canTargetedCardGoToTower,
+  targetedCardNeedsHits,
   cardAppliesToTower,
   cardReachesTower,
   drawCards,
@@ -1741,7 +1850,10 @@ export {
   getCardDefinition,
   getCardRarity,
   getCardTowerReach,
-  ownedCardAppliesToTower
+  ownedCardAppliesToTower,
+  CARD_RARITY_ORDER,
+  LEGENDARY_CARD_NAMES,
+  describeLegendaryEffect
 } from "./cards/index.js";
 export type { CardDefinition, CardDrawOwnedUnlocks, CardDrawSourceBonuses, CardRarity, CardScope, CardTowerProfile, CardTowerReach, Unlock } from "./cards/index.js";
 export { NEUTRAL_ATTACK_MULTIPLIERS, isEmptyTowerGrant, resolveTowerAttackMultipliers, resolveTowerEngine } from "./grants/index.js";
@@ -1771,9 +1883,25 @@ export {
   getOwnedItemUnlocks,
   isShopItemAlreadyUnlocked,
   isShopItemUnlockRedundant,
-  shopCatalog
+  shopCatalog,
+  INSURANCE_CLEAN_WAVE_GOLD,
+  BLOOD_BANK_NEXUS_COST,
+  getShopItemTowerEffects,
+  SHOP_LEGENDARY_OFFER_WEIGHT,
+  getShopItemOfferWeight,
+  LEGENDARY_ITEM_NAMES
 } from "./shop/index.js";
-export type { EquipShopItemFailure, ShopItem, ShopItemCategory, ShopItemLoadout, ShopItemTarget, ShopState, ShopUnlock } from "./shop/index.js";
+export type { EquipShopItemFailure, ShopItem, ShopItemCategory, ShopItemLoadout, ShopItemRarity, ShopItemTarget, ShopState, ShopUnlock } from "./shop/index.js";
+export {
+  SHOP_ITEM_NEEDS,
+  getShopItemNeeds,
+  getShopItemTowerMismatch,
+  getTowerItemCapabilities,
+  isShopItemUsefulOnTower,
+  describeShopItemNeed,
+  getShopItemNeedTurkish
+} from "./shop/compatibility.js";
+export type { ShopItemCapabilityNeed, ShopItemNeed, ShopItemScopeNeed, TowerItemCapabilities, TowerResourceKind } from "./shop/compatibility.js";
 export { applyEnemyMark, getMarkDamageMultiplier, isMarkOnlyChoice } from "./marks/index.js";
 export type { ActiveMark } from "./marks/index.js";
 export {
@@ -1788,8 +1916,10 @@ export {
   towerAims,
   towerFiresAlongFacing
 } from "./aiming/index.js";
-export { LINEAR_BALLISTIC_HIT_TYPES, LINEAR_BALLISTIC_SPEED_MULTIPLIER, LINEAR_BALLISTIC_COLLISION_RADIUS, getBallisticMovementSpeed, getBallisticCollisionRadius, usesLinearBallistics, findFirstLinearCollision, towerFiresProjectiles, towerNeverAttacks } from "./ballistics/index.js";
-export type { BallisticCollisionBody } from "./ballistics/index.js";
+export * from "./heat-mechanics/index.js";
+export * from "./range-mechanics/index.js";
+export * from "./durability-mechanics/index.js";
+export { LINEAR_BALLISTIC_HIT_TYPES, LINEAR_BALLISTIC_SPEED_MULTIPLIER, getBallisticMovementSpeed, usesLinearBallistics, getProjectileBodyContact, writeProjectileBodyContactPoint, towerFiresProjectiles, towerNeverAttacks } from "./ballistics/index.js";
 export {
   RESOURCE_EXTRACTION_DURATION_MS,
   LOGISTICS_WORKER_CAPACITY,
@@ -1811,6 +1941,7 @@ export {
   WORKER_HIRE_COST_GROWTH,
   WORKER_MAX_HP,
   WORKER_REPAIR_PER_SECOND,
+  WORKER_NEXUS_REPAIR_PER_SECOND,
   WORKER_RESPAWN_MS,
   advanceResourceExtraction,
   canHireWorker,
@@ -1880,9 +2011,15 @@ export {
   EARLY_WAVE_HP_RATIO,
   EARLY_WAVE_RAMP_EXPONENT,
   EARLY_WAVE_CONVERGENCE_WAVE,
+  EARLY_WAVE_HP_FLOOR,
+  EARLY_WAVE_HP_FLOOR_GROWTH,
+  getEarlyWaveHpFloor,
   PLAYER_POWER_COMPENSATION,
   ENEMY_EXP_MULTIPLIER,
+  ENEMY_KILL_GOLD_BOOST,
   ENEMY_REWARD_MULTIPLIER,
+  getEnemyGoldWaveMultiplier,
+  GOLD_INCOME_MULTIPLIER,
   REFERENCE_STRUCTURE_BREAK_DPS,
   getReferenceStructureBreakDps,
   ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE,
@@ -1890,6 +2027,7 @@ export {
   ENEMY_STRUCTURE_DAMAGE_FINAL_WAVE_MULTIPLIER,
   getEnemyStructureDamageMultiplier,
   ATAKAN_ISOLATION_MULTIPLIER,
+  ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER,
   SIEGE_STRUCTURE_DAMAGE_MULTIPLIER,
   SIEGE_FIRST_WAVE,
   SIEGE_SPAWN_RATIO,
@@ -1924,6 +2062,11 @@ export {
   KILL_STREAK_RULES,
   KILL_STREAK_BUFF_DURATION_MS,
   KILL_STREAK_RETRIGGER_LOCK_MS,
+  KILL_STREAK_MAX_WINDOW_MS,
+  KILL_STREAK_MIN_KILLS,
+  KILL_STREAK_MELIS_APPROVAL,
+  getKillStreakMelisApproval,
+  killStreakRuleGrantsBuff,
   getKillStreakRule
 } from "./balance/index.js";
 export type { KillStreakRule, KillStreakTier, WaveAirMode } from "./balance/index.js";
@@ -1954,10 +2097,12 @@ export {
 } from "./balance/champion.js";
 export type { WaveChampionPlan, WaveChampionOptions, ChampionDownMessage } from "./balance/champion.js";
 export * from "./waves/special-enemies.js";
+export * from "./races/race-mechanics.js";
 export {
   GAME_SPEED_MULTIPLIER,
   GLOBAL_TOWER_RANGE_MULTIPLIER,
   TOWER_RANGE_PER_LEVEL,
+  getTowerRangePerLevel,
   TOWER_MIN_FIRE_INTERVAL_MS,
   TOWER_TIER_2_LEVEL,
   TOWER_TIER_3_LEVEL,
@@ -1967,7 +2112,10 @@ export {
   getDebugLaserDamageMultiplier,
   getDebugLaserFireInterval,
   getDebugLaserTwinBeamIds,
+  getDebugLaserOverdriveTurn,
   DEBUG_LASER_OVERDRIVE_UNLOCK_LEVEL,
+  DEBUG_LASER_OVERDRIVE_DURATION_MS,
+  DEBUG_LASER_TWIN_OVERDRIVE_DURATION_MS,
   DEBUG_LASER_BEAM_WIDTH,
   DEBUG_LASER_OVERDRIVE_BEAM_WIDTH,
   DEBUG_LASER_TWIN_OVERDRIVE_LEVEL,
@@ -2009,18 +2157,23 @@ export { applyTowerAuraModifier, evaluateTowerAuras, getTowerAuraLevelMultiplier
 export type { TowerAuraModifiers, TowerAuraSource, TowerAuraTarget } from "./auras/index.js";
 export { isTargetInsideAttackShape, selectAttackShapeTargets } from "./attacks/index.js";
 export type { AttackShapeQuery, AttackShapeTarget } from "./attacks/index.js";
-export { getOrbitRotationSpeedForInterval, getOrbitTargetHitCooldownMs, selectOrbitSweepContacts, selectOrbitSweepTargets } from "./attacks/orbit.js";
+export { ORBIT_BLADE_BODY, getOrbitBladeInner, getOrbitRotationSpeedForInterval, getOrbitTargetHitCooldownMs, selectOrbitSweepContacts, selectOrbitSweepTargets } from "./attacks/orbit.js";
 export type { OrbitSweepContact, OrbitSweepQuery } from "./attacks/orbit.js";
 export { selectTowerTarget } from "./targeting/index.js";
 export type { TowerTargetCandidate, TowerTargetingQuery } from "./targeting/index.js";
-export { getEdgeSegments, getEdgeSegmentsCenter, isEdgeSegmentInsideBoard, getPlacementFootprint, hasOpenGridRoute, validateEdgePlacement, validateTowerPlacement } from "./placement/index.js";
+export { getEdgeSegments, getEdgeSegmentsCenter, getEdgeSegmentSideCells, isAbartiEdgeAnchored, isEdgeSegmentInsideBoard, getPlacementFootprint, hasOpenGridRoute, validateEdgePlacement, validateTowerPlacement } from "./placement/index.js";
 export type { EdgeOrientation, EdgeSegment, PlacementBoard, PlacementCell, PlacementFailureReason, PlacementValidation } from "./placement/index.js";
+export { WALL_LINE_DWELL_MS, WALL_LINE_DWELL_TOLERANCE_PX, WALL_LINE_HANDLE_DRAG_PX, WALL_LINE_HANDLE_TOUCH_PX, WALL_LINE_HANDLE_VISIBLE_MS, WALL_LINE_SERVER_MAX_PIECES, WALL_RECT_MIN_RATIO, WALL_RECT_MIN_SPAN, WALL_RECT_SERVER_MAX_PIECES, advanceWallDwell, constrainWallHandleFinger, getAffordableWallPieces, getWallDwellProgress, getWallLine, getWallLineCost, getWallLineMaxLength, getWallRectAround, getWallRectFromGesture, getWallRectSegments, getWallRunEnds, getWallSegmentCenter, pickAffordableWallPieces, pickWallGateIndex, pickWallLineAxis, startWallDwell } from "./placement/index.js";
+export type { WallCorner, WallDwellState, WallLine, WallLineAxis, WallLineGeometry, WallRect } from "./placement/index.js";
 export {
   MAP_GRID_COLS,
   MAP_GRID_ROWS,
   MAP_STORAGE_KEY,
   DEFAULT_MAP_SCALE,
   MAX_MAP_SCALE,
+  ARENA_SCALES,
+  getArenaDimensions,
+  getArenaSize,
   createDefaultEditableMap,
   createOpenArenaMap,
   getMapGridSize,
@@ -2037,12 +2190,16 @@ export {
   isInsideMap,
   isWalkableTile,
   normalizeMapData,
+  normalizeMapResourceNodes,
   pathToWorldPoints,
+  projectMapResourceNodes,
   scaleEditableMap,
   setTile,
   worldToGrid,
+  MAX_MAP_RESOURCE_NODES,
   type EditableMapData,
   type GridPoint,
+  type MapResourceNode,
   type MapScale,
   type MapTileKind,
   type RuntimePath,
@@ -2089,30 +2246,62 @@ export function getTowerBuildCost(towerCost: number) {
   return Math.round(towerCost * TOWER_BUILD_COST_MULTIPLIER);
 }
 
-export { getTowerMaxLevel, getResourceProviderCapacity, getResourceProviderHealthMultiplier, getAmmoFactoryProductionRate } from "./resource-providers.js";
+export { getTowerMaxLevel, getResourceProviderCapacity, getRepairDepotCapacity, getResourceProviderHealthMultiplier, getAmmoFactoryProductionRate } from "./resource-providers.js";
 
-export function getTowerLevelExpCost(towerCost: number, currentLevel: number) {
+/**
+ * Seviye atlamanin deneyim bedeli: insa bedeli x mevcut seviye.
+ *
+ * Sunucu (`definitionId` "warrior-2") hedef seviyeye gore carpanli
+ * (`getServerLevelExpMultiplier`: 6-9. seviye x2, 10. seviye x4); oteki
+ * kulelerde kimlik bir sey degistirmiyor. Sunucu odemeyi, istemci dugmeyi ve
+ * kodeksi bu tek fonksiyondan okuyor.
+ */
+export function getTowerLevelExpCost(towerCost: number, currentLevel: number, definitionId?: string) {
   if (currentLevel < 1 || currentLevel >= 10) {
     return 0;
   }
   const safeLevel = Math.round(currentLevel);
-  return getTowerBuildCost(towerCost) * safeLevel;
+  const multiplier = definitionId === "warrior-2" ? getServerLevelExpMultiplier(safeLevel + 1) : 1;
+  return getTowerBuildCost(towerCost) * safeLevel * multiplier;
 }
 
 /**
- * Seviye atlamanin altin bedeli.
+ * Hedef seviyeye gore altin bedeli, insa bedelinin kati olarak.
  *
- * Seviyelerin cogu yalnizca deneyim istiyor; altin iki esikte devreye giriyor.
- * Bu iki esik artik gercek birer karar noktasi: besinci seviye kulenin insa
- * bedelinin on kati, onuncu seviye kirk kati. Yani bir kuleyi sonuna kadar
- * goturmek, yenilerini kurmaktan cok daha pahali -- derinlesmek ile yayilmak
- * arasindaki secim buradan cikiyor.
+ * 5 ve 10 eski buyuk esikler (x10, x40); otekiler her seviyede artan pay.
  */
-export function getTowerLevelGoldCost(towerCost: number, currentLevel: number) {
+export const TOWER_LEVEL_GOLD_COST_RATIOS: Readonly<Record<number, number>> = {
+  2: 0.5,
+  3: 0.7,
+  4: 0.9,
+  5: 10,
+  6: 1.2,
+  7: 1.5,
+  8: 1.9,
+  9: 2.4,
+  10: 40
+};
+
+/**
+ * Seviye atlamanin altin bedeli; deneyim bedeline ek olarak her seviyede.
+ *
+ * Her seviye atlama insa bedelinin bir payini istiyor ve pay seviyeyle
+ * buyuyor (`TOWER_LEVEL_GOLD_COST_RATIOS`: 2. seviye %50 ... 9. seviye
+ * %240). Iki esik ayrica gercek birer karar noktasi: besinci seviye kulenin
+ * insa bedelinin on kati, onuncu seviye kirk kati. Yani bir kuleyi sonuna
+ * kadar goturmek, yenilerini kurmaktan cok daha pahali -- derinlesmek ile
+ * yayilmak arasindaki secim buradan cikiyor.
+ *
+ * Sunucu odemeyi, istemci dugmeyi ve kodeksi bu tek fonksiyondan okuyor.
+ * `definitionId` kendi tablosu olan kule icin (Saray Arsivi).
+ */
+export function getTowerLevelGoldCost(towerCost: number, currentLevel: number, definitionId?: string) {
+  // Saray Arsivi kendi tablosunu tasiyor (5 seviye, sabit pahali bedeller).
+  if (definitionId === ZEYNEP_PALACE_ID) return getZeynepPalaceUpgradeGold(currentLevel);
+  if (currentLevel < 1 || currentLevel >= 10) return 0;
   const nextLevel = Math.round(currentLevel) + 1;
-  if (nextLevel === 5) return getTowerBuildCost(towerCost) * 10;
-  if (nextLevel === 10) return getTowerBuildCost(towerCost) * 40;
-  return 0;
+  const ratio = TOWER_LEVEL_GOLD_COST_RATIOS[nextLevel] ?? 0;
+  return Math.round(getTowerBuildCost(towerCost) * ratio);
 }
 
 /**
@@ -2130,6 +2319,8 @@ export function resolveTowerRefund(
     level: number;
     definitionId?: string;
     buildGold?: number;
+    /** Seviye atlamalarina odenen altinin toplami (`getTowerLevelGoldCost`). */
+    upgradeGold?: number;
     builtInSetupSession?: number;
   },
   context: { setupPhase?: boolean; setupSession?: number; refundMultiplier?: number }
@@ -2137,7 +2328,12 @@ export function resolveTowerRefund(
   if (canRefundTowerPurchase(tower, context.setupPhase, context.setupSession)) {
     // Geri alima carpan **islemez**: isleseydi "Hurda Pazari" ile kur-sat
     // dongusu bedelin uzerine cikardi.
-    return { amount: Math.max(0, Math.round(tower.buildGold ?? 0)), undoable: true };
+    //
+    // Geri alim ayni ara icinde odenen gelistirme altinini da iade ediyor.
+    // Geri alinabilen kule bu arada kuruldugu icin butun gelistirmeleri de
+    // bu aradaydi: toplam tam olarak bu pencerede odenen altin.
+    const paid = Math.max(0, tower.buildGold ?? 0) + Math.max(0, tower.upgradeGold ?? 0);
+    return { amount: Math.round(paid), undoable: true };
   }
   return {
     amount: Math.floor(
@@ -2197,6 +2393,67 @@ export function getStructureRepairCostWithModifiers(
   return Math.ceil(getStructureRepairCost(buildCost, missingHealthRatio) * Math.max(0, costMultiplier));
 }
 
+/** "Tumunu Onar" adayi: oyuncunun bir yapisi (yikilmis ya da tam canli olan da gelebilir; elenir). */
+export type RepairAllCandidate = { id: string; hp: number; maxHp: number; buildCost: number; costMultiplier?: number };
+
+/**
+ * "Tumunu Onar" plani.
+ *
+ * `damaged`: onarilabilir (ayakta, hasarli, bedeli sifirdan buyuk) yapi
+ * sayisi; `totalCost` hepsinin bedeli. `ids`/`costs`: altinin yettigi alt
+ * kume, en hasarlidan (en dusuk can orani) baslayarak; yetmeyen yapi
+ * atlaniyor ve siradaki deneniyor. `cost` o alt kumenin bedeli. Sunucu
+ * tahsil ederken, arayuz dugmeye yazarken bunu cagiriyor: ayni formul.
+ */
+export function planRepairAll(candidates: readonly RepairAllCandidate[], gold: number) {
+  const damaged = candidates
+    .filter((entry) => entry.maxHp > 0 && entry.hp > 0 && entry.hp < entry.maxHp)
+    .map((entry) => ({
+      id: entry.id,
+      ratio: entry.hp / entry.maxHp,
+      cost: getStructureRepairCostWithModifiers(entry.buildCost, 1 - entry.hp / entry.maxHp, entry.costMultiplier ?? 1)
+    }))
+    .filter((entry) => entry.cost > 0)
+    .sort((a, b) => a.ratio - b.ratio || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const ids: string[] = [];
+  const costs: number[] = [];
+  let remaining = Number.isFinite(gold) ? gold : 0;
+  let cost = 0;
+  let totalCost = 0;
+  for (const entry of damaged) {
+    totalCost += entry.cost;
+    if (entry.cost > remaining) continue;
+    remaining -= entry.cost;
+    cost += entry.cost;
+    ids.push(entry.id);
+    costs.push(entry.cost);
+  }
+  return { damaged: damaged.length, totalCost, ids, costs, cost };
+}
+
+export type RepairAllPlan = ReturnType<typeof planRepairAll>;
+
+/**
+ * "Tumunu Onar" dugmesinin durumu: hangi metin (`controls.repairAll.<key>`),
+ * yer tutucular ve acik mi. Hepsi yetiyorsa toplam; yetmiyorsa "k/N" ve
+ * alt kumenin bedeli (dokununca olacak olan tam bu); hic biri yetmiyorsa ya
+ * da hasarli yapi yoksa kapali. Altinla onarim yalniz kurulumda: dalgada
+ * (`setupPhase: false`) hasarli yapi sayisi gorunuyor, dugme kapali.
+ */
+export function getRepairAllButtonState(plan: RepairAllPlan, options: { setupPhase?: boolean } = {}): {
+  key: "none" | "noGold" | "partial" | "action" | "actionOne" | "setupOnly";
+  enabled: boolean;
+  params: Record<string, number>;
+} {
+  if (plan.damaged === 0) return { key: "none", enabled: false, params: {} };
+  if (options.setupPhase === false) return { key: "setupOnly", enabled: false, params: { count: plan.damaged } };
+  if (plan.ids.length === 0) return { key: "noGold", enabled: false, params: { count: plan.damaged } };
+  if (plan.ids.length < plan.damaged) {
+    return { key: "partial", enabled: true, params: { affordable: plan.ids.length, count: plan.damaged, cost: plan.cost } };
+  }
+  return { key: plan.damaged === 1 ? "actionOne" : "action", enabled: true, params: { count: plan.damaged, cost: plan.cost } };
+}
+
 export function canRefundTowerPurchase(
   tower: { builtInSetupSession?: number },
   setupPhase: boolean | undefined,
@@ -2209,17 +2466,34 @@ export function canRefundTowerPurchase(
 
 export {
   BLIND_DIRECTIONS,
-
+  BLIND_DOWN_GOAL,
   BLIND_PREFERRED_HEADING,
   createBlindNavigatorState,
+  createBlindRectGoal,
   stepBlindNavigator
 } from "./navigation/index.js";
-export type { BlindHand, BlindHeading, BlindNavigatorState, BlindStepResult } from "./navigation/index.js";
+export type { BlindGoal, BlindHand, BlindHeading, BlindNavigatorState, BlindStepResult } from "./navigation/index.js";
+export * from "./base/index.js";
 export * from "./defense-insights.js";
 export * from "./worker-skills.js";
 export * from "./synergy/index.js";
+export * from "./placement-range/index.js";
 export * from "./zeynep-shots/index.js";
+export * from "./enemy-hitboxes.js";
+export * from "./enemy-display.js";
+export * from "./enemy-body/index.js";
+export * from "./projectile-body/index.js";
+export * from "./zeynep-palace/index.js";
 export * from "./tower-panel/index.js";
-export * from "./server-knowledge/index.js";
+export * from "./legendary/index.js";
+export * from "./server-relay/index.js";
 export * from "./i18n/index.js";
 export * from "./i18n/server-text.js";
+
+export { HARVESTER_QUOTA, HARVESTER_GATHER_PER_SECOND, getHarvesterRaidCount } from "./waves/special-enemies.js";
+
+export * from "./tutorial/index.js";
+export * from "./operator-body/index.js";
+export * from "./skill-gestures/index.js";
+export { ZEYNEP_COMMAND_TIER_COST } from "./characters/zeynep/skills/index.js";
+export * from "./debug-sample.js";

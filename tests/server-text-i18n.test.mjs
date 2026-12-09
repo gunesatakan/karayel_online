@@ -40,8 +40,40 @@ const FORMER_TURKISH = {
   "card.noPendingChoice": "Bekleyen kart seçimi bulunamadı. Bağlantı yenileniyor olabilir.",
   "card.invalidChoice": "Bu kart artık geçerli bir seçenek değil.",
   "card.towerCannotTake": "Seçilen kule bu kartı alamıyor. Başka bir kule seç.",
+  // Yeni metin (kart yenileme reddi); eskisi yok.
+  "card.rerollUsed": "Bu seçimde yenileme hakkın kalmadı.",
   // Yeni metin (isci atama reddi, `worker:rejected`); eskisi yok.
   "worker.nodeDepleted": "Bu kaynak tükendi. Başka bir kaynak seç.",
+  // Yeni metin (kurulum yasak bolge reddi, `placement:rejected`); eskisi yok.
+  "placement.forbiddenZone": "Bu bölgeye kurulum yapılamaz",
+  // Yeni metinler (duvar cizgisi reddi, `placement:rejected`); eskisi yok.
+  "placement.lineNothing": "Bu hatta duvar kurulamadı",
+  "placement.lineNoGold": "Altın yetmedi: duvar kurulamadı",
+  "body.placeFailed": "Kare doldu: kule kurulamadı, altın iade edildi",
+  "body.repairFailed": "Onarım yapılamadı, altın iade edildi",
+  "body.queueFull": "Operatör meşgul: önce sıradaki işler bitsin",
+  "body.duplicate": "Bu kareye kurulum zaten sırada",
+  "body.retreated": "Beden geri çekildi: görevler iptal, altın iade edildi",
+  // Yeni metin (kurulumda verilip dalgada dusen onarim, `body:task-failed`); eskisi yok.
+  "body.repairSetupOnly": "Dalga başladı: onarım yalnız kurulumda, altın iade edildi",
+  // Yeni metinler (uyumsuz kuleye esya takma reddi, `inventory:equip-rejected`); eskisi yok.
+"equip.incompatible.attacks": "Bu eşya bu kuleye takılamaz: yalnızca düşmana etki eden kulelere takılır.",
+  "equip.incompatible.damage": "Bu eşya bu kuleye takılamaz: yalnızca hasar veren kulelere takılır.",
+  "equip.incompatible.targeting": "Bu eşya bu kuleye takılamaz: yalnızca hedef seçen kulelere takılır.",
+  "equip.incompatible.aims": "Bu eşya bu kuleye takılamaz: yalnızca nişan alan kulelere takılır.",
+  "equip.incompatible.alongFacing": "Bu eşya bu kuleye takılamaz: yalnızca nişan alan mermi ve çarpma kulelerine takılır.",
+  "equip.incompatible.projectiles": "Bu eşya bu kuleye takılamaz: yalnızca mermi atan kulelere takılır.",
+  "equip.incompatible.pierce": "Bu eşya bu kuleye takılamaz: yalnızca mermisi düşman delebilen kulelere takılır.",
+  "equip.incompatible.heat": "Bu eşya bu kuleye takılamaz: yalnızca ateşte ısınan kulelere takılır.",
+  "equip.incompatible.ammo": "Bu eşya bu kuleye takılamaz: yalnızca mühimmatla ateş eden kulelere takılır.",
+  "equip.incompatible.energy": "Bu eşya bu kuleye takılamaz: yalnızca enerji tüketen saldırı kulelerine takılır.",
+  "equip.incompatible.operatingEnergy": "Bu eşya bu kuleye takılamaz: yalnızca çalışma enerjisi tüketen yapılara takılır.",
+  "equip.incompatible.shotFuel": "Bu eşya bu kuleye takılamaz: yalnızca yakıt harcayan kulelere takılır.",
+  "equip.incompatible.ammoFactory": "Bu eşya bu kuleye takılamaz: yalnızca cephane fabrikalarına takılır.",
+  "equip.incompatible.economyBuilding": "Bu eşya bu kuleye takılamaz: yalnızca ekonomi binalarına takılır.",
+  "equip.incompatible.boundedRange": "Bu eşya bu kuleye takılamaz: menzili haritayı kaplayan kulelere takılmaz.",
+  "equip.incompatible.combatStructure": "Bu eşya bu kuleye takılamaz: kaynak binalarına takılmaz.",
+  "equip.incompatible.class": "Bu eşya bu kuleye takılamaz: bu kulenin sınıfına uymaz.",
   "preview.tooSoon": "Biraz sonra tekrar dene.",
   "preview.invalidTarget": "Geçersiz hedef.",
   "preview.cardRejected": "Bu kule kartı alamıyor.",
@@ -57,7 +89,10 @@ const FORMER_TURKISH = {
   "preview.stat.energy": "Enerji / tetikleme",
   "preview.stat.heat": "Isı / tetikleme",
   "preview.stat.cooling": "Soğutma / sn",
-  "preview.stat.sustained": "Sürekli tetikleme / sn"
+  "preview.stat.sustained": "Sürekli tetikleme / sn",
+  "preview.stat.projectileSpeed": "Mermi hızı",
+  "preview.stat.armor": "Zırh",
+  "preview.stat.legendary": "Efsanevi ihtimal / sn"
 };
 
 test("sunucu metinleri eskisiyle birebir; istemcinin Turkce sozlugu ayni metni tasiyor", () => {

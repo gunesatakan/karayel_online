@@ -140,6 +140,203 @@ kartlar `common`, dar kapsamlılar `uncommon` sayılır. Geniş kapsamlı kart h
 kuruluşta işe yarar, o yüzden sık çıkmalı; dar kapsamlı olan ancak doğru kuleyle
 anlamlıdır, o yüzden daha seyrek ama daha güçlü.
 
+`legendary: 0,3` — efsanevi vuruş etkileri (aşağıda). Epiğin üstünde ve çok
+seyrek: 156 kartlık havuzda bir elde (3 kart) efsanevi görme ihtimali ~%1,5.
+Hepsi `tagged` (`combat: true`) ve kendi ağırlığıyla elle yazılır.
+
+### Efsanevi vuruş etkileri
+
+Sekiz etki (`packages/shared/src/legendary`): zincirleme şimşek, vuruşta
+patlama, dondurma, infaz, ölüm parçalanması, kronal iz, hasar bağı, kütle çekim
+çapası. Her birinin bir kartı ve bir eşyası var.
+
+- **İhtimal süre başına, vuruş başına değil.** Kule ile düşman temastayken her
+  tam oyun saniyesinde etki başına zar atılır; tutarsa etki o çift için kurulur
+  ve kulenin o düşmana **bir sonraki** vuruşunda uygulanır. Hızlı ve yavaş kule
+  saniye başına aynı sıklıkta tetikler. Bir çiftte en fazla 2 kurulu hak birikir.
+- **Temas:** kule düşmana doğrudan vuruyor (kendi vuruşu ve vuruşunun alanı;
+  sıçrama, durum tiki ve efsanevi hasar sayılmaz). İki vuruş arası süre kulenin
+  ısının izin verdiği sürekli tetik aralığının 1,5 katını (en az 1,5 oyun sn)
+  geçmiyorsa temas sürer; geçerse kopar ve saat sıfırlanır. İlk vuruş saati
+  başlatır. Saat düşmanın üzerinde kule başına bir kayıt; düşman ölünce silinir.
+- **Kart / eşya:** kart hasar veren bütün kulelere saniyede %20, eşya takıldığı
+  kuleye %35; aynı kulede toplanır, tavan %50. Etkinin büyüklüğü ikisinde aynı.
+  (İlk ayar %10 / %20 / %30'du; ısıyla sınırlı kuleler dakikada 1–3 kez
+  tetikliyordu. İhtimal yükseldi, büyüklükler indi.)
+- **Sayılar:** zincir 3 sıçrama × 0,65 kule saniyesi; patlama 1,6 kare × 1 kule
+  saniyesi; donma 0,4 sn (şampiyon 0,15), 3 sn bağışıklık; infaz %15 canın
+  altında, infaz bağışıklığı (`isExecuteImmune`: brute, şampiyon, avcı) korunur;
+  parçalanma 3 sn çatlak, azami canın %14'ü (şampiyon %6), zincir ×0,6, 2 halka;
+  kronal iz 3 sn, %30 geri; bağ 4 sn, %35; çekim 2 sn, 2,5 kare, 1 kare/sn.
+- **Olaylar:** istemciye tik başına tek `legendary:procs` dizisi (en fazla 48).
+- **Kule saniyesi:** hasar veren etkilerin ölçüsü, kulenin vuruş hasarı ×
+  ısının izin verdiği sürekli tetik hızı. Yavaş ve büyük vuran kule daha büyük
+  patlama almıyor.
+- Aynı kule aynı etkiyi 0,4 oyun sn'den sık uygulamaz (alan kulesinde ekran ve
+  hasar taşmasın); bekleyen hak kaybolmaz.
+
+### Menzil turu
+
+Üç kart ve üç eşya (`packages/shared/src/range-mechanics`). Hiçbiri düz
+"+%X menzil" değil; mevcut menzil içeriği (Uzun Namlu, Keskin Nişancı
+Dürbünü, Kinetik Erim, Yalnız Nişancı / Yalnız Kurt, Lazer Telemetre, Genleşme
+Odası, Gauss Bobini; bedel olarak Isı Perdesi, Takıntı, Karşı Batarya, Şans
+Merceği) ya düz yüzde ya da komşusuzluk. Yeniler menzili başka bir şeye bağlıyor:
+
+- **Kenetlenme** (seyrek, `focusRange` 0,05): kule aynı hedefe ateş ettiği her
+  oyun saniyesi +%5, en fazla +%20 (4 sn). Hedef değişince, hedef ölünce ya da
+  son atıştan beri 2,5 oyun sn geçince sıfır. Menzil büyüdükçe hedef menzilde
+  daha uzun kalır (Takıntı ile uyumlu). Yalnızca hedefe ateş eden kulede.
+- **Termal Mercek** (nadir, `heatRange` 0,2): 50 derecede 0, 100 derecede +%20,
+  her 10 derece +%4 (basamaklı). Isı freninin bölgesine değer veriyor; Isı Perdesi'nin
+  (soğuma karşılığı menzil) tersi.
+- **Siper Gözcüsü** (yaygın, `wallRange` 0,05): kulenin kapladığı karelerin dış
+  kenarlarına örülmüş ayakta her duvar +%5, en fazla 3 duvar (+%15; bir kenar
+  ikmal için açık kalsın). Kimin duvarı olduğu fark etmez. Duvar komşu
+  sayılmadığı için yalnızlıkla çakışmaz.
+- **Teleskopik Namlu** (eşya, 95 g, `rangeFlat` 0,25): taban menzile +0,25 kare;
+  karakter çarpanlarından sonra, yüzdelerden önce eklenir. Kısa menzilli kulede
+  oranı büyük (1 karede +%25, 2,5 karede +%10), seviyeyle büyümez: AttackLord'un
+  yarıya inen seviye büyümesi (`getTowerRangePerLevel`) değişmiyor. Menzili sıfır
+  yapıya ve haritayı kaplayan menzile eklenmez (`boundedRange`).
+- **Atış Haritası** (eşya, 85 g, `killRange` 0,03): kulenin bu dalgadaki her
+  öldürmesi +%3, en fazla 5 öldürme (+%15); yeni dalgada sıfır.
+- **Gözcü Direği** (eşya, 110 g, `neighborRange` 0,1): takıldığı yapının
+  bitişiğindeki her dost kuleye +%10 (kendine değil); bir kule en fazla +%20
+  alır. Rezonans Odası gibi ateş etmeyen yapıya da takılır.
+
+Koşullu paylar (Teleskopik Namlu dışındakiler) kart ve eşyaların `range` payıyla
+aynı toplamsal havuza girer; toplamları `RANGE_CONDITIONAL_CAP` = +%35 ile
+sınırlı (tek tek tavanların toplamı +%90 olurdu). Sunucu `getTowerOwnRange`
+hedefleme, vuruş kontrolü, istemcinin menzil halkası (`range` teli) ve kule
+paneli aynı sayıyı okur; panelde koşullu paylar tek "Koşullu" kalemi, düz kare
+eşyanın çarpanı. Yerleştirme önizlemesi kart ve eşya menzilini zaten
+göstermiyor; bunlar da orada yok.
+
+#### Menzil turu, ikinci kısım
+
+- **Geniş Ufuk** (yaygın, 2 kez, `range` 0,08): tüm kulelere +%8. Katalogda
+  bütün kulelere koşulsuz menzil veren tek kart (Uzun Namlu yalnız mermi).
+- **Pusu Nöbeti** (seyrek, `ambushRange` 0,2): 3 oyun sn'dir doğrudan vurmayan
+  hasar kulesine +%20; pusudan sonraki ilk vuruş 2 oyun sn'lik pencere açar,
+  ardından kule vurmaya devam ettikçe pay yok. Kenetlenme'nin tersi: ilk temas.
+  Koşullu tavana (+%35) girer.
+- **Av Kayıt Defteri** (eşya, 130 g): menzil −%5; dalgadaki her öldürme +%1,5,
+  en fazla 16 (+%24, net +%19). Atış Haritası'nın (85 g, +%3 × 5) uzun soluklu
+  eşi: aynı sayaç, **aynı kuleye takılmazlar** (`EXCLUSIVE_SHOP_ITEMS`). Ayrı
+  stat (`killRangeLong`) olduğu için takılsalardı tavanları ayrı toplanırdı;
+  karşıtlık bunu baştan kapatıyor. Koşullu tavana girer.
+- **Erim Pompası** (eşya, 100 g, mermi kuleleri): menzil +%8; menzil bonusunun
+  her %10'u mermi hızına +%15, en fazla +%60.
+- **Kinetik Uzatıcı** (eşya, 110 g, mermi kuleleri): mermi hızı +%25; mermi hızı
+  bonusunun her %10'u menzile +%3, en fazla +%15.
+  Erim Pompası ile Kinetik Uzatıcı **aynı kuleye takılmaz** (sahibin kararı).
+- **Tork Radyatörü** (eşya, 90 g, nişan alan ve ısınan kuleler): dönüş hızı +%20;
+  dönüş hızı bonusunun her %10'u soğumaya +%6, en fazla +%30 (Tork Aktarımı'nın
+  soğuma eşi).
+- **Uzatma Halkası** (eşya, 45 g, 3 kez, ×1,3 fiyat): menzil +%6 (üçü +%18).
+- **Uzun Erim Optiği** (eşya, 120 g): menzil +%18, atış hızı −%8.
+
+Eşya çevrimleri (`ShopItem.conversions`) kartlarınkiyle aynı yoldan
+(`collectTowerGrants` → `resolveStatConversions`) çözülür; çıktının kaynağı
+`shop:<kimlik>`, panelde eşyanın adıyla görünür. Kaynak her zaman çevrimlerden
+**önce** okunur (kart ve eşya toplamı + koşullu paylar): Kinetik Erim kartı ile
+Erim Pompası aynı kulede birbirinin çıktısını görmez, geri besleme yok. Çevrimden
+gelen menzil düz `range` payıdır; koşullu tavana girmez, kendi tavanı var.
+Uyumluluk çevrimin iki ucunun ihtiyacını da sorar (`getShopItemNeeds`).
+Önizleme mermi hızına dokunan değişiklikte "Mermi hızı" satırını ekler.
+
+#### Dayanıklılık turu
+
+Katalogda can uzun süre tek sayıydı (`towerHealth`, +%X azami can; Kalın Zırh,
+Takviyeli Temel, Zırhlı Gövde, Çelik Döküm, Tampon Katman, Zırh Plakası). Bu
+tur ona bir yüzde daha eklemiyor; her biri yapının ayakta kalmasını sahadaki
+başka bir şeye bağlıyor. Sabitler `packages/shared/src/durability-mechanics`,
+sunucuda `damageTower`, dalga sonu (`advanceWaveGrowth`) ve `updateTowers`;
+testler `tests/durability-round.test.mjs`.
+
+- **Sertleşen Gövde** (seyrek, `veteranHealth` 0,08): dalga sonunda ayakta
+  duran her yapının azami canı +%8, en fazla 8 dalga (+%64). Sayaç yapıya ait
+  (`veteranWaves`) ve kart alındıktan sonra işler; sonradan kurulan yapı
+  sıfırdan başlar. Çarpan `towerHealth` toplamından **ayrı** çarpılır, can
+  oranlı büyür (yarım canlı yapı yarım canlı kalır); esya takma, seviye ve
+  yaratıcı yeniden kurulum çarpanı korur.
+- **İnatçı Siper** (yaygın, `woundedDamageReduction` 0,4): canı %50'nin altındaki
+  yapı %40 az hasar alır. Vuruştan önceki cana bakar, zırhtan önce uygulanır;
+  tavan %60.
+- **Son Nefes** (nadir, `lastStand` 3): dalga başına yapı başına bir kez öldürücü
+  vuruş yapıyı 1 canla bırakır, ardından 3 oyun sn hasar almaz. Kara Kutu ve
+  acil yeniden inşadan önce çalışır; enerji yiyicinin yıkımı (`destroyStructure`)
+  onu atlar.
+- **Yük Dağıtıcı Kiriş** (eşya, 110 g, `damageShare` 0,35): takılı yapı
+  bitişiğindeki (merkezler arası yarım kare + iki yapının yarı boyu, köşegen
+  dahil) dost yapıların (kule, duvar, kaynak binası) aldığı hasarın %35'ini
+  üstlenir. Bir vuruşu en çok bir kiriş (en yüksek paylı) paylaşır; pay kirişe
+  zırhsız gider (zırh hedefte bir kez düşülür) ve yeniden paylaşılmaz; Son
+  Nefes penceresindeki kiriş paylaşmaz. Tavan %50.
+- **Öz Onarım Çekirdeği** (eşya, 120 g, `idleRegen` 0,03): 4 oyun sn hasar
+  almayan yapı saniyede azami canının %3'ünü yeniler; yalnızca dalga sırasında
+  (altınla onarım yalnız kurulumda; dalgada yapıları tamirciler onarıyor).
+- **Perçinli Kaplama** (eşya, 75 g, `armorFlat` 4): yapının zırhı 3 → 7. Zırh
+  her vuruştan düşülür (vuruş en az 1): 12'lik piyade vuruşu 9 → 5, 96'lık
+  kuşatma vuruşu 93 → 89. Karşı atak ve yıkım zırhı deler. Snapshot'taki `armor`
+  ve önizlemenin "Zırh" satırı (`preview.stat.armor`) bu sayıyı okur.
+
+Can kurallarıyla birlikte: altınla onarım (tekli ve "Tümünü Onar") yalnız
+kurulumda; dalga sırasında yapıları yalnızca tamirciler onarır, kurulumda
+verilip dalga başlarken yolda olan onarım düşer ve bedeli iade edilir. Altınla
+onarım bedeli eksik canın **oranına** bakar
+(`getStructureRepairCost`), azami can büyüyünce onarım pahalılaşmaz; tamirci
+parça başına sabit can yazar, büyük can daha çok parça ister. Üç eşya da can
+eşyaları gibi kapsamsız: her kuleye ve duvara takılır, kaynak binasına takılmaz
+(kaynak binası yalnız ekonomi eşyası alıyor). Kartlar genel; her yapıya, duvara
+ve kaynak binasına işler (`structure` erişimi).
+
+#### Zırh turu
+
+Sahibin isteği (2026-10-24): yapılara can ya da zırh veren kart ve eşya sayısı
+artsın; kulenin canı arttıkça menzilini artıran bir eşya; zırh ve zırhla büyüyen,
+zarla gelen korkutma veren tek kulelik bir kart. Kartlarda zırh yoktu (yalnız
+Perçinli Kaplama eşyası). Dört kart, dört eşya; sabitler
+`packages/shared/src/durability-mechanics` (zırh: `getStructureArmor`), sunucuda
+`getTowerArmor`, dalga sonu (`advanceWaveGrowth`), `updateTowers`
+(`rollTowerArmorFear`), `damageEnemy` (`applyArmorFearHit`) ve `getTowerOwnRange`;
+testler `tests/armor-round.test.mjs`.
+
+- **Takviye Levhası** (yaygın, en fazla 2 kez, `armorFlat` 2): bütün yapıların
+  zırhı +2 (duvar ve kaynak binası dahil).
+- **Tam Gövde** (seyrek, `highHealthArmor` 4): canı %75 ve üstündeki yapının
+  zırhı +4. Eşiğin altında kalkar, onarılınca geri gelir: dalgada canı
+  tamirciler tuttuğu için Tamirci'yle aynı yöne bakıyor.
+- **Katmanlı Zırh** (nadir, `veteranArmor` 1): dalga sonunda ayakta duran her
+  yapının zırhı +1, en fazla 5 dalga (+5). Sertleşen Gövde gibi sayaç yapıya
+  ait (`veteranArmorWaves`) ve kart alındıktan sonra işler.
+- **Dehşet Zırhı** (nadir, hedefli, tek kule, `armorFlat` 3 + `armorFear` 0,25):
+  kulenin zırhı +3. Dalga sırasında kule her oyun saniyesi altılı zar atar
+  (`armorFearRandom`, kayıtlı odada tohumlu); yalnızca 6 sonraki vuruşu doldurur,
+  dolu kule zar atmaz. Dolu kulenin doğrudan vuruşu (patlamanın ve delmenin
+  değdiği her düşman; sıçrama ve durum tiki değil) düşmanı mevcut Korku
+  durumuyla durdurur: zırh puanı başına 0,25 oyun sn; kulenin durum süresi
+  çarpanları da işler ama tavan (6 sn) onlardan sonra; kabanın korku direnci
+  tavandan sonra kısaltır. Hak ilk vuruşta harcanır, aynı tick'in öbür
+  vuruşları da korkutur; sonraki tick'te kapanır (yıkılan ya da beklemeye
+  alınan kulede de: havadaki mermisi korkutmaz). Kurulumda ve dalga sonu
+  duraklamasında zar yok. Yalnız düşmana gerçekten vuran kuleye takılır
+  (`canTargetedCardGoToTower`): Sunucu, İzolasyon, Saray Arşivi ve Abartı'ya değil.
+- **Ağır Plaka** (eşya, 100 g, `armorFlat` 6, `repairCost` +0,3): zırh +6,
+  bedeli onarımda (altınla onarım yalnız kurulumda ve %30 pahalı).
+- **Kompozit Gövde** (eşya, 105 g, `towerHealth` 0,45, `armorFlat` 2): can ve
+  zırh birlikte.
+- **Reaktif Zırh** (eşya, 90 g, `woundedArmor` 1): canı %50'nin altındaki
+  yapının bütün zırhı iki katına çıkar (düz puanlar ve Katmanlı Zırh dahil).
+  Tam Gövde ile aynı anda işlemez: biri canın üst bandında, öbürü alt yarısında.
+- **Kütle Telemetresi** (eşya, 115 g, `towerHealth` 0,4, `healthRange` 0,12):
+  azami can tabanını (seviyeli yapı canı; kart, eşya ve büyüme öncesi) her %100
+  aştığında menzil +%12, kesirli aşım kesirli pay; tavansız, koşullu tavana
+  girmez. Kendi canı da sayılır; hasar menzili düşürmez (azami cana bakar).
+  Menzili haritayı kaplayan kuleye ve duvara takılmaz. Panelin menzil dökümünde
+  eşyanın kendi adıyla durur.
+
 Kataloğun yaklaşık yarısı düz stat, yarısı davranış olmalı. Düz stat tarafı
 şişerse oyuncu üç seçenek görürken kuruluşunu taşıyan kartı hiç göremez.
 
@@ -182,4 +379,7 @@ Yeni bir kart eklerken:
 - [ ] `tagged` ise uyduğu en az bir kule var mı?
 - [ ] Simülatörde karşılığı tanımlı mı?
 - [ ] Katalog sayısını sabitleyen testleri güncelledin mi?
+- [ ] Yeni nadirlik ya da nadirlik ağırlığı: `CARD_RARITY_ORDER`, istemcinin
+  nadirlik etiketleri ve çerçeveleri (kart seçimi, arşiv, deste, rapor), kart
+  açılış tınısı (`getCardRevealCues`) güncel mi?
 - [ ] `npm test` ve `npm run typecheck` temiz mi?

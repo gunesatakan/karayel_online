@@ -18,6 +18,11 @@ import {
   getTowerBaseLevelDamage,
   calculateDamageTaken,
   EARLY_WAVE_CONVERGENCE_WAVE,
+  EARLY_WAVE_HP_RATIO,
+  EARLY_WAVE_RAMP_EXPONENT,
+  EARLY_WAVE_HP_FLOOR,
+  EARLY_WAVE_HP_FLOOR_GROWTH,
+  getEarlyWaveHpFloor,
   towerCatalog
 } from "../packages/shared/dist/index.js";
 
@@ -97,21 +102,24 @@ test("seviye egrisi diger guc kaynaklarini ezmez", () => {
 /**
  * Ilk dalgalarin referans hissi.
  *
- * Dalga egrisi her dalgada ayni oranda buyudugu icin 1. dalga dusmani bile taban
- * caninin birkac kati canla geliyordu ve seviye 1 bir kule en zayif dusmani bile
- * tek vurusta dusuremiyordu. Ilk dalgalar oyuncunun kurulusunu tanidigi yer;
- * referans olarak seviye 1 Hiza Emri normal dusmani tek, zirhliyi iki vurusta
- * oldurmeli.
+ * Once: seviye 1 Hiza Emri ilk uc dalgada normal dusmani tek, zirhliyi iki
+ * vurusta olduruyordu ve rampa bunu 5-6. dalgaya kadar tasiyordu. Sahibin
+ * karari (2026-12-08): "Dusmanlar oyun basi ilk 5-6 dalga hep tek vurusta
+ * oluyor; erken oyunda canlari biraz artiralim." Erken dalga tabaniyla
+ * referans: 1-6. dalgada seviye 1 Hiza Emri grunt'u iki, brute'u en az uc
+ * vurusta indiriyor; tek vurusta yalnizca 1. dalganin runner'i (hizli ve ince
+ * govde) gidiyor. Seviye atlamis kule (3) grunt'u yine tek atiyor: yukseltmenin
+ * karsiligi bu, duvar degil.
  *
  * Egri, kule hasari ya da dusman statlari degistiginde bu his sessizce kayar,
  * o yuzden sayilar degil hissin kendisi sabitleniyor.
  */
-test("ilk üç dalgada seviye 1 Hiza Emri referans vuruş sayısını tutturur", () => {
+test("ilk altı dalgada seviye 1 Hiza Emri normal düşmanı tek vuruşta düşürmez", () => {
   const hiza = towerCatalog.zeynep.find((tower) => tower.id === "zeynep-1");
   assert.ok(hiza);
-  const shotDamage = getTowerBaseLevelDamage(hiza, 1);
 
-  const hitsToKill = (enemyType, wave) => {
+  const hitsToKill = (enemyType, wave, level = 1) => {
+    const shotDamage = getTowerBaseLevelDamage(hiza, level);
     const enemy = getEnemyCombatDefinition(enemyType);
     let hp = getWaveEnemyMaxHp(enemy.maxHp, wave);
     // MatchRoom.spawnEnemy ile birebir: can denge carpanini alir, kalkan almaz.
@@ -134,12 +142,47 @@ test("ilk üç dalgada seviye 1 Hiza Emri referans vuruş sayısını tutturur",
     return hits;
   };
 
-  for (const wave of [1, 2, 3]) {
-    assert.equal(hitsToKill("grunt", wave), 1, `dalga ${wave}: grunt tek vurusta olmuyor`);
-    assert.equal(hitsToKill("runner", wave), 1, `dalga ${wave}: runner tek vurusta olmuyor`);
-    assert.equal(hitsToKill("shooter", wave), 2, `dalga ${wave}: shooter iki vurusta olmuyor`);
-    assert.equal(hitsToKill("brute", wave), 2, `dalga ${wave}: brute iki vurusta olmuyor`);
+  for (const wave of [1, 2, 3, 4, 5, 6]) {
+    assert.equal(hitsToKill("grunt", wave), 2, `dalga ${wave}: grunt iki vurusta olmuyor`);
+    assert.ok(hitsToKill("shooter", wave) >= 2, `dalga ${wave}: shooter tek vurusta oluyor`);
+    assert.ok(hitsToKill("brute", wave) >= 3, `dalga ${wave}: brute uc vurustan once oluyor`);
+    assert.equal(hitsToKill("runner", wave), wave === 1 ? 1 : 2, `dalga ${wave}: runner`);
+    // Yukseltmenin karsiligi: seviye 3 Hiza Emri grunt'u hala tek atiyor.
+    assert.equal(hitsToKill("grunt", wave, 3), 1, `dalga ${wave}: seviye 3 grunt'u tek atmiyor`);
   }
+});
+
+/**
+ * Erken dalga tabani yalnizca 1-6. dalgayi degistiriyor.
+ *
+ * 7. dalgadan itibaren rampa tabanin ustunde: o dalgalarin cani tabandan once
+ * neyse o. Rampanin formulu burada yeniden yaziliyor ki taban bir gun 7.
+ * dalgaya tasarsa (taban buyurse ya da rampa kisilsa) test bunu yakalasin.
+ */
+test("erken dalga tabanı 1-6. dalgayı belirler, 7. dalgadan sonrasına dokunmaz", () => {
+  assert.equal(EARLY_WAVE_HP_FLOOR, 0.6);
+  assert.equal(EARLY_WAVE_HP_FLOOR_GROWTH, 1.08);
+  const convergence = ENEMY_HP_WAVE_MULTIPLIER ** (EARLY_WAVE_CONVERGENCE_WAVE - 1);
+  const ramp = (wave) => {
+    const progress = (wave - 1) / (EARLY_WAVE_CONVERGENCE_WAVE - 1);
+    return EARLY_WAVE_HP_RATIO * (convergence / EARLY_WAVE_HP_RATIO) ** (progress ** EARLY_WAVE_RAMP_EXPONENT);
+  };
+
+  for (let wave = 1; wave <= 6; wave += 1) {
+    const floor = EARLY_WAVE_HP_FLOOR * EARLY_WAVE_HP_FLOOR_GROWTH ** (wave - 1);
+    assert.ok(Math.abs(getEarlyWaveHpFloor(wave) - floor) < 1e-12);
+    assert.ok(floor > ramp(wave), `dalga ${wave}: taban rampanin altinda`);
+    assert.ok(Math.abs(getWaveHpMultiplier(wave) - floor) < 1e-12, `dalga ${wave}: tabani izlemiyor`);
+  }
+  for (let wave = 7; wave < EARLY_WAVE_CONVERGENCE_WAVE; wave += 1) {
+    assert.ok(getEarlyWaveHpFloor(wave) < ramp(wave), `dalga ${wave}: taban rampayi asti`);
+    assert.ok(Math.abs(getWaveHpMultiplier(wave) - ramp(wave)) < 1e-12, `dalga ${wave}: egri kaymis`);
+  }
+
+  // Mutlak sayilar: 1. dalga grunt'u 54 yerine 86, 6. dalga 101 yerine 127;
+  // 7. dalga eskisi gibi 139.
+  const grunt = getEnemyCombatDefinition("grunt").maxHp;
+  assert.deepEqual([1, 6, 7].map((wave) => getWaveEnemyMaxHp(grunt, wave)), [86, 127, 139]);
 });
 
 /**
@@ -175,17 +218,24 @@ test("dalga canı hiçbir dalgada geriye gitmez", () => {
 });
 
 test("düşman sayısı harita ölçeği ve oyuncu sayısıyla çarpılır", () => {
-  assert.equal(getArenaWaveEnemyCount(1, 1, 1), 10);
-  assert.equal(getArenaWaveEnemyCount(1, 2, 1), 20);
-  assert.equal(getArenaWaveEnemyCount(1, 3, 1), 30);
+  // Carpan arenanin buyuklugu (`ARENA_SCALES`): haritalar 2026-12-05'te iki
+  // katina cikti; 1x eski 2x'in sayisini (x2), 2x eski 4x'inkini (x4) aliyor.
+  assert.equal(getWaveEnemyCount(1), 10);
+  assert.equal(getArenaWaveEnemyCount(1, 1, 1), 20);
+  assert.equal(getArenaWaveEnemyCount(1, 2, 1), 40);
+  // Eski 3x ve 4x 2x'e iniyor.
+  assert.equal(getArenaWaveEnemyCount(1, 3, 1), 40);
   assert.equal(getArenaWaveEnemyCount(1, 4, 1), 40);
-  assert.equal(getArenaWaveEnemyCount(1, 4, 4), 82);
+  // Co-op: her ek oyuncu icin +%35 (4 oyuncu: x2,05).
+  assert.equal(getArenaWaveEnemyCount(1, 1, 4), 41);
+  assert.equal(getArenaWaveEnemyCount(1, 2, 4), 82);
 });
 
 test("dalga ekonomisini ve rejenerasyon ölçeklemesini sabitler", () => {
-  assert.equal(ENEMY_REWARD_MULTIPLIER, 1.5);
-  assert.equal(getWaveCompletionGold(1), 26);
-  assert.equal(getWaveCompletionGold(19), 80);
+  // Gelir +%30 (2026-10-21): 1,5 x (1,8 x 1,3) x 1,2; dalga sonu da 1,8 x 1,3.
+  assert.ok(Math.abs(ENEMY_REWARD_MULTIPLIER - 4.212) < 1e-9, "oldurme altini 1,5 x 2,34 x 1,2");
+  assert.equal(getWaveCompletionGold(1), 61);
+  assert.equal(getWaveCompletionGold(19), 187);
 
   const brute = getEnemyCombatDefinition("brute");
   const wave20Regen = brute.healthRegenPerSecond * getWaveHpMultiplier(20);

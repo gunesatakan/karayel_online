@@ -36,13 +36,19 @@ function kuleyleKapat(room, cell) {
   return kule;
 }
 
-/** Ic kisimda, dort yani da acik bir hucre bulur. */
+/**
+ * Ic kisimda, dort yani da acik bir hucre bulur: dort komsuya da cikiliyor ve
+ * dort komsudan da iceri giriliyor. Ikinci sart hucrenin kendisini soruyor:
+ * kaynak dugumu kara dusmanina kapali, komsulari ise acik olabiliyor. 1x'te
+ * 14 dugum var (2026-12-05'ten beri); varsayilan haritanin yedek yerlesiminde
+ * biri (1,2)'de, eski arama tam onu seciyordu.
+ */
 function serbestHucre(room) {
   for (let row = 2; row < room.activeMap.rows - 2; row += 1) {
     for (let col = 1; col < room.activeMap.cols - 1; col += 1) {
       const cell = { col, row };
       const komsular = room.getGridNeighbors(col, row);
-      if (komsular.length === 4 && komsular.every((n) => room.isCellPassable(cell, n.col, n.row))) {
+      if (komsular.length === 4 && komsular.every((n) => room.isCellPassable(cell, n.col, n.row) && room.isCellPassable(n, col, row))) {
         return cell;
       }
     }

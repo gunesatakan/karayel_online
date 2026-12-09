@@ -143,27 +143,33 @@ test("yildiz: kalkanin can degismeden tuttugu sizinti da yildiz goturuyor", () =
 });
 
 test("anahtar: co-op, harita, operator ve asama ayri kayit", () => {
+  // Harita anahtari arenanin buyuklugu (`getArenaSize`), olcek etiketi degil:
+  // haritalar 2026-12-05'te iki katina cikti, yeni 1x eski 2x'in aynisi ve
+  // onun rekorlarini suruyor. Eski istemciden gelen 3x ve 4x 2x'e iniyor; eski
+  // 1x'in ("arena@1") ve 3x'in ("arena@3") anahtari artik hic uretilmiyor.
+  assert.deepEqual([1, 2, 3, 4].map((scale) => getRunMapKey(scale)), ["base@2", "base@4", "base@4", "base@4"]);
+
   const anahtarlar = [
-    recordKey(1, "warrior", 1, "arena@1"),
-    recordKey(1, "warrior", 2, "arena@1"),
-    recordKey(1, "warrior", 4, "arena@1"),
-    recordKey(1, "warrior", 1, "arena@2"),
+    recordKey(1, "warrior", 1, "base@2"),
+    recordKey(1, "warrior", 2, "base@2"),
+    recordKey(1, "warrior", 4, "base@2"),
+    recordKey(1, "warrior", 1, "base@4"),
     recordKey(1, "warrior", 1, "custom@9f3a"),
-    recordKey(1, "onur", 1, "arena@1"),
-    recordKey(2, "warrior", 1, "arena@1")
+    recordKey(1, "onur", 1, "base@2"),
+    recordKey(2, "warrior", 1, "base@2")
   ];
   assert.ok(anahtarlar.every((anahtar) => typeof anahtar === "string"));
   assert.equal(new Set(anahtarlar).size, anahtarlar.length, "her parca kaydi ayiriyor");
-  assert.equal(recordKey(1, "warrior", 1, "arena@1"), "1|warrior|1|arena@1");
+  assert.equal(recordKey(1, "warrior", 1, "base@2"), "1|warrior|1|base@2");
 
   // Gecersiz parca: anahtar yok, kayit hic yazilmiyor.
   for (const [stage, characterId, count, mapKey] of [
-    [0, "warrior", 1, "arena@1"],
-    [6, "warrior", 1, "arena@1"],
-    [1.5, "warrior", 1, "arena@1"],
-    [1, "yok", 1, "arena@1"],
-    [1, "warrior", 0, "arena@1"],
-    [1, "warrior", 5, "arena@1"],
+    [0, "warrior", 1, "base@2"],
+    [6, "warrior", 1, "base@2"],
+    [1.5, "warrior", 1, "base@2"],
+    [1, "yok", 1, "base@2"],
+    [1, "warrior", 0, "base@2"],
+    [1, "warrior", 5, "base@2"],
     [1, "warrior", 1, ""],
     [1, "warrior", 1, "a|b"],
     [1, "warrior", 1, "x".repeat(49)]
@@ -171,8 +177,8 @@ test("anahtar: co-op, harita, operator ve asama ayri kayit", () => {
     assert.equal(recordKey(stage, characterId, count, mapKey), undefined, `${stage}|${characterId}|${count}|${mapKey}`);
   }
 
-  assert.deepEqual(parseRecordKey("3|onur|2|arena@1"), { stage: 3, characterId: "onur", playerCount: 2, mapKey: "arena@1" });
-  for (const bozuk of ["01|warrior|1|arena@1", "1|warrior|1", "1|warrior|1|arena@1|x", "__proto__", 42, undefined]) {
+  assert.deepEqual(parseRecordKey("3|onur|2|base@2"), { stage: 3, characterId: "onur", playerCount: 2, mapKey: "base@2" });
+  for (const bozuk of ["01|warrior|1|base@2", "1|warrior|1", "1|warrior|1|base@2|x", "__proto__", 42, undefined]) {
     assert.equal(parseRecordKey(bozuk), undefined, String(bozuk));
   }
 });
@@ -190,9 +196,9 @@ test("anahtar: co-op kosusu solo kaydina dokunmuyor, operator sunucunun raporund
   }), { slot: 1, characterId: "warrior" });
 
   // Istemci yanlis operator soylese de oynanan operator raporun satirinda.
-  assert.equal(coop.key, "1|onur|2|arena@1");
-  assert.equal(coop.book["1|warrior|1|arena@1"].bestWave, 9, "solo rekor co-op'tan etkilenmedi");
-  assert.equal(coop.book["1|onur|2|arena@1"].bestWave, 15);
+  assert.equal(coop.key, "1|onur|2|base@2");
+  assert.equal(coop.book["1|warrior|1|base@2"].bestWave, 9, "solo rekor co-op'tan etkilenmedi");
+  assert.equal(coop.book["1|onur|2|base@2"].bestWave, 15);
   assert.equal(Object.keys(coop.book).length, 2);
 });
 
@@ -206,11 +212,11 @@ test("anahtar: raporda satiri olmayan oyuncu kosuyu kaydedemez, istemcinin secim
   // Bos liste de "kosuda yoktun" demek.
   assert.equal(getRunRecordKey(kosu({ players: [] }), { slot: 0, characterId: "warrior" }), undefined);
   // Oynayan oyuncu etkilenmiyor.
-  assert.equal(getRunRecordKey(solo, { slot: 0, characterId: "mage" }), "1|warrior|1|arena@1", "satir varken operator sunucudan");
+  assert.equal(getRunRecordKey(solo, { slot: 0, characterId: "mage" }), "1|warrior|1|base@2", "satir varken operator sunucudan");
   // Listesi olmayan eski bicim rapor: istemcinin secimi.
   const listesiz = kosu();
   delete listesiz.players;
-  assert.equal(getRunRecordKey(listesiz, { slot: 3, characterId: "mage" }), "1|mage|1|arena@1");
+  assert.equal(getRunRecordKey(listesiz, { slot: 3, characterId: "mage" }), "1|mage|1|base@2");
 });
 
 test("birlestirme: rekor geriye gitmiyor, iyilesen alanlar isaretli, ilk kosu rekor sayilmiyor", () => {
@@ -335,7 +341,8 @@ test("uctan uca: gercek odanin yenilgi raporu solo kayda ve kosu kaydina yaziliy
   assert.equal(checkRunRecordable(run, { stage: 1 }, []).ok, true);
 
   const applied = applyRunToBook({}, run, { slot: 0, characterId: "warrior" });
-  assert.equal(applied.key, "1|warrior|1|arena@1");
+  // Odanin 1x'i (varsayilan olcek): eski 2x'in arenasi, onun anahtari.
+  assert.equal(applied.key, "1|warrior|1|base@2");
   assert.equal(applied.merge.record.bestWave, 7);
   assert.equal(applied.merge.stars, 0);
 
@@ -368,7 +375,7 @@ test("kosu kaydi: 50 kosuyla sinirli, ayni kosu iki kez yazilmiyor, bozuk satir 
   assert.deepEqual(tekrar.map((entry) => entry.id), log.map((entry) => entry.id), "ayni kimlik ikinci kez yazilmiyor");
 
   const depo = serializeRunLog(log.slice(0, 2));
-  depo.runs.push(null, "x", { v: 1, id: "bozuk" }, { ...depo.runs[0] }, { ...depo.runs[1], key: "9|warrior|1|arena@1" });
+  depo.runs.push(null, "x", { v: 1, id: "bozuk" }, { ...depo.runs[0] }, { ...depo.runs[1], key: "9|warrior|1|base@2" });
   const okunan = sanitizeRunLog(JSON.parse(JSON.stringify(depo)));
   assert.deepEqual(okunan.map((entry) => entry.id), [log[0].id, log[1].id], "bozuk ve yinelenen satirlar eleniyor");
   for (const bozuk of [null, undefined, "x", [], { v: 2, runs: depo.runs }, { v: 1, runs: "x" }]) {
@@ -385,20 +392,20 @@ test("bozuk depo menuyu kirmiyor: defter temizlenerek okunuyor", () => {
   const depo = {
     v: 1,
     records: {
-      "1|warrior|1|arena@1": { bestWave: 99, clears: "x", bestStars: 7, bestCleanWaves: -4, runs: 2 },
-      "2|warrior|1|arena@1": { bestWave: 4, clears: 2, bestStars: 0, bestCleanWaves: 30, runs: 1 },
-      "3|warrior|1|arena@1": { bestWave: 4, clears: 0, bestStars: 0, bestCleanWaves: 0, runs: 0 },
-      "4|warrior|1|arena@1": null,
-      "9|warrior|1|arena@1": { bestWave: 5, clears: 0, bestStars: 0, bestCleanWaves: 0, runs: 1 },
-      "1|yok|1|arena@1": { bestWave: 5, clears: 0, bestStars: 0, bestCleanWaves: 0, runs: 1 }
+      "1|warrior|1|base@2": { bestWave: 99, clears: "x", bestStars: 7, bestCleanWaves: -4, runs: 2 },
+      "2|warrior|1|base@2": { bestWave: 4, clears: 2, bestStars: 0, bestCleanWaves: 30, runs: 1 },
+      "3|warrior|1|base@2": { bestWave: 4, clears: 0, bestStars: 0, bestCleanWaves: 0, runs: 0 },
+      "4|warrior|1|base@2": null,
+      "9|warrior|1|base@2": { bestWave: 5, clears: 0, bestStars: 0, bestCleanWaves: 0, runs: 1 },
+      "1|yok|1|base@2": { bestWave: 5, clears: 0, bestStars: 0, bestCleanWaves: 0, runs: 1 }
     }
   };
   const book = sanitizeRecordBook(JSON.parse(JSON.stringify(depo)));
-  assert.deepEqual(Object.keys(book).sort(), ["1|warrior|1|arena@1", "2|warrior|1|arena@1"]);
+  assert.deepEqual(Object.keys(book).sort(), ["1|warrior|1|base@2", "2|warrior|1|base@2"]);
   // Temizlenmemis asamanin yildizi olamaz; sinir disi sayilar kistiriliyor.
-  assert.deepEqual(book["1|warrior|1|arena@1"], { bestWave: 20, clears: 0, bestStars: 0, bestCleanWaves: 0, runs: 2 });
+  assert.deepEqual(book["1|warrior|1|base@2"], { bestWave: 20, clears: 0, bestStars: 0, bestCleanWaves: 0, runs: 2 });
   // Temizlenmis asama son dalgaya ulasmis ve en az bir yildizli; kosu sayisi temizlemeden az olamaz.
-  assert.deepEqual(book["2|warrior|1|arena@1"], { bestWave: 20, clears: 2, bestStars: 1, bestCleanWaves: 20, runs: 2 });
+  assert.deepEqual(book["2|warrior|1|base@2"], { bestWave: 20, clears: 2, bestStars: 1, bestCleanWaves: 20, runs: 2 });
   assert.deepEqual(sanitizeRecordBook(JSON.parse(JSON.stringify(serializeRecordBook(book)))), book, "depodan donus kaybetmiyor");
 });
 

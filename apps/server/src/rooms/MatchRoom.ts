@@ -1,19 +1,153 @@
-import { getWarehouseCapacity, RESOURCE_NODE_INITIAL_AMOUNT, RESOURCE_KINDS, AMMO_RECIPES, ACTIVE_WORKER_ROLES, isResourceKind, isTransportProduct, REPAIR_HP_PER_PART, REPAIR_PART_ENERGY_COST, REPAIR_PART_IRON_COST, getRepairPartRate, type ResourceKind, type TransportProduct, type WorkerAssignment, type EconomyStock } from "@karayel/shared";
-import { getTowerMaxLevel, getResourceProviderCapacity, getAmmoFactoryProductionRate } from "@karayel/shared";
+import { HARVESTER_QUOTA, HARVESTER_GATHER_PER_SECOND, getHarvesterRaidCount } from "@karayel/shared";
+import { getTowerRangePerLevel } from "@karayel/shared";
+import { ZEYNEP_PALACE_AURA_RADIUS, ZEYNEP_PALACE_ID, getZeynepPalaceEffects } from "@karayel/shared";
+import { DAMAGE_SHARE_CAP, IDLE_REGEN_DELAY_MS, LAST_STAND_HP, getVeteranHealthMultiplier, getWoundedDamageMultiplier } from "@karayel/shared";
+import { ARMOR_FEAR_ROLL_INTERVAL_MS, getArmorFearDurationMs, getHealthRangeAdd, getStructureArmor, rollArmorFearDie } from "@karayel/shared";
+import { getWorkerJob, getWorkerJobMode, getWorkerPostKind, type WorkerPostKind } from "@karayel/shared";
+import { AMBUSH_RANGE_HOLD_MS, AMBUSH_RANGE_IDLE_MS, FOCUS_RANGE_GRACE_MS, KILL_RANGE_LONG_MAX_KILLS, NEIGHBOR_RANGE_MAX, RANGE_CONDITIONAL_CAP, getFocusRangeAdd, getHeatRangeAdd, getKillRangeAdd, getWallRangeAdd } from "@karayel/shared";
+import { getWarehouseCapacity, RESOURCE_NODE_INITIAL_AMOUNT, RESOURCE_KINDS, AMMO_RECIPES, ACTIVE_WORKER_ROLES, isResourceKind, REPAIR_HP_PER_PART, REPAIR_PART_ENERGY_COST, REPAIR_PART_IRON_COST, getRepairPartRate, type ResourceKind, type TransportProduct, type WorkerAssignment, type EconomyStock } from "@karayel/shared";
+import { createResourceLayoutRandom, getMapResourceNodes, type MapResourceNodeDefinition, getFixedResourceLayout, getNearestResourceNodeId, placeResourceNodes, projectMapResourceNodes, type MapResourceNode, type ResourceLayoutCell, type ResourceLayoutSource } from "@karayel/shared";
+import { BUILD_ZONE_TERRAIN_SPEED_MULTIPLIER, createBuildZoneHillLookup, createBuildZoneLookup, isEdgeTouchingBuildZone, isFootprintInBuildZone, isLineBlockedByHill, type BuildZoneHillLookup, type BuildZoneLayout, type BuildZoneLookup } from "@karayel/shared";
+import { getTowerMaxLevel, getResourceProviderCapacity, getRepairDepotCapacity, getAmmoFactoryProductionRate } from "@karayel/shared";
+import { clipCounterSurgeLane, getWavePatternDelayMs, getWavePatternEntryColumns, getWavePatternSlotType, planWavePattern, type WavePatternPlan } from "@karayel/shared";
+// Us: oyuncu mac basinda kendi ussunu kuruyor, dusmanlar dort kenardan geliyor.
+import { BASE_MAX_HP, BASE_PROTOCOL, findDefaultBaseFootprint, getBaseCells, getBaseCenter, getBaseFootprintAt, getBasePlacementIssue, getBaseRect, getBaseWorldRect, getCellDistanceToRect, getEdgeCell, getEdgeLength, getNewWaveEdges, getWaveEdges, isCellInBase, type ArenaEdge, type BaseFootprint, type BasePlacementIssue, type BaseSnapshot } from "@karayel/shared";
+// Ogretici asamasi (Eğitim): yavas, seyrek dusman; olmeyen nexus; adim olcumu.
+import { TUTORIAL_ENEMY_SPEED_MULTIPLIER, TUTORIAL_EXPERIENCE_FLOOR, TUTORIAL_GOLD_FLOOR, TUTORIAL_NEXUS_FLOOR, TUTORIAL_REPUTATION, TUTORIAL_SPAWN_INTERVAL_MS, TUTORIAL_TRACKED_MESSAGES, TUTORIAL_WAVE_ENEMY_COUNT, isTutorialPrepareId, type TutorialActionId, type TutorialProgressMessage } from "@karayel/shared";
 import { Client, Protocol, Room, ServerError, getMessageBytes, type AuthContext } from "colyseus";
 import { MapSchema, Schema, type } from "@colyseus/schema";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { FixedWindowRateLimiter, ipRateKey, readClientIp } from "../rate-limit.js";
+import { LIVE_ROOM_RUNTIME, type RoomRuntime } from "../debug/room-runtime.js";
+import type { MatchRecorderHooks } from "../debug/hooks.js";
+import { DEBUG_CLIENT_SAMPLE_FIELDS } from "@karayel/shared";
 import { activityLabels, createDefenseRow, deliveryScore, type DefenseRow, type DefenseSummary, type LogisticsPriority, type TowerActivity } from "@karayel/shared";
 import { RunLedger, createRunId, getRunMapKey, type MatchResultPayload } from "@karayel/shared";
 // Istemciye giden sabit metinler: Turkcesi buradan, yaninda anahtari (`key`).
 import { PREVIEW_EQUIP_REJECTED_KEY, SERVER_TEXT, type ServerTextKey } from "@karayel/shared";
 import { ATAKAN_EXECUTE_SLOT, ATAKAN_EXECUTE_SOURCE_ID, isExecuteImmune, type ExecuteRejectReason, type SkillExecuteMessage, type SkillRejectedMessage } from "@karayel/shared";
+// Operator bedeni (ZentaX, AttackLord): isi varinca yapan govde.
+import {
+  OPERATOR_BODY_CONTACT_RADIUS,
+  OPERATOR_BODY_IDLE_SPEED_RATIO,
+  OPERATOR_BODY_LOW_HP_RATIO,
+  OPERATOR_BODY_MAX_HP,
+  OPERATOR_BODY_QUEUE_MAX,
+  OPERATOR_BODY_REGEN_DELAY_MS,
+  OPERATOR_BODY_REGEN_RATIO,
+  OPERATOR_BODY_REST_CHECK_MS,
+  OPERATOR_BODY_SAFE_MARGIN,
+  OPERATOR_BODY_WALL_PIECE_MS,
+  OPERATOR_BODY_WIRE_QUEUE_MAX,
+  OPERATOR_BODY_WORK_MS,
+  OPERATOR_BODY_WORK_REACH_CELLS,
+  findOperatorBodyRestSpot,
+  pickOperatorBodyStandPoint,
+  hasOperatorBody,
+  isOperatorBodyThreatened,
+  stepOperatorBody,
+  type OperatorBodySnapshot,
+  type OperatorBodyState,
+  type OperatorBodyTaskKind
+} from "@karayel/shared";
+// Irk mekanikleri: Taslasma, kalkan atici, kazici, ruh cekici, faz ve katlanma.
+import {
+  BUG_BURROWER,
+  FALLEN_SOUL_DRAWER,
+  FOURTH_FOLD_JUMP,
+  FOURTH_PHASE_SHIFT,
+  GOLEM_PETRIFY,
+  MEKA_SHIELD_THROWER,
+  RACE_TRAIT_CODES,
+  addGolemPetrifyStack,
+  countsAsGolemPetrifyHit,
+  createRaceRandom,
+  findNearestFreeCell,
+  getBurrowEmergenceBounds,
+  getFoldDirection,
+  getMekaShieldGeometry,
+  getSegmentCrossingT,
+  getSoulDrawerMultipliers,
+  hashRaceTraitSeed,
+  pickBurrowEmergence,
+  pickBurrowEmergenceToward,
+  pickFoldDestination,
+  rollRaceTrait,
+  type MekaShieldBlockMessage,
+  type MekaShieldSnapshot,
+  type RaceSoulDrawMessage,
+  type RaceTrait
+} from "@karayel/shared";
+// Metal Kalkan (AttackLord, yuva 1) ve karsi atagin kalkanla yutulmasi.
+import {
+  ATAKAN_SHIELD_SLOT,
+  METAL_SHIELD_CLEARANCE_CELLS,
+  METAL_SHIELD_DURATION_MS,
+  METAL_SHIELD_MAX_ACTIVE,
+  addSurgeAbsorbedInterval,
+  clampMetalShieldSegment,
+  encodeSurgeCuts,
+  getMetalShieldMaxLength,
+  getMetalShieldMinLength,
+  getPointToSegment,
+  getSurgeObstacleContact,
+  isSparedFromSurge,
+  segmentsTouch,
+  type MetalShieldRejectReason,
+  type MetalShieldSnapshot,
+  type SurgeAbsorbedInterval,
+  type SurgeBandGeometry
+} from "@karayel/shared";
 // Kule paneli: secili kulenin savasta okunan sayilari (`sendTowerStats`).
 import { closeTowerStatValue, getTowerBaseLevelFireIntervalMs, getTowerBaseLevelRange, groupTowerStatSources, roundTowerStat, towerFiresProjectiles, towerNeverAttacks, type TowerEffectWire, type TowerStatSource, type TowerStatsWire } from "@karayel/shared";
 // Zeynep atislarinin geometrisi paylasilan pakette: istemcinin imzalari ayni kurali cagiriyor.
-import { KIN_WAVE_BAND_DEPTH, getAbartiRailRect, getAbartiShowcaseRangeMultiplier, getEnemyTypeCollisionRadius, isAbartiArmorBreakProjectile } from "@karayel/shared";
+import { KIN_WAVE_LINGER_DISTANCE, getAbartiRailRect, getAbartiShowcaseRangeMultiplier, getKinWaveBandAhead, getKinWaveBandBehind, isAbartiArmorBreakProjectile } from "@karayel/shared";
+// Gorunen govde = isabet: dusmanin govdesi cizilen dokunun yonlu dis bukey
+// cokgeni, merminin sekli cizilen govdesi; istemci ayni fonksiyonlarla
+// ciziyor ve seciyor (enemy-body, enemy-display, projectile-body).
+import {
+  MEKA_SHIELD_DRAWN,
+  SERVER_TICK_MS,
+  SNAPSHOT_SEND_INTERVAL_MS,
+  TAHT_COPY_PROJECTILE_ID,
+  createBodyBand,
+  createBodySector,
+  createBodyTriangle,
+  createEnemyBody,
+  createKinWaveSector,
+  createPlateBody,
+  createPlateOutlineBody,
+  getAegisFrontFace,
+  getAegisPostOutline,
+  getAttackDroneBodyRadius,
+  getBodyCentreX,
+  getBodyCentreY,
+  getBodyProjectionMax,
+  getBodyProjectionMin,
+  getMekaShieldFace,
+  getMekaShieldTickHalf,
+  getProjectileBodyContact,
+  getProjectileReach,
+  getProjectileSceneScale,
+  getProjectileShape,
+  getSnapshotHeadingMinStep,
+  isBandTouchingBody,
+  isBodyInTriangle,
+  isBodyTouchingBandShape,
+  isBodyTouchingKinWave,
+  isBodyTouchingSweepShape,
+  isPointInBody,
+  updateBodyHeading,
+  writeEnemyBodyShape,
+  writeKinShowcaseTriangle,
+  writeKinWaveSector,
+  writeProjectileBodyContactPoint,
+  writeProjectileSupport,
+  type EnemyBody,
+  type EnemyBodyView,
+  type ProjectileShape
+} from "@karayel/shared";
 import {
   ComboStampThrottle,
   DEBUG_SWEEP_STAMP_MIN_KILLS,
@@ -42,6 +176,7 @@ import {
   TOWER_TURN_RATE_RADIANS_PER_SECOND,
   createDefaultEditableMap,
   createOpenArenaMap,
+  getArenaDimensions,
   GAME_SPEED_MULTIPLIER,
   GLOBAL_TOWER_RANGE_MULTIPLIER,
   SYMPATHY_BLEED_DURATION_MS,
@@ -57,7 +192,10 @@ import {
   getDebugLaserDamageMultiplier,
   getDebugLaserFireInterval,
   getDebugLaserTwinBeamIds,
+  getDebugLaserOverdriveTurn,
   DEBUG_LASER_OVERDRIVE_UNLOCK_LEVEL,
+  DEBUG_LASER_OVERDRIVE_DURATION_MS,
+  DEBUG_LASER_TWIN_OVERDRIVE_DURATION_MS,
   DEBUG_LASER_BEAM_WIDTH,
   DEBUG_LASER_OVERDRIVE_BEAM_WIDTH,
   DEBUG_LASER_TWIN_OVERDRIVE_LEVEL,
@@ -76,17 +214,23 @@ import {
   applyTowerStack,
   getTowerStackMultiplier,
   getTowerStatusOutcomes,
+  combineSlowKinds,
+  getActiveStatusKindMagnitudes,
+  noteSlowKind,
   applyTowerAuraModifier,
   dispatchTowerTriggers,
   evaluateTowerAuras,
   getTowerAuraLevelMultiplier,
-  isTargetInsideAttackShape,
   selectAttackShapeTargets,
   selectTowerTarget,
   SpatialGrid,
   getPlacementFootprint,
+  BLIND_DIRECTIONS,
+  BLIND_DOWN_GOAL,
   createBlindNavigatorState,
+  createBlindRectGoal,
   stepBlindNavigator,
+  type BlindGoal,
   type BlindHand,
   type BlindNavigatorState,
   getEdgeSegments,
@@ -95,7 +239,10 @@ import {
   isRepairDepotDefinition,
   occupiesTowerSlot,
   isEdgeSegmentInsideBoard,
+  isAbartiEdgeAnchored,
   ATAKAN_ISOLATION_MULTIPLIER,
+  ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER,
+  TRACKING_MARK_DAMAGE_PER_STACK,
   collectZeynepSynthesisGroup,
   findIsolationBlockers,
   getZeynepFormationDamageMultiplier,
@@ -107,10 +254,17 @@ import {
   SIEGE_STRUCTURE_DAMAGE_MULTIPLIER,
   getEnemyStructureDamageMultiplier,
   getStructureRepairCostWithModifiers,
+  planRepairAll,
+  type RepairAllCandidate,
   STRUCTURE_BREACH_HEALTH_RATIO,
   getStructureHealthMultiplier,
   isWallDefinition,
   WALL_TOWER_ID,
+  WALL_LINE_SERVER_MAX_PIECES,
+  WALL_RECT_SERVER_MAX_PIECES,
+  getWallLine,
+  getWallRectSegments,
+  getWallSegmentCenter,
   WALL_EDGE_LENGTH,
   validateEdgePlacement,
   validateTowerPlacement,
@@ -131,6 +285,7 @@ import {
   getOrbitBladeLength,
   getOrbitRotationSpeedForInterval,
   getOrbitTargetHitCooldownMs,
+  getOrbitBladeInner,
   selectOrbitSweepContacts,
   resolveOnurGamblerShot,
   appendLegacyMultiplier,
@@ -156,10 +311,12 @@ import {
   getUltimateResultKind,
   type UltimateCastMessage,
   SERVER_LINK_NOTICE_COOLDOWN_MS,
-  SERVER_KNOWLEDGE_EFFECTS,
   SERVER_LINK_LIMIT,
-  getServerKnowledgeBonus,
-  type ServerKnowledge,
+  canTowerHostServerRelay,
+  canTowerRelayThroughServer,
+  getServerRelayDamageFraction,
+  getServerRelayShotEnergy,
+  type ServerRelayWire,
   type ServerLinkJoinedMessage,
   type RiskyInvestmentMessage,
   type ShopItemLoadout,
@@ -177,6 +334,7 @@ import {
   HIRABLE_WORKER_ROLES,
   WORKER_MAX_HP,
   WORKER_REPAIR_PER_SECOND,
+  WORKER_NEXUS_REPAIR_PER_SECOND,
   WORKER_RESPAWN_MS,
   getWorkerHireCostWithModifiers,
   isHirableWorkerRole,
@@ -186,7 +344,6 @@ import {
   AMMO_COLLECTOR_WORKER_CAPACITY,
   RESOURCE_PROVIDER_INITIAL_STOCK,
   AMMO_FACTORY_INITIAL_ENERGY,
-  WORKER_SPECIALIZATION_CHOICES,
   WORKER_DEVELOPMENT_XP_COSTS,
   WORKER_DEVELOPMENT_CELLS,
   LOAD_SHEDDER_CRISIS_ENERGY_RATIO,
@@ -213,6 +370,9 @@ import {
   COLD_ACCURACY_TEMPERATURE,
   COLD_ACCURACY_BONUS,
   CLEAN_WAVE_GOLD,
+  INSURANCE_CLEAN_WAVE_GOLD,
+  BLOOD_BANK_NEXUS_COST,
+  getShopItemTowerEffects,
   GOLD_INTEREST_RATE,
   RISKY_INVESTMENT_GOLD,
   RISKY_INVESTMENT_NEXUS_COST,
@@ -236,9 +396,12 @@ import {
   resolveTowerEngine,
   canAcceptTargetedCard,
   canEquipShopItem,
+  type EquipShopItemFailure,
+  type ShopItemNeed,
   getInventoryEquipRejectedCue,
   isGlobalShopItem,
   canTowerHoldTargetedCard,
+  canTargetedCardGoToTower,
   cardAppliesToTower,
   cardReachesTower,
   ownedCardAppliesToTower,
@@ -258,11 +421,16 @@ import {
   FINAL_WAVE,
   PLAYER_TOWER_LIMIT,
   ENEMY_REWARD_MULTIPLIER,
+  getEnemyGoldWaveMultiplier,
   getWaveCompletionGold,
   getWaveSpawnIntervalMs,
   KILL_STREAK_BUFF_DURATION_MS,
   KILL_STREAK_RETRIGGER_LOCK_MS,
   KILL_STREAK_RULES,
+  KILL_STREAK_MAX_WINDOW_MS,
+  KILL_STREAK_MIN_KILLS,
+  getKillStreakMelisApproval,
+  killStreakRuleGrantsBuff,
   type KillStreakRule,
   type KillStreakTier,
   getWaveEnemyCount,
@@ -281,8 +449,6 @@ import {
   type ChampionDownMessage,
   calculateDamageTaken,
   findPathToNearestNexus,
-  findFirstLinearCollision,
-  getBallisticCollisionRadius,
   getBallisticMovementSpeed,
   getMapMetrics,
   getMapOrigin,
@@ -316,7 +482,8 @@ import {
   SLOW_STATUS_FRACTION,
   KIN_SLOW_FAR_FRACTION,
   getCriticalSlowFraction,
-  SLOW_CRIT_MAX_FRACTION,
+  scaleSlowFraction,
+  getAuraSlowLingerMs,
   getStatusSlowFraction,
   canRefundTowerPurchase,
   usesEffectInterval,
@@ -392,10 +559,90 @@ import {
   type TowerGrant,
   type Unlock
 } from "@karayel/shared";
+// Isi, atis hizi ve nisan, ikinci tur: esya ve kart mekaniklerinin sabitleri.
+import {
+  AURA_SLOW_RIDER_MS,
+  COLD_SALVO_FIRE_RATE,
+  COLD_SALVO_TEMPERATURE,
+  CRIT_SPLASH_RADIUS_CELLS,
+  FAR_CRIT_RANGE_FRACTION,
+  HIT_SPLASH_RADIUS_CELLS,
+  KILL_COOLING_DURATION_MS,
+  LEAD_TARGETING_MAX,
+  HEAT_SHOCK_COOLDOWN_MS,
+  HEAT_SHOCK_RANGE_FRACTION,
+  HEAT_SHOCK_TEMPERATURE,
+  HEAT_SHOCK_VENT,
+  VENT_TRIGGER_TEMPERATURE,
+  RESTART_COOLDOWN_MS,
+  RESTART_FIRE_RATE,
+  TRACK_RHYTHM_MAX_STACKS,
+  VENT_COOLDOWN_MS,
+  getBrakeDamageAdd,
+  getOverclockFireRateAdd,
+  isFastEnemy,
+  towerFiresAlongFacing
+} from "@karayel/shared";
+// Atis hizi, soguma ve isi, ucuncu tur; efsanevi vurus etkileri (`legendary`).
+import {
+  BLAST_DAMAGE_SECONDS,
+  BLAST_RADIUS_CELLS,
+  CHAIN_DAMAGE_SECONDS,
+  CHAIN_JUMPS,
+  CHAIN_RANGE_CELLS,
+  CHRONO_PAYBACK_RATIO,
+  CHRONO_SCAR_MS,
+  CROWD_FIRE_RATE_MAX_ENEMIES,
+  EXECUTE_THRESHOLD,
+  FREEZE_DURATION_MS,
+  FREEZE_IMMUNITY_MS,
+  GRAVITY_DURATION_MS,
+  GRAVITY_HOLD_CELLS,
+  GRAVITY_PULL_CELLS_PER_SECOND,
+  GRAVITY_RADIUS_CELLS,
+  IDLE_COOLING_DELAY_MS,
+  LEGENDARY_CHANCE_STATS,
+  LEGENDARY_EFFECTS,
+  LEGENDARY_TOWER_TRIGGER_GAP_MS,
+  LINK_DURATION_MS,
+  LINK_RANGE_CELLS,
+  LINK_SHARE,
+  SHATTER_FRACTURE_MS,
+  SHATTER_MAX_DEPTH,
+  SHATTER_MAX_HP_RATIO,
+  SHATTER_RADIUS_CELLS,
+  WOUNDED_FIRE_RATE_HP_RATIO,
+  advanceLegendaryEngagement,
+  clampLegendaryChance,
+  createLegendaryPairState,
+  getEngageGapAllowanceMs,
+  getExecuteThreshold,
+  getLegendaryFreezeMs,
+  getShatterDamage,
+  type LegendaryEffect,
+  type LegendaryPairState,
+  type LegendaryProcMessage
+} from "@karayel/shared";
 // Ozel dusmanlar ve karsi atak (2. asamadan itibaren): tablo ve sayilar paylasilan pakette.
 import {
-  COUNTER_SURGE_CROSS_MS,
-  COUNTER_SURGE_TELEGRAPH_MS,
+  COUNTER_SURGE_KIND_CODES,
+  COUNTER_SURGE_KIND_TABLE,
+  COUNTER_SURGE_MAX_ACTIVE,
+  COUNTER_SURGE_MAX_ACTIVE_AEGIS,
+  COUNTER_SURGE_TRAVEL_CODES,
+  SURGE_BLOCK_MAX_POINTS,
+  SURGE_BLOCK_MESSAGE_INTERVAL_MS,
+  getAegisCrossMs,
+  getCounterSurgeGeometry,
+  getCounterSurgeTravelAxis,
+  getCounterSurgeKindDamageRatio,
+  getSurgeBandSpan,
+  getSurgeFrontCrossing,
+  isStructureInSurgeWidth,
+  type CounterSurgeBlockMessage,
+  type CounterSurgeKind,
+  type CounterSurgeTravel,
+  type PlannedCounterSurge,
   ENERGY_EATER_DRAIN_PER_SECOND,
   ENERGY_EATER_MIN_CONTACT_MS,
   ENERGY_EATER_SPAWN_BOTTOM_MARGIN_ROWS,
@@ -409,7 +656,6 @@ import {
   TOWER_HUNTER_ATTACK_INTERVAL_MS,
   TOWER_HUNTER_HIT_DAMAGE,
   createSpecialRandom,
-  getCounterSurgeDamageRatio,
   getSpecialEnemyDurability,
   getWaveSpecialSpawnReduction,
   planWaveSpecials,
@@ -430,18 +676,21 @@ import {
  *
  * Melis bir sure 400 ile basliyordu, digerleri 480 ile. Fark artik yok: acilis
  * kesesi karakter dengesinin ayari olmaktan cikti, herkes ayni parayla ayni
- * kararlari veriyor.
+ * kararlari veriyor. Kese 2026-12'de sahibin istegiyle 1000'den 2000'e cikti.
  */
-const PLAYER_START_GOLD = 550;
+const PLAYER_START_GOLD = 2000;
 const MAX_TEAM_HEALTH = 100;
 const MAX_TOWER_LEVEL = 10;
 /** Tek komutta gonderilebilecek en fazla dusman; yaratici mod da olsa oda kilitlenmemeli. */
 const CREATIVE_MAX_SPAWN_BURST = 40;
 const TOWER_BASE_HP = 100;
+/** Onizlemenin zirh satirini acan statlar (`sendTowerPreview`). */
+const ARMOR_PREVIEW_STATS = ["armorFlat", "highHealthArmor", "veteranArmor", "woundedArmor"] as const;
 const TOWER_BASE_ARMOR = 3;
 const TOWER_BASE_AMMO = 20;
 const TOWER_BASE_ENERGY = 100;
-const LOGISTICS_WORKER_SPEED = 82;
+// Sahibinin istegiyle yarilandi (once 82): tum iscilerin yurume hizi.
+const LOGISTICS_WORKER_SPEED = 41;
 /**
  * Iscinin "temas" mesafesi.
  *
@@ -459,6 +708,23 @@ const WORKER_CONTACT_RADIUS = 16;
  * Tamirci ayrildiginda odul de hemen bitsin.
  */
 const REPAIR_WINDOW_LINGER_MS = 400;
+/**
+ * Tamircinin yukunde "bos" sayilan parca kirintisi.
+ *
+ * Yuk, onarilan can geri bolunerek dusuluyor (`(hp - onceki) / 10`); kayan
+ * nokta bu cikarmada 1e-16 mertebesinde bir artik birakabiliyor. Artik sifirdan
+ * buyuk oldugu icin isci merkeze parca almaya donmuyor, ama yaziyor oldugu can
+ * (1e-15) duvarin canina eklenince yuvarlanip kayboluyor: isci duvarin ustunde
+ * sonsuza kadar "onariyormus gibi" bekliyordu (uretim kaydi, 2026-10-16).
+ */
+const REPAIR_CARGO_EPSILON = 1e-6;
+/**
+ * Tamircinin merkezden yola cikmak icin bekledigi en az yuk (parca; 3 parca
+ * = 30 can). Merkezde kirinti kaldiginda tamirci 0,01 parca alip birkac can
+ * icin yola cikiyordu. Hedefin ihtiyaci bundan azsa ihtiyac kadari yeter;
+ * yuk kapasitesi kucukse kapasite.
+ */
+const REPAIR_MIN_LOAD_PARTS = 3;
 /** Tamir Atesi: onarim suresince hasar. */
 const REPAIR_DAMAGE_BONUS = 0.45;
 /** Sogutmali Kaynak: onarim suresince soguma. */
@@ -537,14 +803,43 @@ const COOLANT_SLOW_DURATION_MS = 1500;
 /** Ayni kulenin iki `slow:critical` yayini arasindaki en kisa sure (duvar saati). */
 const SLOW_CRIT_BROADCAST_INTERVAL_MS = 150;
 
+/**
+ * Yavaslatma etki anahtarlari ("ayni etki" kimligi). Ayni anahtarli
+ * yavaslatmalar en guclusune iner, farkli anahtarlilar carpimla birlesir
+ * (`combineSlowKinds`). Kule kaynakli yavaslatmalarin anahtari kule
+ * taniminin kimligi (`tower:<tanim>`, bkz. `getTowerSlowKind`); kart ve
+ * esya sogugu tanimdaki `effectKey` (`card:zincirleme-buz`,
+ * `item:buz-serpintisi`).
+ */
+const FLAT_SLOW_KIND = "flat";
+const KIN_SLOW_KIND = "kin";
+const MELIS_DOUBT_SLOW_KIND = "melis:doubt";
+const ZEYNEP_COMMAND_SLOW_KIND = "zeynep:command";
+const COOLANT_SLOW_KIND = "card:sogutma-kanali";
+const TAR_SLOW_KIND = "item:ziftli-zemin";
+const DEBRIS_SLOW_KIND = "terrain:debris";
+const CRYSTAL_TRAP_SLOW_KIND = "worker:crystal-trap";
+const REPAIR_BREACH_SLOW_KIND = "worker:repair-breach";
+/** Sempati ultisinin kaynagi: kanamasinin `originSourceId`si ve yavaslatma etkisi. */
+const SYMPATHY_SOURCE_ID = "ultimate:sympathy";
+const SYMPATHY_SLOW_KIND = SYMPATHY_SOURCE_ID;
+/** Elle yazilmis tek sayilik aura carpani (etkisiz kayit): eski yol ve testler. */
+const AURA_SLOW_KIND = "aura";
+
 /** Donmus hedefe nisan alma kolayligi. */
 const FROZEN_CRIT_CHANCE = 0.3;
 
 const UCUBE_CHAIN_RADIUS = TOWER_GRID_SIZE * 3;
 /** Tek vurusta kac dusmana sekiyor. */
 const UCUBE_CHAIN_TARGETS = 2;
+/** Geri Itme'nin vurus basina geri attigi mesafe (dunya birimi, olcekten once). */
+const UCUBE_PUSHBACK_DISTANCE = 18;
+/** Genis Govde: menzil carpani (azami can da iki kat: `chooseUcubePerk`). */
+const UCUBE_HULL_RANGE_MULTIPLIER = 2;
 /** Genis arama acikken gosterilen kart sayisi. */
 const WIDE_SEARCH_CARD_COUNT = 4;
+/** Dalga elinde ucretsiz yenileme hakki (`card:reroll`). */
+export const CARD_REROLLS_PER_DRAFT = 1;
 /** Soguk zincir: menzilde yavaslatilmis dusman varken sogumaya eklenen pay. */
 const CHILL_VENT_COOLING_BONUS = 0.5;
 /**
@@ -563,6 +858,14 @@ const EMPTY_VENT_COOLING_MULTIPLIER = 3;
 const HEAT_EXCHANGE_PER_SECOND = 8;
 const FOCUS_AIM_TARGET_LOCK_MS = 1500;
 const ENEMY_TOWER_ATTACK_INTERVAL_MS = 850;
+/**
+ * Takilma bekcisi: yurumesi gereken bir kara dusmani bu kadar oyun saniyesi
+ * boyunca `ENEMY_STALL_DISTANCE_CELLS` hucreden fazla ilerlemezse gezinmesi
+ * sifirlanir. Donma, sersemleme, korku, yapiya saldiri ve Metal Kalkan
+ * bekleyisi sayilmaz (sure o sirada durur).
+ */
+export const ENEMY_STALL_RESET_SECONDS = 6;
+export const ENEMY_STALL_DISTANCE_CELLS = 0.35;
 /**
  * Menzilli dusman vurusunun izi.
  *
@@ -591,6 +894,31 @@ const TOWER_INSIGHT_PHASE_STEP_MS = 67;
 const WORKER_NEIGHBOR_COL_STEPS = [0, -1, 1, 0] as const;
 const WORKER_NEIGHBOR_ROW_STEPS = [1, 0, 0, -1] as const;
 /**
+ * Haritadaki dugumler, tele ciktiklari gruplarla (sira `getMapResourceNodes`
+ * sirasi). Sayi harita olcegiyle buyuyor: olcek basina bir takim.
+ */
+type ResourceNodeGroups = {
+  all: readonly MapResourceNodeDefinition[];
+  crystals: readonly MapResourceNodeDefinition[];
+  materials: readonly MapResourceNodeDefinition[];
+  ammoSources: readonly MapResourceNodeDefinition[];
+};
+const RESOURCE_NODE_GROUPS = new Map<number, ResourceNodeGroups>();
+function getResourceNodeGroups(mapScale: number): ResourceNodeGroups {
+  const cached = RESOURCE_NODE_GROUPS.get(mapScale);
+  if (cached) return cached;
+  const all = getMapResourceNodes(mapScale);
+  const materials = all.filter((node) => node.kind !== "energy");
+  const groups = {
+    all,
+    crystals: all.filter((node) => node.kind === "energy"),
+    materials,
+    ammoSources: materials.filter((node) => node.id.startsWith("ammo-source-"))
+  };
+  RESOURCE_NODE_GROUPS.set(mapScale, groups);
+  return groups;
+}
+/**
  * Onbellekten donen, dondurulmus modifier listesi. Tipi de salt okunur:
  * cagiran yerinde degistirmeye kalkarsa derleyici durduruyor (dondurulmus
  * diziye `push` calisma aninda sessizce ya da hatayla duserdi).
@@ -598,6 +926,10 @@ const WORKER_NEIGHBOR_ROW_STEPS = [1, 0, 0, -1] as const;
 type FrozenRunModifiers = readonly Modifier[];
 /** Sahipsiz kulenin oyuncu modifierlari: her cagrida yeni bos dizi kurulmasin. */
 const EMPTY_RUN_MODIFIERS: FrozenRunModifiers = Object.freeze([]);
+/** Arsivsiz sahada kulenin arsiv etkileri (`getZeynepPalaceEffectsFor`): hepsi sifir, tek paylasilan nesne. */
+const NO_ZEYNEP_PALACE_EFFECTS: Readonly<ReturnType<typeof getZeynepPalaceEffects>> = Object.freeze(getZeynepPalaceEffects(0));
+/** Kulelere isleyen aurasi olmayan sahada kulenin aura carpanlari (`getTowerAuraModifiers`): bos. */
+const NO_TOWER_AURA_MODIFIERS: Readonly<ReturnType<typeof evaluateTowerAuras>> = Object.freeze({});
 
 /** Iki modifier listesi ayni nesneleri ayni sirada mi tutuyor (kopyasiz, tahsissiz). */
 function sameModifierElements(cached: readonly Modifier[], current: readonly Modifier[]) {
@@ -607,6 +939,46 @@ function sameModifierElements(cached: readonly Modifier[], current: readonly Mod
   }
   return true;
 }
+
+/** `isTowerCoolingNoop`in pay siniri: bunun altindaki sonlu paylarin toplami ve carpimi tasamaz. */
+const MODIFIER_ADD_BOUND = 1e9;
+
+/** Listedeki her pay sonlu ve `MODIFIER_ADD_BOUND` icinde mi (katalog paylari hep oyle). */
+function areModifierAddsBounded(modifiers: readonly Modifier[]) {
+  for (let index = 0; index < modifiers.length; index += 1) {
+    const modifier = modifiers[index];
+    if (!modifier || !(Math.abs(modifier.add) <= MODIFIER_ADD_BOUND)) return false;
+  }
+  return true;
+}
+
+/**
+ * Yerlesim imzasi ve ondan turetilen sonuclar (`MatchRoom.layoutMemo`).
+ *
+ * Imza, uc sorgunun (`isStructureIsolated`, `collectZeynepSynthesisGroup`,
+ * `resolveZeynepFormations` ve dizilim metni) okudugu her seyin kopyasi:
+ * kulelerin `this.towers` giris sirasiyla kendileri, id, x, y, tanim (nesne
+ * kimligi; tanimlar katalog nesneleri, hicbir yer yazmiyor), karakter,
+ * seviye ve haritanin `worldToGrid`/`getMapGridSize`in okudugu olcusu
+ * (scale, cols, rows). Imza tutuyorsa her sorgu ayni girdiyle calisir, yani
+ * hafizadaki sonuc bastan hesaplanacak olanla birebir ayni (sira dahil).
+ */
+type LayoutMemo = {
+  towers: TowerModel[];
+  ids: string[];
+  xs: number[];
+  ys: number[];
+  definitions: TowerDefinition[];
+  characterIds: string[];
+  levels: number[];
+  mapScale: unknown;
+  mapCols: number;
+  mapRows: number;
+  isolated: Map<TowerModel, boolean>;
+  synthesisGroups: Map<TowerModel, TowerModel[]>;
+  /** `refreshZeynepFormations`in yazdiklari; grup sirasi ve uye sirasi korunuyor. */
+  formations?: Array<{ members: TowerModel[]; size: number; level: number; reason: string }>;
+};
 
 /**
  * Tel deltasinin alan karsilastirmasi: `JSON.stringify(a) === JSON.stringify(b)`
@@ -647,23 +1019,10 @@ const TOWER_DEFINITIONS_BY_ID = new Map(
   Object.values(towerCatalog).flat().map((definition) => [definition.id, definition])
 );
 /**
- * Snapshot araligi: 15 kare/sn.
- *
- * 33 ms (30 Hz) idi. Istemci zaten yarim saniyelik bir oynatma tamponu tutuyor
- * ve iki snapshot arasini aradegerliyor, yani 30 Hz'in verdigi fazladan
- * puruzsuzlugu kimse gormuyordu -- karsiliginda her istemciye giden bant bir
- * kat buyuktu.
- *
- * Deger **60**, 66,67 degil. Aralik tik sinirlarinda kontrol ediliyor ve
- * sunucu 60 Hz kosuyor, yani gercek hiz her zaman bir tik katina yuvarlaniyor:
- * 50 ms uc tike (20 kare/sn), 60 ms dort tike (15 kare/sn), 66,67 ms ise bes
- * tike duserek 12 kare/sn veriyor. Istenen sayiyi yazmak istenen sayiyi
- * vermiyor; kat secmek gerekiyor.
- *
- * Bu, zayif baglantidaki oyuncu icin dogrudan kazanc: gonderilen her bayt onun
- * kuyruguna giriyor ve kuyruktaki her bayt kendi girdisinin gecikmesi demek.
+ * Snapshot araligi (15 kare/sn, neden 60: paylasilan pakette): istemcinin yon
+ * esigi ayni sayidan, testler buradan okuyor.
  */
-export const SNAPSHOT_SEND_INTERVAL_MS = 60;
+export { SNAPSHOT_SEND_INTERVAL_MS };
 /**
  * Bir istemcinin cikis kuyrugu bu kadari asarsa ona snapshot gonderilmez.
  *
@@ -755,6 +1114,21 @@ const EXPECTED_ROOM_REJECTIONS = new Set<string>([SERVER_TEXT["room.full"], SERV
 function serverTextMessage(key: ServerTextKey) {
   return { message: SERVER_TEXT[key], key };
 }
+/**
+ * `inventory:equip-rejected` yuku. Uyumsuz kulede esyanin istedigi kule
+ * yetenegi (`need`) ve anahtarli sunucu metni (`equip.incompatible.<ihtiyac>`)
+ * de gidiyor; istemci kisa sebebi kendi dilinde yaziyor.
+ */
+function getEquipRejectedPayload(itemId: string, towerId: string, check: { reason: EquipShopItemFailure; need?: ShopItemNeed }) {
+  const key = check.need ? `equip.incompatible.${check.need}` as ServerTextKey : undefined;
+  return {
+    itemId,
+    towerId,
+    reason: check.reason,
+    ...(check.need ? { need: check.need } : {}),
+    ...(key && SERVER_TEXT[key] ? { key, message: SERVER_TEXT[key] } : {})
+  };
+}
 /** Ayni yerden gelen hata gunlugu en fazla bu siklikta yaziliyor. */
 const ROOM_ERROR_LOG_INTERVAL_MS = 10_000;
 const PERF_SEND_INTERVAL_MS = 1000;
@@ -765,17 +1139,19 @@ const SNAPSHOT_SIZE_SAMPLE_INTERVAL_MS = 1000;
  * dolunca kalkiyor; hicbir kulenin vurusu onu tuketmiyor.
  */
 const TRACKING_MARK_DURATION_MS = 6500;
-const DEBUG_LASER_OVERDRIVE_DURATION_MS = 2000;
-/**
- * 10. seviyenin asiri yuklemesi: iki kiris ortadaki dusmandan sola ve saga
- * supuruyor. Surenin en fazla yarisi ileri gitmeye, kalani ortaya donmeye.
- */
-const DEBUG_LASER_TWIN_OVERDRIVE_DURATION_MS = 3000;
-/** Supuren kirisin ileri giderken donus hizi; zincir ve 10. seviyenin kirisleri ayni. */
-const DEBUG_LASER_MAX_SWEEP_RADIANS_PER_SECOND = degreesToRadians(30);
+/** Termal Funye (`status:burn`): saniyede azami canin bu payi, bu kadar sure. */
+const THERMAL_FUSE_BURN_RATIO = 0.015;
+const THERMAL_FUSE_BURN_MS = 4000;
 const DEBUG_LASER_OVERDRIVE_BEAM_RADIUS = 12;
-/** Asiri yukleme bittikten sonra kapanis vurusunun yapilabildigi en gec an. */
-const DEBUG_LASER_CLOSING_PASS_WINDOW_MS = 250;
+/** Tam tur: asiri yukleme kirisi basladigi yone donuyor. */
+const DEBUG_LASER_OVERDRIVE_TURN_RADIANS = Math.PI * 2;
+/**
+ * Asiri yukleme kirisi iki cizim arasinda bundan uzun sure cizilmediyse
+ * (gercek ms) sonmus sayiliyor: kule o arada ates edemedi ya da dongude hic
+ * calismadi (askida, uykuda, duraklatilmis). Karanlikta donulen yay vurulmuyor.
+ * Dongu 60 Hz; esik on iki tik, yani siradan bir takilma kirisi sondurmuyor.
+ */
+const DEBUG_LASER_SWEEP_DARK_GAP_MS = 200;
 const DEBUG_LASER_HEAT_WINDOW_MS = 20000;
 const DEBUG_LASER_HEAT_LIMIT_MS = 10000;
 const DEBUG_LASER_OVERHEAT_MS = 5000;
@@ -798,6 +1174,18 @@ const DEBUG_LASER_TIER_COLORS: Record<number, { beam: number; overdrive: number 
 const TOWER_DPS_WINDOW_MS = 5000;
 const UCUBE_STACK_INTERVAL_REDUCTION = (1 - 300 / 940) / 15;
 const ATAKAN_ULTIMATE_EXHAUSTION_MS = 3000;
+/**
+ * AttackLord ultisinde ardisik drone'larin cikis araligi (oyun ms).
+ *
+ * Drone'lar ayni anda cikinca ust uste biniyor ve tek drone gibi
+ * gorunuyordu. Ilki atis aninda, gerisi kule sirasiyla bu arayla cikiyor.
+ * Drone omru gibi oyun suresi (`updateDrones` sayiyor): duvar saatinde 75 ms,
+ * yani 60 ms'lik snapshot araligindan (60 Hz tick'te ~67 ms) uzun -- her
+ * karede en fazla bir yeni drone beliriyor.
+ */
+export const ATAKAN_ULTIMATE_DRONE_LAUNCH_GAP_MS = 60;
+/** AttackLord saldiri drone'unun hasar kaynagi (tamir drone'u hasar vermiyor). */
+const ATAKAN_ULTIMATE_DRONE_SOURCE_ID = "warrior-ultimate-drone";
 const ATAKAN_DRONE_REPAIR_AMOUNT = 3;
 const ATAKAN_DRONE_ATTACK_SPEED = 180;
 const ATAKAN_DRONE_REPAIR_SPEED = 150;
@@ -1001,12 +1389,19 @@ type JoinOptions = {
   mapData?: EditableMapData;
   autoStart?: boolean;
   creative?: boolean;
+  /** Ogretici asamasi; yalnizca `autoStart` ile (tek kisilik oda) gecerli. */
+  tutorial?: boolean;
   stage?: number;
   /**
    * Istemcinin anladigi tel surumu (`WIRE_DELTA_PROTOCOL`). Yoksa eski
    * istemci: oyuncu ve isci kayitlarini her karede tam bekliyor.
    */
   wireDelta?: number;
+  /**
+   * Istemcinin anladigi us surumu (`BASE_PROTOCOL`). Yoksa eski istemci:
+   * ussunu kuramiyor, sunucu mac baslarken onun yerine kuruyor.
+   */
+  bases?: number;
   /**
    * Solo odanin sahip sirri: kurulumda istemcinin urettigi rastgele metin.
    * Pencereden sonra kimlikle geri donus bunu gostermek zorunda.
@@ -1033,6 +1428,9 @@ type UseSkillMessage = {
   slot?: number;
   x?: number;
   y?: number;
+  /** Metal Kalkan'in ucu (dunya koordinati); baslangici `x`/`y`. */
+  x2?: number;
+  y2?: number;
   towerId?: string;
   /** Execute'un hedefi: istemcinin dokundugu dusmanin kimligi. */
   enemyId?: string;
@@ -1043,6 +1441,81 @@ type UseUltimateMessage = {
   mode?: "attack" | "repair";
   /** Zeynep ultisinin patlayacagi sutun. */
   column?: number;
+  /** Zeynep: dokunusun dunya y'si; beden sutunun o hizasina ucuyor. */
+  y?: number;
+};
+
+/**
+ * Duvar cizgisinin ayrilmis tek parcasi (merkez ve ayrilan bedel). "Tumunu
+ * Onar" rotasinin duraklari da bu bicimde: `towerId` onarilacak yapi,
+ * `standoffCells` o yapinin boyuna gore durus mesafesi.
+ */
+type OperatorBodyWallSegment = { x: number; y: number; cost: number; towerId?: string; standoffCells?: number; gate?: boolean };
+
+/**
+ * Bedenin kuyrugundaki is. `x`/`y` isin yeri (kare, yapi, dusman, sutun);
+ * beden onun `standoffCells` kadar yaninda duruyor. `reservedGold` komut
+ * aninda ayrilan ve henuz harcanmamis altin; varista ya da iadede geri konuyor.
+ */
+type OperatorBodyTask = {
+  kind: OperatorBodyTaskKind;
+  x: number;
+  y: number;
+  standoffCells: number;
+  standX?: number;
+  standY?: number;
+  /** Duruş noktasinin ait oldugu duvar parcasi. */
+  standIndex?: number;
+  reservedGold: number;
+  /** Varista isleyiciye aynen giden mesaj. */
+  message: Record<string, unknown>;
+  tutorial?: TutorialActionId;
+  creative?: boolean;
+  /** Kule kontenjani tutan kurulum. */
+  slot?: boolean;
+  segments?: OperatorBodyWallSegment[];
+  segmentIndex?: number;
+  wallStats?: { requested: number; placed: number; skippedZone: number; skippedBlocked: number; skippedGold: number };
+  /** Bu isle kurulan duvar parcalari (kapi kurulamazsa en yakini kapi olur). */
+  wallPlaced?: Array<{ x: number; y: number }>;
+  /** Varista kurulamayan kapi parcasi. */
+  wallGateLost?: { x: number; y: number };
+  /** "Tumunu Onar": rotada simdiye kadar onarilanlar (ozet tek toast). */
+  repairStats?: { count: number; cost: number; towerIds: string[] };
+  towerIdsBefore?: Set<string>;
+  towerId?: string;
+  skillSlot?: number;
+  enemyId?: string;
+  /** Ulti bulundugu yerde atiliyor (AttackLord). */
+  inPlace?: boolean;
+  /**
+   * Komutun verildigi kurulum arasi: kurulumda verilen ve dalga basladiktan
+   * sonra varan yapi da o kurulumun yapisi sayiliyor (iade kurali).
+   */
+  setupSession?: number;
+};
+
+type OperatorBodyModel = {
+  ownerId: string;
+  characterId: CharacterId;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  state: OperatorBodyState;
+  tasks: OperatorBodyTask[];
+  /** Is pozunun bitisi (duvar saati); o ana kadar sonraki goreve gecilmiyor. */
+  workUntil: number;
+  workX?: number;
+  workY?: number;
+  /** Son hasar ani (duvar saati); onarim gecikmesi buradan. */
+  lastDamageAt: number;
+  restX?: number;
+  restY?: number;
+  restAnchorX?: number;
+  restAnchorY?: number;
+  restCheckAt: number;
+  dead: boolean;
 };
 
 /**
@@ -1065,10 +1538,45 @@ type UltimateReport = {
   heal?: number;
   /** Atakan: bu atisin henuz dusmeyen drone'lari; hepsi bitince rapor gidiyor. */
   droneIds?: Set<string>;
+  /**
+   * Atakan: bu atisin sirasi gelmemis drone'lari (`pendingAtakanDrones`).
+   * Karne bunlar da cikip (ya da atlanip) dusmeden gitmiyor.
+   */
+  pendingDrones?: number;
   /** Sureli ulti (Kabus, Sempati): bu andan sonra rapor gidiyor. */
   until?: number;
   /** Sempati: baga takilip kanayan dusmanlar; olumler bunlardan sayiliyor. */
   markedIds?: Set<string>;
+};
+
+/**
+ * AttackLord ultisinin sirasi gelmemis drone'u.
+ *
+ * Kule kimligi tutuluyor, kule degil: sirasini beklerken satilan kulenin
+ * drone'u cikmiyor. Hasar atistaki ulti gucuyle; hedef ve cikis noktasi
+ * (beden ya da kule) cikis aninda seciliyor.
+ */
+type PendingAtakanDrone = {
+  towerId: string;
+  repairNexus: boolean;
+  damage: number;
+  /** Cikisa kalan oyun suresi (ms); drone omru gibi `updateDrones` sayiyor. */
+  delayMs: number;
+  report: UltimateReport;
+};
+
+/**
+ * Dusmandaki durum kaydi: paylasilan kayit ve onu son uygulayan kulesiz
+ * etkinin kaynagi.
+ */
+type EnemyStatusState = StatusEffectRuntimeState & {
+  /**
+   * Durumu son uygulayan kulesiz etki (Sempati kanamasi: `ultimate:sympathy`).
+   * Kule uygulamasi yazmiyor. `applyTowerStatusEffect` her uygulamada yeni
+   * kayit kurdugu icin sonraki uygulama alani dusuruyor: tikin gucu ve
+   * kaynagi son uygulayaninki (butun kanamalar `refresh`).
+   */
+  originSourceId?: string;
 };
 
 type KillStreakLock = {
@@ -1105,15 +1613,32 @@ type EnemyModel = {
   shield: number;
   maxShield: number;
   movementKind: MovementKind;
+  /**
+   * Gorunen govde (`EnemyBody`): istemcinin cizdigi dokunun dis bukey
+   * cokgeni, cizilen boyu ve yonu, kendi konum kopyasiyla. Dusman basina tek
+   * nesne, dogumda (iki dogum yeri: `spawnEnemy`, Oluler Bagi'nin nisancisi);
+   * olcusu ruh cekici buyudugunde ayni nesneye yeniden yaziliyor. Butun vurus
+   * hesaplari bunu okuyor, kaydin kendisini degil: kayit mac icinde onlarca
+   * bicim aliyor (sonradan eklenen alanlar), govde nesnesi hep ayni bicimde.
+   * Konumu izgara her tik kurulurken (yonuyle birlikte) ve dusman tik icinde
+   * yer degistirdiginde (`syncEnemyBody`) kaydin konumundan yaziliyor.
+   * Elle kurulan (test) dusmanda ilk izgarada kuruluyor.
+   */
+  body: EnemyBody;
   damageResistances: Partial<Record<DamageType, number>>;
   hitTypeResistances: Partial<Record<HitType, number>>;
   statusResistances: Partial<Record<StatusEffectId, number>>;
-  statusEffects: Partial<Record<TowerStatusEffectType, StatusEffectRuntimeState>>;
+  statusEffects: Partial<Record<TowerStatusEffectType, EnemyStatusState>>;
   statusTickAt: Partial<Record<TowerStatusEffectType, number>>;
   stackStates: Record<string, TowerStackRuntimeState>;
   abilities: string[];
   speed: number;
   reward: number;
+  /**
+   * Oldurme deneyiminin carpani: dalga paterninin odul butcesi
+   * (`WavePatternPlan.expScale`). Yoksa 1.
+   */
+  expScale?: number;
   attack: number;
   /** Sifirsa yalnizca bitisigine vurur. Dunya olceginde. */
   attackRange: number;
@@ -1130,6 +1655,31 @@ type EnemyModel = {
   navigator?: BlindNavigatorState;
   /** Bu hucre icin verilmis karar; hucre degisene kadar tekrarlanir. */
   navigatorStep?: { fromCol: number; fromRow: number; toCol: number; toRow: number };
+  /**
+   * Zorla yeniden yonlendirmede secilen el. Bir sonraki ilk temasta zar
+   * yerine bu kullaniliyor (bkz. `forceEnemyReroute`); oda zarina dokunmuyor.
+   */
+  navigatorHandHint?: BlindHand;
+  /**
+   * Yuruyulen us (sahibinin oturum kimligi). Dogumda en yakin ayakta us;
+   * o us duserse ayakta kalan en yakinina donuyor. Us yokken (eski kural)
+   * bos: dusman alt satira yuruyor.
+   */
+  targetBaseOwnerId?: string;
+  /**
+   * Takilma bekcisi: dusmanin son anlamli konumu ve o konumdan beri
+   * kimildamadan gecen oyun saniyesi (bkz. `watchEnemyStall`).
+   */
+  stallAnchorX?: number;
+  stallAnchorY?: number;
+  stallSeconds?: number;
+  /**
+   * Metal Kalkan bu dusmanin bir adimini kesti. Kalkan kalkinca gezinme
+   * hafizasi sifirlaniyor: kalkani dolasirken tutulan "duvar" artik yok.
+   */
+  shieldTouched?: boolean;
+  /** Kirma kilidi kalkan dururken alindi; kalkan kalkinca kilit dusuyor. */
+  shieldBreachLock?: boolean;
   pathDistance: number;
   /**
    * Herhangi bir yavaslatmanin bittigi en gec an ("yavaslamis mi" sorusu).
@@ -1137,15 +1687,23 @@ type EnemyModel = {
    */
   slowUntil: number;
   /**
-   * Aktif yavaslatmalarin hiz tabanlari; dusmanin hizi en gucluleri.
+   * Aktif yavaslatmalarin hiz tabanlari, her biri bir etki turune (`kind`)
+   * bagli. Ayni etkinin kayitlarindan en guclusu, farkli etkiler carpimla
+   * birlesiyor (bkz. `combineSlowKinds`).
    *
    * Tek bir sayi yetmiyordu: yavaslatmanin gucu artik kaynaktan kaynaga
    * degisiyor (Izolasyon seviyeyle %10 -> %50, kritik 1,5 kat) ve her
-   * birinin suresi ayri. Anahtar kaynak + guc, yani ayni kulenin yenilenen
-   * vurusu kendi kaydini tazeliyor; kritik vurus ayri kayit, bir sonraki
-   * kritiksiz vurus onu silmiyor -- kendi suresi bitene kadar en guclu o.
+   * birinin suresi ayri. Kayit anahtari etki + kaynak + guc, yani ayni
+   * kulenin yenilenen vurusu kendi kaydini tazeliyor; kritik vurus ayri
+   * kayit, bir sonraki kritiksiz vurus onu silmiyor -- kendi suresi bitene
+   * kadar etkisinin en guclusu o.
+   *
+   * Etki anahtari: kule yavaslatmasi kule taniminin kimligi
+   * (`tower:warrior-3`; iki Izolasyon ayni etki, Izolasyon + Agir Zincir iki
+   * etki), Kin `kin`, Melis'in suphesi `melis:doubt`, kulesiz kaynaklar
+   * kendi adlariyla (`worker:slowShots`, `ultimate:healer`, `skill`, ...).
    */
-  slowSpeedFloors?: Record<string, { speedMultiplier: number; expiresAt: number; ownerId?: string }>;
+  slowSpeedFloors?: Record<string, { speedMultiplier: number; expiresAt: number; kind: string; ownerId?: string }>;
   /**
    * Bu dusmanin yeniden donabilecegi an.
    *
@@ -1167,9 +1725,25 @@ type EnemyModel = {
    * (`resolveEnemyKillAssists`). Yalnizca taninma; yavaslatmayi etkilemiyor.
    */
   coolantSlowOwnerId?: string;
+  /** Bu tikin aura yavaslatmalarinin birlesik carpani (etki basina en guclu, etkiler arasi carpim). */
   auraSlowMultiplier: number;
+  /** Bu tikin aura yavaslatmalari etki basina; her tik `resetAuraSlows` siliyor. */
+  auraSlowKinds?: Record<string, number>;
   /** Hareket hesabinin son tikte yazdigi yavaslatma carpani (hizlanma ve durdurma haric); Soguk Av Kaydi okuyor. */
   movementSlowMultiplier?: number;
+  /**
+   * Bu tikin yuruyus hizi (dunya birimi / oyun saniyesi). Oncul nisan
+   * (`leadTargeting`) hedefin ucus suresi boyunca nereye gidecegini buradan
+   * okuyor; yurumeyen (donmus, durmus, ozel dal) dusmanda sifir.
+   */
+  moveVx?: number;
+  moveVy?: number;
+  /**
+   * Kriyojen Hat (`slowVulnerability`): o kulenin yavaslattigi dusman bu ana
+   * kadar herkesten `slowVulnerableAdd` kadar fazla hasar aliyor (duvar saati).
+   */
+  slowVulnerableUntil?: number;
+  slowVulnerableAdd?: number;
   trackingSourceTowerId?: string;
   fearUntil: number;
   armorBrokenUntil: number;
@@ -1195,6 +1769,12 @@ type EnemyModel = {
   melisUndeadUntil: number;
   melisUndeadAttackCooldownMs: number;
   melisUndeadSourceTowerId: string;
+  /**
+   * Us duzeninde dirilen nisancinin yolu: sahibinin ussunun dibinden en yakin
+   * acik kenara (geriye yuruyor, `pathDistance` 0'da kenarda kayboluyor).
+   * Eski kuralda yok: nexustan dogum noktasina `activePaths` boyunca.
+   */
+  melisUndeadPath?: RuntimePath;
   melisUnderworldVulnerableUntil: number;
   melisUnderworldDamageTakenMultiplier: number;
   activeMarkId: string;
@@ -1217,6 +1797,114 @@ type EnemyModel = {
    * deneyim, sizinti ve oldurme birimi yerine gectigi dogumlar kadar.
    */
   special?: SpecialEnemyState;
+  /** Golem Taslasma yigini (`GOLEM_PETRIFY`): her dogrudan vurus +1 zirh. Yalnizca golemde. */
+  golemStacks?: number;
+  /** Irk ozelligi ve zamanlayicilari (`races/race-mechanics`); ozelliksiz dusmanda yok. */
+  raceTrait?: RaceTraitState;
+  /**
+   * Hedeflenemez ve hasar almaz: yer altinda (kazici) ya da fazda. Irk
+   * tikinde yaziliyor; hedef secimi ve `damageEnemy` tek alan okuyor.
+   */
+  untargetable?: boolean;
+  /** Efsanevi vurus etkilerinin dusmandaki izi; hic etkilenmemis dusmanda yok. */
+  legendary?: EnemyLegendaryState;
+};
+
+/**
+ * Efsanevi vurus etkilerinin dusman uzerindeki durumu (`legendary` modulu).
+ * Butun anlar duvar saati (ms). Kayit dusmanla birlikte siliniyor: kule
+ * basina temas saatleri (`pairs`) ayrica temizlenmek zorunda degil. Sureli
+ * etkiler (iz, bag, cekim) odanin `legendaryTimedEnemyIds` kumesinden de
+ * izleniyor ki her tik butun dusmanlar taranmasin.
+ */
+type EnemyLegendaryState = {
+  /** Kule kimligi -> temas saati ve kurulu haklar. */
+  pairs?: Map<string, LegendaryPairState>;
+  /** Dondurmanin bu dusmani yeniden donduramayacagi son an. */
+  freezeImmuneUntil?: number;
+  /** Catlak: bu ana kadar olurse parcalaniyor. */
+  fractureUntil?: number;
+  fractureTowerId?: string;
+  fractureOwnerId?: string;
+  /** Kronal iz: bitis ani, biriken hasar ve izin sahibi. */
+  chronoUntil?: number;
+  chronoStored?: number;
+  chronoTowerId?: string;
+  chronoOwnerId?: string;
+  /** Hasar bagi: bitis ani ve ortak dusman. */
+  linkUntil?: number;
+  linkPartnerId?: string;
+  linkTowerId?: string;
+  linkOwnerId?: string;
+  /** Kutle cekim capasi: bitis ani. */
+  gravityUntil?: number;
+  gravityTowerId?: string;
+  /** Capa bu dusmani son cektigi andan kisa bir sure sonrasi (takilma bekcisi icin). */
+  pulledUntil?: number;
+};
+
+/** Efsanevi etkinin hasarina tasinan vurus bilgisi. */
+type LegendaryHitContext = { sourceOwnerId: string; damageType: DamageType; hitType?: HitType };
+
+/**
+ * Irk ozelliginin durumu. Butun anlar duvar saati (ms); sureler oyun
+ * suresinden `scaleGameDuration` ile. `random` dusmanin kendi zari: oda
+ * zarina dokunmuyor.
+ */
+type RaceTraitState = {
+  trait: RaceTrait;
+  random: () => number;
+  spawnedAt: number;
+  /** Kalkan atici: bir sonraki atis ve yakin kule aramasi. */
+  nextThrowAt: number;
+  nextThrowCheckAt: number;
+  /** Kazici: 0 bekliyor, 1 yer altinda, 2 bitti. */
+  burrowPhase: 0 | 1 | 2;
+  digAt: number;
+  emergeAt: number;
+  fromX: number;
+  fromY: number;
+  emergeCol: number;
+  emergeRow: number;
+  /** Ruh cekici: yigin ve taban degerler. */
+  stacks: number;
+  baseMaxHp: number;
+  baseSpeed: number;
+  /** Faz: bir sonraki fazin basi ve suren fazin sonu. */
+  phaseAt: number;
+  phaseUntil: number;
+  /** Katlanma: sicrama ani ve uyari evresindeki hedef. */
+  foldAt: number;
+  foldCol: number;
+  foldRow: number;
+  foldPending: boolean;
+};
+
+/** Dusman kaydinin irk alanlari (`EnemySnapshot` ile ayni kisa anahtarlar). */
+type RaceTraitWire = { rt?: number; ga?: number; bu?: [number, number, number]; ds?: number; ph?: true; fj?: [number, number, number] };
+/** Irk alani olmayan dusmanin ortak bos kaydi (yayilinca hicbir anahtar yazmiyor). */
+const NO_RACE_TRAIT_WIRE: RaceTraitWire = Object.freeze({});
+
+/** Meka kalkani: ucup iniyor, 3 sn kuleleri kesiyor. Yikilmaz, dusmani durdurmaz. */
+type MekaShieldModel = {
+  id: number;
+  ownerEnemyId: string;
+  ox: number;
+  oy: number;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  landAt: number;
+  expiresAt: number;
+  /**
+   * Cizilen levha (`createPlateBody`): ucan mermi govdesiyle buna degince
+   * duruyor. Ilk sorguda kuruluyor (`getMekaShieldPlate`); `null` cizilmeyen
+   * (boyu sifir) kalkan.
+   */
+  plate?: EnemyBody | null;
+  /** Iki uctaki cizilen kertik (`getMekaShieldTickHalf`), levhayla birlikte kuruluyor. */
+  ends?: PlateParts;
 };
 
 type SpecialSpawnOptions = {
@@ -1233,11 +1921,44 @@ type SpecialSpawnOptions = {
 /** Ozel dusman yol karari; `findEnemyRoute`un donusuyle ayni sekil, arti emme. */
 type SpecialEnemyRoute = {
   cells: Array<{ col: number; row: number }>;
-  reachedBottom: false;
+  reachedGoal: false;
   targetTower: TowerModel | undefined;
   exitPoint: undefined;
   /** Enerji yiyici hedefine vardi: bunu emiyor. */
   drainTower?: TowerModel;
+  /** Ozel dusman kendi yol alanindayken usse varmiyor (varinca normal yola dusuyor). */
+  reachedBase?: undefined;
+};
+
+/**
+ * Oyuncunun ussu (`base/`). Konum sol ust kare; can ussun kendi cani.
+ * Dusen us yerinde kalinti olarak kaliyor: ustune yapi kurulmuyor, dusman
+ * artik ona gitmiyor.
+ */
+type PlayerBaseModel = BaseFootprint & {
+  ownerId: string;
+  hp: number;
+  maxHp: number;
+  destroyed: boolean;
+  /** Sunucu kurdu (eski istemci ya da kurmadan hazir diyen oyuncu). */
+  auto?: boolean;
+  /** Yon bulucunun hedefi: ussun dikdortgeni. Konum degisince yeniden. */
+  goal: BlindGoal;
+};
+
+/** Can havuzu: us duzeninde oyuncunun ussu, eski kuralda takimin tek cani. */
+type HealthPool = { hp: number; maxHp: number };
+
+/** Dusmanin bu tick'teki yol karari (`findEnemyRoute`). */
+type EnemyRoute = {
+  cells: Array<{ col: number; row: number }>;
+  /** Hedefe vardi: sizinti (us duzeninde `reachedBase`e, eski kuralda takima). */
+  reachedGoal: boolean;
+  targetTower: TowerModel | undefined;
+  /** Hucre adimi yerine yurunecek nokta (cikis, ussun ortasi, ucanin hedefi). */
+  exitPoint?: { x: number; y: number };
+  /** Girilen ayakta us (us duzeni). */
+  reachedBase?: PlayerBaseModel;
 };
 
 const SPECIAL_ROUTE_COL_STEPS = [0, -1, 1, 0] as const;
@@ -1307,6 +2028,7 @@ class SpecialRouteHeap {
 
 type SpecialEnemyState = {
   detonated?: boolean;
+  harvest?: { home: { x: number; y: number }; nodeId?: string; cargo: Record<string, number>; total: number; returning: boolean };
   kind: SpecialEnemyKind;
   budget?: { replaced: number; gold: number; exp: number; leakDamage: number; reputation: number };
   /** Enerji yiyici: su anda emilen bina; yalnizca emerken. */
@@ -1332,10 +2054,18 @@ type SpecialRouteField = {
   target: Uint8Array;
 };
 
-/** Karsi atak: ust kenardan inen, gectigi yapilari bir kez vuran serit. */
+/**
+ * Karsi atak: ustten, yandan ya da caprazdan gecen serit. Hasarli cesitler
+ * gectigi yapilari bir kez vuruyor; siper (`aegis`) vurmuyor, kulelerin
+ * atislarini on cizgisinde durduruyor (`isLineBlockedByAegis`).
+ */
 type CounterSurgeModel = {
   id: number;
+  kind: CounterSurgeKind;
+  travel: CounterSurgeTravel;
+  /** Serit indeksi: ustten gelende sol sutun, yandan gelende ust satir; caprazda 0. */
   col: number;
+  /** Genislik, hucre (yola dik). */
   width: number;
   /** Uyarinin basladigi ve seridin kalktigi an (duvar saati). */
   createdAt: number;
@@ -1344,11 +2074,71 @@ type CounterSurgeModel = {
   crossMs: number;
   /**
    * Yapinin azami canina gore hasar payi: seridin **basladigi** dalganin
-   * orani (`getCounterSurgeDamageRatio`). Serit bir sonraki dalgaya sarksa
-   * da bu pay degismiyor.
+   * orani x cesit carpani (`getCounterSurgeKindDamageRatio`); siperde 0.
+   * Serit bir sonraki dalgaya sarksa da bu pay degismiyor.
    */
   damageRatio: number;
   hitIds: Set<string>;
+  /**
+   * Metal Kalkan'in yuttugu parcalar: seridin genislik ekseninde (asagi inen
+   * seritte x) aralik ve on kenarin kesildigi ilerleme. Kalici: kalkan
+   * kalksa da o parca bu serit icin durmus kaliyor.
+   */
+  absorbed: SurgeAbsorbedInterval[];
+  /** On kenarin bir onceki tikteki ilerlemesi; kalkanin coktan gecilmis kismi sayilmasin diye. */
+  lastProgress: number;
+  /** Seridin dunya geometrisi; kalkista bir kez kuruluyor (harita degisirse serit kalkiyor). */
+  band: SurgeBandGeometry;
+  /** On cizginin bu ve onceki tikteki yolu (dunya birimi): siperin atis kapisi okuyor. */
+  frontAlong: number;
+  previousFrontAlong: number;
+  /** Siperin cizilen on levhasi (`getAegisPlate`): ilk sorguda kuruluyor; `null` cizilmeyen. */
+  plate?: EnemyBody | null;
+  /** Iki uctaki cizilen direk (`getAegisPostOutline`), levhayla birlikte kuruluyor ve ilerliyor. */
+  posts?: PlateParts;
+};
+
+/**
+ * Engelin uc parcasi (meka kalkaninin kertigi, siperin diregi): govdesi ve
+ * engelin cizgisinden normal yonunde one (`front`) ve geriye (`back`) en
+ * uzak noktasi; parcanin merkezi engelin cizgisinde.
+ */
+type PlatePart = { body: EnemyBody; front: number; back: number };
+
+/**
+ * Engelin uc parcalari ve engelin tamaminin (ana levha dahil) cizgiden one,
+ * geriye en uzak noktasi ve uclarda parcalarin en buyuk `reach`i: engel
+ * basina bir kez, mermi basina kapi bunlarla (`getBlockerContact`).
+ */
+type PlateParts = { list: PlatePart[]; front: number; back: number; span: number; endAlong: number };
+
+/** `endAlong`: parcalarin ana levhanin merkezinden cizgi boyunca uzakligi (iki ucta simetrik). */
+function createPlateParts(list: PlatePart[], face: number, endAlong: number): PlateParts {
+  let front = face;
+  let back = face;
+  let span = 0;
+  for (const part of list) {
+    if (part.front > front) front = part.front;
+    if (part.back > back) back = part.back;
+    if (part.body.reach > span) span = part.body.reach;
+  }
+  return { list, front, back, span, endAlong };
+}
+
+/**
+ * Metal Kalkan (AttackLord, yuva 1): haritada duz bir parca. Yapi degil:
+ * cani yok, hedef alinamaz, kirilamaz; yalnizca yer dusmanlarinin gecisini
+ * ve karsi atagin degdigi kismini kesiyor.
+ */
+type MetalShieldModel = {
+  id: number;
+  ownerId: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  /** Kalkanin kalktigi an (duvar saati). */
+  expiresAt: number;
 };
 
 /**
@@ -1481,38 +2271,25 @@ type TowerModel = EconomyStock & {
   overheatMs: number;
   offlineUntil: number;
   debugOverdriveUntil: number;
-  debugSweepRouteAngles?: number[];
   debugSweepStartedAt: number;
   /**
-   * Supurmenin ugrayacagi dusmanlar, kuleye yakinliga gore sirali.
-   *
-   * Once yol mesafesi tutuluyordu: kiris, olen hedefin yol uzerindeki
-   * noktasindan arkadaki dusmanin noktasina donuyordu. Dusmanlar sabit bir yol
-   * izlemeyi birakip korlemesine yurumeye baslayinca o mesafenin kime karsilik
-   * geldigi belirsizlesti ve kiris bosluga donmeye basladi. Artik zincir
-   * dusmanlarin kendisi.
+   * Asiri yukleme turunun basladigi aci: isaretli dusmani olduren vurusun
+   * yonu. Kiris(ler) buradan cikip tam tur atiyor ve buraya donuyor.
    */
-  debugSweepTargetIds: string[];
-  /**
-   * Kirisin en son **cizildigi** aci ve o anin zamani.
-   *
-   * Hedef acisini hesaplamak yetmiyor: zincirin acilari canli okundugu icin
-   * ilk halka olunce baslangic noktasi degisiyor ve hesaplanan aci bir karede
-   * siciriyordu. Donus hizi sinirini gercekten tutmak icin cizilen acinin
-   * kendisi hatirlanmali; sinir hesaplanan degere degil, ekranda goze gorunen
-   * harekete konuyor.
-   */
+  debugSweepOrigin: number;
+  /** 10. seviyenin turu: iki kiris, biri saat yonunde biri tersine. */
+  debugSweepTwin: boolean;
+  /** Saat yonunde donen kirisin en son cizildigi aci; bitiste namlu buradan devam ediyor. */
   debugSweepAngle: number;
-  debugSweepAngleAt: number;
-  /** Son hasar karesinde kirisin durdugu aci; taranan yayin bir ucu. */
-  debugSweepDamageAngle: number;
-  debugSweepDamageAngleAt: number;
-  debugSweepLastDamageAt: number;
   /**
-   * 10. seviyenin asiri yuklemesi: ortadaki dusmandan sola ve saga supuren
-   * iki kiris (zincir kirisi yok). Tanimsizsa 5-9. seviyenin zincir kirisi.
+   * Son hasar karesinde turun donulen payi (0..1); taranan yaylarin bir ucu.
+   * Negatifse yay yok: sonraki vurus yalnizca o anki acidaki kirisi tariyor
+   * (ates edemedigi karelerde donulen yay vurulmuyor).
    */
-  debugTwinSweep?: DebugLaserTwinSweep;
+  debugSweepDamageTurn: number;
+  /** Asiri yukleme kirisinin en son cizildigi an (gercek ms); 0 ise henuz cizilmedi. */
+  debugSweepDrawnAt: number;
+  debugSweepLastDamageAt: number;
   debugOverdriveHeatLastAt: number;
   debugOverdriveHeatSegments: DebugOverdriveHeatSegment[];
   /** Secilen seviye ozellikleri. */
@@ -1521,10 +2298,13 @@ type TowerModel = EconomyStock & {
   ucubePendingLevel: number;
   linkedTowerIds: string[];
   /**
-   * Sunucu'nun bilgisi: bagli kulelerin son vurusla oldurdugu dusman turleri
-   * (server-knowledge). Bag kalksa da silinmiyor; yalnizca Sunucu'da dolu.
+   * Yuk Dengeleme (server-relay): kulenin ortaginin alanindan sectigi hedef.
+   * Namlunun kilidi gibi (`aimTargetId`): hedef gecerli kaldikca ve kule ona
+   * henuz atmadiysa ya da kilit suresi dolmadiysa tutuluyor; rastgele kipte
+   * namlu her tik baska bir hedefe donup hic atamazdi. Kendi menzilinde hedef
+   * bulunca siliniyor.
    */
-  serverKnowledge: ServerKnowledge;
+  serverRelayLock?: { targetId: string; partnerId: string; until: number; fired: boolean };
   streakDamageUntil: number;
   streakDamageMultiplier: number;
   streakHasteUntil: number;
@@ -1535,10 +2315,80 @@ type TowerModel = EconomyStock & {
   deliveryGoldCarry?: number;
   /** Terfi Ikramiyesi: bu kulenin gelistirmelerinden odenen prim; ayni hazirlikta geri alinirsa geri aliniyor. */
   upgradeBonusGold?: number;
+  /** Seviye atlamalarina odenen altinin toplami; ayni hazirlikta geri alinirsa iade ediliyor. */
+  upgradeGold?: number;
   /** Toplu Imha Primi: son oldurmelerin zamani (pencere icinde). */
   recentKillTimes?: number[];
   /** `aim:killSnap`: son oldurmeden sonraki donus hizi penceresinin sonu. */
   killSnapUntil?: number;
+  /**
+   * Isi ve atis hizi, ikinci tur (`heat-mechanics`). Hepsi istege bagli:
+   * stati olmayan kulede hic yazilmiyor.
+   * - `lastShotTargetId`: son merminin hedefi (`retargetDamage`).
+   * - `rhythmTargetId` / `rhythmStacks`: ayni hedefe art arda atis (`trackRhythm`).
+   * - `ventReadyAt` / `shockReadyAt` / `restartReadyAt`: Emniyet Ventili,
+   *   Termal Sok Halkasi ve Yeniden Atesleme Bobini'nin yeniden acilabilecegi
+   *   an (duvar saati).
+   * - `brakeEngaged`: kule son tikte frendeydi (Yeniden Atesleme Bobini
+   *   frenden cikisi buradan goruyor).
+   * - `killCoolingUntil`: Kriyo Sok Kartusu'nun soguma penceresi (duvar saati).
+   * - `coldSalvoShots` / `coldSalvoSpent`: Soguk Salvo'nun kalan atisi ve
+   *   salvonun bu soguma icin harcanip harcanmadigi (kule isininca sifirlanir).
+   * - `restartShots`: frenden cikan kulenin kalan isisiz atislari.
+   * - `lastShotHeat`: son atisin urettigi isi (`heatToDamage`).
+   */
+  lastShotTargetId?: string;
+  /** Oncul nisan biriktiricisi: payin kesirli kismi atistan atisa tasiniyor. */
+  leadCharge?: number;
+  rhythmTargetId?: string;
+  rhythmStacks?: number;
+  ventReadyAt?: number;
+  shockReadyAt?: number;
+  restartReadyAt?: number;
+  brakeEngaged?: boolean;
+  killCoolingUntil?: number;
+  coldSalvoShots?: number;
+  coldSalvoSpent?: boolean;
+  restartShots?: number;
+  lastShotHeat?: number;
+  /** Kritik Tahliye (`critVent`): son atisin isisi zaten geri atildi mi (atis basina bir kez). */
+  lastShotVented?: boolean;
+  /** Son dogrudan vurus (duvar saati); Rolanti Sogutmasi (`idleCooling`) okuyor. */
+  lastHitAt?: number;
+  /**
+   * Kenetlenme (`focusRange`): kulenin art arda ates ettigi hedef, o hedefe
+   * ilk atisin ve son atisin ani (duvar saati). Yalnizca karti olan kulede yaziliyor.
+   */
+  focusRangeTargetId?: string;
+  focusRangeSince?: number;
+  focusRangeLastShotAt?: number;
+  /** Atis Haritasi (`killRange`): oldurmelerin sayildigi dalga ve o dalgadaki oldurme. */
+  killRangeWave?: number;
+  killRangeKills?: number;
+  /** Pusu Nobeti (`ambushRange`): pusudan sonraki ilk vurusla acilan pencerenin sonu (duvar saati). */
+  ambushRangeUntil?: number;
+  /** Yapinin cani son dustugu an (duvar saati); Oz Onarim Cekirdegi (`idleRegen`) okuyor. */
+  lastStruckAt?: number;
+  /** Son Nefes (`lastStand`): hakkin kullanildigi dalga ve hasarsiz pencerenin sonu (duvar saati). */
+  lastStandWave?: number;
+  lastStandUntil?: number;
+  /** Sertlesen Govde (`veteranHealth`): kart varken yapinin ayakta bitirdigi dalga sayisi. */
+  veteranWaves?: number;
+  /** Katmanli Zirh (`veteranArmor`): kart varken yapinin ayakta bitirdigi dalga sayisi. */
+  veteranArmorWaves?: number;
+  /**
+   * Dehset Zirhi (`armorFear`): zarin biriken oyun suresi, zarin doldurdugu
+   * vurus hakki ve hakkin harcandigi an. Hak harcandigi tick'in sonuna kadar
+   * suruyor (ayni vurusun alanindaki dusmanlar da korksun); kulenin sonraki
+   * tick'inde kapaniyor (`rollTowerArmorFear`).
+   */
+  armorFearMs?: number;
+  armorFearArmed?: boolean;
+  armorFearHitAt?: number;
+  /** Efsanevi etki basina kulenin yeniden uygulayabilecegi an (`LEGENDARY_TOWER_TRIGGER_GAP_MS`). */
+  legendaryReadyAt?: number[];
+  /** `getTowerLegendaryRhythm` onbellegi. */
+  legendaryRhythm?: { at: number; generation: number; intervalMs: number; power: number };
   /** Bu kosuda oldurdugu dusman (kule paneli); yalnizca sayac, hicbir kural okumuyor. */
   killCount?: number;
   zeynepFormationSize: number;
@@ -1555,10 +2405,20 @@ type TowerModel = EconomyStock & {
   facing: number;
   damageDealt: number;
   damageWindow: Array<{ dealtAt: number; amount: number }>;
+  /**
+   * Penceredeki ilk canli kaydin indeksi (`pruneTowerDamageWindow`): dusen
+   * kayitlar dizinin basindan tek tek kaydirilmiyor.
+   */
+  damageWindowHead: number;
   runModifiers: RunModifiers;
   targetedCardIds: string[];
   /** Bu kuleye takilmis magaza esyalari. Takilan esya sokulemez. */
   equippedShopItemIds: string[];
+  /**
+   * Kan Bankasi bedelinin odenemedigi dalga: nexus bedeli kaldiramayacak
+   * kadar dusukken kopya o dalga odenmiyor ve bonusu islemiyor.
+   */
+  bloodBankIdleWave?: number;
   targetingMode: TowerTargetingMode;
   shopKillStacks: number;
   shopWaveStacks: number;
@@ -1576,6 +2436,12 @@ type TowerModel = EconomyStock & {
     unlocks: Set<Unlock>;
     /** Kuleye isleyen Epik kartlarin stat cevrimleri; kaynak modifier adi ile. */
     conversions: Array<StatConversion & { source: string }>;
+    /**
+     * Efsanevi etkilerin saniyelik ihtimalleri (`LEGENDARY_EFFECTS` sirasiyla,
+     * kart ve esya toplami, tavanli); hicbiri yoksa tanimsiz. Vurus basina
+     * okundugu icin burada: sekiz stat her vurusta listeden toplanmasin.
+     */
+    legendaryChances?: number[];
     /**
      * Motorda kulelere isleyen (`affects: "towers"`) bir aura var mi.
      * `getTowerAuraModifiers` her cagrida butun kuleleri tariyor; aurasi
@@ -1595,7 +2461,6 @@ type TowerModel = EconomyStock & {
 
 type RepairStructureMessage = { towerId?: string };
 type HireWorkerMessage = { role?: HirableWorkerRole; advanced?: boolean };
-type ChooseWorkerSpecializationMessage = { workerId?: string; role?: HirableWorkerRole };
 type ChooseWorkerSkillMessage = { workerId?: string; skillId?: WorkerSkillId };
 type WorkerDevelopmentMessage = { role?: HirableWorkerRole; skillId?: WorkerSkillId };
 type ChooseUcubePerkMessage = { towerId?: string; perkId?: UcubePerkId };
@@ -1612,6 +2477,37 @@ type PlaceShopMapItemMessage = { itemId?: "bariyer" | "ziftli-zemin"; x?: number
  * Hepsi bedelsiz ve dogrulamasi gevsek; bu yuzden `getCreativePlayer`
  * kapisindan gecmeyen hicbiri is yapmiyor.
  */
+/** `placeTower` sonucu: cizgi yerlestirmesi nedenine gore sayiyor. */
+type PlaceTowerResult = "placed" | "invalid" | "limit" | "gold" | "zone" | "blocked";
+type PlaceTowerOptions = {
+  free?: boolean;
+  ignoreLimit?: boolean;
+  quiet?: boolean;
+  /** Yalnizca dogrula, kurma ("placed" = kurulabilir). Operator bedeninin komut ani. */
+  validateOnly?: boolean;
+  /** Kuyrukta bekleyen, kontenjan tutan kule sayisi (dogrulamada). */
+  pendingSlots?: number;
+  /** Yapinin kuruldugu kurulum arasi (operator bedeni: komutun ani); yoksa simdiki. */
+  setupSession?: number;
+  /** Dogrulanan kurulumun yeri, bedeli ve boyu (yaziliyor). */
+  out?: { x?: number; y?: number; cost?: number; span?: number; slot?: boolean };
+  /** Duvar kapi olarak kuruluyor (cercevenin kapisi; isci gecer, dusman gecmez). */
+  gate?: boolean;
+};
+type WallLineMessage = { definitionId?: string; x1?: number; y1?: number; x2?: number; y2?: number; axis?: string };
+/**
+ * Cerceve: (c1,r1) capa kosesi, (c2,r2) karsi kose (izgara kosesi, tamsayi);
+ * `axis` dolasin ilk ekseni (capa kenarinin yonu), `gate` kapi olacak parcanin
+ * sirasi (dolas sirasinda).
+ */
+type WallRectMessage = { definitionId?: string; c1?: number; r1?: number; c2?: number; r2?: number; axis?: string; gate?: number };
+/** Cizgi ya da cercevenin cozulmus parcalari (kurulum sirasinda). */
+type WallPieces = { definition: TowerDefinition; points: Array<{ x: number; y: number; gate?: boolean }> };
+
+/** Duvar parcasinin anahtari: merkez yarim kare katlarinda (kenar merkezi). */
+function getWallPointKey(point: { x: number; y: number }) {
+  return `${Math.round(point.x * 2)}:${Math.round(point.y * 2)}`;
+}
 type CreativeTowerMessage = { definitionId?: string; x?: number; y?: number; orientation?: TowerOrientation };
 type CreativeLevelMessage = { towerId?: string; level?: number };
 type CreativeCardMessage = { cardId?: string; towerId?: string; on?: boolean };
@@ -1640,6 +2536,8 @@ export type MessageRule = {
   phase: "lobby" | "match" | "any";
   /** Yalnizca yaratici odada; bayrak govde okunmadan once soruluyor. */
   creative?: boolean;
+  /** Yalnizca ogretici odasinda; bayrak govde okunmadan once soruluyor. */
+  tutorial?: boolean;
   fields: Readonly<Record<string, MessageFieldKind>>;
   /** Mesaj turu basina kova; verilmezse `MESSAGE_RATE_DEFAULT`. */
   rate?: MessageRate;
@@ -1649,11 +2547,19 @@ export type MessageRule = {
    * yalnizca son degeri anlamli olan mesajlar icin; birakis degeri kaybolmaz.
    */
   latestWinsBy?: string;
+  /**
+   * Oyunun disinda: kova, kayit ve saat yok (istemci olcum ornegi,
+   * `debug:client`). Oyun durumuna dokunmayan ve yeniden oynatmaya girmeyen
+   * mesajlar icin; kendi hiz siniri kaydedicide.
+   */
+  outOfBand?: boolean;
 };
 type MessageRate = { burst: number; perSecond: number };
 
 /** Kimlik ve secim metinleri kisa; uzunu gecersiz sayiliyor, kirpilmiyor. */
 const MESSAGE_STRING_MAX_LENGTH = 80;
+/** Elenen oyuncunun hala gonderebildigi mac mesajlari: yalnizca bakmak (kule paneli). */
+const ELIMINATED_PLAYER_MESSAGES: ReadonlySet<string> = new Set(["tower:stats", "tower:preview"]);
 /**
  * Mesaj turu basina varsayilan kova. Elle oynayan bir oyuncu buna hic
  * dokunmuyor; amac dongude gonderen istemcinin isini sinirlamak.
@@ -1670,13 +2576,23 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   "lobby:setReady": { phase: "lobby", fields: { ready: "boolean" } },
   "lobby:start": { phase: "lobby", fields: {} },
   placeTower: { phase: "match", fields: { definitionId: "string", x: "number", y: "number", orientation: "string" } },
+  // Duvar cizgisi: (x1,y1) capa kenari, (x2,y2) parmagin onizleme noktasi;
+  // `axis` (istege bagli) tutamacla baslayan cizgide ekseni zorlar.
+  // Tek mesaj en fazla WALL_LINE_SERVER_MAX_PIECES parca kurar; kova tekli
+  // yerlestirmeden dar: bir cizgi onlarca tekli mesajin yerine geciyor.
+  "wall:line": { phase: "match", fields: { definitionId: "string", x1: "number", y1: "number", x2: "number", y2: "number", axis: "string" }, rate: { burst: 6, perSecond: 3 } },
+  // Cerceve (kosesinden kosesine ya da "Duvarla çevrele"): iki izgara kosesi,
+  // dolasin ilk ekseni ve kapi parcasi. Tek mesaj en fazla
+  // WALL_RECT_SERVER_MAX_PIECES parca; kova cizgininkiyle ayni.
+  "wall:rect": { phase: "match", fields: { definitionId: "string", c1: "number", r1: "number", c2: "number", r2: "number", axis: "string", gate: "number" }, rate: { burst: 6, perSecond: 3 } },
   upgradeTower: { phase: "match", fields: { towerId: "string" } },
   sellTower: { phase: "match", fields: { towerId: "string" } },
   equipShopItem: { phase: "match", fields: { itemId: "string", towerId: "string" } },
   // Beceri dokunusla gidiyor; sogumasi zaten saniyeler. Kova insan elinin
   // rahatca sigdigi kadar, dongude gonderen istemciyi kesiyor.
-  useSkill: { phase: "match", fields: { slot: "number", x: "number", y: "number", towerId: "string", enemyId: "string", commandTier: "string" }, rate: { burst: 10, perSecond: 4 } },
-  useUltimate: { phase: "match", fields: { mode: "string", column: "number" } },
+  // `x2`/`y2`: Metal Kalkan'in ucu (AttackLord yuva 1; baslangic `x`/`y`).
+  useSkill: { phase: "match", fields: { slot: "number", x: "number", y: "number", x2: "number", y2: "number", towerId: "string", enemyId: "string", commandTier: "string" }, rate: { burst: 10, perSecond: 4 } },
+  useUltimate: { phase: "match", fields: { mode: "string", column: "number", y: "number" } },
   linkServer: { phase: "match", fields: { serverTowerId: "string", targetTowerId: "string" } },
   setTowerMode: { phase: "match", fields: { towerId: "string", mode: "string" } },
   toggleWallGate: { phase: "match", fields: { towerId: "string" } },
@@ -1691,8 +2607,12 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   setTowerPerformance: { phase: "match", fields: { towerId: "string", performance: "number" }, rate: { burst: 120, perSecond: 120 }, latestWinsBy: "towerId" },
   // Istemci saniyede bir yolluyor.
   "latency:ping": { phase: "any", fields: { sentAt: "number" }, rate: { burst: 4, perSecond: 2 } },
+  // Izinli istemcinin bes saniyelik olcum ornegi (`debug/recorder.ts`).
+  "debug:client": { phase: "any", fields: DEBUG_CLIENT_SAMPLE_FIELDS, outOfBand: true },
   "wave:continue": { phase: "match", fields: {} },
   "card:choose": { phase: "match", fields: { cardId: "string", towerId: "string" } },
+  // Elde bir kez; isleyici acik el ve kalan hak soruyor. Kova cift dokunusa yer birakiyor.
+  "card:reroll": { phase: "match", fields: {}, rate: { burst: 3, perSecond: 1 } },
   // Tam statik kayit butun haritayi tasiyor; istemci kendisi saniyede birden sik istemiyor.
   "snapshot:requestFull": { phase: "any", fields: {}, rate: { burst: 3, perSecond: 1 } },
   "card:sync": { phase: "any", fields: {}, rate: { burst: 5, perSecond: 1 } },
@@ -1700,10 +2620,11 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   "shop:buy": { phase: "match", fields: { itemId: "string" } },
   "shop:reroll": { phase: "match", fields: {} },
   "structure:repair": { phase: "match", fields: { towerId: "string" } },
+  // "Tumunu Onar": govde yok; liste ve bedel sunucuda yeniden hesaplaniyor.
+  "structure:repairAll": { phase: "match", fields: {} },
   "factory:production": { phase: "match", fields: { towerId: "string", ammoType: "string" } },
   "worker:assign": { phase: "match", fields: { workerId: "string", nodeId: "string", sourceTowerId: "string", product: "string" } },
   "worker:hire": { phase: "match", fields: { role: "string", advanced: "boolean" } },
-  "worker:specialization": { phase: "match", fields: { workerId: "string", role: "string" } },
   "worker:skill": { phase: "match", fields: { workerId: "string", skillId: "string" } },
   "worker:development": { phase: "match", fields: { role: "string", skillId: "string" } },
   "ultimate:upgrade": { phase: "match", fields: {} },
@@ -1711,6 +2632,8 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   "melis:stance": { phase: "match", fields: { stance: "string" } },
   "tower:targeting": { phase: "match", fields: { towerId: "string", mode: "string" } },
   "shop:place": { phase: "match", fields: { itemId: "string", x: "number", y: "number" } },
+  // Ussun ortasi (dunya); sunucu en yakin izgara kosesine oturtuyor. Ilk dalgaya kadar tasinabiliyor.
+  "base:place": { phase: "match", fields: { x: "number", y: "number" } },
   "worker:banCell": { phase: "match", fields: { x: "number", y: "number" } },
   "creative:sync": { phase: "match", creative: true, fields: {} },
   "creative:tower": { phase: "match", creative: true, fields: { definitionId: "string", x: "number", y: "number", orientation: "string" } },
@@ -1719,7 +2642,11 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   "creative:item": { phase: "match", creative: true, fields: { itemId: "string", towerId: "string", on: "boolean" } },
   "creative:wave": { phase: "match", creative: true, fields: { wave: "number" } },
   // Her biri kirk dusmana kadar dogurabiliyor.
-  "creative:spawn": { phase: "match", creative: true, fields: { count: "number" }, rate: { burst: 10, perSecond: 4 } }
+  "creative:spawn": { phase: "match", creative: true, fields: { count: "number" }, rate: { burst: 10, perSecond: 4 } },
+  // Ogretici: adim basinda hazirlik (kart eli, magaza, beceri, ulti) ve son
+  // adimdan sonra zafer. Ogretici olmayan odada govde hic okunmuyor.
+  "tutorial:prepare": { phase: "match", tutorial: true, fields: { step: "string" }, rate: { burst: 4, perSecond: 1 } },
+  "tutorial:complete": { phase: "match", tutorial: true, fields: {} }
 };
 
 /**
@@ -1754,23 +2681,23 @@ type DebugOverdriveHeatSegment = {
 };
 
 /**
- * 10. seviyede supuren kirislerden biri: ortadaki dusmandan bir kenardaki son
- * dusmana giden rota ve kirisin o rotadaki yolculugu.
+ * Mermi taramasinin cikisi (bkz. `findProjectileContact`): yon, temastaki
+ * ilerleme (`along`, dunya birimi) ve temas noktasi (govdenin kenari).
  */
-type DebugLaserTwinRoute = {
-  /** Ugrak sirasi: ortadaki dusman, sonra kenara dogru siradakiler. */
-  targetIds: string[];
-  /** Ugraklarin acilari, canli; olen dusmanin son acisi rotada kaliyor. */
-  angles: number[];
-  /** Geri donusun basladigi an ve o anda rotada kat edilmis aci; donene kadar tanimsiz. */
-  turnAt?: number;
-  turnDistance: number;
-  /** Son hasar karesinde kirisin acisi: taranan yayin bir ucu. */
-  damageAngle: number;
-};
+type ProjectileContactScratch = { x: number; y: number; ux: number; uy: number; along: number };
 
-/** `getDebugLaserTwinBeamIds` sirasiyla: `-b` sola, `-c` saga supuren kiris. */
-type DebugLaserTwinSweep = { routes: [DebugLaserTwinRoute, DebugLaserTwinRoute] };
+/**
+ * Yuk Dengeleme'nin bir atisi (`findServerRelayTarget`): hedef ortagin
+ * alanindan, atis ortagin govde merkezinden, hasar `fraction` kati (Sunucu'nun
+ * seviyesinden), enerji `server`dan. `range` ve `minimumRange` ortagin alani
+ * (`getServerRelayRange`, ortagin en kisa menzili): mermi ve vurusa bagli
+ * mesafe olculeri (olu bolge, Lazer Telemetre, Uzak Menzil) atisin ciktigi
+ * yerden ve bu alanla okunuyor, atan kulenin yerinden degil.
+ */
+type ServerRelayShot = { target: EnemyModel; partner: TowerModel; server: TowerModel; fraction: number; range: number; minimumRange: number };
+
+/** Aktarilan atisin ciktigi yer ve alani (mermide ve vurus sirasinda). */
+type ServerRelayOrigin = { x: number; y: number; range: number; minimumRange: number };
 
 type ProjectileModel = {
   id: string;
@@ -1793,14 +2720,43 @@ type ProjectileModel = {
   armorBreakAmount: number;
   piercedEnemyIds: string[];
   /**
+   * Cizilen govdenin isabet sekli (`getProjectileShape`) ve kademesi, atis
+   * aninda bir kez: istemci mermiyi atis anindaki kademeyle ciziyor; kule
+   * sonra seviye atlasa ya da satilsa da ucan merminin sekli ve telin
+   * kademesi ayni (`getProjectileTier`). Elle kurulan (test) mermide yok;
+   * ilk carpisma taramasi kimlikten yaziyor.
+   */
+  shape?: ProjectileShape;
+  tier?: TowerTier;
+  /**
+   * Atistan beri uculan yol (dunya birimi; tik basina bir toplama). Cizilen
+   * kuyruk ancak bu kadar vuruyor: namlunun arkasindan hic gecmemis kuyruk
+   * kulenin arkasindaki dusmana degmiyor.
+   */
+  flown?: number;
+  /**
    * Onur kulesinin atista zarladigi sans carpani. Mermi ucarken kule yeniden
    * zar atabiliyor; jackpot damgasi (`j`) bu mermiyi atan zardan okunmali.
    */
   luck?: number;
+  /**
+   * Sunucu'nun aktardigi atis (Yuk Dengeleme): mermi ortagin (B) govde
+   * merkezinden cikti. Istemciye dogum mesajinda gidiyor (A'nin namlusu ve
+   * bag cizgileri); vuruslar kendi mermisinin kurallariyla.
+   */
+  relay?: ServerRelayWire;
+  /** Aktarimda atisin ciktigi yer ve alan (telde yok): olu bolge ve mesafe olculeri buradan. */
+  relayOrigin?: ServerRelayOrigin;
 };
 
 type DroneModel = DroneSnapshot & {
   pendingAssignment?: WorkerAssignment;
+  /**
+   * Tamircinin su anki hedefine baglandigi an (oyun saati). Ayni kuleye
+   * gerekenden fazla tamirci duserse once gelenler kaliyor
+   * (`getRepairWorkerTarget`); sonradan gelen eskisini yerinden etmiyor.
+   */
+  repairLockedAt?: number;
   ownerId: string;
   targetId?: string;
   vx: number;
@@ -1823,6 +2779,41 @@ type DroneModel = DroneSnapshot & {
   skillIds?: WorkerSkillId[];
   cargoSpecial?: boolean;
   cargoAmmoPayloadKind?: "refined" | "special";
+  /**
+   * Gorev yerine yukunu almaya yuruyen tasiyicinin sectigi sefer: hedef
+   * kuleye (`targetTowerId`) goturecegi miktar ve yukun sinifi
+   * (`planHaulTrip`). Yoldaki yuk gibi rezervasyon sayiliyor
+   * (`getHaulReservation`): yoksa arkadan gelen tasiyicilar da ayni kuleyi
+   * seciyor, hepsi ayni yere yuruyordu. Yuk alininca, sefer kalmayinca ya da
+   * is degisince siliniyor.
+   */
+  plannedCargo?: { amount: number; resource: "energy" | "ammo" | "materials"; kind?: ResourceKind; ammoType?: AmmoType; postId: string };
+};
+
+/** `workerStepCache` kaydi: aramanin okudugu her sey ve sonucu. */
+type WorkerStepCacheEntry = {
+  ownerId: string;
+  targetTowerId: DroneModel["targetTowerId"];
+  logisticsPhase: DroneModel["logisticsPhase"];
+  mode: DroneModel["mode"];
+  startCol: number;
+  startRow: number;
+  goalCol: number;
+  goalRow: number;
+  goalOpen: boolean;
+  map: EditableMapData;
+  cols: number;
+  rows: number;
+  cellBuild: number;
+  edgeBuild: number;
+  bans: Set<string> | undefined;
+  banVersion: number;
+  banSize: number;
+  /** Aramanin baktigi yapilar; `edge[i]` kenar mi, `blocked[i]` o gunku cevap. */
+  towers: TowerModel[];
+  edge: boolean[];
+  blocked: boolean[];
+  step: { col: number; row: number } | undefined;
 };
 
 type WorkerBanCellMessage = {
@@ -1897,7 +2888,8 @@ type KinWaveModel = {
   distance: number;
   range: number;
   speed: number;
-  bandDepth: number;
+  /** Menzile varinca dalganin daha ne kadar (yol) menzilde durdugu (`KIN_WAVE_LINGER_DISTANCE`). */
+  lingerDistance: number;
   slowMs: number;
   pushbackDistance: number;
   abartiLevel: number;
@@ -1936,6 +2928,43 @@ type ServerPerfCounters = {
   aoeChecks: number;
   chainChecks: number;
   damageEvents: number;
+};
+
+/** Kaydedicinin saniyelik varlik sayimi (`getDebugCounts`). */
+export type DebugRoomCounts = {
+  wave: number;
+  phase: "lobby" | "setup" | "combat" | "cleared" | "over";
+  players: number;
+  clients: number;
+  enemies: number;
+  enemyKinds: Record<string, number>;
+  air: number;
+  champions: number;
+  specials: number;
+  towers: number;
+  structures: number;
+  projectiles: number;
+  beams: number;
+  drones: number;
+  bodies: number;
+  damageEvents: number;
+  killEvents: number;
+  zones: number;
+  shields: number;
+  surges: number;
+  teamHealth: number;
+  kills: number;
+};
+
+export type DebugRoomInfo = {
+  runId: string;
+  stage: number;
+  mapScale: number;
+  mode: "solo" | "coop" | "creative" | "tutorial";
+  operators: string[];
+  wave: number;
+  gameStarted: boolean;
+  result: string;
 };
 
 type ServerPerfFrame = ServerPerfCounters & {
@@ -1978,9 +3007,50 @@ type ZeynepSynthesisComposition = {
   copySourceTower?: TowerModel;
 };
 
+/**
+ * Dusman izgarasi: dogrudan `rebuild` (eski cagri yerleri, elle kurulan
+ * test odalari) govdelerin konumunu da kaydin konumundan yaziyor; govde
+ * vurus hesaplarinda kaydin degil kendi konum kopyasinin okunuyor. Uretimin
+ * tik basi kurulumu `rebuildEnemyGrid` (yonleri de orada).
+ */
+class EnemyBodyGrid extends SpatialGrid<EnemyModel> {
+  constructor(cellSize: number, private readonly sync: (enemy: EnemyModel) => void) {
+    super(cellSize);
+  }
+
+  override rebuild(items: Iterable<EnemyModel>) {
+    this.clear();
+    for (const enemy of items) {
+      this.sync(enemy);
+      this.insertAt(enemy, enemy.x, enemy.y);
+    }
+  }
+}
+
 export class MatchRoom extends Room<MatchState> {
-  towerDamageRandom: () => number = Math.random;
-  towerCriticalRandom: () => number = Math.random;
+  /**
+   * Odanin saat ve zar kaynagi (`debug/room-runtime.ts`). Uretim tohumlu
+   * kipi kuruyor (`installDebugRecorder`); testler ve simulator canli kipte,
+   * eskisi gibi surecin `Date.now`/`Math.random`ini okuyor. Ilk alan: diger
+   * alan ilklendiricileri (kosu kimligi, zar alanlari) onu kullaniyor.
+   */
+  static createRuntime?: () => RoomRuntime;
+  /** Mac kaydedicisi (`debug/recorder.ts`); kurulmazsa kayit yok. */
+  static createRecorder?: (room: MatchRoom, options: unknown) => MatchRecorderHooks | undefined;
+  readonly runtime: RoomRuntime = MatchRoom.createRuntime?.() ?? LIVE_ROOM_RUNTIME;
+  private recorder?: MatchRecorderHooks;
+  /** Kaydedicinin ek tick bolumleri (ms); her tick yeniden yaziliyor, ayirma yok. */
+  private readonly debugSections = { latestMs: 0, bodiesMs: 0, legendaryMs: 0, procsMs: 0, wireMs: 0, perfMs: 0 };
+  /** Bu tick'in snapshot gonderimi: cesit basina bayt ve kare, atlanan istemci. */
+  private readonly debugWire = { deltaBytes: 0, fullBytes: 0, legacyBytes: 0, deltaFrames: 0, fullFrames: 0, legacyFrames: 0, skipped: 0 };
+  towerDamageRandom: () => number = this.runtime.seeded ? this.runtime.random : Math.random;
+  towerCriticalRandom: () => number = this.runtime.seeded ? this.runtime.random : Math.random;
+  /** Kart elinin ve yenilemenin zari; testler sabit bir dizi veriyor. */
+  cardRandom: () => number = this.runtime.seeded ? this.runtime.random : Math.random;
+  /** Efsanevi vurus etkilerinin temas zari (`legendary`); testler sabit veriyor. */
+  legendaryRandom: () => number = this.runtime.seeded ? this.runtime.random : Math.random;
+  /** Dehset Zirhi'nin saniyelik altili zari (`armorFear`); testler sabit veriyor. */
+  armorFearRandom: () => number = this.runtime.seeded ? this.runtime.random : Math.random;
   /**
    * Bu surecteki odalar: yalnizca sayim (oda siniri) icin.
    *
@@ -2069,7 +3139,8 @@ export class MatchRoom extends Room<MatchState> {
 
   /** `evictAbandonedRoom` icin: kimsesiz ve kimsenin donmesini beklemeyen oda. */
   private isEvictable(now: number) {
-    if (this.abandonDisposing || this.clients.length > 0 || this.hasPendingSeats()) return false;
+    // Baska odanin kurulumundan soruluyor: bu odanin kaydina olay yazilmasin.
+    if (this.abandonDisposing || this.clients.length > 0 || this.hasPendingSeats(false)) return false;
     return this.everJoined || now - this.roomCreatedAt >= FRESH_ROOM_EVICTION_GRACE_MS;
   }
 
@@ -2100,7 +3171,36 @@ export class MatchRoom extends Room<MatchState> {
   maxClients = Math.min(MAX_COOP_PLAYERS, MatchRoom.playableCharacterIds.length);
   autoDispose = false;
   private enemies = new Map<string, EnemyModel>();
-  private readonly enemySpatialGrid = new SpatialGrid<EnemyModel>(128);
+  private readonly enemySpatialGrid = new EnemyBodyGrid(128, (enemy) => this.syncEnemyBody(enemy));
+  /**
+   * Sahadaki govdelerin dokunun merkezinden en uzak noktasinin ust siniri
+   * (`bodyReach`, dunya birimi): uzamsal sorgularin payi (merkezi sorgu
+   * yaricapinin disinda kalan govde kenari). Dogan ve buyuyen dusman onu
+   * yukseltiyor (O(1)); saha bosalinca sifirlaniyor. Dalga icinde dusmuyor:
+   * en buyugu olse de pay biraz genis kalir, dogru kalir. Sabit bir pay en
+   * buyuk govdeye (havadaki tam yigin ruh cekici brute, ~30) gore secilmek
+   * zorunda kalirdi; tipik dalgada 10-15, sorgu daha az aday donduruyor.
+   */
+  private enemyBodyReachMax = 0;
+  /** Kin dalgasinin cizilen yayi (`writeKinWaveSector`): dalga basina her tik yaziliyor, tek nesne. */
+  private readonly kinWaveSector = createKinWaveSector();
+  /** Kin gosterisinin ucgeni (`writeKinShowcaseTriangle`): yon basina yaziliyor, tek nesne. */
+  private readonly kinShowcaseTriangle = createBodyTriangle();
+  /** Yanik zeminin ve ayna isininin bandi (`isBodyTouchingBandShape`): cagri basina yaziliyor, birer nesne. */
+  private readonly burnZoneBand = createBodyBand();
+  private readonly rayBand = createBodyBand();
+  /** Debug Laser supurmesinin dilimi (`isBodyTouchingSweepShape`): cagri basina yaziliyor, tek nesne. */
+  private readonly areaSector = createBodySector();
+  /** Carpisma taramasinin temas yazdigi tek nesne: tik basina mermi x aday kadar cagri, tahsis yok. */
+  private readonly projectileContact: ProjectileContactScratch = { x: 0, y: 0, ux: 1, uy: 0, along: 0 };
+  /** Siperde duran merminin govdesinin levhaya degen noktasi, merkezden fark (`getProjectileBlockCrossing`). */
+  private readonly blockSupport = { x: 0, y: 0 };
+  /** Levha kapisinin destek noktasi (`getPlateBlock`): tek nesne, tahsis yok. */
+  private readonly plateSupport = { x: 0, y: 0 };
+  /** `getBlockerContact`in ana levhadan once degen uc parcasi (yoksa `undefined`). */
+  private plateBlockPart: EnemyBody | undefined = undefined;
+  /** Oncul nisanin bulusma noktasi (`getTowerLeadAimPoint`): tek nesne, tahsis yok. */
+  private readonly leadAimPoint = { x: 0, y: 0 };
   private towers = new Map<string, TowerModel>();
   private projectiles = new Map<string, ProjectileModel>();
   private drones = new Map<string, DroneModel>();
@@ -2113,6 +3213,35 @@ export class MatchRoom extends Room<MatchState> {
    * o yeniden kurmayi geciktiren tek sey.
    */
   private resourceNodeRemaining = new Map<string, number>();
+  /**
+   * Kaynak dugumlerinin bu mactaki kareleri.
+   *
+   * Mac baslarken arena kurulunca bir kez zarla dagitiliyor
+   * (`rollResourceLayout`) ve mac boyunca degismiyor: yeniden baglanan ya da
+   * sonradan giren istemci ayni kareleri snapshottan okuyor. Arena kurulmadan
+   * once (lobi, test duzenegi) alan bos ve eski sabit yerlesim gecerli.
+   */
+  private resourceLayout?: { cols: number; rows: number; cells: Record<string, ResourceLayoutCell>; source: ResourceLayoutSource; spacing: number };
+  /**
+   * Yerlesim tohumu: oda basina bir kez, mac baslarken `Math.random`dan tek
+   * cekim. Arenanin yerlesim zarlari bu tohumdan tureyen ayri uretecler:
+   * kurulum yasak bolgeler (`createBuildZoneRandom`) ve kaynak dugumleri
+   * (`createResourceLayoutRandom`), her biri kendi tuzuyla. Dogum ve ozel
+   * dusman zarlarina dokunmuyor.
+   */
+  private resourceLayoutSeed?: number;
+  /**
+   * Kurulum yasak bolgeler: arena kurulunca bir kez (`rollBuildZones`),
+   * kaynak dugumlerinden once. Mac boyunca degismiyor; istemciye yalnizca tam
+   * statik anlik goruntude gidiyor. Arena kurulmadan once yok.
+   */
+  private buildZones?: BuildZoneLayout;
+  private buildZoneLookupCache?: { zones: BuildZoneLayout | undefined; cols: number; rows: number; lookup: BuildZoneLookup };
+  private buildZoneHillCache?: { zones: BuildZoneLayout | undefined; cols: number; rows: number; hills: BuildZoneHillLookup; grid: { originX: number; originY: number; cellSize: number } };
+  /** Istemcinin haritasinin acikca verdigi dugum konumlari (kendi izgara olcusuyle). */
+  private requestedResourceNodes?: { cols: number; rows: number; nodes: MapResourceNode[] };
+  /** Arena kurulmadan onceki sabit yerlesimin onbellegi (harita olcusune gore). */
+  private fixedResourceLayoutCache?: { cols: number; rows: number; cells: Record<string, ResourceLayoutCell> };
   private workerAssignments = new Map<string, WorkerAssignment>();
   private workerRespawnAt = new Map<string, number>();
   private crystalTrapUntil = new Map<string, number>();
@@ -2145,7 +3274,33 @@ export class MatchRoom extends Room<MatchState> {
    */
   private pendingOrbitHit?: { towerId: string; enemyId: string };
   private nextKillEventId = 1;
-  private teamHealth = MAX_TEAM_HEALTH;
+  /**
+   * Eski kuralin tek cani (us yokken: test duzenegi, eski harita). Us
+   * duzeninde her oyuncunun cani kendi ussunde (`bases`); bu havuz o zaman
+   * kullanilmiyor. `teamHealth` ona acilan eski ad.
+   */
+  private teamPool: HealthPool = { hp: MAX_TEAM_HEALTH, maxHp: MAX_TEAM_HEALTH };
+  private get teamHealth() {
+    return this.teamPool.hp;
+  }
+  private set teamHealth(value: number) {
+    this.teamPool.hp = value;
+  }
+  /**
+   * Oyuncu usleri (sahibin oturum kimligi -> us). Bos: eski kural, dusman
+   * alt satira yuruyor. Arenada her oyuncu mac basinda kendi ussunu kuruyor
+   * (`placeBase`); kurmayanin ussunu sunucu kuruyor (`ensurePlayerBase`).
+   */
+  private bases = new Map<string, PlayerBaseModel>();
+  /** Ussu bilen istemcilerin oturumlari (`bases` katilim secenegi). */
+  private baseAwareSessionIds = new Set<string>();
+  /** Ilk dalga basladi: usler artik tasinmiyor. */
+  private basesLocked = false;
+  /**
+   * Arena kuruldu (`configureArenaForScale`). Sunucunun kendi kurdugu us
+   * yalnizca arenada: test duzeneginin eski haritasi eski kuralla oynuyor.
+   */
+  private arenaBuilt = false;
   private wave = 1;
   private kills = 0;
   private waveSpawned = 0;
@@ -2176,7 +3331,34 @@ export class MatchRoom extends Room<MatchState> {
    * yuzlerce kez soruluyor ve her biri butun kuleleri tariyor (grup aramasi
    * karesel). Yerlesim tick icinde degisirse (`markNavigationDirty`) atiliyor.
    */
-  private tickLayoutCache?: { isolated: Map<TowerModel, boolean>; synthesisGroups: Map<TowerModel, TowerModel[]> };
+  private tickLayoutCache?: {
+    isolated: Map<TowerModel, boolean>;
+    synthesisGroups: Map<TowerModel, TowerModel[]>;
+    walls?: Map<TowerModel, number>;
+    palaces?: TowerModel[];
+    /** Kulelere isleyen auralarin kaynaklari; tik basina bir kez (`getTowerAuraSources`). */
+    auraSources?: TowerAuraSource[];
+    /** Kulenin aura carpanlari (`getTowerAuraModifiers`). */
+    auraModifiers?: Map<TowerModel, ReturnType<typeof evaluateTowerAuras>>;
+    /** Kapsayan Saray Arsivi'nin etkileri (`getZeynepPalaceEffectsFor`). */
+    palaceEffects?: Map<TowerModel, ReturnType<typeof getZeynepPalaceEffects>>;
+    /** Bu onbellek icin ilk soruda dogrulanmis yerlesim hafizasi (`getTickLayoutMemo`). */
+    layoutMemo?: LayoutMemo;
+    /** Kulenin cevrimsiz modifier listesi (`getTowerStaticRunModifiers`). */
+    staticModifiers?: Map<TowerModel, FrozenRunModifiers>;
+  };
+  /**
+   * Yerlesimden turetilen sorgularin tikler arasi hafizasi: yalnizlik, sentez
+   * grubu ve dizilim gruplari. Tik ici onbellek bunlari her tik bastan
+   * kuruyordu; yerlesim ise yalnizca kur/sat/yikil ile, yani nadiren
+   * degisiyor. Hafiza bir imzayla (`LayoutMemo`) korunuyor: imza sorgularin
+   * okudugu her seyin kopyasi ve birebir karsilastiriliyor (dizilim her
+   * cagrida, tik ici sorgular tik ici onbellek basina bir kez), yani
+   * hafizadan donen sonuc bastan hesaplanacak olanla ayni. Tikler arasinda
+   * `markNavigationDirty`e guvenmiyor; testlerin elle kurdugu yerlesim de
+   * imzadan geciyor.
+   */
+  private layoutMemo?: LayoutMemo;
   /**
    * Suren Debug Lazer supurmeleri: kule -> sahibi ve supurmenin oldurdugu
    * dusman. Supurme bitince "Tarama: N öldü" damgasi buradan; kayit yalnizca
@@ -2196,12 +3378,19 @@ export class MatchRoom extends Room<MatchState> {
    */
   private runLedger = new RunLedger();
   /** Kosunun kimligi; ayni rapor yeniden baglanmada gelince istemci ikinci kez kaydetmesin. */
-  private runId = createRunId();
+  private runId = createRunId(this.runtime.now(), this.runtime.random);
   /** Gonderilmis sonuc mesaji; yeniden baglanan oyuncu raporu buradan aliyor. */
   private matchResultPayload?: MatchResultPayload;
   private insightElapsed = 0;
   private logisticsClock = 0;
-  private deliveryWaitingSince = new Map<string, number>();
+  /**
+   * Teslimat bekleyen kulenin bekleme baslangici, kaynak basina ayri: kule
+   * kimligi -> saat. Eskiden tek sozlukte `${kaynak}:${kule}` anahtariyla
+   * duruyordu ve `selectDeliveryTarget` her cagrida butun anahtarlari
+   * on ek karsilastirip kesiyordu. Kayitlar ve degerleri birebir ayni
+   * (kaynak + kule cifti bir anahtar), siralari da kaynak icinde ayni.
+   */
+  private readonly deliveryWaitingSince = { ammo: new Map<string, number>(), energy: new Map<string, number>(), materials: new Map<string, number>() };
   private previewRequestTimes = new Map<string, number>();
   private towerInsightCache = new WeakMap<TowerModel, { at: number; value: string }>();
   /**
@@ -2238,23 +3427,81 @@ export class MatchRoom extends Room<MatchState> {
   private lastChampionKillMs?: number;
   /**
    * Ozel dusman tohumu: oda basina bir kez, yalnizca 2. asama ve sonrasinda
-   * (ilk planda) cekiliyor. 1. asamada hic zar atilmiyor; dogum sirasi ve
-   * olcum parmak izi eskisiyle bire bir ayni kaliyor.
+   * (ilk planda) cekiliyor. 1. asamada ozel dusman icin hic zar atilmiyor.
+   * (Mac basindaki cekim sirasi: ozel dusman tohumu (2. asama+), dalga
+   * paterni tohumu `wavePatternSeed`, kaynak yerlesimi tohumu
+   * `resourceLayoutSeed`; her biri ayri bir uretecle.)
    */
   private specialSeed?: number;
+  /**
+   * Dalga paterni tohumu: oda basina bir kez, ilk dalga planinda (ozel dusman
+   * tohumundan sonra) `Math.random`dan tek cekim. Patern dizisi, karisim ve
+   * ritim bundan, ayri bir uretecle (`createWavePatternRandom`).
+   */
+  private wavePatternSeed?: number;
+  /**
+   * Dalganin patern plani (`planWavePattern`): normal dogumlarin turu,
+   * araligi, giris sutunu ve odul carpanlari. Plan baska bir dalganinsa
+   * (testler sayaclari elle yaziyor) eski kural: zar, taban aralik, dagink giris.
+   */
+  private wavePatternPlan?: WavePatternPlan;
   /** Dalganin ozel dusman plani ve dalga basina tohumlu zari. */
   private waveSpecialPlan?: WaveSpecialPlan;
   private specialRandom?: () => number;
   /** Plandaki siradaki ozel dogum. */
   private waveSpecialCursor = 0;
-  /** Bu dalganin karsi atagi basladi mi (dalgada en fazla bir). */
-  private waveSurgeStarted = false;
-  private counterSurge?: CounterSurgeModel;
+  /** Bu dalganin planindan sirasi gelen (baslayan ya da atlanan) karsi atak sayisi. */
+  private waveSurgeCursor = 0;
+  /** Haritadaki karsi ataklar (en fazla `COUNTER_SURGE_MAX_ACTIVE`; cogu zaman bos). */
+  private counterSurges: CounterSurgeModel[] = [];
+  /** Kalkmis siper (en fazla bir). Yokken atis kapisi tek bir karsilastirma. */
+  private activeAegis?: CounterSurgeModel;
+  /** Siperin durdurdugu atislar: seyrek `surge:block` icin bekleyen noktalar (hucre). */
+  private aegisBlockPending: number[] = [];
+  private aegisBlockSentAt = 0;
   private nextCounterSurgeId = 1;
+  /** Meka kalkan aticilarinin kalkanlari (ucan ve inmis); cogu zaman bos. */
+  private mekaShields: MekaShieldModel[] = [];
+  private nextMekaShieldId = 1;
+  /** Inmis (atis kesen) meka kalkani sayisi; `updateMekaShields` yaziyor. */
+  private activeMekaShieldCount = 0;
+  /** Son kesisimi bulan meka kalkani (siperse `undefined`); durma noktasi icin. */
+  private lastLineBlocker: MekaShieldModel | undefined;
+  /** Meka kalkaninin durdurdugu atislar: seyrek `race:block` icin, kalkan basina. */
+  private mekaBlockPending = new Map<number, number[]>();
+  private mekaBlockSentAt = 0;
+  /** Saldiran kuleler, kalkan aticinin yakin kule aramasi icin; tik basina en fazla bir kez kuruluyor. */
+  private readonly attackTowerGrid = new SpatialGrid<TowerModel>(128);
+  private attackTowerGridAt = Number.NaN;
+  /** Sahadaki Metal Kalkanlar; cogu zaman bos (kalkan 3 sn yasiyor). */
+  private metalShields: MetalShieldModel[] = [];
+  private nextMetalShieldId = 1;
+  /** Operator bedenleri, sahibinin oturumuyla. */
+  private readonly operatorBodies = new Map<string, OperatorBodyModel>();
+  /** Bu mesaj isini bedenin kuyruguna birakti: ogretici adimi varista olculecek. */
+  private bodyCommandDeferred = false;
   /** Isiticinin tick ici tekrar onleyici listesi (tahsis yok). */
   private readonly heaterScratch: TowerModel[] = [];
+  /** Rezonans Odasi takili yapilar; `updateTowers` tik basina bir kez topluyor. */
+  private readonly neighborCoolingSources: TowerModel[] = [];
+  /** Gozcu Diregi takili yapilar; Rezonans Odasi gibi `updateTowers` tik basina bir kez topluyor. */
+  private readonly neighborRangeSources: TowerModel[] = [];
+  /** Kule kimligi -> bitisigindeki direkler; ayni toplamada kuruluyor. */
+  private readonly neighborRangeReceivers = new Map<string, TowerModel[]>();
+  /** Sicrama vurusu suruyor (`applyTowerHitSplashes`): yeniden sicrama ve kritik yok. */
+  private hitSplashActive = false;
+  /**
+   * Bu tikte uygulanan efsanevi etkilerin istemci olaylari; tik sonunda tek
+   * `legendary:procs` yayininda gidiyor (`flushLegendaryProcs`). Gec oyunda
+   * uygulama basina yayin saniyede yuzlerce mesaj olurdu.
+   */
+  readonly pendingLegendaryProcs: LegendaryProcMessage[] = [];
+  /** Suren parcalanmanin zincirdeki halkasi (0 ilk); sarapnelin oldurdugu dusman bir sonrakini aciyor. */
+  private legendaryShatterDepth = -1;
+  /** Sureli efsanevi etkisi (iz, bag, cekim) olan dusmanlar; tik yalnizca bunlari geziyor. */
+  private readonly legendaryTimedEnemyIds = new Set<string>();
   /** Ozel dusman yol alanlari; yapi degisince atiliyor. `null`: hedef yok. */
-  private specialRouteFields = new Map<"hunter" | "eater" | "bomber", SpecialRouteField | null>();
+  private specialRouteFields = new Map<string, SpecialRouteField | null>();
   private spawnCooldownMs = 500;
   private projectileGuidanceUntil = 0;
   private projectileGuidanceX = GAME_WORLD_WIDTH / 2;
@@ -2281,10 +3528,18 @@ export class MatchRoom extends Room<MatchState> {
   private zeynepSlowTier: ZeynepCommandTier = "small";
   /** Kule basina son `slow:critical` yayini (duvar saati); bkz. `broadcastSlowCritical`. */
   private slowCritBroadcastAt = new Map<string, number>();
+  /** Hareket tikinin yavaslatma etki haritasi; dusman basina yeniden kurmamak icin tek nesne. */
+  private readonly slowKindScratch = new Map<string, number>();
   private melisGothicNightmareUntil = 0;
   private melisGothicNightmareOwnerUntil = new Map<string, number>();
   /** Sonucu henuz belli olmayan ultiler (drone, Kabus, Sempati); bitince raporlaniyor. */
   private openUltimateReports: UltimateReport[] = [];
+  /**
+   * AttackLord ultilerinin sirasi gelmemis drone'lari, atis ve kule sirasiyla
+   * (`useAtakanUltimate`). Ayni anda cikan drone'lar tek drone gibi
+   * gorunuyordu; her biri sirasi gelince `updateDrones`da cikiyor.
+   */
+  private pendingAtakanDrones: PendingAtakanDrone[] = [];
   /**
    * Bagisiklik kapisini gecen her vurusta artiyor. `damageEnemy` inmeyen
    * vurusu da "olmedi" diye donduruyor; ulti karnesi isabeti bununla ayiriyor.
@@ -2343,14 +3598,29 @@ export class MatchRoom extends Room<MatchState> {
    * baglamaz.
    */
   private workerBannedCells = new Map<string, Set<string>>();
+  /** Herhangi bir oyuncunun yasak kumesi her degistiginde artiyor (`workerStepCache`). */
+  private workerBanVersion = 0;
   /** Surunun en son hangi hucrede yogunlastigi; kayma uyarisi buna bakar. */
   private lastMainGate?: { col: number; row: number };
   /** Hucre -> kule; dogrusal `getTowerAtCell` taramasinin yerine gecer. */
   private towerCellIndex = new Map<string, TowerModel>();
   private towerCellIndexDirty = true;
+  /**
+   * `towerCellIndex`in dizi hali: `cells[row * cols + col]`, yalnizca harita
+   * icindeki tamsayi kareler. Indeksle ayni dongude ve ayni yazma sirasiyla
+   * kuruluyor (ayni kareye iki yapi yazarsa ikisinde de sonuncusu kaliyor),
+   * yani harita icindeki her kare icin `towerCellIndex.get("col:row")` ile ayni
+   * kayit. Isci aramasi her komsuda dizgi anahtar kuruyordu. `cols`/`rows`
+   * kurulumdaki harita olcusu; okuyan taraf olcu tutmuyorsa diziyi kullanmiyor.
+   */
+  private towerCellGrid?: { cols: number; rows: number; cells: Array<TowerModel | undefined> };
+  /** Hucre indeksinin kac kez kuruldugu; indeks yalnizca kurulurken degisiyor (`workerStepCache`). */
+  private towerCellIndexBuild = 0;
   /** Kenar -> yapi; kare kaplamayan yapilar burada tutulur. */
   private edgeStructureIndex = new Map<string, TowerModel>();
   private edgeStructureIndexDirty = true;
+  /** Kenar indeksinin kac kez kuruldugu (`workerStepCache`). */
+  private edgeStructureIndexBuild = 0;
   /** `edgeStructureIndex`in dizi hali; indeksle birlikte kuruluyor. */
   private edgeStructureGrid?: { stride: number; vertical: Array<TowerModel | undefined>; horizontal: Array<TowerModel | undefined> };
 
@@ -2361,6 +3631,10 @@ export class MatchRoom extends Room<MatchState> {
     this.mainGateDirty = true;
     this.towerCellIndexDirty = true;
     this.edgeStructureIndexDirty = true;
+    // Isci aramasi onbellegi kurulum sayaciyla zaten tutmazdi; yalnizca bellek.
+    this.workerStepCache.clear();
+    // Harita karesi degismis olabilir (Bariyer): ucanlarin nexus hedefleri yeniden.
+    this.nexusPointCache = undefined;
     // Ozel dusmanlarin yol alani da yerlesimden; bir sonraki soruda yeniden kuruluyor.
     if (this.specialRouteFields.size > 0) this.specialRouteFields.clear();
     // Yapi degisti: kapali sanilan bir cikis acilmis olabilir. Hafizayi
@@ -2368,6 +3642,22 @@ export class MatchRoom extends Room<MatchState> {
     this.sealedCells.clear();
     // Cikmaz sokak hafizasi da ayni sebeple: yigilarak kuruldugu icin tek bir
     // hucreyi tek tek dogrulamak yetmez, tamami yeniden kesfedilmeli.
+    this.deadEndCells.clear();
+  }
+
+  /**
+   * Metal Kalkan belirdi ya da kalkti: gecilebilirlik degisti.
+   *
+   * `markNavigationDirty`nin dar hali. Kalkan yapi degil: kule yerlesimi
+   * (tick ici yerlesim onbellegi, hucre ve kenar indeksi) ayni kaliyor,
+   * onlari eskitmek bos is. Eskiyen yalnizca gecilebilirlikten turetilenler:
+   * ozel dusman yol alanlari, kapali cikis ve cikmaz sokak hafizasi. Ana kapi
+   * (`flow:shift`) da eskitilmiyor: 3 saniyelik kalkan surunun kapisini
+   * degistirmis sayilmaz, oyuncuya iki bos uyari giderdi (bkz. `updateEnemies`).
+   */
+  private markShieldNavigationDirty() {
+    if (this.specialRouteFields.size > 0) this.specialRouteFields.clear();
+    this.sealedCells.clear();
     this.deadEndCells.clear();
   }
 
@@ -2384,15 +3674,41 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     this.towerCellIndex.clear();
+    const map = this.activeMap;
+    const gridCols = map.cols;
+    const gridRows = map.rows;
+    // Gecersiz olcude (olmamali) dizi bos kaliyor ve okuyan taraf olcu
+    // tutmadigi icin eski, anahtarli yola donuyor.
+    const gridValid = Number.isInteger(gridCols) && Number.isInteger(gridRows) && gridCols > 0 && gridRows > 0;
+    const cells: Array<TowerModel | undefined> = gridValid ? new Array<TowerModel | undefined>(gridCols * gridRows).fill(undefined) : [];
     for (const tower of this.towers.values()) {
       // Kenara oturan yapilar kare kaplamaz; hucre indeksine girmezler.
       if (tower.definition.engine?.placement?.requiresEdge) continue;
       for (const cell of this.getTowerFootprintCells(tower.x, tower.y, tower.definition.id, tower.orientation)) {
         this.towerCellIndex.set(`${cell.col}:${cell.row}`, tower);
+        if (gridValid && Number.isInteger(cell.col) && Number.isInteger(cell.row) && isInsideMap(map, cell.col, cell.row)) {
+          cells[cell.row * gridCols + cell.col] = tower;
+        }
       }
     }
+    this.towerCellGrid = gridValid ? { cols: gridCols, rows: gridRows, cells } : undefined;
+    this.towerCellIndexBuild += 1;
     this.towerCellIndexDirty = false;
     return this.towerCellIndex;
+  }
+
+  /**
+   * `getTowerCellIndex().get(`${col}:${row}`)`. Dizinin kapsadigi tamsayi
+   * karede dizi halinden (ayni kayit, bkz. `towerCellGrid`), digerlerinde
+   * anahtarla. Indeks kirliyse once yeniden kuruluyor, eskisi gibi.
+   */
+  private getIndexedTowerAt(col: number, row: number) {
+    const index = this.getTowerCellIndex();
+    const grid = this.towerCellGrid;
+    if (grid && Number.isInteger(col) && Number.isInteger(row) && col >= 0 && row >= 0 && col < grid.cols && row < grid.rows) {
+      return grid.cells[row * grid.cols + col];
+    }
+    return index.get(`${col}:${row}`);
   }
 
   /**
@@ -2419,10 +3735,14 @@ export class MatchRoom extends Room<MatchState> {
       for (const segment of this.getAbartiEdgeSegments(tower.x, tower.y, tower.orientation, this.getEdgeLength(tower.definition.id))) {
         this.edgeStructureIndex.set(`${segment.orientation}:${segment.col}:${segment.row}`, tower);
         if (segment.col < 0 || segment.col >= stride || segment.row < 0 || segment.row > this.activeMap.rows) continue;
-        (segment.orientation === "vertical" ? vertical : horizontal)[segment.row * stride + segment.col] = tower;
+        // Dizi yalnizca iki yonu tutuyor: baska bir yon (bugun hic yazilmiyor)
+        // anahtarli kayitta da hicbir soruya denk gelmez; ikisi yapi geregi ayni kalsin.
+        if (segment.orientation === "vertical") vertical[segment.row * stride + segment.col] = tower;
+        else if (segment.orientation === "horizontal") horizontal[segment.row * stride + segment.col] = tower;
       }
     }
     this.edgeStructureGrid = { stride, vertical, horizontal };
+    this.edgeStructureIndexBuild += 1;
     this.edgeStructureIndexDirty = false;
     return this.edgeStructureIndex;
   }
@@ -2437,14 +3757,35 @@ export class MatchRoom extends Room<MatchState> {
     return this.edgeStructureGrid!;
   }
 
-  /** Iki komsu hucre arasindaki gecise oturmus yapi. */
+  /**
+   * Iki komsu hucre arasindaki gecise oturmus yapi.
+   *
+   * Kenar dizinin kapsadigi tamsayi kenarda dizi halinden okunuyor: dizi
+   * indeksle ayni dongude, ayni sirayla yaziliyor ve segmentler tamsayi
+   * (`getEdgeSegments` yuvarlayip tamsayi sinirlara kirpiyor), yonleri de
+   * yalnizca "vertical"/"horizontal" (`placeTower` iki degerden birini
+   * yaziyor), yani kapsanan her kenarda dizgi anahtarli kayitla ayni yapi.
+   * Kapsanmayan kenar (harita disi, tamsayi olmayan) eskisi gibi anahtarla.
+   */
   private getEdgeStructure(from: { col: number; row: number }, to: { col: number; row: number }) {
     const index = this.getEdgeStructureIndex();
     if (from.row === to.row) {
-      return index.get(`vertical:${Math.max(from.col, to.col)}:${from.row}`);
+      const col = Math.max(from.col, to.col);
+      const row = from.row;
+      const grid = this.edgeStructureGrid!;
+      if (Number.isInteger(col) && Number.isInteger(row) && col >= 0 && col < grid.stride && row >= 0 && row * grid.stride + col < grid.vertical.length) {
+        return grid.vertical[row * grid.stride + col];
+      }
+      return index.get(`vertical:${col}:${row}`);
     }
     if (from.col === to.col) {
-      return index.get(`horizontal:${from.col}:${Math.max(from.row, to.row)}`);
+      const col = from.col;
+      const row = Math.max(from.row, to.row);
+      const grid = this.edgeStructureGrid!;
+      if (Number.isInteger(col) && Number.isInteger(row) && col >= 0 && col < grid.stride && row >= 0 && row * grid.stride + col < grid.horizontal.length) {
+        return grid.horizontal[row * grid.stride + col];
+      }
+      return index.get(`horizontal:${col}:${row}`);
     }
     return undefined;
   }
@@ -2462,7 +3803,15 @@ export class MatchRoom extends Room<MatchState> {
    */
   private announceFlowShift() {
     this.mainGateDirty = false;
-    const gate = this.findMainGateCell();
+    // Kaynak dugumleri sabit engel: cevrelerindeki yogunlasma oyuncunun
+    // kurdugu huni degil. Ana kapi aranirken yok sayiliyor.
+    this.flowAnalysisIgnoresNodes = true;
+    let gate: ReturnType<MatchRoom["findMainGateCell"]>;
+    try {
+      gate = this.findMainGateCell();
+    } finally {
+      this.flowAnalysisIgnoresNodes = false;
+    }
     const previous = this.lastMainGate;
     this.lastMainGate = gate;
 
@@ -2492,6 +3841,7 @@ export class MatchRoom extends Room<MatchState> {
    * Esitlikte satir-oncelikli dusuk indeks kazanir, boylece uyari belirlenimli.
    */
   private findMainGateCell() {
+    if (this.isBaseMode()) return this.findBaseModeMainGateCell();
     const visits = new Map<string, { col: number; row: number; count: number }>();
     const exitRow = this.activeMap.rows - 1;
     const limit = this.activeMap.cols * this.activeMap.rows;
@@ -2527,6 +3877,67 @@ export class MatchRoom extends Room<MatchState> {
     for (const entry of [...visits.values()].sort((a, b) => (a.row - b.row) || (a.col - b.col))) {
       if (entry.count > bestCount) {
         bestCount = entry.count;
+        best = { col: entry.col, row: entry.row };
+      }
+    }
+    return best;
+  }
+  /**
+   * Us duzeninde surunun yogunlastigi hucre.
+   *
+   * Yuruyusler siradaki (kurulumda) ya da suregiden dalganin acik
+   * kenarlarinin her hucresinden, iki elle, o hucreye en yakin usse; dusmanin
+   * kendi kurali (capraz adim dahil). Bos haritada da yollar ussun onunde
+   * birlesiyor -- o huni oyuncunun kurdugu bir sey degil. Bu yuzden ayni
+   * yuruyusler yapisiz haritada da kosuluyor ve uyari farka bakiyor: bir
+   * hucre bos haritadakinden el sayisindan fazla cignendiyse orasi oyuncunun
+   * huni agzi. Esitlikte satir-oncelikli dusuk indeks (belirlenimli).
+   */
+  private findBaseModeMainGateCell() {
+    const { cols, rows } = this.activeMap;
+    const limit = cols * rows;
+    const hands: BlindHand[] = ["left", "right"];
+    const starts: Array<{ col: number; row: number }> = [];
+    for (const edge of this.getCurrentWaveEdges()) {
+      const length = getEdgeLength(edge, cols, rows);
+      for (let index = 0; index < length; index += 1) starts.push(getEdgeCell(edge, index, cols, rows));
+    }
+    const walk = (isOpen: (from: { col: number; row: number }, col: number, row: number) => boolean) => {
+      const visits = new Map<string, { col: number; row: number; count: number }>();
+      for (const start of starts) {
+        const centre = gridToWorld(start.col, start.row, this.activeMap);
+        const base = this.pickNearestBase(centre.x, centre.y);
+        if (!base) continue;
+        for (const hand of hands) {
+          let cell = start;
+          let state = createBlindNavigatorState(hand);
+          for (let step = 0; step < limit; step += 1) {
+            if (base.goal.distance(cell.col, cell.row) === 0) break;
+            if (step > 0) {
+              const key = `${cell.col}:${cell.row}`;
+              const entry = visits.get(key) ?? { col: cell.col, row: cell.row, count: 0 };
+              entry.count += 1;
+              visits.set(key, entry);
+            }
+            const from = cell;
+            const result = stepBlindNavigator(from, state, (c, r) => isOpen(from, c, r), () => hand, base.goal,
+              (c, r) => isOpen(from, c, from.row) && isOpen(from, from.col, r) && isOpen({ col: c, row: from.row }, c, r) && isOpen({ col: from.col, row: r }, c, r));
+            state = result.state;
+            if (result.kind !== "move" || (result.col === from.col && result.row === from.row)) break;
+            cell = { col: result.col, row: result.row };
+          }
+        }
+      }
+      return visits;
+    };
+    const actual = walk((from, col, row) => this.isCellWalkable(from, col, row));
+    const open = walk((_from, col, row) => col >= 0 && col < cols && row >= 0 && row < rows);
+    let best: { col: number; row: number } | undefined;
+    let bestExcess = hands.length;
+    for (const entry of [...actual.values()].sort((a, b) => (a.row - b.row) || (a.col - b.col))) {
+      const excess = entry.count - (open.get(`${entry.col}:${entry.row}`)?.count ?? 0);
+      if (excess > bestExcess) {
+        bestExcess = excess;
         best = { col: entry.col, row: entry.row };
       }
     }
@@ -2660,6 +4071,15 @@ export class MatchRoom extends Room<MatchState> {
    * oda `autoStart` almadigi icin bayragi hicbir zaman alamaz.
    */
   private creativeMode = false;
+  /**
+   * Ogretici asamasi (Eğitim). Yaratici bayragi gibi yalnizca dogrudan
+   * baslatilan tek kisilik odada: nexus olmuyor, dusman seyrek ve yavas,
+   * dalga sayaci ilerlemiyor, zafer yalnizca `tutorial:complete` ile.
+   * Kosu ilerleme yazmiyor (sonuc ve kosu raporu yaratici isaretli gidiyor).
+   */
+  private tutorialMode = false;
+  /** Ogretici teslimat bildiriminin oyuncu basina son ani (`noteTutorialAmmoDelivery`). */
+  private tutorialAmmoNoticeAt = new Map<string, number>();
   /** Dogrudan baslatilan tek kisilik oda (`autoStart`): ozel, listede yok, yabanci giremiyor. */
   private soloRoom = false;
   /**
@@ -2679,25 +4099,60 @@ export class MatchRoom extends Room<MatchState> {
   /** Odaya en az bir istemci kabul edildi mi; hic girilmemis yeni oda yerinden edilmiyor. */
   private everJoined = false;
   /** Odanin kuruldugu an (`onCreate`). */
-  private roomCreatedAt = Date.now();
+  private roomCreatedAt = this.runtime.now();
   private matchResult?: "victory" | "defeat";
   private setupReadyPlayerIds = new Set<string>();
   private pendingCardChoices = new Map<string, CardDefinition[]>();
+  /**
+   * Acik elde kullanilan yenileme sayisi, oyuncu basina. Yeni el acilinca
+   * siliniyor; elle birlikte yeni oturuma tasiniyor (yeniden baglanma ayni
+   * eli yeni hakla acmasin).
+   */
+  private cardRerollsUsed = new Map<string, number>();
   private shopPlacementCharges = new Map<string, { bariyer: number; "ziftli-zemin": number }>();
   private tarredCells = new Set<string>();
   private debrisCells = new Map<string, number>();
+  /**
+   * Dalga ortasinda yikilan kulelerin dalga sonu deneyim primi (Ders
+   * Defteri): kule kalkiyor ama verdigi hasarin deneyimi dalga sonunda
+   * oyuncuya. Altin primi (Savas Tazminati) yok: yikilan yapi para etmiyor.
+   */
+  private destroyedWaveExperience: Array<{ ownerId: string; dealt: number; perThousand: number }> = [];
   private autoStartOnFirstJoin = false;
   /** Kule -> onu baglayan Sunucular (`refreshServerLinkIndex`). */
   private serverLinkIndex = new Map<string, TowerModel[]>();
+  /** Su an islenen aktarilan vurus (`getActiveRelayOrigin`); vurus bitince siliniyor. */
+  private activeRelayShot?: ServerRelayOrigin & { towerId: string };
   private lastSnapshotBroadcastAt = 0;
+  /**
+   * Govdelerin yonunun son olculdugu snapshot'in `serverTime`i
+   * (`noteSnapshotHeadings`): istemcinin izi bir sonraki adimin esigini ayni
+   * farktan aliyor. Hic yayin olmadiysa `undefined`.
+   */
+  private lastHeadingSnapshotTime: number | undefined = undefined;
   /** Duran tahtada en son gonderilen snapshotin icerigi ve ani. */
   private lastIdleSnapshotSignature = "";
+  /**
+   * Ayni imzanin agac hali (`compileJsonTree(JSON.parse(imza))`): tekrar
+   * kontrolu metin kurmadan bununla yapiliyor. Imza her degistiginde
+   * siliniyor ve ancak bir kare imzayla ayni ciktiginda (tahta durdu) bir kez
+   * kuruluyor: icerigi surekli degisen bekleme evresinde her karede agac
+   * kurmak tek `JSON.stringify`in iki katina mal oluyordu.
+   */
+  private lastIdleSnapshotTree: JsonTreeNode | undefined;
   private lastIdleSnapshotSentAt = 0;
   private lastPerfBroadcastAt = 0;
   private lastSnapshotSizeSampleAt = 0;
   private snapshotBroadcastTimes: number[] = [];
   private perfCounters: ServerPerfCounters = this.createPerfCounters();
   private perfFrames: ServerPerfFrame[] = [];
+  /**
+   * `latestPerfSnapshot` son `recordPerfFrame`'den beri yeniden kurulmadi mi.
+   * Ozet yalnizca saniyede bir yayinda okunuyor; her tick kurulmasi bosunaydi.
+   */
+  private perfSummaryStale = false;
+  /** Son `recordPerfFrame` anindaki yayin hizi (ozet o anki degeri tasiyor). */
+  private perfSummarySnapshotHz = 0;
   private latestPerfSnapshot: ServerPerfSnapshot = {
     tickMs: 0,
     tickMaxMs: 0,
@@ -2725,12 +4180,20 @@ export class MatchRoom extends Room<MatchState> {
     // Mobile networks and a waking/deploying Fly machine can take longer than
     // Colyseus' 15-second default between matchmaking and WebSocket upgrade.
     this.setSeatReservationTime(45);
-    this.roomCreatedAt = Date.now();
+    this.roomCreatedAt = this.runtime.now();
     try {
       MatchRoom.claimRoomSlot(this, this.roomCreatedAt);
     } catch (error) {
       this.releaseRejectedRoom();
       throw error;
+    }
+    // Kayit kurulumdan once: kurulum zar cekiyor, yeniden oynatma ayni
+    // seceneklerle ayni sirayi izlemeli.
+    try {
+      this.recorder = MatchRoom.createRecorder?.(this, options);
+    } catch (error) {
+      this.recorder = undefined;
+      this.reportRoomError("recorder", error);
     }
     try {
       this.setupRoom(options);
@@ -2738,6 +4201,8 @@ export class MatchRoom extends Room<MatchState> {
       // Kurulamayan oda sinirda yer tutmasin.
       MatchRoom.rooms.delete(this.roomId);
       MatchRoom.publicRooms.delete(this.roomId);
+      this.recorder?.discard();
+      this.recorder = undefined;
       this.releaseRejectedRoom();
       throw error;
     }
@@ -2772,6 +4237,10 @@ export class MatchRoom extends Room<MatchState> {
     this.soloRoom = options.autoStart === true;
     // Yaratici bayragi lobi yoluna sizmasin diye dogrudan baslatmaya bagli.
     this.creativeMode = options.creative === true && options.autoStart === true;
+    // Ogretici de ayni kapidan; yaratici istegiyle birlikte gelirse yaratici kazanir.
+    this.tutorialMode = options.tutorial === true && options.autoStart === true && !this.creativeMode;
+    // Ogreticide sampiyon yok (ozel dusman ve karsi atak 1. asamada zaten yok).
+    if (this.tutorialMode) this.championsEnabled = false;
     // Yaratici oda tek kisilik ve oyle kaliyor: ikinci oyuncu girseydi
     // `getCreativePlayer` kapisi sahibinin komutlarini da kapatirdi. Oda
     // listede gorunmuyor (`hasJoinableSeat`) ve tek koltuk sahibinin.
@@ -2782,17 +4251,25 @@ export class MatchRoom extends Room<MatchState> {
       this.soloOwnerSecretHash = hashOwnerSecret(options.ownerSecret);
     }
     // Gecersiz kimlik ilk asamaya duser; eksik veri odanin kurulmasini
-    // engellememeli.
-    this.stage = getStage(options.stage).id;
+    // engellememeli. Ogretici her zaman ilk asamada.
+    this.stage = getStage(this.tutorialMode ? 1 : options.stage).id;
     const baseMap = normalizeMapData(options.mapData);
     this.mapScale = this.getMapScaleChoice(options.mapScale ?? baseMap.scale);
     this.activeMap = scaleEditableMap(baseMap, this.mapScale);
+    // Haritanin acik dugum konumlari: arena mac baslarken yeniden uretiliyor
+    // (karolar tasinmiyor), o yuzden konumlar burada, kendi olcusuyle saklanip
+    // arenaya oranla tasiniyor (`rollResourceLayout`).
+    this.requestedResourceNodes = baseMap.resourceNodes && baseMap.resourceNodes.length > 0
+      ? { cols: baseMap.cols, rows: baseMap.rows, nodes: baseMap.resourceNodes }
+      : undefined;
     this.activePaths = buildRuntimePaths(this.activeMap);
     this.markNavigationDirty();
     this.planWaveSpawns(this.wave);
     this.abandonCheckEnabled = true;
-    this.abandonedSince = Date.now();
-    this.setSimulationInterval((deltaTime) => this.update(deltaTime));
+    this.abandonedSince = this.runtime.now();
+    // Tik paylasilan pakette (`SERVER_TICK_MS`, Colyseus'un varsayilaniyla ayni):
+    // istemci yon esigini ve carpmanin anini ayni sayidan hesapliyor.
+    this.setSimulationInterval((deltaTime) => this.update(deltaTime), SERVER_TICK_MS);
 
     // Her kayit `onMessage` uzerinden geciyor ve orada sarmalaniyor: govde
     // `MESSAGE_RULES`e gore duzeltiliyor, hiz siniri ve asama soruluyor,
@@ -2809,11 +4286,21 @@ export class MatchRoom extends Room<MatchState> {
       this.startLobbyMatch(client);
     });
 
+    // Kurulum, duvar, altinla onarim, beceri ve ulti operator bedeninden
+    // geciyor (`command*`): bedeni olan oyuncuda is varista, digerlerinde aninda.
     this.onMessage("placeTower", (client, message: PlaceTowerMessage) => {
       if (!this.gameStarted) {
         return;
       }
-      this.placeTower(client, message);
+      this.commandPlaceTower(client, message);
+    });
+
+    this.onMessage("wall:line", (client, message: WallLineMessage) => {
+      this.commandWallLine(client, message);
+    });
+
+    this.onMessage("wall:rect", (client, message: WallRectMessage) => {
+      this.commandWallRect(client, message);
     });
 
     this.onMessage("upgradeTower", (client, message: UpgradeTowerMessage) => {
@@ -2841,14 +4328,14 @@ export class MatchRoom extends Room<MatchState> {
       if (!this.gameStarted) {
         return;
       }
-      this.useSkill(client, message);
+      this.commandSkill(client, message);
     });
 
     this.onMessage("useUltimate", (client, message: UseUltimateMessage) => {
       if (!this.gameStarted) {
         return;
       }
-      this.useUltimate(client, message);
+      this.commandUltimate(client, message);
     });
 
     this.onMessage("linkServer", (client, message: LinkServerMessage) => {
@@ -2894,6 +4381,7 @@ export class MatchRoom extends Room<MatchState> {
     this.onMessage("card:choose", (client, message: ChooseCardMessage) => {
       this.chooseCard(client, message);
     });
+    this.onMessage("card:reroll", (client) => this.rerollCards(client));
     this.onMessage("snapshot:requestFull", (client) => {
       // Statikleri isteyen istemcinin dinamik tarafi da eksik olabilir. Tam
       // kayit yalnizca ona: isteyen herkese tam kare yollatamasin.
@@ -2904,11 +4392,11 @@ export class MatchRoom extends Room<MatchState> {
     this.onMessage("run:sync", (client) => this.sendRunState(client));
     this.onMessage("shop:buy", (client, message: BuyShopItemMessage) => this.buyShopItem(client, message));
     this.onMessage("shop:reroll", (client) => this.rerollShop(client));
-    this.onMessage("structure:repair", (client, message: RepairStructureMessage) => this.repairStructure(client, message));
+    this.onMessage("structure:repair", (client, message: RepairStructureMessage) => this.commandRepair(client, message));
+    this.onMessage("structure:repairAll", (client) => this.commandRepairAll(client));
     this.onMessage("factory:production", (client, message) => this.setFactoryProduction(client, message));
     this.onMessage("worker:assign", (client, message) => this.assignWorker(client, message));
     this.onMessage("worker:hire", (client, message: HireWorkerMessage) => this.hireWorker(client, message));
-    this.onMessage("worker:specialization", (client, message: ChooseWorkerSpecializationMessage) => this.chooseWorkerSpecialization(client, message));
     this.onMessage("worker:skill", (client, message: ChooseWorkerSkillMessage) => this.chooseWorkerSkill(client, message));
     this.onMessage("worker:development", (client, message: WorkerDevelopmentMessage) => this.unlockWorkerDevelopment(client, message));
     this.onMessage("ultimate:upgrade", (client) => this.upgradeUltimatePower(client));
@@ -2916,20 +4404,163 @@ export class MatchRoom extends Room<MatchState> {
     this.onMessage("melis:stance", (client, message: SetMelisStanceMessage) => this.setMelisStance(client, message));
     this.onMessage("tower:targeting", (client, message: SetTowerTargetingMessage) => this.setTowerTargeting(client, message));
     this.onMessage("shop:place", (client, message: PlaceShopMapItemMessage) => this.placeShopMapItem(client, message));
+    this.onMessage("base:place", (client, message: { x?: number; y?: number }) => this.placeBase(client, message));
     this.onMessage("worker:banCell", (client, message: WorkerBanCellMessage) => this.toggleWorkerBannedCell(client, message));
 
     this.onMessage("creative:sync", (client) => {
       if (!this.getCreativePlayer(client)) return;
       this.sendCreativeLoadout(client);
     });
-    this.onMessage("creative:tower", (client, message: CreativeTowerMessage) => this.creativePlaceTower(client, message));
+    this.onMessage("creative:tower", (client, message: CreativeTowerMessage) => this.commandPlaceTower(client, message, true));
     this.onMessage("creative:level", (client, message: CreativeLevelMessage) => this.creativeSetTowerLevel(client, message));
     this.onMessage("creative:card", (client, message: CreativeCardMessage) => this.creativeToggleCard(client, message));
     this.onMessage("creative:item", (client, message: CreativeItemMessage) => this.creativeToggleItem(client, message));
     this.onMessage("creative:wave", (client, message: CreativeWaveMessage) => this.creativeSetWave(client, message));
     this.onMessage("creative:spawn", (client, message: CreativeSpawnMessage) => this.creativeSpawnEnemies(client, message));
 
+    this.onMessage("tutorial:prepare", (client, message: { step?: string }) => this.prepareTutorialStep(client, message));
+    this.onMessage("tutorial:complete", () => this.completeTutorial());
+    // Olcum ornegi oyunun disinda: kova, kayit ve saat yok (`outOfBand`).
+    this.onMessage("debug:client", (client, message: Record<string, unknown>) => this.recorder?.clientSample(client.sessionId, message));
+
     this.syncRoomRegistry();
+  }
+
+  /**
+   * Ogretici adiminin hazirligi. Altin ve tecrube her seferinde tabana
+   * cekiliyor (adimlar yapi kurduruyor, gelistirtiyor); adimin istedigi pencere
+   * ya da sarj aciliyor. Ogretici disinda kapi (`MESSAGE_RULES`) zaten kapali.
+   */
+  private prepareTutorialStep(client: Client, message: { step?: string }) {
+    if (!this.tutorialMode || this.matchResult || !isTutorialPrepareId(message?.step)) return;
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+    player.gold = Math.max(player.gold, TUTORIAL_GOLD_FLOOR);
+    player.experience = Math.max(player.experience, TUTORIAL_EXPERIENCE_FLOOR);
+    switch (message.step) {
+      case "cards": {
+        const pending = this.pendingCardChoices.get(client.sessionId);
+        if (pending) {
+          this.sendCardChoices(client, pending);
+          return;
+        }
+        this.cardRerollsUsed.delete(client.sessionId);
+        const choices = this.drawWaveCards(client.sessionId, player);
+        if (choices.length === 0) {
+          this.openPlayerSetupShop(client.sessionId, player);
+          return;
+        }
+        this.pendingCardChoices.set(client.sessionId, choices);
+        this.sendCardChoices(client, choices);
+        return;
+      }
+      case "shop":
+        if (player.shopOffers.length === 0) this.openPlayerSetupShop(client.sessionId, player);
+        return;
+      case "skill":
+        player.reputation = Math.max(player.reputation, TUTORIAL_REPUTATION);
+        for (let slot = 0; slot < 3; slot += 1) this.setSkillCooldown(player, slot, 0);
+        return;
+      case "ultimate":
+        player.ultimateCharge = 100;
+        return;
+      default:
+        return;
+    }
+  }
+
+  /** Istemcinin adim motoru bitti: kisa bir zafer, ilerleme yazilmadan. */
+  private completeTutorial() {
+    if (!this.tutorialMode || this.matchResult) return;
+    this.finishDefenseSummary();
+    this.closeRunWave(false);
+    this.finishMatch("victory");
+  }
+
+  /**
+   * Ogretici: elle cephanelige atanmis isci bir kuleye muhimmat goturdu.
+   * Adim motoru ("teslimat" adimi) ilk teslimati bekliyor; oyuncu basina iki
+   * saniyede en fazla bir mesaj.
+   */
+  private noteTutorialAmmoDelivery(worker: DroneModel) {
+    if (!this.tutorialMode || !worker.ownerId) return;
+    if (this.workerAssignments.get(worker.id)?.postKind !== "factory") return;
+    const now = Date.now();
+    if (now - (this.tutorialAmmoNoticeAt.get(worker.ownerId) ?? 0) < 2000) return;
+    this.tutorialAmmoNoticeAt.set(worker.ownerId, now);
+    const client = this.clients.find((entry) => entry.sessionId === worker.ownerId);
+    const progress: TutorialProgressMessage = { action: "ammoDelivered" };
+    client?.send("tutorial:progress", progress);
+  }
+
+  /** Ogreticide bir dongu temizlendi: ayni dalga yeniden, nexus dolu. */
+  private restartTutorialWave() {
+    this.waveSpawned = 0;
+    this.planWaveSpawns(this.wave);
+    this.spawnCooldownMs = TUTORIAL_SPAWN_INTERVAL_MS;
+    this.teamHealth = MAX_TEAM_HEALTH;
+    for (const base of this.bases.values()) if (!base.destroyed) base.hp = base.maxHp;
+    this.resetTowerHeatAfterWave();
+  }
+
+  /**
+   * Oyuncunun izlenen durumu: kendi yapilari ve ayarlari, isci rolleri ve
+   * atamalari, kart, esya, gelisim, beceri ve ulti. Isleyiciden once ve sonra
+   * alinip karsilastiriliyor; fark varsa istek is yapmis demek.
+   */
+  private captureTutorialState(sessionId: string) {
+    const player = this.state.players.get(sessionId);
+    const towers = Array.from(this.towers.values()).filter((tower) => tower.ownerId === sessionId);
+    const assignments = Array.from(this.workerAssignments.entries())
+      .filter(([workerId]) => this.drones.get(workerId)?.ownerId === sessionId)
+      .map(([workerId, assignment]) => [workerId, assignment.nodeId ?? "", assignment.sourceTowerId ?? "", assignment.postKind ?? ""]);
+    return {
+      towerIds: new Set(towers.map((tower) => tower.id)),
+      signature: JSON.stringify([
+        player ? [
+          player.gold, player.experience, player.reputation, player.ultimateCharge,
+          player.skill1CooldownMs, player.skill2CooldownMs, player.skill3CooldownMs,
+          player.ownedCardIds?.length ?? 0, player.ownedShopItemIds?.length ?? 0, player.workerSkillIds?.length ?? 0,
+          Array.from(player.hiredWorkers ?? [], (worker) => worker.role ?? "")
+        ] : [],
+        towers.map((tower) => [tower.id, tower.level, tower.hp, tower.targetingMode ?? "", tower.performance, tower.ammoLogisticsEnabled,
+          tower.logisticsPriority ?? "", Boolean(tower.standby), tower.productionAmmo ?? ""]),
+        assignments
+      ])
+    };
+  }
+
+  /** `setFactoryProduction`in kabul ettigi istek mi (tur degismese de). */
+  private isValidProductionChoice(client: Client, message: Record<string, unknown>) {
+    const tower = typeof message.towerId === "string" ? this.towers.get(message.towerId) : undefined;
+    return Boolean(tower && tower.ownerId === client.sessionId && tower.hp > 0 && tower.definition.resourceProvider === "ammunition"
+      && typeof message.ammoType === "string" && ["bullet", "auraCrystal", "powerCrystal"].includes(message.ammoType));
+  }
+
+  private reportTutorialProgress(client: Client, action: TutorialActionId, before: ReturnType<MatchRoom["captureTutorialState"]>, message: Record<string, unknown>) {
+    const after = this.captureTutorialState(client.sessionId);
+    // Uretim secimi zaten secili turdeyse durum degismiyor; adim icin yine de
+    // gecerli bir secim (kendi cephaneligi, bilinen tur) sayiliyor.
+    if (after.signature === before.signature && !(action === "production" && this.isValidProductionChoice(client, message))) return;
+    const progress: TutorialProgressMessage = { action };
+    if (action === "build") {
+      const definitionIds = Array.from(after.towerIds)
+        .filter((id) => !before.towerIds.has(id))
+        .map((id) => this.towers.get(id)?.definition.id)
+        .filter((id): id is string => typeof id === "string");
+      if (definitionIds.length === 0) return;
+      progress.definitionIds = definitionIds;
+    }
+    // Tek tip isci: is atandigi yerden. Yuk teslim edilene kadar bekleyen
+    // atama da sayiliyor (oyuncunun sectigi is).
+    if (action === "assign" && typeof message.workerId === "string") {
+      const assignment = this.workerAssignments.get(message.workerId);
+      if (assignment) {
+        progress.role = getWorkerJobMode(getWorkerJob(assignment));
+        if (assignment.postKind) progress.postKind = assignment.postKind;
+      }
+    }
+    client.send("tutorial:progress", progress);
   }
 
   /**
@@ -2951,11 +4582,32 @@ export class MatchRoom extends Room<MatchState> {
     const rule = MESSAGE_RULES[type];
     const guarded = (client: Client, raw: unknown) => {
       try {
+        if (rule?.outOfBand) {
+          // Kaydedici yoksa (kayit kapali, testler) govde hic okunmuyor.
+          if (this.recorder) callback(client, sanitizeMessagePayload(raw, rule.fields));
+          return;
+        }
+        // Saat mesaj basina bir kez okunuyor ve is bitene kadar sabit
+        // (`room-runtime.ts`). Kovanin reddettigi mesajin hicbir yan etkisi
+        // yok (kova yalnizca kabulde yaziliyor, saat geri aliniyor): kayda
+        // girmiyor, yalnizca sayiliyor. Boylece mesaj seli yeniden oynatma
+        // kaydini dolduramiyor; kabul edilen ya da bekletilen her mesaj
+        // govdesiyle kayitta ve yeniden oynatmada ayni kova kararini veriyor.
+        const previousNow = this.runtime.now();
+        const at = this.runtime.beginScope("msg", client.sessionId);
         const allowed = this.consumeMessageToken(client.sessionId, type, rule?.rate ?? MESSAGE_RATE_DEFAULT);
-        if (!allowed && !rule?.latestWinsBy) return;
+        if (!allowed && !rule?.latestWinsBy) {
+          this.runtime.restoreScope(previousNow);
+          this.recorder?.dropped(client.sessionId, type);
+          return;
+        }
+        if (this.recorder) this.recorder.message(client.sessionId, type, sanitizeMessagePayload(raw, rule?.fields ?? {}), at);
         if (rule?.phase === "lobby" && this.gameStarted) return;
         if (rule?.phase === "match" && !this.gameStarted) return;
         if (rule?.creative && !this.creativeMode) return;
+        if (rule?.tutorial && !this.tutorialMode) return;
+        // Ussu dusen oyuncu elendi: mac komutu yok, yalnizca bakabiliyor.
+        if (rule?.phase === "match" && this.isPlayerEliminated(client.sessionId) && !ELIMINATED_PLAYER_MESSAGES.has(type)) return;
         // Kurali olmayan tur alan tasimiyor: yeni bir mesaj tabloya yazilmadan
         // govdesini okuyamaz. Test bunu her kayitli tur icin ayrica soruyor.
         const message = sanitizeMessagePayload(raw, rule?.fields ?? {});
@@ -2970,7 +4622,15 @@ export class MatchRoom extends Room<MatchState> {
             return;
           }
         }
+        // Ogretici: izlenen mesajin gercekten is yapip yapmadigi isleyicinin
+        // once ve sonrasindaki durumdan olculuyor (isleyici esanli, arada
+        // baska bir sey degismiyor). Reddedilen istek adimi gecirmiyor.
+        const tracked = this.tutorialMode ? TUTORIAL_TRACKED_MESSAGES[type] : undefined;
+        const before = tracked ? this.captureTutorialState(client.sessionId) : undefined;
+        this.bodyCommandDeferred = false;
         callback(client, message);
+        // Is bedenin kuyruguna girdiyse adim varista (`reportBodyTutorialProgress`).
+        if (tracked && before && !this.bodyCommandDeferred) this.reportTutorialProgress(client, tracked, before, message);
       } catch (error) {
         this.reportRoomError(`onMessage:${type}`, error);
       }
@@ -2995,6 +4655,8 @@ export class MatchRoom extends Room<MatchState> {
 
   /** Hata gunlugu; ayni yerden gelen hata en fazla on saniyede bir yaziliyor. */
   private reportRoomError(context: string, error: unknown) {
+    // Gunluk siniri oyun durumu degil: duvar saati (Colyseus'un yakaladigi
+    // hata odanin giris noktalarinin disindan gelebiliyor).
     const now = Date.now();
     const entry = this.roomErrorLog.get(context);
     if (entry && now - entry.at < ROOM_ERROR_LOG_INTERVAL_MS) {
@@ -3015,24 +4677,25 @@ export class MatchRoom extends Room<MatchState> {
    * bir tur digerlerinin payini yemesin.
    */
   private consumeMessageToken(sessionId: string, type: string, rate: MessageRate) {
-    const now = Date.now();
+    const now = this.runtime.now();
     let buckets = this.messageBuckets.get(sessionId);
     if (!buckets) {
       buckets = new Map();
       this.messageBuckets.set(sessionId, buckets);
     }
-    const refill = (key: string, limit: MessageRate) => {
-      const bucket = buckets!.get(key) ?? { tokens: limit.burst, at: now };
-      bucket.tokens = Math.min(limit.burst, bucket.tokens + Math.max(0, now - bucket.at) / 1000 * limit.perSecond);
-      bucket.at = now;
-      buckets!.set(key, bucket);
-      return bucket;
+    // Dolum tembel: kova yalnizca kabulde yaziliyor. Reddedilen mesajin
+    // yan etkisi yok (yeniden oynatma kaydinda yer almiyor). Dolum
+    // yola bagli degil -- min(tavan, x + a) + b ile min(tavan, x + a + b)
+    // ayni sonucu veriyor -- yani kararlar eskisiyle ayni.
+    const available = (key: string, limit: MessageRate) => {
+      const bucket = buckets!.get(key);
+      return bucket ? Math.min(limit.burst, bucket.tokens + Math.max(0, now - bucket.at) / 1000 * limit.perSecond) : limit.burst;
     };
-    const typed = refill(type, rate);
-    const total = refill("*", MESSAGE_RATE_TOTAL);
-    if (typed.tokens < 1 || total.tokens < 1) return false;
-    typed.tokens -= 1;
-    total.tokens -= 1;
+    const typed = available(type, rate);
+    const total = available("*", MESSAGE_RATE_TOTAL);
+    if (typed < 1 || total < 1) return false;
+    buckets.set(type, { tokens: typed - 1, at: now });
+    buckets.set("*", { tokens: total - 1, at: now });
     return true;
   }
 
@@ -3041,6 +4704,7 @@ export class MatchRoom extends Room<MatchState> {
     this.messageBuckets.delete(sessionId);
     this.wireSyncedSessionIds.delete(sessionId);
     this.wireDeltaSessionIds.delete(sessionId);
+    this.baseAwareSessionIds.delete(sessionId);
     for (const [key, entry] of this.latestMessageStash) {
       if (entry.sessionId === sessionId) this.latestMessageStash.delete(key);
     }
@@ -3061,8 +4725,12 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   /** Acik yeniden baglanma penceresi ya da ayrilmis koltuk var mi. */
-  private hasPendingSeats() {
-    return this.reconnectingSessionIds.size > 0 || Object.keys(this.reservedSeats ?? {}).length > 0;
+  private hasPendingSeats(record = true) {
+    if (this.reconnectingSessionIds.size > 0) return true;
+    const seats = Object.keys(this.reservedSeats ?? {}).length;
+    // Ayrilmis koltuklar Colyseus'un: oda kendi tick'inde okudugunda kayda
+    // giriyor ve yeniden oynatmada kayittan geliyor.
+    return (record ? this.runtime.observeSeats(seats) : seats) > 0;
   }
 
   /**
@@ -3096,7 +4764,20 @@ export class MatchRoom extends Room<MatchState> {
   onJoin(client: Client, rawOptions: JoinOptions) {
     // Katilim secenekleri de istemciden: sekli tutmayan alan yok sayiliyor.
     const options: JoinOptions = typeof rawOptions === "object" && rawOptions !== null ? rawOptions : {};
-    this.admitClient(client, options);
+    const at = this.runtime.beginScope("join", client.sessionId);
+    // Us bayragi giristen once: solo oda arenayi giriste kuruyor ve eski
+    // istemcinin ussunu (kendisi kuramiyor) orada sunucu kuruyor.
+    if (typeof options.bases === "number" && options.bases >= BASE_PROTOCOL) this.baseAwareSessionIds.add(client.sessionId);
+    else this.baseAwareSessionIds.delete(client.sessionId);
+    try {
+      this.admitClient(client, options);
+    } catch (error) {
+      this.baseAwareSessionIds.delete(client.sessionId);
+      // Red odaya dokunmadan firlatiyor: kayitta govdesiz iz.
+      this.recorder?.join(client, options, at, false);
+      throw error;
+    }
+    this.recorder?.join(client, options, at, true);
     // Buraya yalnizca kabul edilen giris geliyor; red firlatiyor ve oturum
     // hic kaydedilmiyor.
     this.everJoined = true;
@@ -3119,6 +4800,11 @@ export class MatchRoom extends Room<MatchState> {
     player.ready = false;
     player.connected = true;
     player.gold = getPlayerStartGold(player.characterId);
+    // Ogretici her mekanigi gosteriyor: kurulacak, gelistirilecek cok sey var.
+    if (this.tutorialMode) {
+      player.gold = Math.max(player.gold, TUTORIAL_GOLD_FLOOR);
+      player.experience = Math.max(player.experience, TUTORIAL_EXPERIENCE_FLOOR);
+    }
     player.slot = this.getFreePlayerSlot();
     this.initializeMelisSpectrum(player);
 
@@ -3131,6 +4817,7 @@ export class MatchRoom extends Room<MatchState> {
       player.ready = true;
       this.configureArenaForScale();
       this.gameStarted = true;
+      this.placeLegacyClientBases();
       client.send("match:map", this.activeMap);
       this.syncRoomRegistry();
       return;
@@ -3141,12 +4828,16 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   async onLeave(client: Client, consented = false) {
+    const leftAt = this.runtime.beginScope("leave", client.sessionId);
+    this.recorder?.leave(client.sessionId, consented, leftAt);
     // Kopan istemcinin elindeki kayit artik tabanla ayni degil; geri donerse
     // (ayni oturumla da olsa) tam kayit almali.
     this.wireSyncedSessionIds.delete(client.sessionId);
     const player = this.state.players.get(client.sessionId);
     if (this.gameStarted && player) {
       player.connected = false;
+      // Kopan oyuncunun bedeni hasar almiyor; kuyrugu da yurumesin (iade).
+      this.releaseOperatorBodyFor(client.sessionId);
       // Oyuncu menuye dondu: herkes boyle ciktiysa oda beklemeden kapanacak
       // (`checkAbandoned`, `isLeftByEveryone`).
       if (consented) this.consentedLeaveSessionIds.add(client.sessionId);
@@ -3159,6 +4850,9 @@ export class MatchRoom extends Room<MatchState> {
           const reconnection = this.allowReconnection(client, RECONNECT_WINDOW_SECONDS);
           this.pendingReconnections.set(client.sessionId, reconnection);
           const reconnectedClient = await reconnection;
+          // Yeniden baglanma ayri bir giris noktasi: saat ve kayit burada.
+          const reconnectedAt = this.runtime.beginScope("rc", client.sessionId);
+          this.recorder?.reconnect(reconnectedClient, true, reconnectedAt);
           this.pendingReconnections.delete(client.sessionId);
           this.reconnectingSessionIds.delete(client.sessionId);
           player.connected = true;
@@ -3168,6 +4862,8 @@ export class MatchRoom extends Room<MatchState> {
         } catch {
           // Pencere kapandi ya da yuva ayni oyuncunun yeni oturumuna verildi
           // (`reclaimReconnectingSlot`). Ilkinde yuva geri donuse acik.
+          const expiredAt = this.runtime.beginScope("rc", client.sessionId);
+          this.recorder?.reconnect(client, false, expiredAt);
           this.pendingReconnections.delete(client.sessionId);
           this.reconnectingSessionIds.delete(client.sessionId);
         }
@@ -3179,6 +4875,8 @@ export class MatchRoom extends Room<MatchState> {
       }
       this.forgetSession(client.sessionId);
       this.broadcastLobbyState();
+      // Ayrilan, ayakta kalan son oyuncuysa bagli olanlarin hepsi elenmis olabilir.
+      if (this.checkActiveTeamEliminated()) return;
       this.tryFinishSetupPhase();
       return;
     }
@@ -3201,9 +4899,403 @@ export class MatchRoom extends Room<MatchState> {
   private getActivePlayerCount() {
     let count = 0;
     for (const sessionId of this.state.players.keys()) {
-      if (!this.departedSessionIds.has(sessionId)) count += 1;
+      if (!this.departedSessionIds.has(sessionId) && !this.isPlayerEliminated(sessionId)) count += 1;
     }
     return Math.max(1, count);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Us                                                                  */
+  /* ------------------------------------------------------------------ */
+
+  /** Us duzeni: en az bir us var. Yoksa eski kural (dusman alt satira yuruyor). */
+  private isBaseMode() {
+    return this.bases.size > 0;
+  }
+
+  /** Oyuncu elendi mi: ussu dustu. */
+  private isPlayerEliminated(playerId: string) {
+    return this.bases.get(playerId)?.destroyed === true;
+  }
+
+  /** Oyuncunun ayakta ussu (yoksa ya da dustuyse `undefined`). */
+  private getLivingBase(playerId: string | undefined) {
+    const base = playerId ? this.bases.get(playerId) : undefined;
+    return base && !base.destroyed ? base : undefined;
+  }
+
+  private getLivingBases() {
+    const living: PlayerBaseModel[] = [];
+    for (const base of this.bases.values()) if (!base.destroyed) living.push(base);
+    return living;
+  }
+
+  /**
+   * Oyuncunun can havuzu: us duzeninde kendi ayakta ussu, eski kuralda
+   * takimin tek cani. Ussu dusmus (elenmis) oyuncunun havuzu yok: iyilesme
+   * ve can bedeli ona islemiyor.
+   */
+  private getHealthPoolFor(playerId: string | undefined): HealthPool | undefined {
+    if (!this.isBaseMode()) return this.teamPool;
+    return this.getLivingBase(playerId);
+  }
+
+  /** Telde ve gunlukte takimin toplam cani: us duzeninde butun uslerin toplami. */
+  private getTeamHealthTotals() {
+    if (!this.isBaseMode()) return { health: this.teamPool.hp, maxHealth: this.teamPool.maxHp };
+    let health = 0;
+    let maxHealth = 0;
+    for (const base of this.bases.values()) {
+      health += base.destroyed ? 0 : base.hp;
+      maxHealth += base.maxHp;
+    }
+    return { health, maxHealth };
+  }
+
+  /** Mac bitti mi (can): us duzeninde butun usler dustu, eski kuralda takim cani bitti. */
+  private isTeamOutOfHealth() {
+    return this.isBaseMode() ? this.getLivingBases().length === 0 : this.teamPool.hp <= 0;
+  }
+
+  /** Yerlesimin bu kareyi kapatan bir seyi var mi: kaynak dugumu, yasak bolge, yapi. */
+  private isBaseCellBlocked(col: number, row: number) {
+    if (this.isResourceNodeCell(col, row)) return true;
+    if (this.getBuildZoneLookup().has(col, row)) return true;
+    return this.getTowerCellIndex().has(`${col}:${row}`);
+  }
+
+  private getBasePlacementIssueFor(footprint: BaseFootprint, ownerId: string): BasePlacementIssue | undefined {
+    const others: PlayerBaseModel[] = [];
+    for (const base of this.bases.values()) if (base.ownerId !== ownerId) others.push(base);
+    return getBasePlacementIssue(footprint, {
+      cols: this.activeMap.cols,
+      rows: this.activeMap.rows,
+      isCellBlocked: (col, row) => this.isBaseCellBlocked(col, row),
+      others
+    });
+  }
+
+  /**
+   * Oyuncu ussunu kuruyor ya da (ilk dalgaya kadar) tasiyor.
+   *
+   * Dokunulan nokta en yakin izgara kosesine oturuyor, us o koseyi ortaliyor
+   * (2x2 kulelerle ayni kural). Reddedilirse sebep istemciye gidiyor.
+   */
+  private placeBase(client: Client, message: { x?: number; y?: number }) {
+    if (!this.gameStarted || this.matchResult || !this.arenaBuilt) return;
+    if (!this.state.players.has(client.sessionId)) return;
+    const existing = this.bases.get(client.sessionId);
+    if (existing?.destroyed) return;
+    if (existing && this.basesLocked) {
+      client.send("base:rejected", { reason: "locked" satisfies BasePlacementIssue });
+      return;
+    }
+    if (typeof message.x !== "number" || typeof message.y !== "number") return;
+    const footprint = getBaseFootprintAt(message.x, message.y, getMapGridSize(this.activeMap), getMapOrigin(this.activeMap));
+    const issue = this.getBasePlacementIssueFor(footprint, client.sessionId);
+    if (issue) {
+      client.send("base:rejected", { reason: issue });
+      return;
+    }
+    this.setPlayerBase(client.sessionId, footprint, false);
+  }
+
+  private setPlayerBase(ownerId: string, footprint: BaseFootprint, auto: boolean) {
+    const existing = this.bases.get(ownerId);
+    const base: PlayerBaseModel = existing ?? {
+      ownerId,
+      col: footprint.col,
+      row: footprint.row,
+      hp: BASE_MAX_HP,
+      maxHp: BASE_MAX_HP,
+      destroyed: false,
+      goal: BLIND_DOWN_GOAL
+    };
+    base.col = footprint.col;
+    base.row = footprint.row;
+    base.goal = createBlindRectGoal(getBaseRect(footprint));
+    if (auto) base.auto = true;
+    else delete base.auto;
+    this.bases.set(ownerId, base);
+    // Us tasindi (ilk dalgadan once): ekip de yeni yere iniyor.
+    if (existing) {
+      let index = 0;
+      for (const drone of this.drones.values()) {
+        if (drone.ownerId !== ownerId || !drone.id.startsWith("logistics-")) continue;
+        const spot = this.getWorkerHomeSpot(base, index);
+        index += 1;
+        drone.x = spot.x;
+        drone.y = spot.y;
+      }
+    }
+    // Hedefler degisti: sahadaki dusmanlar (yaratici, ogretici) yeni hedefe
+    // gore yeniden yonlensin; yerlesim hafizasi da yeniden kurulsun.
+    for (const enemy of this.enemies.values()) {
+      enemy.targetBaseOwnerId = undefined;
+      this.resetEnemyNavigation(enemy);
+    }
+    this.markNavigationDirty();
+  }
+
+  /**
+   * Ussu yoksa sunucu kurar: eski istemci (kendisi kuramiyor) ya da kurmadan
+   * hazir diyen oyuncu. Ortaya en yakin uygun yer, yuvaya gore kaydirilmis.
+   * Yalnizca arenada: test duzeneginin eski haritasi eski kuralla oynuyor.
+   */
+  private ensurePlayerBase(playerId: string) {
+    if (!this.arenaBuilt || this.bases.has(playerId)) return;
+    const player = this.state.players.get(playerId);
+    if (!player) return;
+    const footprint = findDefaultBaseFootprint({
+      cols: this.activeMap.cols,
+      rows: this.activeMap.rows,
+      isCellBlocked: (col, row) => this.isBaseCellBlocked(col, row),
+      others: Array.from(this.bases.values()),
+      slot: player.slot
+    });
+    if (footprint) this.setPlayerBase(playerId, footprint, true);
+  }
+
+  /**
+   * Iscinin ussun cevresindeki yeri: ussun ortasindan altin aciyla donen bir
+   * sarmal (isciler ust uste binmiyor, ilk alti ussun hemen dibinde). Harita
+   * icinde kaliyor.
+   */
+  private getWorkerHomeSpot(base: BaseFootprint, index: number) {
+    const gridSize = getMapGridSize(this.activeMap);
+    const centre = this.getBaseCenterWorld(base);
+    const angle = index * 2.399963;
+    const radius = gridSize * (1.5 + 0.35 * Math.floor(index / 6));
+    const bounds = this.getActiveWorldBounds();
+    const margin = gridSize * 0.5;
+    return {
+      x: Math.max(bounds.left + margin, Math.min(bounds.right - margin, centre.x + Math.cos(angle) * radius)),
+      y: Math.max(bounds.top + margin, Math.min(bounds.bottom - margin, centre.y + Math.sin(angle) * radius))
+    };
+  }
+
+  /** Ussu bilmeyen (eski) istemcilerin ussu: mac baslarken sunucu kuruyor. */
+  private placeLegacyClientBases() {
+    for (const playerId of this.state.players.keys()) {
+      if (!this.baseAwareSessionIds.has(playerId)) this.ensurePlayerBase(playerId);
+    }
+  }
+
+  /**
+   * Us dustu: sahibi elendi.
+   *
+   * Kuleleri yerinde kaliyor ve ates etmeyi suruyor; o usse yuruyen dusmanlar
+   * ayakta kalan en yakin usse donuyor. Butun usler dusunce yenilgi.
+   */
+  private destroyBase(base: PlayerBaseModel) {
+    if (base.destroyed) return;
+    base.destroyed = true;
+    base.hp = 0;
+    for (const enemy of this.enemies.values()) {
+      if (enemy.targetBaseOwnerId !== base.ownerId) continue;
+      enemy.targetBaseOwnerId = undefined;
+      this.resetEnemyNavigation(enemy);
+    }
+    this.sealedCells.clear();
+    this.setupReadyPlayerIds.delete(base.ownerId);
+    this.pendingCardChoices.delete(base.ownerId);
+    // Elenen oyuncunun bedeni de is yapmiyor (kuyrugu iade).
+    this.releaseOperatorBodyFor(base.ownerId);
+    this.broadcast("base:destroyed", { ownerId: base.ownerId });
+    if (this.getLivingBases().length === 0) {
+      if (!this.tutorialMode) this.finishMatch("defeat");
+      return;
+    }
+    if (this.checkActiveTeamEliminated()) return;
+    // Kurulumda dusebilir (Kan Bankasi, Riskli Yatirim): kalanlar hazirsa dalga baslasin.
+    this.tryFinishSetupPhase();
+  }
+
+  /**
+   * Oynayan kimse kalmadi mi: bagli herkes elendi, ayakta kalan usler yalnizca
+   * ayrilmis oyuncularin. Oyleyse yenilgi; yoksa kurulum kimsenin hazir
+   * diyemeyecegi bir evrede sonsuza kadar beklerdi. Yeniden baglanma penceresi
+   * suren oyuncu sayiliyor (donebilir); hic bagli oyuncu yoksa oda zaten
+   * terk edilmis sayilip kapaniyor.
+   */
+  private checkActiveTeamEliminated() {
+    if (!this.gameStarted || this.matchResult || this.tutorialMode || !this.isBaseMode()) return false;
+    let anyConnected = false;
+    for (const [sessionId, player] of this.state.players) {
+      if (player.connected) anyConnected = true;
+      const present = player.connected || this.reconnectingSessionIds.has(sessionId);
+      if (present && !this.isPlayerEliminated(sessionId)) return false;
+    }
+    if (!anyConnected) return false;
+    this.finishMatch("defeat");
+    return true;
+  }
+
+  /**
+   * Dusmanin yuruyecegi us. Hedefi dustuyse (ya da hic yoksa) ayakta kalan en
+   * yakin us; hedef degisince gezinme sifirlaniyor (eski hedefin duvar turu
+   * yeni hedefe gore anlamsiz). Us yokken `undefined`: eski kural.
+   */
+  private getEnemyTargetBase(enemy: EnemyModel) {
+    if (this.bases.size === 0) return undefined;
+    const current = enemy.targetBaseOwnerId ? this.bases.get(enemy.targetBaseOwnerId) : undefined;
+    if (current && !current.destroyed) return current;
+    const next = this.pickNearestBase(enemy.x, enemy.y);
+    if (next?.ownerId !== enemy.targetBaseOwnerId) {
+      if (enemy.targetBaseOwnerId !== undefined) this.resetEnemyNavigation(enemy);
+      enemy.targetBaseOwnerId = next?.ownerId;
+    }
+    return next;
+  }
+
+  /** En yakin ayakta us (kare cinsinden Manhattan); esitlikte once kurulan. */
+  private pickNearestBase(x: number, y: number) {
+    const cell = worldToGrid(x, y, this.activeMap);
+    let best: PlayerBaseModel | undefined;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const base of this.bases.values()) {
+      if (base.destroyed) continue;
+      const distance = getCellDistanceToRect(getBaseRect(base), cell.col, cell.row);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = base;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Dusmanin ilerlemesi: buyuk olan hedefine daha yakin ("ilk" hedefleme,
+   * onden vuran beceriler). Eski kuralda yurudugu yol (`pathDistance`):
+   * herkes ust satirdan basladigi icin derinlikle ayni sey. Us duzeninde
+   * dusmanlar dort kenardan geliyor, yurunen yol yakinligi soylemiyor:
+   * ilerleme hedef usse kalan duz uzakligin tersi (haritanin kosegeninden
+   * cikarilmis, hep pozitif).
+   */
+  private getEnemyProgress(enemy: EnemyModel) {
+    if (this.bases.size === 0) return enemy.pathDistance;
+    const base = (enemy.targetBaseOwnerId ? this.getLivingBase(enemy.targetBaseOwnerId) : undefined)
+      ?? this.pickNearestBase(enemy.x, enemy.y);
+    if (!base) return enemy.pathDistance;
+    const gridSize = getMapGridSize(this.activeMap);
+    const rect = getBaseWorldRect(base, gridSize, getMapOrigin(this.activeMap));
+    const dx = Math.max(rect.left - enemy.x, 0, enemy.x - rect.right);
+    const dy = Math.max(rect.top - enemy.y, 0, enemy.y - rect.bottom);
+    const bounds = this.getActiveWorldBounds();
+    return Math.hypot(bounds.width, bounds.height) - Math.hypot(dx, dy);
+  }
+
+  /** Dusmanin govdesi (merkezi) bir ayakta ussun icine girdi mi: sizinti. */
+  private findReachedBase(enemy: EnemyModel) {
+    const gridSize = getMapGridSize(this.activeMap);
+    const origin = getMapOrigin(this.activeMap);
+    for (const base of this.bases.values()) {
+      if (base.destroyed) continue;
+      const rect = getBaseWorldRect(base, gridSize, origin);
+      if (enemy.x >= rect.left && enemy.x <= rect.right && enemy.y >= rect.top && enemy.y <= rect.bottom) return base;
+    }
+    return undefined;
+  }
+
+  private getBaseCenterWorld(base: BaseFootprint) {
+    return getBaseCenter(base, getMapGridSize(this.activeMap), getMapOrigin(this.activeMap));
+  }
+
+  /**
+   * Gotik Kabus suresince ussun esigine varan dusman sizmiyor: ussun hemen
+   * disinda (en yakin kenarin otesinde) tutuluyor. Eski kuralda ayni is alt
+   * satirin ustunde yapiliyordu.
+   */
+  private holdEnemyOutsideBase(enemy: EnemyModel, base: PlayerBaseModel) {
+    const gridSize = getMapGridSize(this.activeMap);
+    const rect = getBaseWorldRect(base, gridSize, getMapOrigin(this.activeMap));
+    const pad = gridSize * 0.35;
+    const left = rect.left - pad;
+    const right = rect.right + pad;
+    const top = rect.top - pad;
+    const bottom = rect.bottom + pad;
+    if (enemy.x <= left || enemy.x >= right || enemy.y <= top || enemy.y >= bottom) return;
+    const exits = [
+      { depth: enemy.x - left, x: left, y: enemy.y },
+      { depth: right - enemy.x, x: right, y: enemy.y },
+      { depth: enemy.y - top, x: enemy.x, y: top },
+      { depth: bottom - enemy.y, x: enemy.x, y: bottom }
+    ];
+    const exit = exits.reduce((best, candidate) => (candidate.depth < best.depth ? candidate : best));
+    enemy.x = exit.x;
+    enemy.y = exit.y;
+  }
+
+  /**
+   * Sizintiyi tutacak nexus kalkani sarji. Us duzeninde once ussun sahibininki
+   * (herkes once kendi ussunu koruyor), yoksa bir takim arkadasininki; eski
+   * kuralda herhangi birininki.
+   */
+  private findLeakShieldOwner(baseOwnerId?: string) {
+    const owner = baseOwnerId ? this.state.players.get(baseOwnerId) : undefined;
+    if (owner && owner.nexusShieldCharges > 0) return owner;
+    return Array.from(this.state.players.values()).find((player) => player.nexusShieldCharges > 0);
+  }
+
+  /**
+   * Us duzeninde dogum yeri: dalganin acik kenarlarindan biri, yapisiz bir
+   * kare. Dogumlar acik kenarlara sirayla dagiliyor; dalga paterninin giris
+   * kurali (serit, kanat) her kenarin kendi uzunluguna uygulaniyor. `random`
+   * tek kez cekiliyor (eski kuralla ayni sayida zar).
+   */
+  private pickBaseModeSpawnPoint(random: () => number, slot: number, pattern?: WavePatternPlan, edges = this.getCurrentWaveEdges()) {
+    const { cols, rows } = this.activeMap;
+    const edgeList = edges.length > 0 ? edges : [0 as ArenaEdge];
+    const edge = edgeList[Math.max(0, Math.floor(slot)) % edgeList.length];
+    const length = getEdgeLength(edge, cols, rows);
+    const open: number[] = [];
+    for (let index = 0; index < length; index += 1) {
+      const cell = getEdgeCell(edge, index, cols, rows);
+      const tower = this.getTowerAtCell(cell.col, cell.row);
+      if ((!tower || tower.hp <= 0) && !this.isResourceNodeCell(cell.col, cell.row)) open.push(index);
+    }
+    let candidates = open;
+    if (pattern && pattern.entry !== "spread") {
+      // Her kenar kendi sirasinda: kanat ve serit gruplari kenar basina ilerliyor.
+      const range = getWavePatternEntryColumns(pattern, Math.floor(slot / edgeList.length), length);
+      const preferred = open.filter((index) => index >= range.from && index <= range.to);
+      if (preferred.length > 0) candidates = preferred;
+    }
+    const index = candidates[Math.floor(random() * Math.max(1, candidates.length))] ?? Math.floor(length / 2);
+    const cell = getEdgeCell(edge, index, cols, rows);
+    return gridToWorld(cell.col, cell.row, this.activeMap);
+  }
+
+  /**
+   * Oyuncunun "evi": isciler, operator bedeni, tamir dronlari buradan cikiyor
+   * ve buraya donuyor. Us duzeninde oyuncunun ussu (dustuyse ayakta kalan en
+   * yakin us); eski kuralda nexus noktasi.
+   */
+  private getHomePoint(playerId: string | undefined) {
+    if (this.isBaseMode()) {
+      const own = this.getLivingBase(playerId) ?? (playerId ? this.bases.get(playerId) : undefined);
+      const base = own ?? this.getLivingBases()[0] ?? this.bases.values().next().value;
+      if (base) return this.getBaseCenterWorld(base);
+    }
+    return this.activePaths[0]?.points.at(-1) ?? this.getNearestNexusPoint(0, 0);
+  }
+
+  /** Kurulumda siradaki, dalgada suregiden dalganin acik kenarlari. */
+  private getCurrentWaveEdges(): ArenaEdge[] {
+    return getWaveEdges(this.wavePatternSeed ?? 0, this.stage, this.wave);
+  }
+
+  /** Telde us kayitlari; us yokken `undefined` (anahtar hic yazilmiyor). */
+  private getBasesWire(): BaseSnapshot[] | undefined {
+    if (this.bases.size === 0) return undefined;
+    return Array.from(this.bases.values(), (base) => ({
+      ownerId: base.ownerId,
+      col: base.col,
+      row: base.row,
+      hp: Math.max(0, Math.ceil(base.hp)),
+      maxHp: base.maxHp,
+      ...(base.destroyed ? { destroyed: true as const } : {})
+    }));
   }
 
   private joinStartedMatch(client: Client, options: JoinOptions) {
@@ -3229,14 +5321,17 @@ export class MatchRoom extends Room<MatchState> {
     // sirri gosteren (`isSoloOwner`). Ad ve operator yetmiyor -- oda kimligi
     // HUD'da yaziyor; kimligi bilen yabanci "Oda dolu." aliyor.
     const soloOwner = this.soloRoom && this.isSoloOwner(options);
+    // Elenmis oyuncunun yuvasi devralinmiyor: yeni gelen izleyici olarak baslardi.
     const takeoverCandidates = Array.from(this.state.players.entries())
-      .filter(([sessionId, player]) => !player.connected && !this.reconnectingSessionIds.has(sessionId))
+      .filter(([sessionId, player]) => !player.connected && !this.reconnectingSessionIds.has(sessionId) && !this.isPlayerEliminated(sessionId))
       .filter(() => !this.soloRoom || soloOwner);
     const disconnectedEntry = takeoverCandidates.find(([, player]) => player.characterId === options.characterId)
       ?? takeoverCandidates[0];
     if (disconnectedEntry) {
       const [previousSessionId, player] = disconnectedEntry;
       this.transferPlayerSession(previousSessionId, client.sessionId, player, getJoinPlayerName(options.playerName));
+      // Ussunu hic kurmamis yuvayi eski istemci devraldiysa ussunu sunucu kuruyor.
+      if (!this.baseAwareSessionIds.has(client.sessionId)) this.ensurePlayerBase(client.sessionId);
       this.sendMatchResumeState(client);
       this.syncRoomRegistry();
       return;
@@ -3255,6 +5350,9 @@ export class MatchRoom extends Room<MatchState> {
     player.slot = this.getFreePlayerSlot();
     this.initializeMelisSpectrum(player);
     this.state.players.set(client.sessionId, player);
+    // Eski istemci ussunu kuramiyor; yenisi kendisi kuruyor (o kurana kadar
+    // dusman ona gitmiyor, kule de kuramiyor).
+    if (!this.baseAwareSessionIds.has(client.sessionId)) this.ensurePlayerBase(client.sessionId);
     this.sendLobbyState(client);
     client.send("match:map", this.activeMap);
     client.send("lobby:started", { roomId: this.roomId });
@@ -3297,6 +5395,8 @@ export class MatchRoom extends Room<MatchState> {
     const timeout = this.reservedSeatTimeouts?.[previousSessionId];
     if (timeout) clearTimeout(timeout);
     this.transferPlayerSession(previousSessionId, client.sessionId, player, name);
+    // Ussunu hic kurmamis yuvasina eski istemciyle donduyse ussunu sunucu kuruyor.
+    if (!this.baseAwareSessionIds.has(client.sessionId)) this.ensurePlayerBase(client.sessionId);
     // Reddedilmeyen bekleme de zararsiz: pencere dolunca eski `onLeave`
     // yuvanin el degistirdigini goruyor ve dokunmuyor.
     if (typeof reconnection?.reject === "function") reconnection.reject(new Error("Yuva yeni oturuma devredildi."));
@@ -3321,6 +5421,19 @@ export class MatchRoom extends Room<MatchState> {
 
     if (this.hostSessionId === previousSessionId) {
       this.hostSessionId = nextSessionId;
+    }
+
+    // Us oyuncuyla birlikte yeni oturuma geciyor; ona yuruyen dusmanlar da.
+    const base = this.bases.get(previousSessionId);
+    if (base) {
+      this.bases.delete(previousSessionId);
+      base.ownerId = nextSessionId;
+      this.bases.set(nextSessionId, base);
+      for (const enemy of this.enemies.values()) {
+        if (enemy.targetBaseOwnerId === previousSessionId) enemy.targetBaseOwnerId = nextSessionId;
+      }
+      // Kapali cikis hafizasi hedef (us sahibi) basina; eski anahtarlar bos kalmasin.
+      this.sealedCells.clear();
     }
 
     for (const tower of this.towers.values()) {
@@ -3357,6 +5470,7 @@ export class MatchRoom extends Room<MatchState> {
       this.workerRespawnAt.set(`logistics-${nextSessionId}-${workerId.slice(previousWorkerPrefix.length)}`, respawnAt);
     }
     this.transferMapKey(this.workerBannedCells, previousSessionId, nextSessionId);
+    this.transferOperatorBody(previousSessionId, nextSessionId);
     // Acik Zeynep komutunun asisti yeni oturumun yuvasina yazilsin.
     if (this.zeynepHasteOwnerId === previousSessionId) this.zeynepHasteOwnerId = nextSessionId;
     if (this.zeynepRangeOwnerId === previousSessionId) this.zeynepRangeOwnerId = nextSessionId;
@@ -3392,6 +5506,7 @@ export class MatchRoom extends Room<MatchState> {
     this.transferMapKey(this.melisFavoriteTowerIds, previousSessionId, nextSessionId);
     this.transferMapKey(this.melisGothicNightmareOwnerUntil, previousSessionId, nextSessionId);
     this.transferMapKey(this.pendingCardChoices, previousSessionId, nextSessionId);
+    this.transferMapKey(this.cardRerollsUsed, previousSessionId, nextSessionId);
     this.transferMapKey(this.lastDefenseSummary, previousSessionId, nextSessionId);
     for (const row of this.defenseRows.values()) if (row.ownerId === previousSessionId) row.ownerId = nextSessionId;
     // Dalganin karar payi da yeni oturumun ozetine gitsin.
@@ -3428,22 +5543,31 @@ export class MatchRoom extends Room<MatchState> {
     this.sendRunState(client);
     this.sendPendingCardChoices(client);
     this.sendWorkerDevelopmentState(client);
-    const pending = this.state.players.get(client.sessionId)?.hiredWorkers?.find((worker) => {
-      if (!worker.role) return true;
-      // Rol belirtilerek alınan eski API işçileri per-worker seçim akışını
-      // korur; yeni genel işçiler global gelişim ağacını kullanır.
-      return Boolean((worker as HiredWorker & { legacySuffix?: boolean }).legacySuffix)
-        && (worker.skillIds?.length ?? 0) < getWorkerSkillTiers(worker.role).length;
-    });
-    if (pending?.id) {
-      if (pending.role) this.sendWorkerSkillChoice(client, pending.id, pending.skillIds?.length ?? 0);
-      else this.sendWorkerSpecializationChoice(client, pending.id);
-    }
+    // Rol belirtilerek alinan eski API iscileri per-worker secim akisini
+    // koruyor; tek tip (rolsuz) isci secim beklemiyor, isi atamasindan.
+    const pending = this.state.players.get(client.sessionId)?.hiredWorkers?.find((worker) => Boolean(worker.role)
+      && Boolean((worker as HiredWorker & { legacySuffix?: boolean }).legacySuffix)
+      && (worker.skillIds?.length ?? 0) < getWorkerSkillTiers(worker.role!).length);
+    if (pending?.id && pending.role) this.sendWorkerSkillChoice(client, pending.id, pending.skillIds?.length ?? 0);
   }
 
   private sendPendingCardChoices(client: Client) {
     const choices = this.pendingCardChoices.get(client.sessionId);
-    if (choices) client.send("card:choices", choices);
+    if (choices) this.sendCardChoices(client, choices);
+  }
+
+  /** Elde kalan yenileme hakki; el yoksa da bir sayi (0 degil, hak elle geliyor). */
+  private getCardRerollsRemaining(playerId: string) {
+    return Math.max(0, CARD_REROLLS_PER_DRAFT - (this.cardRerollsUsed.get(playerId) ?? 0));
+  }
+
+  /**
+   * Eli ve yenileme hakkini gonderir. Hak once gidiyor: istemci perdeyi
+   * `card:choices` ile kuruyor ve dugmeyi o an dogru sayiyla cizsin.
+   */
+  private sendCardChoices(client: Pick<Client, "send" | "sessionId">, choices: CardDefinition[]) {
+    client.send("card:rerollState", { remaining: this.getCardRerollsRemaining(client.sessionId) });
+    client.send("card:choices", choices);
   }
 
   /**
@@ -3466,6 +5590,8 @@ export class MatchRoom extends Room<MatchState> {
   onDispose() {
     MatchRoom.rooms.delete(this.roomId);
     MatchRoom.publicRooms.delete(this.roomId);
+    this.recorder?.dispose();
+    this.recorder = undefined;
   }
 
   private setLobbyCharacter(client: Client, requestedCharacterId: CharacterId | undefined) {
@@ -3540,6 +5666,7 @@ export class MatchRoom extends Room<MatchState> {
 
     this.configureArenaForScale();
     this.gameStarted = true;
+    this.placeLegacyClientBases();
     this.setupPhase = true;
     this.setupSession += 1;
     this.setupReadyPlayerIds.clear();
@@ -3638,7 +5765,7 @@ export class MatchRoom extends Room<MatchState> {
 
     // Penceresi suren yuva sahibinin; listede bos koltuk sayilmiyor.
     return this.state.players.size < this.maxClients || Array.from(this.state.players.entries())
-      .some(([sessionId, player]) => !player.connected && !this.reconnectingSessionIds.has(sessionId));
+      .some(([sessionId, player]) => !player.connected && !this.reconnectingSessionIds.has(sessionId) && !this.isPlayerEliminated(sessionId));
   }
 
   private transferMapKey<T>(map: Map<string, T>, previousKey: string, nextKey: string) {
@@ -3675,15 +5802,53 @@ export class MatchRoom extends Room<MatchState> {
    * yerine gectigi dogumlar yok. Kurulum ongorusu ve "kalan" sayaci bunu
    * okuyor; orijinal sayiyi yazsalardi dalga hic gelmeyecek dusmanlari
    * sayardi.
+   *
+   * Orijinal sayi dalga paterninden (`planWavePattern`): bugunku sayi
+   * (`getScaledWaveEnemyCount`) butcenin olcusu, patern onu karisimina gore
+   * buyutuyor (suru) ya da kucultuyor (zirhli kol). Sampiyon ve ozel
+   * dusmanlar bu sayinin uzerine eskisi gibi oturuyor.
    */
   private planWaveSpawns(wave: number) {
-    const slotCount = this.getScaledWaveEnemyCount(wave);
+    if (this.tutorialMode) {
+      // Ogretici: paternsiz, sampiyonsuz, ozelsiz; birkac duz dusman.
+      this.wavePatternPlan = undefined;
+      this.waveChampionPlan = undefined;
+      this.waveSlotOffset = 0;
+      this.waveChampionSpawned = false;
+      this.waveSpecialPlan = undefined;
+      this.specialRandom = undefined;
+      this.waveSpecialCursor = 0;
+      this.waveSurgeCursor = 0;
+      this.waveTarget = TUTORIAL_WAVE_ENEMY_COUNT;
+      return;
+    }
+    const baseSlotCount = this.getScaledWaveEnemyCount(wave);
+    this.wavePatternPlan = planWavePattern({ stage: this.stage, wave, baseSlotCount, seed: this.getWavePatternSeed() });
+    const slotCount = this.wavePatternPlan.slotCount;
     this.waveChampionPlan = this.championsEnabled ? getWaveChampionPlan(wave, slotCount) : undefined;
     this.waveSlotOffset = 0;
     this.waveChampionSpawned = false;
-    this.planWaveSpecials(wave, slotCount);
+    this.planWaveSpecials(wave, slotCount, baseSlotCount);
     this.waveTarget = slotCount - (this.waveChampionPlan ? this.waveChampionPlan.replaced - 1 : 0)
       - getWaveSpecialSpawnReduction(this.waveSpecialPlan);
+  }
+
+  /**
+   * Patern tohumu (oda basina bir kez). 2. asama ve sonrasinda ozel dusman
+   * tohumu eskisi gibi ilk cekim; patern tohumu onun ardindan.
+   */
+  private getWavePatternSeed() {
+    if (this.wavePatternSeed === undefined) {
+      if (this.stage >= SPECIAL_ENEMIES_FIRST_STAGE) this.specialSeed ??= Math.floor(this.runtime.random() * 0x1_0000_0000);
+      this.wavePatternSeed = Math.floor(this.runtime.random() * 0x1_0000_0000);
+    }
+    return this.wavePatternSeed;
+  }
+
+  /** Su anki dalganin patern plani; plan baska bir dalganinsa yok (eski kural). */
+  private getActiveWavePattern() {
+    const plan = this.wavePatternPlan;
+    return plan && plan.wave === this.wave ? plan : undefined;
   }
 
   /**
@@ -3693,9 +5858,9 @@ export class MatchRoom extends Room<MatchState> {
    * eskisiyle bire bir ayni. Dalga basina ayri bir tohumlu zar: ozel
    * dusmanin kararlari normal dogumun zarini kaydirmiyor.
    */
-  private planWaveSpecials(wave: number, slotCount: number) {
+  private planWaveSpecials(wave: number, slotCount: number, crowdSlotCount = slotCount) {
     this.waveSpecialCursor = 0;
-    this.waveSurgeStarted = false;
+    this.waveSurgeCursor = 0;
     // Baslamis serit dalgayla bitmiyor: haritayi tamamen gecene kadar dalga
     // arasinda ve sonraki dalgada da suruyor (`updateCounterSurge`).
     if (this.stage < SPECIAL_ENEMIES_FIRST_STAGE) {
@@ -3703,16 +5868,20 @@ export class MatchRoom extends Room<MatchState> {
       this.specialRandom = undefined;
       return;
     }
-    this.specialSeed ??= Math.floor(Math.random() * 0x1_0000_0000);
+    this.specialSeed ??= Math.floor(this.runtime.random() * 0x1_0000_0000);
     const random = createSpecialRandom(this.specialSeed, wave);
     const champion = this.waveChampionPlan;
     this.waveSpecialPlan = planWaveSpecials({
       stage: this.stage,
       wave,
       slotCount,
+      crowdSlotCount,
       champion: champion ? { replaced: champion.replaced, slot: champion.slot } : undefined,
       cols: this.activeMap.cols,
-      random
+      rows: this.activeMap.rows,
+      random,
+      // Us duzeni: karsi atak dalganin acik kenarlarindan.
+      ...(this.isBaseMode() ? { edges: getWaveEdges(this.wavePatternSeed ?? 0, this.stage, wave) } : {})
     });
     this.specialRandom = random;
   }
@@ -3749,6 +5918,25 @@ export class MatchRoom extends Room<MatchState> {
     } else {
       this.spawnEnemy(champion);
     }
+    if (this.waveSpawned === 1) {
+      const count = getHarvesterRaidCount(this.wave);
+      const raidEdges = this.isBaseMode() ? this.getCurrentWaveEdges() : [];
+      for (let i = 0; i < count; i++) {
+        let start: { x: number; y: number };
+        if (raidEdges.length > 0) {
+          // Us duzeni: akin acik kenarlara sirayla, kenar boyunca araliklarla.
+          const edge = raidEdges[i % raidEdges.length];
+          const length = getEdgeLength(edge, this.activeMap.cols, this.activeMap.rows);
+          const index = 1 + (Math.floor(i / raidEdges.length) * 3) % Math.max(1, length - 2);
+          const cell = getEdgeCell(edge, index, this.activeMap.cols, this.activeMap.rows);
+          start = gridToWorld(cell.col, cell.row, this.activeMap);
+        } else {
+          const row = 1 + (Math.floor(i / 2) * 3) % Math.max(1, this.activeMap.rows - 5);
+          start = gridToWorld(i % 2 === 0 ? 0 : this.activeMap.cols - 1, row, this.activeMap);
+        }
+        this.spawnEnemy(undefined, { kind: "harvester", type: "brute", healthMultiplier: 1, armorMultiplier: 1, start });
+      }
+    }
     this.waveSpawned += 1;
     if (champion) {
       this.waveChampionSpawned = true;
@@ -3769,8 +5957,13 @@ export class MatchRoom extends Room<MatchState> {
    * - Enerji yiyici: normalin 4,5 kati can, zirh ayni; sol ya da sag kenardan.
    */
   private spawnSpecialEnemy(spawn: WaveSpecialSpawn) {
-    const random = this.specialRandom ?? Math.random;
+    const random = this.specialRandom ?? this.runtime.random;
     const plan = this.waveSpecialPlan;
+    if (spawn.kind === "harvester") {
+      this.spawnEnemy(undefined, { kind: "harvester", type: "brute",
+        ...getSpecialEnemyDurability("harvester"), start: this.pickSpecialSideSpawn(random) });
+      return;
+    }
     if (spawn.kind === "hunter" && plan?.hunter) {
       const budget = plan.hunter;
       this.spawnEnemy(undefined, {
@@ -3804,8 +5997,15 @@ export class MatchRoom extends Room<MatchState> {
     });
   }
 
-  /** Ust kenarda bos bir hucre (normal dogumla ayni kural, ozel zarla). */
+  /**
+   * Ust kenarda bos bir hucre (normal dogumla ayni kural, ozel zarla). Us
+   * duzeninde dalganin acik kenarlarindan biri.
+   */
   private pickSpecialTopSpawn(random: () => number) {
+    if (this.isBaseMode()) {
+      const edges = this.getCurrentWaveEdges();
+      return this.pickBaseModeSpawnPoint(random, Math.floor(random() * edges.length), undefined, edges);
+    }
     const open: number[] = [];
     for (let col = 0; col < this.activeMap.cols; col += 1) {
       if (!this.getTowerAtCell(col, 0)) open.push(col);
@@ -3820,6 +6020,10 @@ export class MatchRoom extends Room<MatchState> {
    * dogdugu yerde nexusa dusmesin.
    */
   private pickSpecialSideSpawn(random: () => number) {
+    // Us duzeninde yiyici dort kenarin herhangi birinden sizabiliyor -- acik
+    // olmayan kenardan da: beklenmedik yonden gelmesi onun isi. Usler
+    // kenarlardan uzakta, dogdugu yerde usse dusmuyor.
+    if (this.isBaseMode()) return this.pickBaseModeSpawnPoint(random, 0, undefined, [Math.floor(random() * 4) as ArenaEdge]);
     const sideCol = random() < 0.5 ? 0 : this.activeMap.cols - 1;
     const lastRow = Math.max(1, this.activeMap.rows - 1 - ENERGY_EATER_SPAWN_BOTTOM_MARGIN_ROWS);
     const rows: Array<{ col: number; row: number }> = [];
@@ -3870,7 +6074,7 @@ export class MatchRoom extends Room<MatchState> {
     // Anahtar oturum kimligi: yeniden baglanan oyuncunun kaydi yeni anahtara
     // tasiniyor, oldurme olayinin sahibi de o anahtar.
     for (const [playerId, player] of this.state.players.entries()) {
-      const gain = share * getModifierMultiplier(player.runModifiers, "goldGain");
+      const gain = share * getEnemyGoldWaveMultiplier(this.wave) * getModifierMultiplier(player.runModifiers, "goldGain");
       player.gold += gain;
       if (playerId === ownerId) {
         ownerGain = gain;
@@ -3890,6 +6094,44 @@ export class MatchRoom extends Room<MatchState> {
    * kendi kartinin ve esyasinin karsiligini aliyor; temizlik kosulu ise
    * takimin -- sizinti takimin nexusundan.
    */
+  /**
+   * Dalga sonu tecrube primleri (altin primlerinin aynasi): Harp Akademisi
+   * (ayakta olan her hasar veren kule), Temiz Ders (sizintisiz dalga) oyuncunun
+   * listesinden; Ders Defteri kulenin o dalga verdigi her 1000 hasar icin
+   * kulenin listesinden. Duz, tavansiz, carpanla buyumuyor; co-op'ta herkes
+   * kendi kartinin karsiligini aliyor. Kulelerin dalga hasar sayaci burada
+   * okunuyor, sifirlamayi altin primi yapiyor.
+   */
+  private awardWaveEndBonusExperience(clean: boolean) {
+    for (const [playerId, player] of this.state.players.entries()) {
+      const modifiers = player.runModifiers ?? [];
+      let bonus = 0;
+      const perTower = getModifierAdd(modifiers, "garrisonExperience");
+      if (perTower > 0) {
+        let standing = 0;
+        for (const tower of this.towers.values()) {
+          if (tower.ownerId === playerId && tower.hp > 0 && occupiesTowerSlot(tower.definition) && towerDealsDamage(tower.definition)) standing += 1;
+        }
+        bonus += standing * perTower;
+      }
+      if (clean) bonus += getModifierAdd(modifiers, "cleanWaveExperience");
+      if (bonus > 0) player.experience = (player.experience ?? 0) + bonus;
+    }
+    for (const tower of this.towers.values()) {
+      const perThousand = getModifierAdd(this.getTowerRunModifiers(tower), "damageExperience");
+      if (!(perThousand > 0)) continue;
+      const player = this.state.players.get(tower.ownerId);
+      if (!player) continue;
+      player.experience = (player.experience ?? 0) + Math.floor((tower.waveDamageDealt ?? 0) / DAMAGE_GOLD_PER_DAMAGE) * perThousand;
+    }
+    // Dalga ortasinda yikilan kulelerin payi (`clearDestroyedStructures`).
+    for (const entry of this.destroyedWaveExperience) {
+      const player = this.state.players.get(entry.ownerId);
+      if (player) player.experience = (player.experience ?? 0) + Math.floor(entry.dealt / DAMAGE_GOLD_PER_DAMAGE) * entry.perThousand;
+    }
+    this.destroyedWaveExperience = [];
+  }
+
   private awardWaveEndBonusGold(completedWave: number, clean: boolean) {
     for (const [playerId, player] of this.state.players.entries()) {
       let bonus = this.getPlayerWaveIncome(playerId);
@@ -3902,7 +6144,7 @@ export class MatchRoom extends Room<MatchState> {
         }
         bonus += standing * perTower;
       }
-      if (clean && this.playerHasUnlock(playerId, "gold:cleanWave")) bonus += CLEAN_WAVE_GOLD;
+      if (clean) bonus += this.getCleanWaveGold(player);
       const deposits = player.goldDeposits ?? [];
       const due = deposits.filter((deposit) => deposit.dueWave <= completedWave);
       if (due.length > 0) {
@@ -3912,7 +6154,8 @@ export class MatchRoom extends Room<MatchState> {
       if (bonus > 0) player.gold += bonus;
     }
     // Savas Tazminati: her kule o dalga verdigi hasarin karsiligini aliyor.
-    // Sayac her kulede sifirlaniyor (primi olmasa da).
+    // Sayac her kulede sifirlaniyor (primi olmasa da). Dalga ortasinda yikilan
+    // kule burada yok: yikilan yapi para etmiyor (sahibin karari, 2026-12-08).
     for (const tower of this.towers.values()) {
       const perThousand = getModifierAdd(this.getTowerRunModifiers(tower), "damageGold");
       const dealt = tower.waveDamageDealt ?? 0;
@@ -3922,6 +6165,18 @@ export class MatchRoom extends Room<MatchState> {
         this.state.players.get(tower.ownerId)!.gold += amount;
       }
     }
+  }
+
+  /**
+   * Temiz dalga primi (`gold:cleanWave`). Kilit kart (Temiz Sicil) ve esya
+   * (Sigorta Policesi) icin ayni, tutar ayri: kartinki `CLEAN_WAVE_GOLD`,
+   * esyaninki yariya inmis `INSURANCE_CLEAN_WAVE_GOLD`. Ikisi birden varsa
+   * kartin primi -- ayni kilit iki kez odenmiyor.
+   */
+  private getCleanWaveGold(player: Player) {
+    if (player.ownedCardIds.some((cardId) => getCardDefinition(cardId)?.unlocks?.includes("gold:cleanWave"))) return CLEAN_WAVE_GOLD;
+    if (player.ownedShopItemIds.some((itemId) => getShopItem(itemId)?.unlocks?.includes("gold:cleanWave"))) return INSURANCE_CLEAN_WAVE_GOLD;
+    return 0;
   }
 
   /** Vadeli altin: bu dalga dahil `waves` dalga tamamlaninca `payout`. */
@@ -3999,10 +6254,12 @@ export class MatchRoom extends Room<MatchState> {
     const longRange = getModifierAdd(modifiers, "longRangeKillGold");
     const mapWideNow = tower.definition.id === "warrior-5" && tower.debugOverdriveUntil > now;
     if (longRange > 0 && !sourceDefinitionId.startsWith("status:") && towerHasBoundedRange(tower.definition) && !mapWideNow) {
-      const range = this.getTowerRange(tower);
+      // Aktarilan atisin oldurmesi: ortagin alani, ortagin yerinden.
+      const relayOrigin = this.getActiveRelayOrigin(tower);
+      const range = relayOrigin ? relayOrigin.range : this.getTowerRange(tower);
       const inner = range * LONG_RANGE_KILL_FRACTION;
       const outer = range * LONG_RANGE_KILL_MAX_FRACTION;
-      const distance = distanceSq(tower.x, tower.y, enemy.x, enemy.y);
+      const distance = distanceSq(relayOrigin?.x ?? tower.x, relayOrigin?.y ?? tower.y, enemy.x, enemy.y);
       if (distance >= inner * inner && distance <= outer * outer) gained += this.payTowerOwnerGold(tower, longRange);
     }
     return gained;
@@ -4094,13 +6351,48 @@ export class MatchRoom extends Room<MatchState> {
    * ara ara bir deneme.
    */
   private update(deltaTime: number) {
-    const now = Date.now();
+    // Tohumlu kipte deltaTime mikrosaniyeye yuvarlaniyor ve saat donuyor.
+    const tickDelta = this.runtime.beginTick(deltaTime);
+    const recorder = this.recorder;
+    if (!recorder) {
+      this.stepRoom(tickDelta);
+      return;
+    }
+    const startedAt = performance.now();
+    recorder.tickStart(this.runtime.lastDeltaUs, this.runtime.now());
+    this.debugLastFrame = undefined;
+    const sections = this.debugSections;
+    sections.latestMs = 0;
+    sections.bodiesMs = 0;
+    sections.legendaryMs = 0;
+    sections.procsMs = 0;
+    sections.wireMs = 0;
+    sections.perfMs = 0;
+    const wire = this.debugWire;
+    wire.deltaBytes = wire.fullBytes = wire.legacyBytes = 0;
+    wire.deltaFrames = wire.fullFrames = wire.legacyFrames = wire.skipped = 0;
+    try {
+      this.stepRoom(tickDelta);
+    } finally {
+      recorder.tickEnd(performance.now() - startedAt, this.debugLastFrame, sections, wire);
+    }
+  }
+
+  /** Kaydedicinin okudugu son tick karesi (`recordPerfFrame`e giden). */
+  private debugLastFrame?: ServerPerfFrame;
+
+  private stepRoom(deltaTime: number) {
+    const now = this.runtime.now();
     this.checkAbandoned(now);
     if (this.abandonDisposing || now < this.tickBackoffUntil) {
       return;
     }
     // Kovayi asan son degerler (performans kolu) tick'ten once uygulaniyor.
-    this.flushLatestMessages();
+    if (this.latestMessageStash.size > 0) {
+      const latestStart = performance.now();
+      this.flushLatestMessages();
+      this.debugSections.latestMs = performance.now() - latestStart;
+    }
     try {
       this.runTick(deltaTime);
       this.tickFailures = 0;
@@ -4188,6 +6480,9 @@ export class MatchRoom extends Room<MatchState> {
     MatchRoom.publicRooms.delete(this.roomId);
     try {
       void Promise.resolve(this.disconnect()).catch((error) => this.reportRoomError(context, error));
+      // Yerinden etme baska odanin kurulumundan geliyor (bu odanin giris
+      // noktasi degil): yeniden oynatma onu kayittan uyguluyor.
+      if (context === "evict") this.recorder?.evicted();
       return true;
     } catch (error) {
       // Oda henuz kurulurken kapatilamaz; bir sonraki tick yeniden denesin.
@@ -4226,11 +6521,12 @@ export class MatchRoom extends Room<MatchState> {
     timings.spawnMs = performance.now() - sectionStart;
 
     sectionStart = performance.now();
-    this.enemySpatialGrid.rebuild(this.enemies.values());
+    this.rebuildEnemyGrid();
     this.resetAuraSlows();
     this.updateTowers(gameDeltaTime);
     this.updateSympathy();
     this.updateHeatExchange(gameDeltaTime / 1000);
+    this.updateHeatBleed(gameDeltaTime / 1000);
     timings.towersMs = performance.now() - sectionStart;
 
     sectionStart = performance.now();
@@ -4246,7 +6542,19 @@ export class MatchRoom extends Room<MatchState> {
 
     sectionStart = performance.now();
     this.updateEnemies(seconds);
+    // Bedenler dusmanlar yurudukten sonra: temas bu tick'in konumlariyla.
+    // Ucus duvar saatiyle, hasar ve onarim oyun saatiyle.
+    const bodiesStart = performance.now();
+    this.updateOperatorBodies(deltaTime / 1000, seconds);
+    const legendaryStart = performance.now();
+    this.debugSections.bodiesMs = legendaryStart - bodiesStart;
+    // Sureli efsanevi etkiler (iz, bag, cekim): dusmanlar yurudukten sonra.
+    if (this.legendaryTimedEnemyIds.size > 0) this.updateLegendaryEffects(seconds, this.runtime.now());
     timings.enemiesMs = performance.now() - sectionStart;
+    this.debugSections.legendaryMs = sectionStart + timings.enemiesMs - legendaryStart;
+    const procsStart = performance.now();
+    this.flushLegendaryProcs();
+    this.debugSections.procsMs = performance.now() - procsStart;
 
     sectionStart = performance.now();
     this.updateSkillCooldowns(gameDeltaTime);
@@ -4257,7 +6565,11 @@ export class MatchRoom extends Room<MatchState> {
     this.settleUltimateReports();
     timings.ultimatesMs = performance.now() - sectionStart;
 
-    const now = performance.now();
+    // Bu tick yikilan yapilar snapshot'tan once haritadan kalkiyor: enkaz yok.
+    this.clearDestroyedStructures();
+
+    // Yayin zamanlamasi odanin monoton saatiyle (tohumlu kipte tick toplami).
+    const now = this.runtime.mono();
     const shouldBroadcastSnapshot = now - this.lastSnapshotBroadcastAt >= SNAPSHOT_SEND_INTERVAL_MS;
     let snapshot: WireGameSnapshot | undefined;
     let snapshotBytes = 0;
@@ -4279,12 +6591,17 @@ export class MatchRoom extends Room<MatchState> {
     this.tickLayoutCache = undefined;
     const tickMs = performance.now() - frameStart;
 
-    this.recordPerfFrame({
+    const perfFrame: ServerPerfFrame = {
       ...this.perfCounters,
       ...timings,
       tickMs,
       snapshotBytes
-    });
+    };
+    const perfStart = performance.now();
+    this.recordPerfFrame(perfFrame);
+    this.debugLastFrame = perfFrame;
+    const wireStart = performance.now();
+    this.debugSections.perfMs = wireStart - perfStart;
 
     if (snapshot) {
       // Delta burada uygulaniyor, `getSnapshot` icinde degil: o yontem hem
@@ -4293,15 +6610,22 @@ export class MatchRoom extends Room<MatchState> {
       // Tabanla ayni olmayan istemci (atlanan, kopan, tam kayit isteyen) deltayi
       // degil tam kareyi aliyor; digerleri deltayi.
       const { wire, towerBaseline, enemyBaseline, extraBaselines } = this.applyWireDelta(snapshot);
-      if (this.sendSnapshotWithBackpressure(wire, snapshot)) {
+      const sent = this.sendSnapshotWithBackpressure(wire, snapshot);
+      if (sent) {
         this.commitWireBaseline(towerBaseline, enemyBaseline, extraBaselines);
         this.recordSnapshotBroadcast(now);
       }
+      // Govdelerin yonu istemcinin gordugu snapshot'larla: giden her karede
+      // (istemcisiz oda, tohumlu kayit ve testler: her yayinda). Kimseye
+      // gitmeyen kare (tek istemci geri basinctan atlandi) istemcinin izinde
+      // de yok; tekrarlanan bos tahta karesi hic yayinlanmadi (yukarida).
+      if (sent || this.clients.length === 0) this.noteSnapshotHeadings(snapshot.serverTime);
     }
     if (now - this.lastPerfBroadcastAt >= PERF_SEND_INTERVAL_MS) {
-      this.broadcast("perf:snapshot", this.latestPerfSnapshot);
+      this.broadcast("perf:snapshot", this.getLatestPerfSnapshot());
       this.lastPerfBroadcastAt = now;
     }
+    this.debugSections.wireMs = performance.now() - wireStart;
   }
 
   /**
@@ -4327,21 +6651,53 @@ export class MatchRoom extends Room<MatchState> {
    * kare farkli, kiyaslamak bosuna is olurdu. Yine de belirli araliklarla bir
    * kare geciyor -- istemcinin oynatma saati ve tamponu taze kalsin, arada
    * yeniden baglanan biri de guncel durumu gorsun diye.
+   *
+   * Karar `idleSnapshotSignature(snapshot) === lastIdleSnapshotSignature`
+   * ile birebir ayni; yalnizca metin her karede kurulmuyor. Olculdu: uzun
+   * kurulum evreli bir macta tick suresinin beste biri bu `JSON.stringify`
+   * idi (24 KB, saniyede ~15 kez) ve karelerin cogu gercekten ayni. Imzanin
+   * agac hali (`lastIdleSnapshotTree`) metnin kendisinden ayristiriliyor, yani
+   * canli durumla hicbir nesneyi paylasmiyor; snapshot sonradan degisse de
+   * hatirlanan icerik degismez. Esitse imza zaten ayni oldugundan nabiz
+   * karesinde de yeniden kurulmuyor. Agacin karar veremedigi bir deger
+   * (`toJSON`, sinif ornegi, fonksiyon...) gorulurse eski yola, metne dusuluyor.
    */
   private isRepeatOfLastIdleSnapshot(snapshot: WireGameSnapshot, now: number) {
+    const tree = this.lastIdleSnapshotTree;
+    const match = tree === undefined
+      ? JSON_TREE_UNKNOWN
+      : matchJsonTree({ ...snapshot, serverTime: 0 }, tree);
+    let signature: string | undefined;
+    let same: boolean;
+    if (match === JSON_TREE_UNKNOWN) {
+      // Agac yok (imza yeni degisti ya da bos) ya da agac karar veremedi:
+      // eski yol, metin. Metin imzayla ayniysa tahta durmus demek; sonraki
+      // kareler metin kurmadan agacla karsilastirilsin.
+      signature = idleSnapshotSignature(snapshot);
+      same = signature === this.lastIdleSnapshotSignature;
+      if (same && tree === undefined) this.lastIdleSnapshotTree = compileJsonTree(JSON.parse(signature));
+    } else {
+      same = match === JSON_TREE_SAME;
+    }
+
     if (now - this.lastIdleSnapshotSentAt >= SNAPSHOT_IDLE_HEARTBEAT_MS) {
-      this.lastIdleSnapshotSignature = idleSnapshotSignature(snapshot);
+      if (!same) this.rememberIdleSnapshot(signature ?? idleSnapshotSignature(snapshot));
       this.lastIdleSnapshotSentAt = now;
       return false;
     }
 
-    const signature = idleSnapshotSignature(snapshot);
-    if (signature === this.lastIdleSnapshotSignature) {
+    if (same) {
       return true;
     }
-    this.lastIdleSnapshotSignature = signature;
+    this.rememberIdleSnapshot(signature ?? idleSnapshotSignature(snapshot));
     this.lastIdleSnapshotSentAt = now;
     return false;
+  }
+
+  /** Yeni imzayi yazar; eski imzanin agaci gecersiz (ilk ayni karede yeniden kuruluyor). */
+  private rememberIdleSnapshot(signature: string) {
+    this.lastIdleSnapshotSignature = signature;
+    this.lastIdleSnapshotTree = undefined;
   }
 
   /**
@@ -4471,6 +6827,8 @@ export class MatchRoom extends Room<MatchState> {
       if (getClientBufferedAmount(client) > SNAPSHOT_BACKPRESSURE_LIMIT_BYTES) {
         // Atlanan istemci bu deltayi kacirdi; bir daha yakalayamaz.
         this.wireSyncedSessionIds.delete(client.sessionId);
+        this.debugWire.skipped += 1;
+        this.recorder?.wireSkip(client.sessionId);
         continue;
       }
       const synced = !this.towerWireNeedsFullResend && this.wireSyncedSessionIds.has(client.sessionId);
@@ -4487,6 +6845,10 @@ export class MatchRoom extends Room<MatchState> {
             ? (legacyBytes ??= getMessageBytes.raw(Protocol.ROOM_DATA, "snapshot", payload))
             : (fullBytes ??= getMessageBytes.raw(Protocol.ROOM_DATA, "snapshot", payload));
         client.enqueueRaw(bytes);
+        const wire = this.debugWire;
+        if (variant === "delta") { wire.deltaBytes += bytes.length; wire.deltaFrames += 1; }
+        else if (variant === "legacy") { wire.legacyBytes += bytes.length; wire.legacyFrames += 1; }
+        else { wire.fullBytes += bytes.length; wire.fullFrames += 1; }
       } else {
         client.send("snapshot", payload);
       }
@@ -4500,7 +6862,9 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private sendFullStaticSnapshot(client: Pick<Client, "send">) {
-    client.send("snapshot:full", createFullStaticSnapshot(this.enemies.values(), this.towers.values(), this.activeMap));
+    const zones = this.buildZones;
+    const buildZones = zones && zones.cols === this.activeMap.cols && zones.rows === this.activeMap.rows ? zones : undefined;
+    client.send("snapshot:full", createFullStaticSnapshot(this.enemies.values(), this.towers.values(), this.activeMap, buildZones));
   }
 
   private broadcastEnemySpawn(enemy: EnemyModel) {
@@ -4528,7 +6892,10 @@ export class MatchRoom extends Room<MatchState> {
       vx: roundNetworkNumber(projectile.vx),
       vy: roundNetworkNumber(projectile.vy),
       tier: this.getProjectileTier(projectile),
-      spawnedAt: Date.now()
+      spawnedAt: this.runtime.now(),
+      // Sunucu'nun aktardigi atis: istemci atan kulenin namlusunu tepiyor ve
+      // bag cizgilerini kalinlastiriyor. Aktarilmayan atista anahtar yok.
+      ...(projectile.relay ? { relay: projectile.relay } : {})
     };
     this.broadcast("projectile:spawn", payload);
   }
@@ -4561,10 +6928,19 @@ export class MatchRoom extends Room<MatchState> {
     return tier === 1 ? undefined : tier;
   }
 
+  /**
+   * Merminin telde yazilan kademesi: atis anindaki (`ProjectileModel.tier`).
+   * Kule ucus sirasinda seviye atlasa ya da satilsa da istemci mermiyi
+   * sunucunun vurdugu govdeyle ciziyor. Kademesi yazilmamis (elle kurulan)
+   * mermide kulesinden.
+   */
   private getProjectileTier(projectile: ProjectileModel) {
-    const tower = projectile.towerId ? this.towers.get(projectile.towerId) : undefined;
-    if (!tower) return undefined;
-    const tier = getTowerTier(tower.level);
+    let tier = projectile.tier;
+    if (tier === undefined) {
+      const tower = projectile.towerId ? this.towers.get(projectile.towerId) : undefined;
+      if (!tower) return undefined;
+      tier = getTowerTier(tower.level);
+    }
     return tier === 1 ? undefined : tier;
   }
 
@@ -4581,7 +6957,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private updateSpawning(deltaTime: number) {
-    if (this.state.players.size === 0 || this.teamHealth <= 0 || this.matchResult) {
+    if (this.state.players.size === 0 || this.isTeamOutOfHealth() || this.matchResult) {
       return;
     }
 
@@ -4593,21 +6969,32 @@ export class MatchRoom extends Room<MatchState> {
       // Bekleme burada, dalga kapanisinin hemen onunde duruyor: boylece hem kart
       // secimi hem de son dalgadaki zafer ekrani ayni gecikmeyi aliyor. Ikisi de
       // ayni ani paylasiyor -- oyuncunun son olumu gordugu an.
-      const clearedFor = Date.now() - this.waveClearedAt;
+      const clearedFor = this.runtime.now() - this.waveClearedAt;
       if (this.waveClearedAt === 0) {
-        this.waveClearedAt = Date.now();
+        this.waveClearedAt = this.runtime.now();
         return;
       }
       if (clearedFor < WAVE_CLEAR_PAUSE_MS) {
         return;
       }
       this.waveClearedAt = 0;
+      // Dalga temiz: operator bedenleri tam cana (toparlanma kurali).
+      this.healOperatorBodies();
+      // Ogretici dalga kapatmiyor: karne, kart perdesi ve kurulum yok, sayac
+      // ilerlemiyor (son dalga zaferi hic gelmiyor). Ayni dalga yeniden doguyor.
+      if (this.tutorialMode) {
+        this.restartTutorialWave();
+        return;
+      }
 
       this.applyMelisWaveStress();
       this.finishDefenseSummary();
       const waveRecord = this.closeRunWave(false);
       this.advanceWaveGrowth();
       this.resetTowerHeatAfterWave();
+      // Nexus Kalkani "bu dalgadaki" sizintilari tutuyor: kullanilmayan
+      // haklar dalgayla birlikte bitiyor, sonraki dalgaya tasinmiyor.
+      for (const player of this.state.players.values()) player.nexusShieldCharges = 0;
       if (this.wave >= FINAL_WAVE) {
         this.finishMatch("victory");
         return;
@@ -4622,6 +7009,8 @@ export class MatchRoom extends Room<MatchState> {
         if (this.playerHasUnlock(playerId, "goldInterest")) player.gold += Math.floor(player.gold * GOLD_INTEREST_RATE);
       }
       // Faizden sonra: duz primler faizin tabanina girmesin.
+      // Tecrube primleri altindan once: altin primi kulelerin dalga hasar sayacini sifirliyor.
+      this.awardWaveEndBonusExperience(isCleanWave(waveRecord));
       this.awardWaveEndBonusGold(completedWave, isCleanWave(waveRecord));
       this.setupPhase = true;
       this.setupSession += 1;
@@ -4641,7 +7030,7 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
 
-    if (this.melisGothicNightmareUntil > Date.now()) {
+    if (this.melisGothicNightmareUntil > this.runtime.now()) {
       return;
     }
 
@@ -4651,44 +7040,232 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     // Sampiyon orijinal sirada kendi dogumuna gelince doguyor.
+    const slot = this.waveSpawned + this.waveSlotOffset;
     const champion = this.spawnNextWaveEnemy();
     // Formul paylasilan pakette: istemcinin kombo penceresi ayni aralikla sayiyor.
     //
-    // Sampiyon yerine gectigi dogumlarin araliklarini bosaltiyor: dalganin
-    // suresi ayni kaliyor ve sampiyon sahnede bir sure tek basina. Boslugun
-    // `leadSlots` kadari sampiyondan once, gerisi sonra.
-    const next = champion ? undefined : this.getPendingChampion();
-    const slots = champion ? champion.replaced - champion.leadSlots : next ? 1 + next.leadSlots : 1;
-    this.spawnCooldownMs = getWaveSpawnIntervalMs(this.wave) * slots;
+    // Sampiyon eskiden yerine gectigi dogumlarin araliklarini bosaltiyordu
+    // (dalga suresi ayni, sampiyon bir sure tek basina). Sahibinin istegiyle
+    // dalga icinde bekleme yok: sampiyondan sonra akis hemen suruyor.
+    void champion;
+    const slots = 1;
+    // Dalga paterni ritmi verdiyse (aralik, yiginlar arasi sessizlik) onun
+    // beklemeleri; plan yoksa taban aralik.
+    const pattern = this.getActiveWavePattern();
+    this.spawnCooldownMs = this.tutorialMode
+      ? TUTORIAL_SPAWN_INTERVAL_MS
+      : pattern ? getWavePatternDelayMs(pattern, slot, slots) : getWaveSpawnIntervalMs(this.wave) * slots;
   }
 
   /**
-   * Arena olculeri: her kademe ayni en/boy oraninda.
+   * Arena olculeri: her olcek ayni en/boy oraninda (2:3).
    *
    * Kamera haritayi ekrana sigdirirken iki kisittan dar olani baglar; artan pay
-   * obur eksende bosluga gider. 12x18 (2:3) tuvalin kaplamalardan artan seridiyle
-   * neredeyse birebir ayni oranda oldugu icin 1x ekrani iki yandan tam dolduruyor,
-   * oysa eski 15x27 (5:9) belirgin olarak daha uzundu: yukseklik bagliyor ve
-   * harita iki yanindan 32'ser piksel iceri cekiliyordu. Oran her kademede ayni
-   * tutulunca buyuk haritalar da kucugu gibi oturuyor.
+   * obur eksende bosluga gider. 2:3 tuvalin kaplamalardan artan seridiyle
+   * neredeyse birebir ayni oranda oldugu icin harita ekrani iki yandan tam
+   * dolduruyor. Olculer paylasilan tabloda (`ARENA_SCALES`): 2026-12-05'ten
+   * beri 1x 16x24 (eski 2x), 2x 24x36 (eski 4x); eski 12x18 ve 20x30 yok.
    *
-   * Sutun ve satirlar 12/18'in tam katlari: 16x24, 20x30, 24x36. Alanlar eski
-   * degerlere yakin (405 -> 384, 640 -> 600, 828 -> 864), yani kademelerin
-   * buyume hissi degismiyor.
+   * `dimensions` yalnizca testler icin: bir mekanigi sabit koordinatlarla
+   * deneyen test kendi arenasini (or. eski 12x18) ayni yoldan kurabilsin.
+   * Oyunda hic verilmiyor.
    */
-  private configureArenaForScale() {
-    const dimensions = [
-      { cols: 12, rows: 18 },
-      { cols: 16, rows: 24 },
-      { cols: 20, rows: 30 },
-      { cols: 24, rows: 36 }
-    ][this.mapScale - 1];
+  private configureArenaForScale(dimensions: { cols: number; rows: number } = getArenaDimensions(this.mapScale)) {
     this.activeMap = createOpenArenaMap(dimensions.cols, dimensions.rows);
     this.activePaths = buildRuntimePaths(this.activeMap);
+    // Yeni arena: eski usler (baska olcunun kareleri) gecersiz; herkes yeniden kuruyor.
+    this.arenaBuilt = true;
+    this.bases.clear();
+    this.basesLocked = false;
     this.markNavigationDirty();
-    // Arena yeniden kuruldu: eski haritanin seridi (sutunu, ilerlemesi) gecersiz.
-    this.counterSurge = undefined;
+    // Arena yeniden kuruldu: eski haritanin seritleri (geometri, ilerleme) gecersiz.
+    this.clearCounterSurges();
+    this.metalShields = [];
+    this.clearMekaShields();
     this.planWaveSpawns(this.wave);
+    // Dalga planindan sonra: ozel dusman tohumu (2. asama+) eskisiyle ayni
+    // sirada cekiliyor, patern tohumu onun, yerlesim tohumu ikisinin ardindan.
+    //
+    // Tepe ve cukurlar (kurulum yasak bolgeleri) 2026-12-06'da sahibin
+    // istegiyle kaldirildi: arena bolgesiz kuruluyor. Uretici paylasilan
+    // pakette (`generateBuildZones`) ve bolgeyi okuyan kurallar (insa yasagi,
+    // yavaslatma, tepenin gorusu kesmesi) yerinde; bolge yokken etkisizler.
+    // Yerlesim tohumu eskiden bolgelerle birlikte burada cekiliyordu; ayni anda
+    // cekilmeye devam ediyor ki sabit dugumlu haritada da zar dizisi kaymasin.
+    this.buildZones = undefined;
+    this.resourceLayoutSeed ??= Math.floor(this.runtime.random() * 0x1_0000_0000);
+    this.rollResourceLayout();
+  }
+
+  /** Bu arenanin yasak bolge sorgusu; arena kurulmadiysa ya da olcu tutmuyorsa bos. */
+  private getBuildZoneLookup() {
+    const { cols, rows } = this.activeMap;
+    const cached = this.buildZoneLookupCache;
+    if (cached && cached.zones === this.buildZones && cached.cols === cols && cached.rows === rows) return cached.lookup;
+    const lookup = createBuildZoneLookup(this.buildZones, cols, rows);
+    this.buildZoneLookupCache = { zones: this.buildZones, cols, rows, lookup };
+    return lookup;
+  }
+
+  /**
+   * Yerlestirme yasak bolgeye mi degiyor: kulenin herhangi bir karesi bolgede
+   * ya da kenar yapisinin herhangi bir segmenti bolge karesine degiyor.
+   */
+  private isPlacementInBuildZone(x: number, y: number, definitionId = "", orientation: TowerOrientation = "horizontal") {
+    const lookup = this.getBuildZoneLookup();
+    if (lookup.size === 0) return false;
+    if (this.findTowerDefinitionById(definitionId)?.engine?.placement?.requiresEdge) {
+      return this.getAbartiEdgeSegments(x, y, orientation, this.getEdgeLength(definitionId)).some((segment) => isEdgeTouchingBuildZone(lookup, segment));
+    }
+    return isFootprintInBuildZone(lookup, this.getTowerFootprintCells(x, y, definitionId, orientation));
+  }
+
+  /**
+   * Kaynak dugumlerini bu macin arenasina dagitir (mac basina bir kez).
+   *
+   * Kurallar paylasilan pakette (`placeResourceNodes`): kenardan bir kare
+   * iceride, dogum ve nexus satirlarinin ve bitisiklerinin disinda, dugumler
+   * arasi en az iki bos kare (sigmazsa bir). Bolgesel denge kurali yok: us
+   * duzeninde oyuncu haritayi gorup ussunu kendisi kuruyor (eski "alt %60'ta
+   * bir enerji kristali ve barut yatagi" kurali 2026-12-06'da sahibin
+   * karariyla kalkti). Haritanin acikca verdigi konumlar aynen kaliyor. Zar
+   * bir yerlesim cikaramazsa eski sabit yerlesime donuluyor. Yasak bolge
+   * kareleri (arenada yok) dugume kapali.
+   *
+   * Tohum arena kurulurken (`configureArenaForScale`) zaten cekilmis oluyor;
+   * butun dugumleri acikca verilmis harita dugum zarini hic kullanmiyor.
+   */
+  private rollResourceLayout() {
+    const map = this.activeMap;
+    const fixed: Record<string, ResourceLayoutCell> = {};
+    const requested = this.requestedResourceNodes;
+    if (requested) {
+      for (const node of projectMapResourceNodes(requested.nodes, requested, map)) {
+        fixed[node.id] = { col: node.col, row: node.row };
+      }
+    }
+    const blockedCells: ResourceLayoutCell[] = [];
+    for (const [key, tower] of this.getTowerCellIndex()) {
+      if (tower.hp <= 0) continue;
+      const [col, row] = key.split(":").map(Number);
+      blockedCells.push({ col, row });
+    }
+    const zoneCells: ResourceLayoutCell[] = [];
+    const zones = this.buildZones;
+    if (zones && zones.cols === map.cols && zones.rows === map.rows) {
+      for (const index of zones.cells) zoneCells.push({ col: index % zones.cols, row: Math.floor(index / zones.cols) });
+    }
+    let random: (() => number) | undefined;
+    const result = placeResourceNodes({
+      cols: map.cols,
+      rows: map.rows,
+      nodes: getResourceNodeGroups(this.mapScale).all,
+      spawnCells: getMapPoints(map, "spawn"),
+      nexusCells: getMapPoints(map, "nexus"),
+      forbiddenCells: [...getMapPoints(map, "empty"), ...zoneCells],
+      blockedCells,
+      fixed,
+      random: () => {
+        if (!random) {
+          this.resourceLayoutSeed ??= Math.floor(this.runtime.random() * 0x1_0000_0000);
+          random = createResourceLayoutRandom(this.resourceLayoutSeed);
+        }
+        return random();
+      }
+    });
+    this.resourceLayout = { cols: map.cols, rows: map.rows, cells: result.cells, source: result.source, spacing: result.spacing };
+  }
+
+  /** Kara birliginin bu karede hiz carpani: yasak bolge (tepe/cukur) yavas. */
+  private getTerrainSpeedMultiplier(movementKind: string, col: number, row: number) {
+    if (movementKind === "air") return 1;
+    return this.getBuildZoneLookup().has(col, row) ? BUILD_ZONE_TERRAIN_SPEED_MULTIPLIER : 1;
+  }
+
+  /** Tepe kareleri ve izgaranin dunya olcusu; bolgeler ya da harita degisince yeniden. */
+  private getBuildZoneHills() {
+    const { cols, rows } = this.activeMap;
+    const cached = this.buildZoneHillCache;
+    if (cached && cached.zones === this.buildZones && cached.cols === cols && cached.rows === rows) return cached;
+    const origin = getMapOrigin(this.activeMap);
+    const next = { zones: this.buildZones, cols, rows, hills: createBuildZoneHillLookup(this.buildZones, cols, rows), grid: { originX: origin.x, originY: origin.y, cellSize: getMapGridSize(this.activeMap) } };
+    this.buildZoneHillCache = next;
+    return next;
+  }
+
+  /**
+   * Kule ile kara dusmani arasinda tepe var mi (atis hatti tepeyi asiyor).
+   * Cukur engel degil; ucan dusman tepenin ustunden goruluyor; tepenin
+   * ustundeki dusman gorunuyor.
+   */
+  private isEnemyBehindHill(tower: TowerModel, enemy: EnemyModel, fromX = tower.x, fromY = tower.y) {
+    if (enemy.movementKind === "air") return false;
+    const { hills, grid } = this.getBuildZoneHills();
+    return hills.size > 0 && isLineBlockedByHill(hills, grid, fromX, fromY, enemy.x, enemy.y);
+  }
+
+  private resourceNodeCellCache?: { cells: Record<string, ResourceLayoutCell>; cols: number; indexes: Set<number> };
+
+  /** Kaynak dugumlerinin kare indeksleri (`row * cols + col`); yerlesim degisince yeniden. */
+  private getResourceNodeCellIndexes(): ReadonlySet<number> {
+    const cells = this.getResourceNodeCells();
+    const cols = this.activeMap.cols;
+    const cached = this.resourceNodeCellCache;
+    if (cached && cached.cells === cells && cached.cols === cols) return cached.indexes;
+    const indexes = new Set<number>();
+    for (const cell of Object.values(cells)) {
+      if (isInsideMap(this.activeMap, cell.col, cell.row)) indexes.add(cell.row * cols + cell.col);
+    }
+    this.resourceNodeCellCache = { cells, cols, indexes };
+    return indexes;
+  }
+
+  /** Ana kapi analizi suruyor (`announceFlowShift`): dugumler yok sayiliyor. */
+  private flowAnalysisIgnoresNodes = false;
+  /**
+   * Kaynak dugumleri kara dusmanina engel (kural). Sabit geometriyle calisan
+   * yol bulma testleri, dugumlerin rastgele dizilimden bagimsiz olsun diye kapatiyor.
+   */
+  resourceNodesSolid = true;
+
+  private isResourceNodeCell(col: number, row: number) {
+    if (this.flowAnalysisIgnoresNodes || !this.resourceNodesSolid) return false;
+    return this.getResourceNodeCellIndexes().has(row * this.activeMap.cols + col);
+  }
+
+  /**
+   * Dugumlerin kareleri: mac basinda dagitilan yerlesim; arena kurulmadiysa
+   * (ya da harita olcusu degistiyse) eski sabit yerlesim.
+   */
+  private getResourceNodeCells(): Record<string, ResourceLayoutCell> {
+    const { cols, rows } = this.activeMap;
+    const layout = this.resourceLayout;
+    if (layout && layout.cols === cols && layout.rows === rows) return layout.cells;
+    const cached = this.fixedResourceLayoutCache;
+    if (cached && cached.cols === cols && cached.rows === rows) return cached.cells;
+    const cells = getFixedResourceLayout(cols, rows, getResourceNodeGroups(this.mapScale).all);
+    this.fixedResourceLayoutCache = { cols, rows, cells };
+    return cells;
+  }
+
+  /**
+   * Baslangic toplayicisinin varsayilan dugumu: turunun usse en yakini.
+   *
+   * Konumlar rastgele oldugu icin "1 numarali dugum" artik yakin olan demek
+   * degil; eskiden sabit `crystal-1` / `ammo-source-1` idi. Us, nexus
+   * kareleri; esitlikte iscinin dogdugu kareye yakin olan.
+   */
+  private getDefaultGatherNodeId(kind: ResourceKind, spawnX: number, spawnY: number) {
+    // Us duzeninde iscinin dogdugu yerin ussu; eski kuralda nexus satiri.
+    const homeBase = this.isBaseMode() ? this.pickNearestBase(spawnX, spawnY) : undefined;
+    const nexusCells = homeBase ? getBaseCells(homeBase) : getMapPoints(this.activeMap, "nexus");
+    return getNearestResourceNodeId({
+      nodes: getResourceNodeGroups(this.mapScale).all,
+      cells: this.getResourceNodeCells(),
+      kind,
+      baseCells: nexusCells.length > 0 ? nexusCells : [{ col: Math.floor(this.activeMap.cols / 2), row: this.activeMap.rows - 1 }],
+      from: worldToGrid(spawnX, spawnY, this.activeMap)
+    }) ?? (kind === "energy" ? "crystal-1" : "ammo-source-1");
   }
 
   private markSetupReady(client: Client) {
@@ -4696,43 +7273,91 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
     const player = this.state.players.get(client.sessionId);
-    if (!player || !player.connected) {
+    if (!player || !player.connected || this.isPlayerEliminated(client.sessionId)) {
       return;
     }
+    // Ussunu kurmadan hazir diyen oyuncunun ussunu sunucu kuruyor (ortaya en
+    // yakin uygun yer): dalga ussuz baslamasin.
+    this.ensurePlayerBase(client.sessionId);
     this.setupReadyPlayerIds.add(client.sessionId);
     this.tryFinishSetupPhase();
   }
 
   private offerWaveCards() {
     for (const [playerId, player] of this.state.players.entries()) {
-      const ownedTowers = Array.from(this.towers.values()).filter((tower) => tower.ownerId === playerId);
-      const towers = ownedTowers.map((tower) => tower.definition);
-      const choices = drawCards({
-        preferredAxes: getCharacterCardAxes(player.characterId),
-        towers,
-        ownedCardIds: player.ownedCardIds,
-        marksAvailable: this.canTeamMarkEnemies(),
-        // Epik kart kaynagi kurulusta olmadan bos bir secenek: kart ve esya
-        // bonusu (kosullu paylar degil -- dalga sonunda gecici bir pencereye
-        // bakmak zari oynatirdi).
-        sourceBonuses: {
-          player: (stat) => getModifierAdd(player.runModifiers ?? [], stat),
-          towers: ownedTowers.map((tower) => {
-            const modifiers = this.getTowerStaticRunModifiers(tower);
-            return { tower: tower.definition, bonus: (stat: ModifierStat) => getModifierAdd(modifiers, stat) };
-          })
-        },
-        // Kilidi esyadan zaten gelen kart: magazanin "zaten acik" kurali.
-        ownedUnlocks: getOwnedItemUnlocks(player.ownedShopItemIds ?? [], ownedTowers),
-        count: this.playerHasUnlock(playerId, "card:wideSearch") ? WIDE_SEARCH_CARD_COUNT : undefined
-      });
+      // Elenen oyuncu kart secmiyor: kurulumu beklemesin.
+      if (this.isPlayerEliminated(playerId)) continue;
+      // Yeni el, yeni hak: onceki elin yenilemesi buraya tasinmiyor.
+      this.cardRerollsUsed.delete(playerId);
+      const choices = this.drawWaveCards(playerId, player);
       if (choices.length === 0) {
         this.openPlayerSetupShop(playerId, player);
         continue;
       }
       this.pendingCardChoices.set(playerId, choices);
-      this.clients.find((client) => client.sessionId === playerId)?.send("card:choices", choices);
+      const client = this.clients.find((entry) => entry.sessionId === playerId);
+      if (client) this.sendCardChoices(client, choices);
     }
+  }
+
+  /**
+   * Oyuncunun dalga eli. Yenileme de buradan geciyor: ayni nadirlik
+   * agirliklari, ayni karakter eksenleri, ayni olu kart suzgeci.
+   */
+  private drawWaveCards(playerId: string, player: Player, excludeCardIds?: readonly string[]) {
+    const ownedTowers = Array.from(this.towers.values()).filter((tower) => tower.ownerId === playerId);
+    const towers = ownedTowers.map((tower) => tower.definition);
+    return drawCards({
+      preferredAxes: getCharacterCardAxes(player.characterId),
+      towers,
+      ownedCardIds: player.ownedCardIds,
+      marksAvailable: this.canTeamMarkEnemies(),
+      // Epik kart kaynagi kurulusta olmadan bos bir secenek: kart ve esya
+      // bonusu (kosullu paylar degil -- dalga sonunda gecici bir pencereye
+      // bakmak zari oynatirdi).
+      sourceBonuses: {
+        player: (stat) => getModifierAdd(player.runModifiers ?? [], stat),
+        towers: ownedTowers.map((tower) => {
+          const modifiers = this.getTowerStaticRunModifiers(tower);
+          return { tower: tower.definition, bonus: (stat: ModifierStat) => getModifierAdd(modifiers, stat) };
+        })
+      },
+      // Kilidi esyadan zaten gelen kart: magazanin "zaten acik" kurali.
+      ownedUnlocks: getOwnedItemUnlocks(player.ownedShopItemIds ?? [], ownedTowers),
+      count: this.playerHasUnlock(playerId, "card:wideSearch") ? WIDE_SEARCH_CARD_COUNT : undefined,
+      random: this.cardRandom,
+      excludeCardIds
+    });
+  }
+
+  /**
+   * Kart yenileme: elde bir kez, ucretsiz.
+   *
+   * Butun el yeni bir cekilisle degisiyor; az once gosterilen kartlar
+   * havuz yetiyorsa disarida (`excludeCardIds`). Co-op'ta her oyuncunun eli
+   * ve hakki ayri. Hak bittiyse ya da el yoksa ret ve mevcut el yeniden
+   * gidiyor: istemcinin dugmesi sunucunun sayisina donsun.
+   */
+  private rerollCards(client: Client) {
+    const player = this.state.players.get(client.sessionId);
+    const choices = this.pendingCardChoices.get(client.sessionId);
+    if (!player || !choices) {
+      client.send("card:rejected", { reason: SERVER_TEXT["card.noPendingChoice"], key: "card.noPendingChoice" });
+      return;
+    }
+    if (this.getCardRerollsRemaining(client.sessionId) <= 0) {
+      client.send("card:rejected", { reason: SERVER_TEXT["card.rerollUsed"], key: "card.rerollUsed" });
+      this.sendCardChoices(client, choices);
+      return;
+    }
+    const next = this.drawWaveCards(client.sessionId, player, choices.map((card) => card.id));
+    if (next.length === 0) {
+      this.sendCardChoices(client, choices);
+      return;
+    }
+    this.cardRerollsUsed.set(client.sessionId, (this.cardRerollsUsed.get(client.sessionId) ?? 0) + 1);
+    this.pendingCardChoices.set(client.sessionId, next);
+    this.sendCardChoices(client, next);
   }
 
   private chooseCard(client: Client, message: ChooseCardMessage) {
@@ -4752,9 +7377,9 @@ export class MatchRoom extends Room<MatchState> {
     if (card.scope.kind === "targeted") {
       const tower = message.towerId ? this.towers.get(message.towerId) : undefined;
       // Kaynak binasi ve duvar ayni olcutle eleniyor: ates etmeyen yapi
-      // savas karti tasiyamaz.
+      // savas karti tasiyamaz; vurus isteyen kart (Dehset Zirhi) vurmayan kuleye de.
       if (!tower || tower.ownerId !== client.sessionId
-        || !canTowerHoldTargetedCard(tower.definition)
+        || !canTargetedCardGoToTower(card, tower.definition)
         || !canAcceptTargetedCard(tower.targetedCardIds)) {
         client.send("card:rejected", { reason: SERVER_TEXT["card.towerCannotTake"], key: "card.towerCannotTake" });
         client.send("card:choices", choices);
@@ -4805,20 +7430,64 @@ export class MatchRoom extends Room<MatchState> {
     if (!this.setupPhase) {
       return;
     }
+    // Elenen oyuncu beklenmiyor: hazir diyemez.
     const connectedPlayerIds = Array.from(this.state.players.entries())
-      .filter(([, player]) => player.connected)
+      .filter(([id, player]) => player.connected && !this.isPlayerEliminated(id))
       .map(([id]) => id);
     if (connectedPlayerIds.length > 0 && connectedPlayerIds.every((id) => this.setupReadyPlayerIds.has(id))) {
+      // Dalga ussuz baslamaz: bagli herkesin ussu var (hazir diyen zaten kurdu,
+      // bu emniyet). Ilk dalgayla usler yerine oturuyor, artik tasinmiyor.
+      for (const playerId of connectedPlayerIds) this.ensurePlayerBase(playerId);
+      if (this.bases.size > 0) this.basesLocked = true;
       this.setupPhase = false;
+      this.dropQueuedStructureRepairs();
       this.setupReadyPlayerIds.clear();
       this.spawnCooldownMs = 350;
+      this.chargeBloodBanks();
       for (const playerId of this.state.players.keys()) {
-        if (this.ownerHasTowerUnlock(playerId, "bloodBank") && this.teamHealth > 5) this.teamHealth -= 5;
         if (this.playerHasUnlock(playerId, "nexus:mend")) {
-          this.teamHealth = Math.min(MAX_TEAM_HEALTH, this.teamHealth + NEXUS_MEND_HEAL);
+          const pool = this.getHealthPoolFor(playerId);
+          if (pool) pool.hp = Math.min(pool.maxHp, pool.hp + NEXUS_MEND_HEAL);
         }
       }
     }
+  }
+
+  /**
+   * Kan Bankasi bedeli dalga basinda, takili **her kopya** icin ayri.
+   *
+   * Bir donem bedel oyuncu basina bir kezdi: on kuleye takilan on kopya da
+   * dalgada toplam 5 can aliyordu, yani her ek kopya bedava +%20'ydi. Nexus
+   * bedeli kaldiramiyorsa (can bedelden fazla degilse) kopya o dalga
+   * odenmiyor ve bonusu da islemiyor: esya kendi takimini oldurmuyor.
+   */
+  private chargeBloodBanks() {
+    for (const tower of this.towers.values()) {
+      if (!this.state.players.has(tower.ownerId)) continue;
+      const copies = this.countBloodBankCopies(tower);
+      if (copies > 0) this.payBloodBank(tower, copies);
+    }
+  }
+
+  private countBloodBankCopies(tower: TowerModel) {
+    return (tower.equippedShopItemIds ?? []).filter((itemId) => getShopItem(itemId)?.unlocks?.includes("bloodBank")).length;
+  }
+
+  private payBloodBank(tower: TowerModel, copies: number) {
+    const cost = copies * BLOOD_BANK_NEXUS_COST;
+    // Bedel kulenin sahibinin ussunden (us duzeni); eski kuralda takim canindan.
+    const pool = this.getHealthPoolFor(tower.ownerId);
+    if (pool && pool.hp > cost) {
+      pool.hp -= cost;
+      tower.bloodBankIdleWave = undefined;
+    } else {
+      tower.bloodBankIdleWave = this.wave;
+    }
+  }
+
+  /** Kan Bankasi bu dalga odenmedigi icin bonus vermiyor mu (hazirlikta hep veriyor). */
+  private isBloodBankIdle(tower: TowerModel) {
+    return !this.setupPhase && tower.bloodBankIdleWave === this.wave;
   }
 
   private resetTowerHeatAfterWave() {
@@ -4828,13 +7497,19 @@ export class MatchRoom extends Room<MatchState> {
     }
   }
 
-  private finishMatch(result: "victory" | "defeat") {
+  private finishMatch(result: "victory" | "defeat", cause: { bodyOwnerId?: string } = {}) {
     if (this.matchResult) {
       return;
     }
     this.matchResult = result;
+    // Yolda kalan bedenin bedeli iade; kuyruklar bos (beden artik is yapmiyor).
+    this.releaseOperatorBodies();
+    // Sirasi gelmemis ulti drone'u sonuctan sonra cikmiyor; karnesi havadakilerle kapaniyor.
+    this.cancelPendingAtakanDrones();
     // Sonuctan sonra serit yapilari vurmasin ve telde kalmasin.
-    this.counterSurge = undefined;
+    this.clearCounterSurges();
+    this.metalShields = [];
+    this.clearMekaShields();
     // Oda listeden hemen dussun; bir sonraki lobi yayinini beklemesin.
     this.syncRoomRegistry();
     if (result === "defeat") {
@@ -4851,6 +7526,7 @@ export class MatchRoom extends Room<MatchState> {
     // Bagli bir oyuncu burada el tutamaz: yenilgi yalnizca dalgada gelir,
     // dalga da ancak bagli herkes secimini yapinca basliyor.
     this.pendingCardChoices.clear();
+    this.cardRerollsUsed.clear();
     // Sonuc mesaji kendi basina yetsin: istemci kaydi (asama, ileride rekor)
     // bu mesajdan yaziyor ve yaratici kosu hic yazmamali. Bayrak yalnizca
     // aciksa gidiyor: `creative: undefined` anahtari yine telde yaziyor
@@ -4860,7 +7536,11 @@ export class MatchRoom extends Room<MatchState> {
       wave: this.wave,
       kills: this.kills,
       stage: this.stage,
-      ...(this.creativeMode ? { creative: true } : {}),
+      // Ogretici de yaratici isaretli gidiyor: ilerleme kapilari (rekor,
+      // asama, arsiv, nisan, telemetri) yalnizca bu bayragi okuyor.
+      ...(this.creativeMode || this.tutorialMode ? { creative: true } : {}),
+      ...(this.tutorialMode ? { tutorial: true } : {}),
+      ...(cause.bodyOwnerId ? { bodyOwnerId: cause.bodyOwnerId } : {}),
       run: this.buildRunSummary(result)
     };
     this.matchResultPayload = payload;
@@ -4886,7 +7566,7 @@ export class MatchRoom extends Room<MatchState> {
       result,
       stage: this.stage,
       wave: this.wave,
-      creative: this.creativeMode,
+      creative: this.creativeMode || this.tutorialMode,
       mapKey: getRunMapKey(this.mapScale),
       players: Array.from(this.state.players.values(), (player) => ({
         slot: player.slot ?? 0,
@@ -4910,12 +7590,16 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private spawnEnemy(champion?: WaveChampionPlan, special?: SpecialSpawnOptions) {
-    // Ozel dusman normal dogumun zarini tuketmiyor (tur ve yer kendi zarindan).
-    const roll = special ? 0 : Math.random();
+    // Normal dogumun turu dalga paterninden (orijinal siradaki yeri); plan
+    // yoksa eski zar. Ozel dusman ve paternli dogum normal zari tuketmiyor.
+    const slot = this.waveSpawned + this.waveSlotOffset;
+    const pattern = special ? undefined : this.getActiveWavePattern();
+    const patternType = pattern && !champion ? getWavePatternSlotType(pattern, slot) : undefined;
+    const roll = special || patternType ? 0 : this.runtime.random();
     // Kusatma dusmani erken dalgalarda yok: duvar meta'si once kurulsun, cezasi
     // sonra gelsin. Karisim paylasilan pakette: sampiyon butcesi ayni
     // agirliklardan hesaplaniyor. Sampiyonun turu zardan degil plandan.
-    const type: EnemyType = special?.type ?? champion?.type ?? pickWaveEnemyType(this.wave, roll);
+    const type: EnemyType = special?.type ?? champion?.type ?? patternType ?? pickWaveEnemyType(this.wave, roll);
     const definition = getEnemyCombatDefinition(type);
     const race = getStageRace(this.stage);
     // Sampiyon her zaman karada; karisik dalgada da (bkz. `getWaveChampionPlan`).
@@ -4926,11 +7610,15 @@ export class MatchRoom extends Room<MatchState> {
     const championMultiplier = champion?.hpMultiple ?? special?.healthMultiplier ?? 1;
     const multiplayerHealth = 1 + Math.max(0, this.getActivePlayerCount() - 1) * 0.45;
     const maxHp = getWaveEnemyMaxHp(definition.maxHp, this.wave, airHealthMultiplier * championMultiplier) * multiplayerHealth;
-    const maxShield = Math.round(definition.shield * waveScale * airHealthMultiplier * championMultiplier * multiplayerHealth);
-    const speed = this.scaleWorldSpeed((definition.speed + this.wave * 2.4) * ENEMY_MOVEMENT_SPEED_MULTIPLIER);
+    const maxShield = special?.kind === "harvester" ? maxHp : Math.round(definition.shield * waveScale * airHealthMultiplier * championMultiplier * multiplayerHealth);
+    const speed = this.scaleWorldSpeed((definition.speed + this.wave * 2.4) * ENEMY_MOVEMENT_SPEED_MULTIPLIER)
+      * (this.tutorialMode ? TUTORIAL_ENEMY_SPEED_MULTIPLIER : 1);
     const pathId = 0;
-    const start = special?.start ?? this.pickNormalSpawnPoint();
+    const start = special?.start ?? this.pickNormalSpawnPoint(pattern, slot);
     const id = `e${this.nextEnemyId++}`;
+    const movementKind: MovementKind = isFlyingEnemy ? "air" : definition.movementKind;
+    // Gorunen govde: dusman basina tek nesne, dogumda; yon dondurulmemis doku (+y), istemcideki gibi.
+    const body = this.createEnemyBodyFor({ race, type, special: special?.kind, champion: Boolean(champion), movementKind }, start.x, start.y);
 
     this.enemies.set(id, {
       id,
@@ -4947,7 +7635,8 @@ export class MatchRoom extends Room<MatchState> {
       healthRegenPerSecond: definition.healthRegenPerSecond * waveScale * championMultiplier,
       shield: maxShield,
       maxShield,
-      movementKind: isFlyingEnemy ? "air" : definition.movementKind,
+      movementKind,
+      body,
       damageResistances: getEnemyDamageResistances(definition, race),
       hitTypeResistances: { ...definition.hitTypeResistances },
       statusResistances: { ...definition.statusResistances },
@@ -4956,7 +7645,9 @@ export class MatchRoom extends Room<MatchState> {
       stackStates: {},
       abilities: isFlyingEnemy ? [...(definition.abilities ?? []), "flying"] : [...(definition.abilities ?? [])],
       speed,
-      reward: definition.reward,
+      // Paternli dalgada odul butcesi: dalganin toplam altini bugunku beklenene esit.
+      reward: patternType ? definition.reward * pattern!.goldScale : definition.reward,
+      ...(patternType && pattern!.expScale !== 1 ? { expScale: pattern!.expScale } : {}),
       attack: definition.attack,
       attackRange: this.scaleWorldDistance(definition.attackRange ?? 0),
       towerAttackCooldownMs: 0,
@@ -5003,19 +7694,44 @@ export class MatchRoom extends Room<MatchState> {
           exp: champion.exp,
           leakDamage: champion.leakDamage,
           reputation: champion.reputation,
-          spawnedAt: Date.now()
+          spawnedAt: this.runtime.now()
         }
       } : {}),
-      ...(special ? { special: { kind: special.kind, ...(special.budget ? { budget: special.budget } : {}) } } : {})
+      ...(special ? { special: { kind: special.kind, ...(special.kind === "harvester" ? { harvest: { home: { ...start }, cargo: {}, total: 0, returning: false } } : {}), ...(special.budget ? { budget: special.budget } : {}) } } : {})
     });
-    this.broadcastEnemySpawn(this.enemies.get(id)!);
+    const spawned = this.enemies.get(id)!;
+    // Us duzeni: en yakin ayakta usse yuruyor ve dogarken ona bakiyor (yan ve
+    // alt kenardan dogan dusman bir kare boyunca ters bakmasin).
+    const targetBase = this.isBaseMode() ? this.pickNearestBase(start.x, start.y) : undefined;
+    if (targetBase) {
+      spawned.targetBaseOwnerId = targetBase.ownerId;
+      const centre = this.getBaseCenterWorld(targetBase);
+      const length = Math.hypot(centre.x - start.x, centre.y - start.y);
+      if (length > 0.001) {
+        spawned.body.headingX = (centre.x - start.x) / length;
+        spawned.body.headingY = (centre.y - start.y) / length;
+      }
+    }
+    this.assignRaceTrait(spawned, Boolean(champion), Boolean(special));
+    this.broadcastEnemySpawn(spawned);
   }
 
-  /** Normal dogum yeri: ust satirda bos bir sutun. */
-  private pickNormalSpawnPoint() {
+  /**
+   * Normal dogum yeri: ust satirda bos bir sutun. Dalga paterni giris
+   * sutunlarini daraltiyorsa (serit, kanat) once o araliktaki bos sutunlar;
+   * aralik tamamen doluysa butun satir.
+   */
+  private pickNormalSpawnPoint(pattern?: WavePatternPlan, slot = 0) {
+    if (this.isBaseMode()) return this.pickBaseModeSpawnPoint(this.runtime.random, slot, pattern);
     const openSpawnColumns = Array.from({ length: this.activeMap.cols }, (_, col) => col)
       .filter((col) => !this.getTowerAtCell(col, 0));
-    const spawnCol = openSpawnColumns[Math.floor(Math.random() * Math.max(1, openSpawnColumns.length))] ?? 0;
+    let columns = openSpawnColumns;
+    if (pattern && pattern.entry !== "spread") {
+      const range = getWavePatternEntryColumns(pattern, slot, this.activeMap.cols);
+      const preferred = openSpawnColumns.filter((col) => col >= range.from && col <= range.to);
+      if (preferred.length > 0) columns = preferred;
+    }
+    const spawnCol = columns[Math.floor(this.runtime.random() * Math.max(1, columns.length))] ?? 0;
     return gridToWorld(spawnCol, 0, this.activeMap);
   }
 
@@ -5040,7 +7756,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private canTowerFire(tower: TowerModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     if (tower.standby || tower.wakeReadyAt > now || tower.performance <= 0 || tower.heatLocked) return false;
     if (tower.energyShedUntil && tower.energyShedUntil > now) return false;
     if (tower.energyFrequencyUntil && tower.energyFrequencyUntil > now
@@ -5077,7 +7793,8 @@ export class MatchRoom extends Room<MatchState> {
   /** Kilitlenen kulenin cevresine verdigi hasar. */
   private applyOverheatBurst(tower: TowerModel, now: number) {
     const radius = this.getTowerRange(tower);
-    for (const enemy of this.getEnemiesNear(tower.x, tower.y, radius)) {
+    // Alan hasari: govdesi halkaya degen (sahibin karari, 2026-10).
+    for (const enemy of this.getEnemiesTouchingRing(tower.x, tower.y, radius)) {
       this.damageEnemy(enemy, OVERHEAT_BURST_DAMAGE, 0, "unlock:overheat-burst", tower.ownerId, "fire", 0, tower.level, tower.id, "impact");
     }
     void now;
@@ -5098,7 +7815,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private consumeTowerResources(tower: TowerModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     const hadAmmo = tower.ammo > 0;
     const wasHeatLocked = tower.heatLocked;
     const onBackupLine = this.isTowerOnBackupLine(tower, now);
@@ -5116,8 +7833,21 @@ export class MatchRoom extends Room<MatchState> {
       if (tower.ammoPayloadShots === 0) tower.ammoPayloadUntil = 0;
     }
     this.spendWorkerBoostShot(tower, "damageShots", now);
-    const heat = this.getTowerShotHeat(tower);
+    // Soguk Salvo ve Yeniden Atesleme Bobini: hakki olan atis isi uretmiyor.
+    // Hak burada harcaniyor, yani Cifte Namlu'nun ikinci mermisi de bir hak.
+    let heat = this.getTowerShotHeat(tower);
+    if ((tower.coldSalvoShots ?? 0) > 0) {
+      tower.coldSalvoShots = (tower.coldSalvoShots ?? 0) - 1;
+      heat = 0;
+    } else if ((tower.restartShots ?? 0) > 0) {
+      tower.restartShots = (tower.restartShots ?? 0) - 1;
+      heat = 0;
+    }
+    tower.lastShotHeat = heat;
+    tower.lastShotVented = false;
+    const heatBefore = tower.temperature;
     tower.temperature = Math.min(100, tower.temperature + heat);
+    if (heat > 0) this.applyShotHeatItems(tower, heatBefore, now);
     if (tower.temperature >= this.getTowerHeatLockThreshold(tower)) {
       tower.heatLocked = true;
     }
@@ -5125,9 +7855,61 @@ export class MatchRoom extends Room<MatchState> {
       this.runTowerTriggers(tower, "ammoEmpty");
       if (this.towerHasUnlock(tower, "ammo:emptyBleed")) this.applyAmmoEmptyBleed(tower, now);
     }
-    if (!wasHeatLocked && tower.heatLocked) {
-      this.runTowerTriggers(tower, "overheat");
-      if (this.towerHasUnlock(tower, "heat:overheatBurst")) this.applyOverheatBurst(tower, now);
+    if (!wasHeatLocked && tower.heatLocked) this.onTowerHeatLocked(tower, now);
+  }
+
+  /**
+   * Kule kilide girdi: tetikler, Asiri Isinma Patlamasi, Termal Sok Halkasi
+   * ve Yeniden Atesleme Bobini'nin bekleyen hakki. Atis isisi ve disaridan
+   * gelen isi (isitici dusman) ayni yoldan geciyor.
+   */
+  private onTowerHeatLocked(tower: TowerModel, now: number) {
+    this.runTowerTriggers(tower, "overheat");
+    if (this.towerHasUnlock(tower, "heat:overheatBurst")) this.applyOverheatBurst(tower, now);
+    // Termal Sok Halkasi kilitte bekleme suresine bakmadan patliyor.
+    const shock = getModifierAdd(this.getTowerRunModifiers(tower), "heatShock");
+    if (shock > 0) this.applyHeatShock(tower, shock, now);
+  }
+
+  /**
+   * Atisin isisina bakan esyalar, isi eklendikten hemen sonra:
+   *
+   * - Emniyet Ventili (`ventHeat`): bu atis kuleyi 70 derecenin ustune
+   *   cikardiysa derece bir anda atiliyor.
+   * - Termal Sok Halkasi (`heatShock`): bu atis kuleyi 80 derecenin ustune
+   *   cikardiysa sok dalgasi ve tahliye.
+   *
+   * Ikisinin de bekleme suresi var; kilitlenen kule yine kilitlenmis kaliyor
+   * (kilit esigi altina inse de acilma esigi ayri).
+   */
+  private applyShotHeatItems(tower: TowerModel, heatBefore: number, now: number) {
+    const modifiers = this.getTowerRunModifiers(tower);
+    const vent = getModifierAdd(modifiers, "ventHeat");
+    if (vent > 0 && tower.temperature >= VENT_TRIGGER_TEMPERATURE && (tower.ventReadyAt ?? 0) <= now) {
+      tower.temperature = Math.max(0, tower.temperature - vent);
+      tower.ventReadyAt = now + scaleGameDuration(VENT_COOLDOWN_MS);
+    }
+    const shock = getModifierAdd(modifiers, "heatShock");
+    if (shock > 0 && tower.temperature >= HEAT_SHOCK_TEMPERATURE && (tower.shockReadyAt ?? 0) <= now) {
+      this.applyHeatShock(tower, shock, now);
+    }
+  }
+
+  /**
+   * Termal Sok Halkasi: kilitlenen kule menzilinin bir payi icindeki
+   * dusmanlara vurus hasarinin `multiplier` katini verir. Hasar kulenin
+   * seviyesiyle ve kartlarla buyuyen vurus hasari; Asiri Isinma
+   * Patlamasi'nin duz 40'i gibi gec oyunda erimiyor.
+   */
+  private applyHeatShock(tower: TowerModel, multiplier: number, now: number) {
+    tower.shockReadyAt = now + scaleGameDuration(HEAT_SHOCK_COOLDOWN_MS);
+    tower.temperature = Math.max(0, tower.temperature - HEAT_SHOCK_VENT);
+    if (tower.heatLocked && tower.temperature <= this.getTowerHeatReleaseThreshold(tower)) tower.heatLocked = false;
+    const radius = this.getTowerRange(tower) * HEAT_SHOCK_RANGE_FRACTION;
+    const damage = this.getTowerDamage(tower) * multiplier;
+    // Halka govdeye degiyorsa vuruyor; merkezin halkada olmasi gerekmiyor.
+    for (const enemy of this.getEnemiesTouchingRing(tower.x, tower.y, radius)) {
+      this.damageEnemy(enemy, damage, 0, "item:termal-sok", tower.ownerId, tower.definition.damageType ?? "physical", 0, tower.level, tower.id, "impact");
     }
   }
 
@@ -5153,12 +7935,30 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private getTowerShotHeat(tower: TowerModel) {
+    const modifiers = this.getTowerRunModifiers(tower);
+    // Termodinamik Denge (`fireRateHeatRelief`): kulenin gercek atis hizi
+    // bonusunun orani kadar indirim. Takip Ritmi'nin yigini o anki
+    // hedefe bagli.
+    const reliefRatio = getModifierAdd(modifiers, "fireRateHeatRelief");
+    const relief = reliefRatio > 0 ? reliefRatio * Math.max(0, this.getTowerStatBonus(tower, "fireRate", modifiers)) : 0;
+    const rhythm = Math.min(1, getModifierAdd(modifiers, "trackRhythm") * (tower.rhythmStacks ?? 0));
+    // Kriyo Kovan: yavaslamis ya da donmus hedefe atis daha az isi.
+    const chilledRelief = getModifierAdd(modifiers, "chilledHeatRelief");
+    const chilled = chilledRelief > 0 && this.isTowerTargetChilled(tower) ? Math.min(1, chilledRelief) : 0;
     return calculateTowerShotHeat(
       tower.definition,
       tower.performance,
       this.getTowerSpecialHeatMultiplier(tower),
       this.getTowerPerformanceCostMultiplier(tower)
-    ) * getModifierMultiplier(this.getTowerRunModifiers(tower), "heat");
+    ) * getModifierMultiplier(modifiers, "heat") * Math.max(0, 1 - relief) * Math.max(0, 1 - rhythm) * (1 - chilled);
+  }
+
+  /** Kulenin su anki hedefi yavaslamis ya da donmus mu (Kriyo Kovan). */
+  private isTowerTargetChilled(tower: TowerModel) {
+    const target = this.getTowerCurrentTarget(tower);
+    if (!target) return false;
+    const now = this.runtime.now();
+    return target.slowUntil > now || getTowerStatusOutcomes(target.statusEffects, now).frozen;
   }
 
   private getTowerSpecialHeatMultiplier(tower: TowerModel) {
@@ -5183,9 +7983,11 @@ export class MatchRoom extends Room<MatchState> {
    */
   private getTowerHeatFireRateMultiplier(tower: TowerModel) {
     // Termal Kutle yumusak tavani kaldirir: 50 derecenin ustunde atis hizi
-    // dusmez. Karsiliginda kart sogumayi %60 kirptigi icin kule kilide daha
+    // dusmez. Karsiliginda kart sogumayi %30 kirptigi icin kule kilide daha
     // hizli kosar; takas gercek.
     if (this.towerHasUnlock(tower, "heat:thermalMass")) return 1;
+    // Asiri Hiz: fren yerine hizlanma (`getTowerConditionalFireRateAdd`).
+    if (getModifierAdd(this.getTowerRunModifiers(tower), "overclock") > 0) return 1;
     return tower.temperature <= TOWER_HEAT_BRAKE_TEMPERATURE
       ? 1
       : Math.max(0, (100 - tower.temperature) / (100 - TOWER_HEAT_BRAKE_TEMPERATURE));
@@ -5201,7 +8003,7 @@ export class MatchRoom extends Room<MatchState> {
    */
   /** Tamirci su anda bu kuleye dokunuyor mu; onarim odulleri buna bakiyor. */
   private isTowerUnderRepair(tower: TowerModel) {
-    return tower.repairedUntil > Date.now();
+    return tower.repairedUntil > this.runtime.now();
   }
 
   /**
@@ -5222,13 +8024,46 @@ export class MatchRoom extends Room<MatchState> {
    * cagrilari varsayilanla kulenin o anki halini kullaniyor.
    */
   private getTowerCoolingPerSecond(tower: TowerModel, options: { temperature?: number; sustained?: boolean } = {}) {
-    return this.getServerSharedStat(tower, this.getTowerOwnCoolingPerSecond(tower, options), "cooling", options.sustained);
+    return this.getTowerOwnCoolingPerSecond(tower, options);
   }
 
-  /** Kulenin kendi sogumasi; Sunucu paylasimi `getTowerCoolingPerSecond`da. */
+  /**
+   * Tik basi soguma (`updateTowers`) kulenin sicakligini degistirmeyecek mi.
+   *
+   * Sicaklik +0 iken `max(0, 0 - soguma * dt)`, soguma sonlu ve negatif
+   * degilse her zaman +0. Soguma (`getTowerOwnCoolingPerSecond`) bir carpim:
+   * taban x `max(0, 1 + cooling)` x `1 + isci etkisi` x sabit ya da yalnizca
+   * `> 0` ise giren `1 + pay` carpanlari, arti `max(0, coolingFlat)`. Sabitlerin
+   * hepsi pozitif. Yani sonuc ancak bir modifier payi ya da isci etkisi sonlu
+   * degilse NaN ya da negatif olabilir; ikisi burada dogrulaniyor (paylar
+   * 1e9 ile sinirli, toplam tasamaz; isci etkisi 0..1e9).
+   *
+   * Hesabin baska izi yok, yalnizca doldurdugu tik ici onbellekler. Arsiv
+   * etkisi ilk okundugu anin halini tasiyor: burada, eskiden okundugu anda
+   * okunuyor. Kart ve esya cozumu ile modifier listesi zamandan bagimsiz.
+   * Sogutucu Menfez (menzil sorgusu), Rezonans kaynagi ve cevrim baska
+   * okumalari (aura kaynaklari, kosullu paylar) tetikliyor: onlar varken
+   * hesap eskisi gibi yapiliyor.
+   */
+  private isTowerCoolingNoop(tower: TowerModel, deltaTime: number) {
+    if (!Object.is(tower.temperature, 0) || !(deltaTime >= 0) || !Number.isFinite(deltaTime)) return false;
+    if (this.neighborCoolingSources.length > 0) return false;
+    if (this.getTowerGrantState(tower).conversions.length > 0 || this.towerHasUnlock(tower, "heat:chillVent")) return false;
+    if (!areModifierAddsBounded(this.getTowerStaticRunModifiers(tower))) return false;
+    const boost = this.getWorkerBoost(tower, "cooling")?.value ?? 0;
+    if (!(boost >= 0 && boost <= MODIFIER_ADD_BOUND)) return false;
+    this.getZeynepPalaceEffectsFor(tower);
+    return true;
+  }
+
+  /** Kulenin sogumasi (`getTowerCoolingPerSecond` bunu okuyor; paylasim yok). */
   private getTowerOwnCoolingPerSecond(tower: TowerModel, options: { temperature?: number; sustained?: boolean } = {}) {
     const temperature = options.temperature ?? tower.temperature;
-    let cooling = TOWER_COOLING_PER_SECOND * getModifierMultiplier(this.getTowerRunModifiers(tower), "cooling")
+    // Liste bir kez okunuyor: asagidaki ikinci tur ayni listeyi yeniden
+    // okuyordu ve aradaki adimlar yalnizca okuma (kulenin durumunu yazan yok),
+    // yani iki okuma ayni listeyi veriyordu.
+    const modifiers = this.getTowerRunModifiers(tower);
+    let cooling = TOWER_COOLING_PER_SECOND * getModifierMultiplier(modifiers, "cooling")
       * (1 + (this.getWorkerBoost(tower, "cooling")?.value ?? 0));
 
     if (this.isTowerUnderRepair(tower) && this.towerHasUnlock(tower, "repair:coolingBoost")) {
@@ -5262,11 +8097,156 @@ export class MatchRoom extends Room<MatchState> {
       cooling *= 1 + CHILL_VENT_COOLING_BONUS;
     }
 
+    // Isi ve atis hizi, ikinci tur. Fren Sogutucusu frende (50 derece
+    // ustu) isliyor; surekli ates hesabinda kule hep frende oturdugu icin
+    // orada kosulsuz. Kriyo Sok Kartusu olaya bagli, surekli hiza girmiyor.
+    // Rezonans Odasi bitisikteki yapidan geliyor. Peltier Plakasi en sonda,
+    // carpanlarin disinda: duz derece.
+    const brakeCooling = getModifierAdd(modifiers, "brakeCooling");
+    if (brakeCooling > 0 && (options.sustained || temperature > TOWER_HEAT_BRAKE_TEMPERATURE)) cooling *= 1 + brakeCooling;
+    const killCooling = getModifierAdd(modifiers, "killCooling");
+    if (!options.sustained && killCooling > 0 && (tower.killCoolingUntil ?? 0) > this.runtime.now()) cooling *= 1 + killCooling;
+    const neighborCooling = this.getNeighborCoolingAdd(tower);
+    if (neighborCooling > 0) cooling *= 1 + neighborCooling;
+    // Saray Arsivi aurasi (1. seviye): alandaki kulenin sogumasi.
+    const palaceCooling = this.getZeynepPalaceEffectsFor(tower).cooling;
+    if (palaceCooling > 0) cooling *= 1 + palaceCooling;
+    // Rolanti Sogutmasi: kule bir suredir dogrudan vurmuyor. Acil Sogutma
+    // Pompasi: kule isi kilidinde. Ikisi de surekli ateste yok (kule ates
+    // ediyor ve frenli kule kilide neredeyse hic girmiyor).
+    if (!options.sustained) {
+      const idle = getModifierAdd(modifiers, "idleCooling");
+      if (idle > 0 && this.runtime.now() - (tower.lastHitAt ?? 0) >= scaleGameDuration(IDLE_COOLING_DELAY_MS)) cooling *= 1 + idle;
+      const lock = getModifierAdd(modifiers, "lockCooling");
+      if (lock > 0 && tower.heatLocked) cooling *= 1 + lock;
+    }
+    cooling += Math.max(0, getModifierAdd(modifiers, "coolingFlat"));
+
     return cooling;
   }
 
+  /**
+   * Rezonans Odasi (`neighborCooling`): bitisikteki dost yapilarin
+   * esyalarindan bu kuleye gelen soguma payi. Kaynak listesi tik basina
+   * bir kez toplaniyor (`collectNeighborCoolingSources`); sahada boyle esya
+   * yokken (maclarin cogu) tek bir uzunluk karsilastirmasi.
+   */
+  private getNeighborCoolingAdd(tower: TowerModel) {
+    if (this.neighborCoolingSources.length === 0) return 0;
+    let add = 0;
+    for (const source of this.neighborCoolingSources) {
+      if (source === tower || source.hp <= 0) continue;
+      if (!this.getAdjacentFriendlyTowers(source).includes(tower)) continue;
+      add += getModifierAdd(this.getTowerRunModifiers(source), "neighborCooling");
+    }
+    return add;
+  }
+
+  private collectNeighborCoolingSources() {
+    this.neighborCoolingSources.length = 0;
+    for (const tower of this.towers.values()) {
+      if (getModifierAdd(this.getTowerRunModifiers(tower), "neighborCooling") > 0) this.neighborCoolingSources.push(tower);
+    }
+  }
+
+  /**
+   * Gozcu Diregi (`neighborRange`): bitisikteki dost yapilarin esyalarindan
+   * bu kuleye gelen menzil payi, tavan `NEIGHBOR_RANGE_MAX`. Rezonans Odasi'nin
+   * kurali. Menzil tikte cok kez okundugu icin komsuluk tik basina bir kez
+   * kuruluyor (`collectNeighborRangeSources`); okuma kimlikle, ki onizlemenin
+   * kopya kulesi de (`sendTowerPreview`) ayni payi gorsun. Yikilan ya da
+   * satilan direk okumada eleniyor. Sahada direk yokken tek karsilastirma.
+   */
+  private getNeighborRangeAdd(tower: TowerModel) {
+    if (this.neighborRangeSources.length === 0) return 0;
+    const sources = this.neighborRangeReceivers.get(tower.id);
+    if (!sources) return 0;
+    let add = 0;
+    for (const source of sources) {
+      if (source.hp <= 0 || this.towers.get(source.id) !== source) continue;
+      // Cevrimsiz liste: direk payi cevrim hedefi degil, ve tam liste burada
+      // menzilden okuyan bir cevrim (Erim Pompasi) uzerinden iki direk
+      // arasinda kendi kendini cagirirdi.
+      add += getModifierAdd(this.getTowerStaticRunModifiers(source), "neighborRange");
+    }
+    return Math.min(NEIGHBOR_RANGE_MAX, add);
+  }
+
+  private collectNeighborRangeSources() {
+    this.neighborRangeSources.length = 0;
+    this.neighborRangeReceivers.clear();
+    for (const tower of this.towers.values()) {
+      if (getModifierAdd(this.getTowerRunModifiers(tower), "neighborRange") > 0) this.neighborRangeSources.push(tower);
+    }
+    for (const source of this.neighborRangeSources) {
+      for (const neighbour of this.getAdjacentFriendlyTowers(source)) {
+        const list = this.neighborRangeReceivers.get(neighbour.id);
+        if (list) list.push(source);
+        else this.neighborRangeReceivers.set(neighbour.id, [source]);
+      }
+    }
+  }
+
+  /**
+   * Kule basina tikte bir kez: Emniyet Ventili, Soguk Salvo'nun ve Yeniden
+   * Atesleme Bobini'nin haklari. Sogumadan hemen sonra calisiyor.
+   */
+  private updateTowerHeatItems(tower: TowerModel, now: number) {
+    const modifiers = this.getTowerRunModifiers(tower);
+    const salvo = getModifierAdd(modifiers, "coldSalvo");
+    if (salvo > 0) {
+      // Salvo bir soguma basina bir kez: isisiz atislar namluyu isitmadigi
+      // icin kule 0'da kaliyor; hak ancak kule gercekten isinip yeniden
+      // sogudugunda geri geliyor.
+      if (tower.temperature <= COLD_SALVO_TEMPERATURE) {
+        if (!tower.coldSalvoSpent) {
+          tower.coldSalvoShots = Math.round(salvo);
+          tower.coldSalvoSpent = true;
+        }
+      } else if (tower.temperature >= 10 && (tower.coldSalvoShots ?? 0) === 0) {
+        tower.coldSalvoSpent = false;
+      }
+    }
+    // Yeniden Atesleme Bobini: frenden cikis (50 derecenin altina inis).
+    const restart = getModifierAdd(modifiers, "restartShots");
+    if (restart > 0) {
+      const braking = tower.temperature >= TOWER_HEAT_BRAKE_TEMPERATURE;
+      if (tower.brakeEngaged && !braking && !tower.heatLocked && (tower.restartReadyAt ?? 0) <= now) {
+        tower.restartShots = Math.round(restart);
+        tower.restartReadyAt = now + scaleGameDuration(RESTART_COOLDOWN_MS);
+      }
+      tower.brakeEngaged = braking;
+    }
+  }
+
+  /**
+   * Isi Koprusu (`heatBleed`): kule isisini bitisikteki daha soguk dost
+   * kulelere saniyede en fazla `heatBleed` derece aktariyor. Tek yonlu (yalnizca
+   * disari) ve fark kapanana kadar: bir adimda farkin en fazla yarisi.
+   */
+  private updateHeatBleed(deltaSeconds: number) {
+    for (const tower of this.towers.values()) {
+      if (tower.definition.resourceProvider || tower.temperature <= 0) continue;
+      const rate = getModifierAdd(this.getTowerRunModifiers(tower), "heatBleed");
+      if (!(rate > 0)) continue;
+      let budget = rate * Math.max(0, deltaSeconds);
+      for (const other of this.getAdjacentFriendlyTowers(tower)) {
+        if (budget <= 0) break;
+        if (other.definition.resourceProvider) continue;
+        const gap = tower.temperature - other.temperature;
+        if (gap <= 0) continue;
+        const moved = Math.min(budget, gap / 2);
+        tower.temperature -= moved;
+        // Alan kule kilide girebilir; disaridan gelen isiyla ayni yol.
+        this.addExternalTowerHeat(other, moved);
+        budget -= moved;
+      }
+      if (tower.heatLocked && tower.temperature <= this.getTowerHeatReleaseThreshold(tower)) tower.heatLocked = false;
+    }
+  }
+
   private hasSlowedEnemyInRange(tower: TowerModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     for (const enemy of this.enemySpatialGrid.queryCircle(tower.x, tower.y, this.getTowerRange(tower))) {
       if (enemy.slowUntil > now) return true;
     }
@@ -5347,7 +8327,7 @@ export class MatchRoom extends Room<MatchState> {
   private getTowerHeatBudget(tower: TowerModel) {
     const definition = tower.definition;
     if (definition.resourceProvider || !isOperationalTower(definition) || definition.id === "warrior-2") return undefined;
-    if (definition.id === "warrior-5" && tower.debugOverdriveUntil > Date.now()) return undefined;
+    if (definition.id === "warrior-5" && tower.debugOverdriveUntil > this.runtime.now()) return undefined;
     if (definition.id === "zeynep-3" && !this.getZeynepSynthesisComposition(tower).mode) return undefined;
     // Yorunge isiyi atis basina degil donus hizina gore uretiyor; tanimli
     // aralik basina dusen isi, tetikleme isisinin karsiligi.
@@ -5356,7 +8336,13 @@ export class MatchRoom extends Room<MatchState> {
       : this.getTowerShotHeat(tower) * this.getTowerShotsPerTrigger(tower);
     if (!(heatPerAttack > 0)) return undefined;
     const nominal = 1000 / Math.max(1, this.getTowerEffectInterval(tower, false));
-    return { nominal, sustained: Math.min(nominal, this.getTowerHeatSettleCooling(tower, nominal, heatPerAttack) / heatPerAttack) };
+    // Emniyet Ventili ve Termal Sok Halkasi'nin tahliyesi surekli ateste her
+    // bekleme suresinde bir kez aciliyor (kule 60-90 derece arasinda
+    // oturuyor): ortalama derece/sn olarak tavan tahmini.
+    const heatModifiers = this.getTowerRunModifiers(tower);
+    const vent = getModifierAdd(heatModifiers, "ventHeat") / (VENT_COOLDOWN_MS / 1000)
+      + (getModifierAdd(heatModifiers, "heatShock") > 0 ? HEAT_SHOCK_VENT / (HEAT_SHOCK_COOLDOWN_MS / 1000) : 0);
+    return { nominal, sustained: Math.min(nominal, (this.getTowerHeatSettleCooling(tower, nominal, heatPerAttack) + Math.max(0, vent)) / heatPerAttack) };
   }
 
   /**
@@ -5375,7 +8361,8 @@ export class MatchRoom extends Room<MatchState> {
     const base = this.getTowerCoolingPerSecond(tower, { temperature: 0, sustained: true });
     const lock = this.getTowerHeatLockThreshold(tower);
     let settle: number;
-    if (this.towerHasUnlock(tower, "heat:thermalMass") || tower.definition.engine?.fixedFireInterval) {
+    if (this.towerHasUnlock(tower, "heat:thermalMass") || tower.definition.engine?.fixedFireInterval
+      || getModifierAdd(this.getTowerRunModifiers(tower), "overclock") > 0) {
       settle = (this.getTowerHeatReleaseThreshold(tower) + lock) / 2;
     } else {
       const k = nominal * heatPerAttack / (100 - TOWER_HEAT_BRAKE_TEMPERATURE);
@@ -5398,13 +8385,20 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private updateTowers(deltaTime: number) {
-    const now = Date.now();
+    const now = this.runtime.now();
     this.settleDebugSweepRuns(now);
     this.updateResourceFactories(deltaTime / 1000);
     this.refreshZeynepFormations();
+    this.collectNeighborCoolingSources();
+    this.collectNeighborRangeSources();
     for (const tower of this.towers.values()) {
       if (!tower.definition.resourceProvider) {
-        tower.temperature = Math.max(0, tower.temperature - this.getTowerCoolingPerSecond(tower) * (deltaTime / 1000));
+        // Soguk kule (0 derece; kulelerin cogu, duvarlarin hepsi) sogumayla
+        // yine 0'da kaliyor: hesap yalnizca sonuc 0 olamayacaksa yapiliyor.
+        if (!this.isTowerCoolingNoop(tower, deltaTime)) {
+          tower.temperature = Math.max(0, tower.temperature - this.getTowerCoolingPerSecond(tower) * (deltaTime / 1000));
+        }
+        this.updateTowerHeatItems(tower, now);
         if (tower.luckyWindowUntil > 0 && tower.luckyWindowUntil <= now) {
           tower.luckyWindowUntil = 0;
           tower.misfortune = 0;
@@ -5417,13 +8411,16 @@ export class MatchRoom extends Room<MatchState> {
           tower.cooldownMs = Math.min(tower.cooldownMs, this.getTowerFireInterval(tower));
         }
       }
+      this.settleArmorFearCharge(tower);
       if (tower.hp <= 0) {
         continue;
       }
+      this.updateTowerIdleRegen(tower, now, deltaTime);
       if (tower.standby) {
         continue;
       }
       this.updateGrantedActiveSeconds(tower, deltaTime);
+      this.rollTowerArmorFear(tower, now, deltaTime);
       if (tower.performance > 0 && shouldConsumeTowerOperatingEnergy(tower.definition, this.setupPhase, tower.standby)) {
         // Kararli Akis: calisma enerjisi bir sure hic harcanmiyor.
         const upkeep = this.getWorkerBoost(tower, "upkeepFree", now)
@@ -5486,6 +8483,8 @@ export class MatchRoom extends Room<MatchState> {
         if (tower.cooldownMs <= 0) {
           if (!this.canTowerFire(tower)) {
             this.deleteDebugLaserOverdriveBeams(tower);
+            // Kiris sondu: ates edemedigi surede donulen yay sonradan vurulmuyor.
+            tower.debugSweepDamageTurn = -1;
             continue;
           }
           this.consumeTowerResources(tower);
@@ -5501,23 +8500,22 @@ export class MatchRoom extends Room<MatchState> {
       }
 
       if (tower.definition.id === "warrior-5" && tower.debugSweepStartedAt > 0) {
-        // Asiri yukleme dogal sonuna vardi: ters donen kirislerin son
-        // vurustan bitise kadar taradigi yay burada kapatiliyor (yoksa son
-        // dilim, yani baslangic acisi, hic vurulmazdi), sonra her sey sifir.
-        this.finishDebugLaserOverdrive(tower, now);
-        // Kapanisin oldurmeleri de "Tarama: N öldü" sayisina girdi; kayit simdi kapaniyor.
+        // Asiri yukleme dogal sonuna vardi. Kapanis vurusu yok: turun sonu
+        // son atista vuruldu (`updateDebugLaserSweep`, son atis bitise kadar
+        // tariyor), bitiste ritim disi bir vurus olmuyor.
         this.finishDebugSweepRun(tower.id);
-        // Normal lazer kirisin durdugu yerden devam ediyor: namlu asiri yukleme
-        // boyunca eski acisinda kaliyordu ve geri donerken kiris ~1 sn kayboluyordu.
-        if (Number.isFinite(tower.debugSweepAngle)) tower.facing = tower.debugSweepAngle;
+        // Normal lazer turun bittigi yerden, yani basladigi yonden devam
+        // ediyor: namlu asiri yukleme boyunca eski acisinda kaliyordu.
+        if (Number.isFinite(tower.debugSweepOrigin)) tower.facing = tower.debugSweepOrigin;
+        tower.debugSweepAngle = tower.facing;
         tower.debugSweepStartedAt = 0;
-        tower.debugSweepTargetIds = [];
-        tower.debugSweepAngleAt = 0;
+        tower.debugSweepTwin = false;
+        tower.debugSweepDamageTurn = -1;
+        tower.debugSweepDrawnAt = 0;
         tower.debugSweepLastDamageAt = 0;
         tower.debugOverdriveHeatLastAt = 0;
-        tower.debugTwinSweep = undefined;
-        // Yalnizca donen kirisler kalkiyor; zincir kirisi omru dolana ya da
-        // normal lazerin kirisi onun yerine yazilana kadar kaliyor (bosluk yok).
+        // Yalnizca 10. seviyenin iki kirisi kalkiyor; tek kiris omru dolana ya
+        // da normal lazerin kirisi onun yerine yazilana kadar kaliyor (bosluk yok).
         for (const id of getDebugLaserTwinBeamIds(tower.id)) this.beams.delete(id);
       }
 
@@ -5551,7 +8549,13 @@ export class MatchRoom extends Room<MatchState> {
         continue;
       }
 
-      const target = this.findTowerTarget(tower);
+      // Yuk Dengeleme (server-relay): kendi menzilinde hedef yoksa Sunucu'ya
+      // bagli kule ortaginin alanindan seciyor. Namlu hedefe donuyor, atis
+      // ortagin govde merkezinden cikiyor (`spawnTowerProjectile`).
+      const ownTarget = this.findTowerTarget(tower);
+      const relay = ownTarget ? undefined : this.findServerRelayTarget(tower, now);
+      if (ownTarget && tower.serverRelayLock) tower.serverRelayLock = undefined;
+      const target = ownTarget ?? relay?.target;
       const isAimedAtTarget = this.aimTowerAt(tower, target, deltaTime / 1000);
       this.updateUcubeRhythm(tower, target, deltaTime);
       if (tower.cooldownMs > 0) {
@@ -5570,16 +8574,29 @@ export class MatchRoom extends Room<MatchState> {
         continue;
       }
 
+      // Aktarimin enerjisi Sunucu'dan: 12 x atanin atis araligi (sn). Ayni
+      // tikte ayni Sunucu'dan ceken baska bir kule depoyu bitirmis olabilir;
+      // yetmiyorsa atis yok, kule hicbir sey harcamiyor.
+      const relayEnergy = relay ? getServerRelayShotEnergy(this.getTowerFireInterval(tower)) : 0;
+      if (relay && this.getTowerAvailableEnergy(relay.server, now) < relayEnergy) {
+        continue;
+      }
+
+      this.updateTowerRhythm(tower, target.id);
+      this.updateTowerFocusRange(tower, target.id, now);
       this.consumeTowerResources(tower);
-      this.spawnTowerProjectile(tower, target);
+      if (relay) this.consumeTowerEnergy(relay.server, relayEnergy, now);
+      this.spawnTowerProjectile(tower, target, relay);
       // Cifte Namlu: ikinci mermi de ayni tetikten cikiyor ama kaynagi
       // ayrica tuketiyor. Bedava olsaydi kart hasari iki katina cikaran
       // sade bir carpan olurdu; boyle oldugunda muhimmat hatti ve isi
-      // butcesi de ikiye katlaniyor, yani karsiligi var.
+      // butcesi de ikiye katlaniyor, yani karsiligi var. Aktarimda ikinci
+      // mermi de ortaktan; Sunucu'nun enerjisi tetik basina (saniyede 12).
       if (this.towerHasUnlock(tower, "attack:doubleShot") && this.canTowerFire(tower)) {
         this.consumeTowerResources(tower);
-        this.spawnTowerProjectile(tower, target);
+        this.spawnTowerProjectile(tower, target, relay);
       }
+      if (relay && tower.serverRelayLock) tower.serverRelayLock.fired = true;
       if (tower.aimTargetId === target.id) {
         tower.aimTargetHasFired = true;
       }
@@ -5612,7 +8629,10 @@ export class MatchRoom extends Room<MatchState> {
     if (tower.temperature >= this.getTowerHeatLockThreshold(tower)) tower.heatLocked = true;
 
     const bladeLength = this.getOrbitBladeLengthForTower(tower);
-    const candidates = this.getEnemiesNear(tower.x, tower.y, bladeLength + this.scaleWorldDistance(32));
+    const bladeWidth = this.scaleWorldDistance(attack.width ?? 1);
+    // Bicagin ucu ve eni kadar, sahadaki en uzak govde payiyla: govdesi
+    // bicaga degen ama merkezi disarida kalan dusman da aday.
+    const candidates = this.getEnemiesNear(tower.x, tower.y, bladeLength + bladeWidth / 2 + this.enemyBodyReachMax);
     const sweepQuery = {
       x: tower.x,
       y: tower.y,
@@ -5620,14 +8640,14 @@ export class MatchRoom extends Room<MatchState> {
       nextAngle: tower.bladeAngle,
       bladeCount: attack.bladeCount ?? 1,
       bladeLength,
-      bladeWidth: this.scaleWorldDistance(attack.width ?? 1),
+      bladeWidth,
+      bladeInner: getOrbitBladeInner(getMapGridSize(this.activeMap)),
       canHitAir: this.canTowerHitAir(tower)
     };
-    const contactCandidates = candidates.map((enemy) => ({
-      ...enemy,
-      radius: getEnemyCollisionRadius(enemy)
-    }));
-    const contacts = selectOrbitSweepContacts(sweepQuery, contactCandidates);
+    // Adaylar dusman kayitlarinin kendisi (yonlu govde): bicagin cizilen
+    // govdesinin bu tikte taradigi alan gorunen govdeye degiyor mu. Eskiden
+    // ~100 alanli kayit her tik her aday icin kopyalaniyordu.
+    const contacts = selectOrbitSweepContacts(sweepQuery, candidates);
     const hitCooldownMs = getOrbitTargetHitCooldownMs(attack.bladeCount ?? 1, effectiveRotationSpeed);
     for (const contact of contacts) {
       const lastHitAt = tower.orbitLastHitAt.get(contact.target.id) ?? Number.NEGATIVE_INFINITY;
@@ -5668,11 +8688,15 @@ export class MatchRoom extends Room<MatchState> {
     if (!towerAims(tower.definition.id)) {
       return true;
     }
-    const energyState = getTowerEnergyState(tower.energy, tower.energyDepletedAt, Date.now());
+    const energyState = getTowerEnergyState(tower.energy, tower.energyDepletedAt, this.runtime.now());
     if (energyState === "tracking-off" || energyState === "offline") return false;
 
-    const dx = target.x - tower.x;
-    const dy = target.y - tower.y;
+    // Oncul nisan: namlu hedefin kendisine degil, merminin ona varacagi ana
+    // kadar gidecegi yere doner. Iskayi ucus suresi uretiyor (ates konisi
+    // degil); bu onu kapatiyor. Mermi namlu yonunde ucmuyorsa anlamsiz.
+    const aimPoint = this.towerNextShotLeads(tower) ? this.getTowerLeadAimPoint(tower, target) : target;
+    const dx = aimPoint.x - tower.x;
+    const dy = aimPoint.y - tower.y;
     if (dx === 0 && dy === 0) {
       return true;
     }
@@ -5689,10 +8713,99 @@ export class MatchRoom extends Room<MatchState> {
     return isTowerAligned(tower.facing, targetAngle, getTowerFireAlignmentTolerance(accuracyBonus));
   }
 
-  private spawnTowerProjectile(tower: TowerModel, target: EnemyModel) {
+  /**
+   * Duz balistik merminin hizi (dunya birimi / oyun saniyesi);
+   * `spawnTowerProjectile` ve oncul nisan ayni sayiyi okuyor.
+   */
+  private getTowerBallisticSpeed(tower: TowerModel) {
+    const hitType = tower.definition.hitType ?? "projectile";
+    return this.scaleWorldSpeed(getBallisticMovementSpeed(
+      (tower.definition.projectileSpeed + tower.level * 22) * this.getMelisFocusProjectileSpeedMultiplier(tower),
+      hitType
+    )) * this.getTowerProjectileSpeedMultiplier(tower);
+  }
+
+  /**
+   * Hedefin, mermi ona varana kadar gidecegi nokta (bulusma noktasi).
+   *
+   * Hedefin bu tikteki yuruyus hiziyla (`moveVx/moveVy`) duz cizgide.
+   * Mermi kulenin merkezinden degil namlu agzindan cikiyor: agiz merkezden
+   * `m` ileride ve nisan dogrusunun ustunde, yani bulusma
+   * `|D + V t| = m + s t` (D hedefe uzaklik, V hedefin hizi, s merminin
+   * hizi); en kucuk pozitif kok. Eskiden merkezden cozuluyordu (m = 0):
+   * hizli dusmanda nokta `V m / s` kadar oteye kayiyordu (Ucube'nin 33
+   * birimlik namlusunda kosucuya ~10 birim; mermi govdenin onunden
+   * geciyordu). Hedef mermiden hizli kaciyorsa kok yok; o zaman duz ucus
+   * suresi. Kosede donen hedef yine iskalanabilir. Yurumeyen hedefte nokta
+   * hedefin kendisi.
+   *
+   * Tahsis yok (kok dizisi kurulmuyor, nokta tek bir nesneye yaziliyor);
+   * donen nokta bir sonraki cagriya kadar gecerli.
+   */
+  private getTowerLeadAimPoint(tower: TowerModel, target: { x: number; y: number; id?: string }, origin?: { x: number; y: number }) {
+    const enemy = target.id ? this.enemies.get(target.id) : undefined;
+    if (!enemy || !(enemy.moveVx || enemy.moveVy)) return target;
+    const speed = this.getTowerBallisticSpeed(tower);
+    if (!(speed > 0)) return target;
+    const vx = enemy.moveVx ?? 0;
+    const vy = enemy.moveVy ?? 0;
+    // Aktarimda (`origin`: ortagin govde merkezi) mermi oradan cikiyor, agiz yok.
+    const dx = target.x - (origin?.x ?? tower.x);
+    const dy = target.y - (origin?.y ?? tower.y);
+    const range = Math.hypot(dx, dy);
+    // Agiz hedefin on yuzunu gecmiyor (`getTowerProjectileMuzzle`, ayni kirpma):
+    // Ucube'nin 33 birimlik namlusu yakin hedefte geri cekiliyor.
+    const muzzle = range > 0 && !origin ? this.getTowerMuzzleClearance(tower, dx / range, dy / range, enemy, this.getProjectileShapeFor(tower.definition.id, tower)) : 0;
+    const a = vx * vx + vy * vy - speed * speed;
+    const b = 2 * (dx * vx + dy * vy - muzzle * speed);
+    const c = range * range - muzzle * muzzle;
+    let flight = (range - muzzle) / speed;
+    if (Math.abs(a) < 1e-9) {
+      if (b < 0) flight = -c / b;
+    } else {
+      const discriminant = b * b - 4 * a * c;
+      if (discriminant >= 0) {
+        const root = Math.sqrt(discriminant);
+        const first = (-b - root) / (2 * a);
+        const second = (-b + root) / (2 * a);
+        const low = Math.min(first, second);
+        const high = Math.max(first, second);
+        const smallest = low > 0 ? low : high > 0 ? high : -1;
+        if (smallest > 0) flight = smallest;
+      }
+    }
+    const point = this.leadAimPoint;
+    point.x = target.x + vx * flight;
+    point.y = target.y + vy * flight;
+    return point;
+  }
+
+  /**
+   * Siradaki atis ongorulu mu: biriktirici ve pay birlikte 1'e ulasiyorsa.
+   * Namlu da ona gore donuyor; ongorusuz atista hedefin kendisine.
+   */
+  private towerNextShotLeads(tower: TowerModel) {
+    const lead = this.getTowerLeadTargeting(tower);
+    return lead > 0 && (tower.leadCharge ?? 0) + lead >= 1 - 1e-9;
+  }
+
+  /** Kulenin oncul nisan payi (0-1); mermisi namlu yonunde ucmayan kulede 0. */
+  private getTowerLeadTargeting(tower: TowerModel) {
+    if (!towerFiresAlongFacing(tower.definition)) return 0;
+    return Math.max(0, Math.min(LEAD_TARGETING_MAX, getModifierAdd(this.getTowerRunModifiers(tower), "leadTargeting")));
+  }
+
+  /**
+   * `relay`: Sunucu'nun aktardigi atis (Yuk Dengeleme). Mermi ortagin govde
+   * merkezinden cikip hedefe gidiyor (namlu agzi yok, koni sapmasi yok: ortak
+   * hedefe dogrudan, oncul nisan varsa ortagin yerinden); hasar aktarim gucu
+   * kati. Yalnizca balistik yurutucu ve Debug Lazer'in normal isini
+   * aktariliyor (`canTowerRelayThroughServer`).
+   */
+  private spawnTowerProjectile(tower: TowerModel, target: EnemyModel, relay?: ServerRelayShot) {
     this.prepareTowerShot(tower, target);
     switch (tower.definition.engine?.attack.executor ?? "ballistic") {
-      case "debug-laser": this.fireDebugLaser(tower, target); return;
+      case "debug-laser": this.fireDebugLaser(tower, target, relay); return;
       case "showcase-beam": this.fireZeynepShowcaseBeam(tower); return;
       case "synthesis": this.fireZeynepSynthesis(tower, target); return;
       case "kin-wave": this.fireKinWave(tower, target); return;
@@ -5700,17 +8813,32 @@ export class MatchRoom extends Room<MatchState> {
       case "whisper-chorus": this.fireMelisWhisperChorus(tower, target); return;
     }
 
-    const dx = target.x - tower.x;
-    const dy = target.y - tower.y;
+    // Aktarimda atis ortagin govde merkezinden.
+    const originX = relay ? relay.partner.x : tower.x;
+    const originY = relay ? relay.partner.y : tower.y;
+    const dx = target.x - originX;
+    const dy = target.y - originY;
     const length = Math.max(1, Math.hypot(dx, dy));
-    const launchAngle = towerAims(tower.definition.id) ? tower.facing : Math.atan2(dy, dx);
+    // Oncul nisan atis bilgisayari: namlu ates konisine girince mermi konideki
+    // sapmayla degil, hesaplanan bulusma noktasina firlatiliyor. Kosulsuz
+    // namlu yine koninin kenarindan atiyor (isabetin daralttigi sapma).
+    const leadShare = towerAims(tower.definition.id) ? this.getTowerLeadTargeting(tower) : 0;
+    const leadAim = leadShare > 0 && this.towerNextShotLeads(tower) ? this.getTowerLeadAimPoint(tower, target, relay?.partner) : undefined;
+    if (leadShare > 0) tower.leadCharge = (tower.leadCharge ?? 0) + leadShare - (leadAim ? 1 : 0);
+    const launchAngle = leadAim
+      ? Math.atan2(leadAim.y - originY, leadAim.x - originX)
+      : towerAims(tower.definition.id) && !relay ? tower.facing : Math.atan2(dy, dx);
     const hitType = tower.definition.hitType ?? "projectile";
-    const speed = this.scaleWorldSpeed(getBallisticMovementSpeed(
-      (tower.definition.projectileSpeed + tower.level * 22) * this.getMelisFocusProjectileSpeedMultiplier(tower),
-      hitType
-    )) * this.getTowerProjectileSpeedMultiplier(tower);
+    const speed = this.getTowerBallisticSpeed(tower);
     const id = `p${this.nextProjectileId++}`;
-    const muzzle = this.getTowerMuzzlePoint(tower, launchAngle, target, getEnemyCollisionRadius(target) + getBallisticCollisionRadius(hitType));
+    const shape = this.getProjectileShapeFor(tower.definition.id, tower);
+    // Agiz hedefin on yuzunu gecmiyor: agizdaki cizilen govde gorunen govdeye degmeden once.
+    const muzzle = relay ? { x: originX, y: originY } : this.getTowerProjectileMuzzle(tower, launchAngle, target, shape);
+    // Taret Motoru (`retargetDamage`): hedef degistikten sonraki ilk mermi.
+    // Ilk atis da sayiliyor: kule yeni bir hedefe donmus.
+    const retarget = getModifierAdd(this.getTowerRunModifiers(tower), "retargetDamage");
+    const firstOnTarget = tower.lastShotTargetId !== target.id;
+    if (retarget > 0) tower.lastShotTargetId = target.id;
 
     this.projectiles.set(id, {
       id,
@@ -5725,7 +8853,7 @@ export class MatchRoom extends Room<MatchState> {
       y: muzzle.y,
       vx: usesLinearBallistics(hitType) ? Math.cos(launchAngle) * speed : (dx / length) * speed,
       vy: usesLinearBallistics(hitType) ? Math.sin(launchAngle) * speed : (dy / length) * speed,
-      damage: this.getTowerDamage(tower),
+      damage: this.getTowerDamage(tower) * (firstOnTarget && retarget > 0 ? 1 + retarget : 1) * (relay?.fraction ?? 1),
       maxHealthDamageRatio: 0,
       // Seviye buyumesi yalnizca **zaten alani olan** kuleye isliyor.
       //
@@ -5749,27 +8877,86 @@ export class MatchRoom extends Room<MatchState> {
       pierceLimit: (this.getTowerEngine(tower)?.attack.pierceCount ?? 1) + this.getWorkerPierceBonus(tower),
       armorBreakAmount: getModifierAdd(this.getTowerRunModifiers(tower), "armorBreak"),
       piercedEnemyIds: [],
-      luck: tower.characterId === "onur" ? tower.lastLuckMultiplier : undefined
+      shape,
+      tier: getTowerTier(tower.level),
+      flown: 0,
+      luck: tower.characterId === "onur" ? tower.lastLuckMultiplier : undefined,
+      ...(relay ? { relay: this.getServerRelayWire(tower, relay), relayOrigin: { x: originX, y: originY, range: relay.range, minimumRange: relay.minimumRange } } : {})
     });
     this.broadcastProjectileSpawn(this.projectiles.get(id)!);
   }
 
+  /** Aktarilan atisin teli: Sunucu, atan kule (A) ve ortak (B). */
+  private getServerRelayWire(tower: TowerModel, relay: ServerRelayShot): ServerRelayWire {
+    return { serverId: relay.server.id, towerId: tower.id, partnerId: relay.partner.id };
+  }
+
   /**
-   * Merminin (ya da isinin) ciktigi nokta: tanimda namlu agzi varsa kulenin
-   * baktigi yonde o kadar ileride, yoksa merkez. Buyuk kulede (Ucube 2x2)
-   * merkezden cikan mermi topun ortasindan dogmus gibi gorunuyordu.
-   *
-   * Agiz hedefin on yuzunu (`clearance` kadar oncesini) gecmiyor: kulenin
-   * ustundeki hava dusmani namludan yakinda olabilir, mermi onun arkasinda
-   * dogarsa carpisma taramasi onu hic gormezdi.
+   * Merminin isabet sekli: istemcinin cizdigi govde (kimlik, atis anindaki
+   * kademe, sahnenin olcegi). Onbellekli paylasilan nesne; mermi basina tahsis yok.
    */
-  private getTowerMuzzlePoint(tower: TowerModel, angle: number, target: { x: number; y: number }, clearance = 0) {
-    const offset = this.getTowerEngine(tower)?.attack.muzzleOffset ?? 0;
-    if (offset <= 0) return { x: tower.x, y: tower.y };
-    const muzzle = this.scaleWorldDistance(TOWER_GRID_SIZE * this.getTowerPlacementSpan(tower.definition.id) / 2 * offset);
-    const targetFront = Math.hypot(target.x - tower.x, target.y - tower.y) - clearance;
-    const distance = Math.max(0, Math.min(muzzle, targetFront));
+  private getProjectileShapeFor(bodyId: string, tower: TowerModel | undefined) {
+    return getProjectileShape(bodyId, tower ? getTowerTier(tower.level) : 1, getProjectileSceneScale(getMapGridSize(this.activeMap)));
+  }
+
+  /**
+   * Elle kurulan (test) merminin sekli, kademesi ve uculan yolu: kimliginden,
+   * kulesinin kademesinde; bir kez yaziliyor (uretimde dogumda yazili).
+   */
+  private resolveProjectileShape(projectile: ProjectileModel) {
+    const tower = this.towers.get(projectile.towerId);
+    projectile.tier ??= tower ? getTowerTier(tower.level) : 1;
+    projectile.flown ??= 0;
+    const shape = getProjectileShape(projectile.definitionId, projectile.tier, getProjectileSceneScale(getMapGridSize(this.activeMap)));
+    projectile.shape = shape;
+    return shape;
+  }
+
+  /**
+   * Isinin cizildigi baslangic (Debug Lazer'in normal isini): tanimda namlu
+   * agzi varsa kulenin baktigi yonde o kadar ileride, yoksa merkez; isinin
+   * ucunu (`target`) gecmiyor. Yalnizca cizim: isinin hasari kule
+   * merkezinden. Mermiler kendi agzindan doguyor (`getTowerProjectileMuzzle`:
+   * agzi hedefin gorunen govdesine gore geri cekiyor).
+   */
+  private getTowerMuzzlePoint(tower: TowerModel, angle: number, target: { x: number; y: number }) {
+    const muzzle = this.getTowerMuzzleDistance(tower);
+    if (muzzle <= 0) return { x: tower.x, y: tower.y };
+    const distance = Math.max(0, Math.min(muzzle, Math.hypot(target.x - tower.x, target.y - tower.y)));
     return { x: tower.x + Math.cos(angle) * distance, y: tower.y + Math.sin(angle) * distance };
+  }
+
+  /**
+   * Merminin dogdugu nokta: namlu agzi, ama agizdaki merminin cizilen govdesi
+   * hedefin gorunen govdesine girmeden once (`getTowerMuzzleClearance`).
+   */
+  private getTowerProjectileMuzzle(tower: TowerModel, angle: number, target: EnemyModel, shape: ProjectileShape) {
+    const ux = Math.cos(angle);
+    const uy = Math.sin(angle);
+    const distance = this.getTowerMuzzleClearance(tower, ux, uy, target, shape);
+    return { x: tower.x + ux * distance, y: tower.y + uy * distance };
+  }
+
+  /**
+   * Namlu agzinin bu yonde (birim `u`) ne kadar ileride olabilecegi: dogan
+   * merminin cizilen govdesi (dogarken kendi merkezinin gerisi kesik, ucus 0)
+   * kulenin merkezinden namluya giderken hedefin gorunen govdesine ilk
+   * degdigi yol. Kulenin ustundeki hava dusmani namludan yakinda olabilir;
+   * mermi onun icinde ya da arkasinda dogarsa tarama onu gormezdi. Kulenin
+   * merkezinde zaten degiyorsa agiz kulenin merkezinde; yon govdeyi
+   * iskaliyorsa (ya da govde tumuyle kulenin arkasindaysa) tam namlu.
+   */
+  private getTowerMuzzleClearance(tower: TowerModel, ux: number, uy: number, target: EnemyModel, shape: ProjectileShape) {
+    const muzzle = this.getTowerMuzzleDistance(tower);
+    if (muzzle <= 0) return 0;
+    const contact = getProjectileBodyContact(tower.x, tower.y, ux, uy, muzzle, shape, 0, target.body);
+    return contact >= 0 ? contact : muzzle;
+  }
+
+  /** Namlu agzinin kulenin merkezinden uzakligi (dunya birimi); agzi olmayan kulede 0. */
+  private getTowerMuzzleDistance(tower: TowerModel) {
+    const offset = this.getTowerEngine(tower)?.attack.muzzleOffset ?? 0;
+    return offset > 0 ? this.scaleWorldDistance(TOWER_GRID_SIZE * this.getTowerPlacementSpan(tower.definition.id) / 2 * offset) : 0;
   }
 
   private spawnSpecialProjectile(sourceTower: TowerModel, definitionId: string, target: EnemyModel, damage: number, speed: number, aoeRadius: number, slowMs: number) {
@@ -5802,6 +8989,9 @@ export class MatchRoom extends Room<MatchState> {
       pierceLimit: 1,
       armorBreakAmount: getModifierAdd(this.getTowerRunModifiers(sourceTower), "armorBreak"),
       piercedEnemyIds: [],
+      shape: this.getProjectileShapeFor(definitionId, sourceTower),
+      tier: getTowerTier(sourceTower.level),
+      flown: 0,
       luck: sourceTower.characterId === "onur" ? sourceTower.lastLuckMultiplier : undefined
     });
     this.broadcastProjectileSpawn(this.projectiles.get(id)!);
@@ -5841,75 +9031,62 @@ export class MatchRoom extends Room<MatchState> {
    * Lazerin normal atisi. Isaretli (Takipte) bir dusmana son vuruşu yaparsa
    * asiri yukleme aciliyor. Vurus isareti tuketmiyor: isaret yalnizca suresi
    * dolunca kalkiyor, hicbir kulenin vurusu onu silmiyor.
+   *
+   * `relay`: Sunucu'nun aktardigi isin (Yuk Dengeleme). Ortagin govde
+   * merkezinden hedefe, hasar aktarim gucu kati. Aktarilan isinin oldurdugu
+   * isaretli dusman asiri yuklemeyi acmiyor (sahibin karari).
    */
-  private fireDebugLaser(tower: TowerModel, target: EnemyModel) {
-    const now = Date.now();
-    const baseDamage = this.getTowerDamage(tower);
+  private fireDebugLaser(tower: TowerModel, target: EnemyModel, relay?: ServerRelayShot) {
+    const now = this.runtime.now();
+    const baseDamage = this.getTowerDamage(tower) * (relay?.fraction ?? 1);
     const wasTracked = this.getTrackingStackCount(target, now) > 0;
-    const killed = this.damageEnemyFromTower(tower, target, baseDamage, getTowerSlowDurationMs(tower.definition));
+    const previous = this.activeRelayShot;
+    if (relay) this.activeRelayShot = { x: relay.partner.x, y: relay.partner.y, range: relay.range, minimumRange: relay.minimumRange, towerId: tower.id };
+    let killed: boolean;
+    try {
+      killed = this.damageEnemyFromTower(tower, target, baseDamage, getTowerSlowDurationMs(tower.definition));
+    } finally {
+      this.activeRelayShot = previous;
+    }
 
-    if (wasTracked && killed) {
+    if (!relay && wasTracked && killed) {
       this.runTowerTriggers(tower, "kill", { target, conditions: ["targetMarked"], now });
       return;
     }
 
-    this.setBeam(tower, target.x, target.y, false);
-  }
-
-  private startDebugLaserOverdrive(tower: TowerModel, target: EnemyModel, now: number) {
-    const fallbackAngle = Number.isFinite(target.x) && Number.isFinite(target.y)
-      ? Math.atan2(target.y - tower.y, target.x - tower.x) : tower.facing;
-    const twin = tower.level >= DEBUG_LASER_TWIN_OVERDRIVE_LEVEL;
-    tower.debugSweepStartedAt = now;
-    tower.debugSweepRouteAngles = undefined;
-    if (twin) {
-      // 10. seviye: zincir kirisi yok, iki kiris ortadaki dusmandan sola ve saga.
-      tower.debugSweepTargetIds = [];
-      tower.debugTwinSweep = this.createDebugLaserTwinSweep(tower, fallbackAngle);
-      tower.debugSweepAngle = tower.debugTwinSweep.routes[0].angles[0];
-      // Oldurme atisinin normal kirisi de kalkiyor: supurme boyunca normal lazer yok.
-      this.beams.delete(`beam-${tower.id}`);
-    } else {
-      tower.debugSweepTargetIds = this.getDebugLaserSweepTargetIds(tower);
-      tower.debugSweepRouteAngles = this.getDebugLaserSweepAngles(tower);
-      if (tower.debugSweepRouteAngles.length === 0) tower.debugSweepRouteAngles.push(fallbackAngle);
-      tower.debugTwinSweep = undefined;
-      for (const id of getDebugLaserTwinBeamIds(tower.id)) this.beams.delete(id);
-      // Ilk kare bir donus degil, dogus: kiris zincirin basinda aciliyor.
-      tower.debugSweepAngle = this.getDebugLaserSweepAngles(tower)[0] ?? tower.facing;
-    }
-    tower.debugSweepAngleAt = now;
-    tower.debugSweepDamageAngle = tower.debugSweepAngle;
-    tower.debugSweepDamageAngleAt = 0;
-    tower.debugSweepLastDamageAt = 0;
-    tower.debugOverdriveHeatLastAt = now;
-    tower.debugOverdriveUntil = now + scaleGameDuration(twin ? DEBUG_LASER_TWIN_OVERDRIVE_DURATION_MS : DEBUG_LASER_OVERDRIVE_DURATION_MS);
-    this.updateDebugLaserSweep(tower);
+    this.setBeam(tower, target.x, target.y, false, undefined, undefined, undefined, relay);
   }
 
   /**
-   * 10. seviyenin iki rotasi. Vurulabilen dusmanlar soldan saga (sol ve sag
-   * kenara yakinliga gore) siralaniyor; ikisi de ortadaki dusmandan basliyor,
-   * `-b` oradan sola, `-c` saga gidiyor. Sira baslangicta bir kez kuruluyor:
-   * her karede yeniden siralamak, dusmanlar birbirini gectikce kirisi ileri
-   * geri sicratirdi.
+   * Asiri yukleme turu (2026-12-06, sahibin istegi): us haritanin ortasinda,
+   * dusman dort yandan geliyor; kiris artik dusman zinciri izlemiyor, tam tur
+   * atiyor. Isaretli dusmani olduren vurusun yonunden cikiyor, saat yonunde
+   * donuyor; yavas basliyor, ortada hizlaniyor, sonda yavaslayip basladigi
+   * yone donuyor (`getDebugLaserOverdriveTurn`). 5-9. seviyede tek kiris 3 sn;
+   * 10. seviyede iki kiris 4 sn: ikisi de ayni yonden cikiyor, biri saat
+   * yonunde biri tersine tam tur atip basladiklari yerde bulusuyor.
    */
-  private createDebugLaserTwinSweep(tower: TowerModel, fallbackAngle: number): DebugLaserTwinSweep {
-    const canHitAir = this.canTowerHitAir(tower);
-    const sorted = Array.from(this.enemies.values())
-      .filter((enemy) => enemy.hp > 0 && (canHitAir || enemy.movementKind !== "air"))
-      .sort((a, b) => a.x - b.x || a.id.localeCompare(b.id));
-    const middle = Math.floor(sorted.length / 2);
-    const route = (enemies: EnemyModel[]): DebugLaserTwinRoute => {
-      const angles = enemies.length > 0 ? enemies.map((enemy) => Math.atan2(enemy.y - tower.y, enemy.x - tower.x)) : [fallbackAngle];
-      return { targetIds: enemies.map((enemy) => enemy.id), angles, turnDistance: 0, damageAngle: angles[0] };
-    };
-    return {
-      routes: [
-        route(sorted.slice(0, middle + 1).reverse()),
-        route(sorted.slice(middle))
-      ]
-    };
+  private startDebugLaserOverdrive(tower: TowerModel, target: EnemyModel, now: number) {
+    const origin = Number.isFinite(target.x) && Number.isFinite(target.y)
+      ? Math.atan2(target.y - tower.y, target.x - tower.x) : tower.facing;
+    const twin = tower.level >= DEBUG_LASER_TWIN_OVERDRIVE_LEVEL;
+    tower.debugSweepStartedAt = now;
+    tower.debugSweepOrigin = origin;
+    tower.debugSweepTwin = twin;
+    tower.debugSweepAngle = origin;
+    // Ilk vurus turun basindan o ana kadar donulen yayi tariyor.
+    tower.debugSweepDamageTurn = 0;
+    tower.debugSweepDrawnAt = 0;
+    tower.debugSweepLastDamageAt = 0;
+    if (twin) {
+      // Oldurme atisinin normal kirisi kalkiyor: tur boyunca yalnizca iki kiris.
+      this.beams.delete(`beam-${tower.id}`);
+    } else {
+      for (const id of getDebugLaserTwinBeamIds(tower.id)) this.beams.delete(id);
+    }
+    tower.debugOverdriveHeatLastAt = now;
+    tower.debugOverdriveUntil = now + scaleGameDuration(twin ? DEBUG_LASER_TWIN_OVERDRIVE_DURATION_MS : DEBUG_LASER_OVERDRIVE_DURATION_MS);
+    this.updateDebugLaserSweep(tower);
   }
 
   /**
@@ -5931,7 +9108,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   /**
-   * Asiri yuklemenin butun kirislerini kaldirir: zincir kirisi (normal lazerin
+   * Asiri yuklemenin butun kirislerini kaldirir: tek kiris (normal lazerin
    * kirisine donmusse dokunulmuyor) ve 10. seviyenin iki ters donen kirisi.
    */
   private deleteDebugLaserOverdriveBeams(tower: TowerModel) {
@@ -5940,12 +9117,25 @@ export class MatchRoom extends Room<MatchState> {
     for (const id of getDebugLaserTwinBeamIds(tower.id)) this.beams.delete(id);
   }
 
-  private setBeam(tower: TowerModel, x2: number, y2: number, overdrive: boolean, scanX?: number, scanY?: number, id = `beam-${tower.id}`) {
+  private setBeam(tower: TowerModel, x2: number, y2: number, overdrive: boolean, scanX?: number, scanY?: number, id = `beam-${tower.id}`, relay?: ServerRelayShot) {
     const ttlMs = overdrive ? Math.max(180, this.getTowerFireInterval(tower) + 90) : Math.max(260, this.getTowerFireInterval(tower) + 90);
     // Normal isin nozulun ucundan. Asiri yuklemenin kirisleri namluyla donmuyor
     // (namlu eski acisinda kaliyor), o yuzden ortadaki prizmadan cikiyorlar.
-    // Yalnizca cizim: hasar hesabi kule merkezinden.
-    const origin = overdrive ? { x: tower.x, y: tower.y } : this.getTowerMuzzlePoint(tower, tower.facing, { x: x2, y: y2 });
+    // Sunucu'nun aktardigi isin ortagin govde merkezinden. Yalnizca cizim:
+    // hasar hesabi kule merkezinden.
+    const origin = relay
+      ? { x: relay.partner.x, y: relay.partner.y }
+      : overdrive ? { x: tower.x, y: tower.y } : this.getTowerMuzzlePoint(tower, tower.facing, { x: x2, y: y2 });
+    // Siper dalgasi: kiris siperde bitiyor (donen kirisin hasari zaten siperin onunde).
+    const clipped = this.lineBlockersActive ? this.clipLineAtAegis(relay ? relay.partner.x : tower.x, relay ? relay.partner.y : tower.y, x2, y2) : undefined;
+    if (clipped) {
+      x2 = clipped.x;
+      y2 = clipped.y;
+      if (scanX !== undefined && scanY !== undefined && this.isLineBlockedByAegis(tower.x, tower.y, scanX, scanY)) {
+        scanX = clipped.x;
+        scanY = clipped.y;
+      }
+    }
     this.beams.set(id, {
       id,
       definitionId: tower.definition.id,
@@ -5959,7 +9149,8 @@ export class MatchRoom extends Room<MatchState> {
       color: this.getDebugLaserBeamColor(tower, overdrive),
       overdrive,
       ttlMs,
-      tier: this.getBeamTier(tower.id)
+      tier: this.getBeamTier(tower.id),
+      ...(relay ? { relay: this.getServerRelayWire(tower, relay) } : {})
     });
   }
 
@@ -5988,6 +9179,12 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     const damage = damageOverride ?? this.getTowerDamage(tower);
+    // Siper dalgasi: isin siperde bitiyor (cizimi de).
+    const clipped = this.lineBlockersActive ? this.clipLineAtAegis(tower.x, tower.y, result.endX, result.endY) : undefined;
+    if (clipped) {
+      result.endX = clipped.x;
+      result.endY = clipped.y;
+    }
     for (const enemy of result.targets) {
       if (damageTypeOverride) {
         this.damageEnemyFromTowerAs(tower, enemy, damage, 0, damageTypeOverride);
@@ -6012,11 +9209,27 @@ export class MatchRoom extends Room<MatchState> {
     });
   }
 
+  /** Hat siperi kesiyorsa siperdeki nokta (atis durduruldu olarak sayiliyor). */
+  private clipLineAtAegis(x1: number, y1: number, x2: number, y2: number) {
+    const aegis = this.activeAegis;
+    const aegisT = aegis ? getSurgeFrontCrossing(aegis.band, aegis.frontAlong, aegis.frontAlong, x1, y1, x2, y2) : undefined;
+    const mekaT = this.activeMekaShieldCount > 0 ? this.getMekaShieldCrossing(x1, y1, x2, y2) : undefined;
+    const useMeka = mekaT !== undefined && (aegisT === undefined || mekaT < aegisT);
+    if (!useMeka) this.lastLineBlocker = undefined;
+    const t = useMeka ? mekaT : aegisT;
+    if (t === undefined) return undefined;
+    const point = { x: x1 + (x2 - x1) * t, y: y1 + (y2 - y1) * t };
+    this.noteLineBlock(point.x, point.y);
+    return point;
+  }
+
   private findBestZeynepShowcaseLine(tower: TowerModel, rangeMultiplier = 1) {
     const length = this.getTowerRange(tower) * rangeMultiplier;
     // Arama yaricapi hattin kendisinden genis: hedef menzilin ucunda dursa bile
     // hat onun uzerinden gecebilir.
-    const enemies = this.getEnemiesNear(tower.x, tower.y, length * 1.5).filter((enemy) => this.canTowerTargetEnemy(tower, enemy));
+    // Siper dalgasi: hat siperin ardindaki dusmana ulasmiyor.
+    const enemies = this.getEnemiesNear(tower.x, tower.y, length * 1.5)
+      .filter((enemy) => this.canTowerTargetEnemy(tower, enemy) && !this.isEnemyBehindAegis(tower, enemy));
     if (enemies.length === 0) {
       return undefined;
     }
@@ -6046,7 +9259,7 @@ export class MatchRoom extends Room<MatchState> {
         width: this.scaleWorldDistance(ZEYNEP_SHOWCASE_BEAM_RADIUS),
         canHitAir: this.canTowerHitAir(tower)
       }, enemies);
-      const score = targets.length * 100000 + targets.reduce((total, target) => total + target.pathDistance, 0);
+      const score = targets.length * 100000 + targets.reduce((total, target) => total + this.getEnemyProgress(target), 0);
       if (!best || score > best.score) {
         best = { endX: finalEndX, endY: finalEndY, targets, score, abartiLevel };
       }
@@ -6092,8 +9305,14 @@ export class MatchRoom extends Room<MatchState> {
     const cache = this.tickLayoutCache?.synthesisGroups;
     const cached = cache?.get(tower);
     if (cached) return cached;
-    // Kural paylasilan pakette: istemci onizlemesi ayni zinciri kuruyor.
-    const group = collectZeynepSynthesisGroup(tower, this.towers.values(), getMapGridSize(this.activeMap));
+    // Tikler arasi yerlesim hafizasi: imza tutuyorsa grup ayni (sira dahil).
+    const memo = this.getTickLayoutMemo(tower);
+    let group = memo?.synthesisGroups.get(tower);
+    if (!group) {
+      // Kural paylasilan pakette: istemci onizlemesi ayni zinciri kuruyor.
+      group = collectZeynepSynthesisGroup(tower, this.towers.values(), getMapGridSize(this.activeMap));
+      memo?.synthesisGroups.set(tower, group);
+    }
     cache?.set(tower, group);
     return group;
   }
@@ -6173,7 +9392,7 @@ export class MatchRoom extends Room<MatchState> {
       range: baseRange * rangeMultiplier,
       speed: this.scaleWorldSpeed(getBallisticMovementSpeed(KIN_WAVE_SPEED + tower.level * 4, "wave"))
         * this.getTowerProjectileSpeedMultiplier(tower),
-      bandDepth: this.scaleWorldDistance(KIN_WAVE_BAND_DEPTH),
+      lingerDistance: this.scaleWorldDistance(KIN_WAVE_LINGER_DISTANCE),
       slowMs: getTowerSlowDurationMs(tower.definition) > 0
         ? getTowerSlowDurationMs(tower.definition) + (tower.level - 1) * 80
         : 0,
@@ -6200,39 +9419,52 @@ export class MatchRoom extends Room<MatchState> {
       } else {
         wave.distance += wave.speed * seconds;
       }
-      this.applyKinWaveHits(tower, wave, seconds);
-      this.setKinWaveBeam(wave);
+      // Once isin (cizilen dalga), sonra vurus: dalga cizildigi yerde vuruyor.
+      const beam = this.setKinWaveBeam(wave);
+      this.applyKinWaveHits(tower, wave, beam, seconds);
 
-      if (wave.distance >= wave.range + wave.bandDepth && wave.tipHoldSeconds <= 0) {
+      if (wave.distance >= wave.range + wave.lingerDistance && wave.tipHoldSeconds <= 0) {
         this.kinWaves.delete(id);
         this.beams.delete(`kin-wave-${id}`);
       }
     }
   }
 
-  private applyKinWaveHits(tower: TowerModel, wave: KinWaveModel, seconds: number) {
+  /**
+   * Dalganin vurdugu dusmanlar: dalga cizildigi yerde vuruyor (combat-vfx
+   * `drawPressureWave`): kuleden on kenara kadar yaricapli yay, yari acisi
+   * isinin genisliginden, cizilen kalinligi kadar (sahibin karari: on
+   * cizginin yarisi onde, arkadaki dolu yaylar geride, ~10 birim;
+   * `getKinWaveBandBehind` / `getKinWaveBandAhead`, isinin kademesi ve
+   * sahnenin mermi olcegiyle). Govdesi o banda degen vuruluyor
+   * (`isBodyTouchingKinWave`). Geometri istemcinin aldigi isinin
+   * sayilarindan (teldeki yuvarlamayla, `setKinWaveBeam`): istemcinin damgasi
+   * (`getKinWaveHitDistance`) ayni fonksiyonu ayni sayilarla cagiriyor.
+   *
+   * Bir tiklik kayma: vurus, oteki vuruslar gibi tikin basindaki konumlarla
+   * (dusmanlar bu tikte yurumeden once, `updateEnemies`ten once); snapshot
+   * ise o tikin yuruyusunden sonraki konumlari tasiyor ve ~4 tikte bir
+   * geliyor. Istemci damgayi gelen snapshot'in konumlariyla seciyor: yuruyen
+   * dusmanda damga ayni snapshot'ta ya da bir snapshot erken / gec olabilir
+   * (oyun kuralini istemcinin goruntusune gore degistirmemek icin kabul).
+   *
+   * Eskiden bant duz bir on kenardi (merkezin dalga yonundeki izdusumu) ve
+   * yari aci menzilde olculuyordu: yayin yanlarinda dusman cizilen yaydan
+   * once vuruluyordu. Taht'in Kin dalgasi kulenin "beam" sekline (eksen
+   * cizgisi) bakiyordu, 90 derecelik yayi hic vurmuyordu.
+   */
+  private applyKinWaveHits(tower: TowerModel, wave: KinWaveModel, beam: BeamModel, seconds: number) {
     const isPushWave = wave.pushbackDistance > 0;
+    const sector = this.kinWaveSector;
+    const scale = getProjectileSceneScale(getMapGridSize(this.activeMap));
+    if (!writeKinWaveSector(sector, beam.x1, beam.y1, beam.x2, beam.y2, beam.width, getKinWaveBandBehind(scale), getKinWaveBandAhead(beam.tier ?? 1, scale))) return;
     for (const enemy of this.enemies.values()) {
       this.perfCounters.aoeChecks += 1;
       if ((!isPushWave && wave.hitEnemyIds.includes(enemy.id)) || !this.canTowerTargetEnemy(tower, enemy)) {
         continue;
       }
 
-      const projection = getProjectionOnAngle(enemy.x, enemy.y, wave.x, wave.y, wave.angle);
-      if (projection < Math.max(0, wave.distance - wave.bandDepth) || projection > wave.distance + getEnemyCollisionRadius(enemy)) {
-        continue;
-      }
-
-      if (!isTargetInsideAttackShape({
-        shape: tower.definition.engine?.attack.shape ?? "cone",
-        x: wave.x,
-        y: wave.y,
-        aimX: wave.x + Math.cos(wave.angle) * wave.range,
-        aimY: wave.y + Math.sin(wave.angle) * wave.range,
-        length: wave.range,
-        angle: wave.halfAngle * 2 * 180 / Math.PI,
-        canHitAir: this.canTowerHitAir(tower)
-      }, { ...enemy, radius: getEnemyCollisionRadius(enemy) })) {
+      if (!isBodyTouchingKinWave(enemy.body, sector)) {
         continue;
       }
 
@@ -6242,7 +9474,8 @@ export class MatchRoom extends Room<MatchState> {
       }
 
       wave.hitEnemyIds.push(enemy.id);
-      this.applyKinSlow(enemy, tower, projection, wave.range, wave.slowMs);
+      // Yavaslatmanin gucu kuleye uzakliktan (dokunun merkezi, eskisi gibi).
+      this.applyKinSlow(enemy, tower, getProjectionOnAngle(enemy.x, enemy.y, wave.x, wave.y, wave.angle), wave.range, wave.slowMs);
     }
   }
 
@@ -6265,7 +9498,12 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
 
-    const pushedDistance = getClosestPathDistance(path, enemy.x + pushX, enemy.y + pushY);
+    // Yer dusmani akis alaniyla yuruyor; konumu ilerleme sayacindan okunmuyor.
+    // Eskiden yalnizca sayac geri aliniyordu ve dusman yerinde kaliyordu
+    // (Ucube'nin Geri Itme'sindeki hatanin aynisi). Simdi gercekten itiliyor;
+    // yapiya, harita disina ya da Metal Kalkan'in obur yanina degil.
+    if (this.tryDisplaceEnemy(enemy, pushX, pushY) <= 0) return;
+    const pushedDistance = getClosestPathDistance(path, enemy.x, enemy.y);
     enemy.pathDistance = this.clamp(pushedDistance, 0, path?.totalLength ?? pushedDistance);
   }
 
@@ -6282,7 +9520,7 @@ export class MatchRoom extends Room<MatchState> {
    * birakmiyor ve kayitsiz `slowUntil` duz 0,48'e dusecekti.
    */
   private applyKinSlow(enemy: EnemyModel, tower: TowerModel, distanceFromTower: number, range: number, slowMs: number) {
-    const now = Date.now();
+    const now = this.runtime.now();
     const ratio = this.getKinDistanceRatio(distanceFromTower, range);
     const multiplier = this.clamp(
       KIN_SLOW_NEAR_MULTIPLIER + (KIN_SLOW_FAR_MULTIPLIER - KIN_SLOW_NEAR_MULTIPLIER) * ratio,
@@ -6292,17 +9530,22 @@ export class MatchRoom extends Room<MatchState> {
     const slowFraction = 1 - multiplier;
     // Her temas yeniden hesaplaniyor (kartin sozu: "ust uste binmez"): kule
     // basina tek kayit, kritik de olsa bir sonraki temas onun yerine geciyor.
+    // Etki ise tek: Kin Kulesi ve Taht'in Kin mermisi ayni `kin` etkisi,
+    // birden cok Kin kaynagi birbirine eklenmiyor, en guclusu sayiliyor.
     const slowFloorKey = `${tower.id}:kin`;
     if (slowFraction <= 0) {
       this.removeEnemySlowFloor(enemy, slowFloorKey);
       return;
     }
-    if (this.applyConfiguredTowerStatus(tower, enemy, "slow", now, { durationMs: slowMs, scalingFactor: ratio, slowFraction, slowFloorKey })) return;
+    if (this.applyConfiguredTowerStatus(tower, enemy, "slow", now, { durationMs: slowMs, scalingFactor: ratio, slowFraction, slowFloorKey, slowKind: KIN_SLOW_KIND })) return;
     // Taht'in Kin mermisi (zeynep-3) tanimda yavaslatma bildirmiyor: ayni
-    // kural, tanim yerine burada. Sure eskisi gibi kart carpansiz.
+    // kural, tanim yerine burada. Sure ve guc kulenin durum etkisi
+    // carpanlarindan ("butun durum etkileri"); guc `rollTowerSlowFraction`ta.
     this.applyEnemyStatusEffect(enemy, { type: "slow", magnitude: 1, durationMs: slowMs, stacking: "refresh" }, now, {
+      durationMs: slowMs * this.getTowerGrantState(tower).statusDurationMultiplier,
       slowFraction: this.rollTowerSlowFraction(tower, undefined, tower.level, enemy, slowFraction),
       slowFloorKey,
+      slowKind: KIN_SLOW_KIND,
       sourceTowerId: tower.id,
       sourceOwnerId: tower.ownerId
     });
@@ -6312,13 +9555,13 @@ export class MatchRoom extends Room<MatchState> {
     enemy: EnemyModel,
     definition: TowerStatusEffectDefinition,
     now: number,
-    overrides: { durationMs?: number; magnitude?: number; scalingFactor?: number; sourceTowerId?: string; sourceOwnerId?: string; slowFraction?: number; slowFloorKey?: string } = {}
+    overrides: { durationMs?: number; magnitude?: number; scalingFactor?: number; sourceTowerId?: string; sourceOwnerId?: string; slowFraction?: number; slowFloorKey?: string; slowKind?: string; originSourceId?: string } = {}
   ) {
     const scaledDefinition = {
       ...definition,
       durationMs: scaleGameDuration(overrides.durationMs ?? definition.durationMs)
     };
-    const state = applyTowerStatusEffect(enemy.statusEffects[definition.type], scaledDefinition, {
+    const state: EnemyStatusState = applyTowerStatusEffect(enemy.statusEffects[definition.type], scaledDefinition, {
       now,
       resistance: enemy.statusResistances[definition.type === "mark" ? "tracking" : definition.type],
       magnitude: overrides.magnitude,
@@ -6326,6 +9569,9 @@ export class MatchRoom extends Room<MatchState> {
       sourceTowerId: overrides.sourceTowerId,
       sourceOwnerId: overrides.sourceOwnerId
     });
+    // Kulesiz kaynak (ulti) kaydin uzerinde: tikin oldurmesi kimin, buradan
+    // okunuyor (`isUltimateKill`). Yeni kayit eskisinin kaynagini tasimiyor.
+    if (overrides.originSourceId) state.originSourceId = overrides.originSourceId;
     enemy.statusEffects[definition.type] = state;
     if (definition.type === "slow") {
       // Hizi durumun `magnitude` degeri degil yavaslatma kesri belirliyor;
@@ -6337,15 +9583,7 @@ export class MatchRoom extends Room<MatchState> {
       // bitmis eski bir yavaslatma `slowUntil`i uzatir ve taban bitince hiz
       // kayitsiz `slowUntil` yedegine (duz 0,48) duserdi.
       const durationMs = applyStatusResistance(scaledDefinition.durationMs, enemy.statusResistances.slow);
-      // Sunucu'nun Kosucu bilgisi yavaslatma miktarini buyutuyor (kritikteki
-      // %90 tavanla); yavaslatmayan kuleye yavaslatma vermiyor.
-      const baseFraction = overrides.slowFraction ?? SLOW_STATUS_FRACTION;
-      const runnerKnowledge = enemy.type === "runner" && overrides.sourceTowerId && baseFraction > 0
-        ? this.getTowerServerKnowledgeBonus(this.towers.get(overrides.sourceTowerId), "runner")
-        : 0;
-      const slowFraction = runnerKnowledge > 0
-        ? Math.max(baseFraction, Math.min(SLOW_CRIT_MAX_FRACTION, baseFraction * (1 + runnerKnowledge)))
-        : baseFraction;
+      const slowFraction = overrides.slowFraction ?? SLOW_STATUS_FRACTION;
       // Sifir kesir kayit birakmiyor: kayitsiz bir `slowUntil` duz 0,48
       // sayiliyor, yani "yavaslatmayan" vurus dusmani %52 yavaslatirdi.
       if (durationMs > 0 && slowFraction > 0) {
@@ -6356,8 +9594,12 @@ export class MatchRoom extends Room<MatchState> {
           overrides.sourceTowerId ?? "flat",
           now,
           overrides.slowFloorKey,
-          overrides.sourceOwnerId
+          overrides.sourceOwnerId,
+          overrides.slowKind
         );
+        if (overrides.sourceTowerId) {
+          this.applyTowerSlowRiders(enemy, this.towers.get(overrides.sourceTowerId), now, overrides.durationMs ?? definition.durationMs);
+        }
       }
     } else if (definition.type === "fear") {
       enemy.fearUntil = Math.max(enemy.fearUntil, state.expiresAt);
@@ -6373,26 +9615,42 @@ export class MatchRoom extends Room<MatchState> {
    * Ayni kaynak ayni gucte yeniden vurursa kayit yalnizca uzuyor. Kayitlar
    * en fazla kule basina iki (kritikli/kritiksiz) ve sureleri bir saniye
    * mertebesinde, yani tablo kucuk kaliyor.
+   *
+   * `kind` kaydin etki turu: ayni etkinin kayitlari en guclusune iner,
+   * farkli etkiler carpimla birlesir. Verilmezse kule kaynagi icin kule
+   * taniminin kimligi (`tower:<tanim>`), kulesiz kaynak icin `flat`.
    */
-  private addEnemySlowFloor(enemy: EnemyModel, speedMultiplier: number, expiresAt: number, sourceKey: string, now: number, replaceKey?: string, ownerId?: string) {
+  private addEnemySlowFloor(enemy: EnemyModel, speedMultiplier: number, expiresAt: number, sourceKey: string, now: number, replaceKey?: string, ownerId?: string, kind?: string) {
     const floors = enemy.slowSpeedFloors ?? (enemy.slowSpeedFloors = {});
     for (const key in floors) {
       if (floors[key].expiresAt <= now) delete floors[key];
     }
     const safeMultiplier = Math.max(0, Math.min(1, speedMultiplier));
+    const effectKind = kind ?? (sourceKey === "flat" ? FLAT_SLOW_KIND : this.getTowerSlowKind(sourceKey));
     if (replaceKey) {
       // Yeniden hesaplanan yavaslatma (Kin): her temas kendi kaydinin
       // yerine geciyor, daha zayif ya da daha kisa olsa bile.
-      floors[replaceKey] = { speedMultiplier: safeMultiplier, expiresAt, ...(ownerId ? { ownerId } : {}) };
+      floors[replaceKey] = { speedMultiplier: safeMultiplier, expiresAt, kind: effectKind, ...(ownerId ? { ownerId } : {}) };
       this.syncEnemySlowUntil(enemy);
       return;
     }
     // Kulesiz (duz) kayit sahibine gore ayriliyor: iki oyuncunun ayni
     // guclu yetenegi tek kayda dussaydi son yazan oburunun asistini silerdi.
-    const key = `${sourceKey === "flat" && ownerId ? `flat@${ownerId}` : sourceKey}:${safeMultiplier.toFixed(3)}`;
+    // Etki de anahtarda: ayni guclu iki farkli kulesiz etki (isci mermisi ve
+    // ulti, ikisi de 0,48) tek kayda dusup birbirinin yerine gecmesin.
+    const key = `${effectKind}|${sourceKey === "flat" && ownerId ? `flat@${ownerId}` : sourceKey}:${safeMultiplier.toFixed(3)}`;
     const owner = ownerId ?? floors[key]?.ownerId;
-    floors[key] = { speedMultiplier: safeMultiplier, expiresAt: Math.max(floors[key]?.expiresAt ?? 0, expiresAt), ...(owner ? { ownerId: owner } : {}) };
+    floors[key] = { speedMultiplier: safeMultiplier, expiresAt: Math.max(floors[key]?.expiresAt ?? 0, expiresAt), kind: effectKind, ...(owner ? { ownerId: owner } : {}) };
     enemy.slowUntil = Math.max(enemy.slowUntil, expiresAt);
+  }
+
+  /**
+   * Bir kulenin yavaslatmasinin etki anahtari: kule taniminin kimligi.
+   * Ayni tanimdan iki kule (iki Izolasyon) ayni etki, birbirine eklenmiyor.
+   * Kule artik yoksa anahtar kimligin kendisi.
+   */
+  private getTowerSlowKind(towerId: string) {
+    return `tower:${this.towers.get(towerId)?.definition.id ?? towerId}`;
   }
 
   /** Bir kaydi siler (Kin'in dibinde yakalanan dusman: yavaslatma yok). */
@@ -6415,22 +9673,21 @@ export class MatchRoom extends Room<MatchState> {
 
   /**
    * Durum yolundan gecmeyen duz yavaslatmalar (isci mermisi, reaktor,
-   * ulti): eskisi gibi %52, ama kaydi ayni tabloda ki daha guclu ya da
-   * daha zayif bir kule yavaslatmasiyla `min` icinde dogru yarissin.
+   * ulti): eskisi gibi %52, kaydi ayni tabloda. Her kaynak kendi etkisi
+   * (`kind`): oteki yavaslatmalarla carpimla birlesiyor.
    */
-  private extendFlatSlow(enemy: EnemyModel, until: number, now: number) {
+  private extendFlatSlow(enemy: EnemyModel, until: number, now: number, kind = FLAT_SLOW_KIND) {
     if (until <= now) return;
-    this.addEnemySlowFloor(enemy, SLOW_STATUS_SPEED_MULTIPLIER, until, "flat", now);
+    this.addEnemySlowFloor(enemy, SLOW_STATUS_SPEED_MULTIPLIER, until, "flat", now, undefined, undefined, kind);
   }
 
   /**
-   * Yavaslatmalarin dusman hizina verdigi carpan: aktif olanlarin en
-   * guclusu. Kaydi olmayan bir `slowUntil` (eski kayitlar, testlerin elle
+   * Taban kayitlarini etki haritasina yazar: etki basina en guclu etkin
+   * kayit. Kaydi olmayan bir `slowUntil` (eski kayitlar, testlerin elle
    * yazdigi deger) duz yavaslatma sayiliyor.
    */
-  private getEnemySlowSpeedMultiplier(enemy: EnemyModel, now: number) {
-    if (enemy.slowUntil <= now) return 1;
-    let multiplier = 1;
+  private collectEnemyFloorSlowKinds(enemy: EnemyModel, now: number, kinds: Map<string, number>) {
+    if (enemy.slowUntil <= now) return;
     let active = false;
     const floors = enemy.slowSpeedFloors;
     if (floors) {
@@ -6438,10 +9695,23 @@ export class MatchRoom extends Room<MatchState> {
         const floor = floors[key];
         if (floor.expiresAt <= now) continue;
         active = true;
-        if (floor.speedMultiplier < multiplier) multiplier = floor.speedMultiplier;
+        noteSlowKind(kinds, floor.kind ?? FLAT_SLOW_KIND, floor.speedMultiplier);
       }
     }
-    return active ? multiplier : SLOW_STATUS_SPEED_MULTIPLIER;
+    if (!active) noteSlowKind(kinds, FLAT_SLOW_KIND, SLOW_STATUS_SPEED_MULTIPLIER);
+  }
+
+  /**
+   * Taban kayitlarinin (vurus, Kin, duz yavaslatmalar) dusman hizina
+   * verdigi carpan: etki basina en guclusu, farkli etkiler carpimla,
+   * `MIN_SLOWED_SPEED_MULTIPLIER` tabanla. Hareketin tam carpani bunun
+   * ustune soguk, aura ve oteki kanallari da katiyor (`updateEnemies`).
+   */
+  private getEnemySlowSpeedMultiplier(enemy: EnemyModel, now: number) {
+    if (enemy.slowUntil <= now) return 1;
+    const kinds = new Map<string, number>();
+    this.collectEnemyFloorSlowKinds(enemy, now, kinds);
+    return combineSlowKinds(kinds.values());
   }
 
   /**
@@ -6450,14 +9720,24 @@ export class MatchRoom extends Room<MatchState> {
    * Kesir tanimdan (`slowByLevel` varsa seviyeden, yoksa duz %52). Kritik
    * gelirse 1,5 kat, %90 tavanla; oyuncu gorsun diye `slow:critical`
    * yayiniyor. Butun kule vurus yavaslatmalari bu kapidan geciyor.
+   *
+   * Kulenin durum etkisi gucu (Yanki Odasi, Buz Cekirdegi, Koni Yayici,
+   * Agir Metabolizma'nin -%25'i) kesri burada carpiyor; kritik olceklenmis
+   * kesrin ustune geliyor. Etki anahtari ayni kaliyor.
    */
   private rollTowerSlowFraction(tower: TowerModel | undefined, definition: TowerStatusEffectDefinition | undefined, level: number, enemy: EnemyModel, baseFraction?: number) {
-    const fraction = baseFraction ?? getStatusSlowFraction(definition, level);
+    const fraction = this.scaleTowerSlowFraction(tower, baseFraction ?? getStatusSlowFraction(definition, level));
     // Sifir yavaslatma kritik gelemez: 0 x 1,5 hala sifir ve "kritik"
     // patlamasi yavaslamayan bir dusmanin uzerinde yalan olurdu.
     if (!tower || fraction <= 0 || !this.rollSlowCrit(tower)) return fraction;
     this.broadcastSlowCritical(tower, enemy);
     return getCriticalSlowFraction(fraction);
+  }
+
+  /** Kulenin durum etkisi gucunun yavaslatma kesrine islemesi (`scaleSlowFraction`). */
+  private scaleTowerSlowFraction(tower: TowerModel | undefined, fraction: number) {
+    if (!tower) return fraction;
+    return scaleSlowFraction(fraction, this.getTowerGrantState(tower).statusMagnitudeMultiplier);
   }
 
   /**
@@ -6469,7 +9749,7 @@ export class MatchRoom extends Room<MatchState> {
    * ayni patlamayla dolardi; biri yeterince soyluyor. Ayni vurusta olen
    * dusmana yayin yok -- yavaslatacak kimse kalmadi.
    */
-  private broadcastSlowCritical(tower: TowerModel, enemy: EnemyModel, now = Date.now()) {
+  private broadcastSlowCritical(tower: TowerModel, enemy: EnemyModel, now = this.runtime.now()) {
     if (enemy.hp <= 0 || !this.enemies.has(enemy.id)) return;
     const last = this.slowCritBroadcastAt.get(tower.id);
     if (last !== undefined && now - last < SLOW_CRIT_BROADCAST_INTERVAL_MS) return;
@@ -6487,9 +9767,16 @@ export class MatchRoom extends Room<MatchState> {
     enemy: EnemyModel,
     type: TowerStatusEffectDefinition["type"],
     now: number,
-    overrides: { durationMs?: number; magnitude?: number; scalingFactor?: number; sourceOwnerId?: string; slowFraction?: number; slowFloorKey?: string } = {}
+    overrides: { durationMs?: number; magnitude?: number; scalingFactor?: number; sourceOwnerId?: string; slowFraction?: number; slowFloorKey?: string; slowKind?: string } = {},
+    /**
+     * Kulenin ayni turden birden cok durumu olabilir (Buz Serpintisi ve
+     * Zincirleme Buz ikisi de `chill`). Tanim verilmezse turun ilki; tanimlari
+     * tek tek dolasan cagiran kendi tanimini veriyor, yoksa ilki iki kez
+     * uygulanir ve ikincisi hic uygulanmazdi.
+     */
+    configured?: TowerStatusEffectDefinition
   ) {
-    const definition = this.getTowerEngine(tower)?.statusEffects?.find((effect) => effect.type === type);
+    const definition = configured ?? this.getTowerEngine(tower)?.statusEffects?.find((effect) => effect.type === type);
     if (!definition) return undefined;
     const modifiers = this.getTowerRunModifiers(tower);
     return this.applyEnemyStatusEffect(enemy, definition, now, {
@@ -6498,7 +9785,9 @@ export class MatchRoom extends Room<MatchState> {
       // Buz Kirigi yalnizca yavaslatmaya bakiyor: yanma ya da lanet kritik
       // gelseydi kart "durum etkileri kritik gelebilir" olurdu ve o baska
       // bir kart. Kritik `magnitude`a degil kesre isliyor -- hiz kesirden.
-      ...(definition.type === "slow" ? { slowFraction: this.rollTowerSlowFraction(tower, definition, tower.level, enemy, overrides.slowFraction), slowFloorKey: overrides.slowFloorKey } : {}),
+      // Kritik ayni etkinin daha guclu bir kaydi: etki anahtari degismiyor,
+      // yani kritik kendi kulesinin kritiksiz vurusuyla carpilmiyor.
+      ...(definition.type === "slow" ? { slowFraction: this.rollTowerSlowFraction(tower, definition, tower.level, enemy, overrides.slowFraction), slowFloorKey: overrides.slowFloorKey, slowKind: overrides.slowKind } : {}),
       scalingFactor: overrides.scalingFactor,
       sourceTowerId: tower.id,
       sourceOwnerId: overrides.sourceOwnerId ?? tower.ownerId
@@ -6566,12 +9855,12 @@ export class MatchRoom extends Room<MatchState> {
     }
   }
 
-  private getEngineStackMultiplier(tower: TowerModel, stackId: string, fallback: number, now = Date.now()) {
+  private getEngineStackMultiplier(tower: TowerModel, stackId: string, fallback: number, now = this.runtime.now()) {
     const definition = this.getTowerEngine(tower)?.stacks?.find((stack) => stack.id === stackId);
     return definition ? getTowerStackMultiplier(tower.stackStates[stackId], definition, now) : fallback;
   }
 
-  private getEngineStackStatMultiplier(tower: TowerModel, stat: TowerStackDefinition["stat"], now = Date.now()) {
+  private getEngineStackStatMultiplier(tower: TowerModel, stat: TowerStackDefinition["stat"], now = this.runtime.now()) {
     const definitions = (this.getTowerEngine(tower)?.stacks ?? [])
       .filter((definition) => definition.stat === stat);
     if (stat === "fireRate") {
@@ -6621,7 +9910,7 @@ export class MatchRoom extends Room<MatchState> {
    * kulelerin ozel davranislarini yanlislikla sifirlardi.
    */
   private updateGrantedSameTargetStacks(tower: TowerModel, target: EnemyModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     if (tower.grantTargetId === target.id) {
       this.applyGrantedStacks(tower, "sameTarget", now, target.id);
       return;
@@ -6635,7 +9924,8 @@ export class MatchRoom extends Room<MatchState> {
     const stacks = this.getTowerEngine(tower)?.stacks;
     if (!stacks?.some((stack) => stack.trigger === "activeSecond" && !MatchRoom.MANUALLY_DRIVEN_STACK_IDS.has(stack.id))) return;
 
-    if (!tower.aimTargetId || !this.enemies.has(tower.aimTargetId)) {
+    // Aktarim hedefi de hedef: ortaginin alanina ates eden kule "hedefsiz" degil.
+    if ((!tower.aimTargetId || !this.enemies.has(tower.aimTargetId)) && !this.hasServerRelayTarget(tower)) {
       tower.grantActiveMs = 0;
       this.resetGrantedStacks(tower, "noTarget");
       return;
@@ -6643,7 +9933,7 @@ export class MatchRoom extends Room<MatchState> {
 
     tower.grantActiveMs = (tower.grantActiveMs ?? 0) + deltaTime;
     const desired = Math.floor(tower.grantActiveMs / 1000);
-    const now = Date.now();
+    const now = this.runtime.now();
     for (const definition of stacks) {
       if (definition.trigger !== "activeSecond" || MatchRoom.MANUALLY_DRIVEN_STACK_IDS.has(definition.id)) continue;
       const limit = Math.min(desired, definition.max ?? desired);
@@ -6670,7 +9960,7 @@ export class MatchRoom extends Room<MatchState> {
     context: { target?: EnemyModel; conditions?: TowerTriggerCondition[]; areaDamageMultiplier?: number; now?: number } = {}
   ) {
     const result = dispatchTowerTriggers(this.getTowerEngine(tower)?.triggers ?? [], event, {
-      now: context.now ?? Date.now(),
+      now: context.now ?? this.runtime.now(),
       cooldowns: tower.triggerCooldowns,
       conditions: context.conditions
     });
@@ -6679,7 +9969,7 @@ export class MatchRoom extends Room<MatchState> {
       if (effect === "surge") {
         // Kart ve esyalarin trigger uzerinden verebildigi tek genel etki.
         // Ozel bir kule mekanigine baglanmadigi icin her olayla kullanilabilir.
-        tower.surgeUntil = (context.now ?? Date.now()) + SURGE_DURATION_MS;
+        tower.surgeUntil = (context.now ?? this.runtime.now()) + SURGE_DURATION_MS;
       } else if (effect === "disable") {
         tower.heatLocked = true;
       } else if (effect === "rage-wave") {
@@ -6688,46 +9978,54 @@ export class MatchRoom extends Room<MatchState> {
         this.triggerMelisRageWave(tower);
       } else if (effect === "marked-overdrive" && context.target && tower.level >= DEBUG_LASER_OVERDRIVE_UNLOCK_LEVEL) {
         // Asiri yukleme 5. seviyede aciliyor; altinda isaretli oldurme siradan bir oldurme.
-        this.startDebugLaserOverdrive(tower, context.target, context.now ?? Date.now());
-        this.noteMarkedOverdriveStarted(tower, context.now ?? Date.now());
+        this.startDebugLaserOverdrive(tower, context.target, context.now ?? this.runtime.now());
+        this.noteMarkedOverdriveStarted(tower, context.now ?? this.runtime.now());
       }
     }
     return result.effects;
   }
 
-  private selectEnemiesForAttackShape(query: AttackShapeQuery, enemies: EnemyModel[], includeCollisionRadius = true) {
-    const byId = new Map(enemies.map((enemy) => [enemy.id, enemy]));
-    return selectAttackShapeTargets(query, enemies.map((enemy) => ({
-      id: enemy.id,
-      x: enemy.x,
-      y: enemy.y,
-      radius: includeCollisionRadius ? getEnemyCollisionRadius(enemy) : 0,
-      movementKind: enemy.movementKind
-    }))).map((target) => byId.get(target.id)).filter((enemy): enemy is EnemyModel => Boolean(enemy));
+  /**
+   * Sekil sorgusu dusman kayitlarinin kendisiyle: kayit govde nesnesini
+   * tasiyor (`body`), sekil gorunen govdeyle sinaniyor. Alan halkasi
+   * da: govdesi halkaya degen vuruluyor, merkezi disarida kalsa da (sahibin
+   * karari, 2026-10; eskiden alan hasari merkez sinamasiydi). Eskiden her
+   * dusman icin ara nesne ve kimlik haritasi kuruluyordu.
+   */
+  private selectEnemiesForAttackShape(query: AttackShapeQuery, enemies: EnemyModel[]) {
+    return selectAttackShapeTargets(query, enemies);
   }
 
   private getKinDistanceRatio(distanceFromTower: number, range: number) {
     return this.clamp(distanceFromTower / Math.max(1, range), 0, 1);
   }
 
+  /**
+   * Dalganin isini: on kenar gorunen boyda (menzilde duruyor), genislik yari
+   * acidan (en az 8). Uclar ve genislik teldeki yuvarlamayla yaziliyor (tel
+   * ayni sayilari yeniden yuvarliyor, degismiyor): vurus da bu sayilardan,
+   * istemcinin gordugu dalga ile sunucunun vurdugu ayni.
+   */
   private setKinWaveBeam(wave: KinWaveModel) {
     const visibleDistance = Math.min(wave.distance, wave.range);
     const x2 = wave.x + Math.cos(wave.angle) * visibleDistance;
     const y2 = wave.y + Math.sin(wave.angle) * visibleDistance;
     const baseColor = wave.sourceDefinitionId === "zeynep-3-kin-wave" ? 0xdc2626 : 0x7f1d1d;
-    this.beams.set(`kin-wave-${wave.id}`, {
-      id: `kin-wave-${wave.id}`,
+    const id = `kin-wave-${wave.id}`;
+    this.beams.set(id, {
+      id,
       definitionId: wave.sourceDefinitionId,
       tier: this.getBeamTier(wave.towerId),
-      x1: wave.x,
-      y1: wave.y,
-      x2,
-      y2,
-      width: Math.max(8, Math.tan(wave.halfAngle) * visibleDistance * 2),
+      x1: roundNetworkNumber(wave.x),
+      y1: roundNetworkNumber(wave.y),
+      x2: roundNetworkNumber(x2),
+      y2: roundNetworkNumber(y2),
+      width: roundNetworkNumber(Math.max(8, Math.tan(wave.halfAngle) * visibleDistance * 2)),
       color: wave.abartiLevel > 0 ? this.getAbartiDarkenedBeamColor(baseColor, wave.abartiLevel) : baseColor,
       overdrive: false,
       ttlMs: 120
     });
+    return this.beams.get(id)!;
   }
 
   private fireZeynepSynthesisKinProjectile(tower: TowerModel, target: EnemyModel) {
@@ -6737,7 +10035,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private fireZeynepSynthesisKinShowcase(tower: TowerModel, target: EnemyModel) {
-    const result = this.findBestKinShowcaseCone(tower, target);
+    const result = this.findBestKinShowcaseCone(tower);
     if (!result) {
       return;
     }
@@ -6748,7 +10046,7 @@ export class MatchRoom extends Room<MatchState> {
     for (const enemy of result.targets) {
       const distanceRatio = this.getKinDistanceRatio(Math.hypot(enemy.x - tower.x, enemy.y - tower.y), range);
       const armorBreak = Math.round(baseArmorBreak * distanceRatio * 3);
-      this.applyArmorBreak(enemy, armorBreak, tower);
+      this.applyArmorBreak(enemy, armorBreak);
       this.damageEnemyFromTowerAs(tower, enemy, damage, 0, "light", 0);
     }
 
@@ -6757,55 +10055,65 @@ export class MatchRoom extends Room<MatchState> {
       id: beamId,
       definitionId: "zeynep-3-kin-showcase",
       tier: this.getBeamTier(tower.id),
-      x1: tower.x,
-      y1: tower.y,
-      x2: result.endX,
-      y2: result.endY,
-      width: Math.max(12, Math.tan(this.getTowerConeAngleRadians(tower) / 2) * Math.hypot(result.endX - tower.x, result.endY - tower.y) * 2),
+      x1: result.x1,
+      y1: result.y1,
+      x2: result.x2,
+      y2: result.y2,
+      width: result.width,
       color: result.abartiLevel > 0 ? this.getAbartiDarkenedBeamColor(0xef4444, result.abartiLevel) : 0xef4444,
       overdrive: false,
       ttlMs: 260
     });
   }
 
-  private findBestKinShowcaseCone(tower: TowerModel, fallbackTarget: EnemyModel) {
-    const enemies = this.getEnemiesNear(tower.x, tower.y, this.getTowerRange(tower) * 1.5).filter((enemy) => this.canTowerTargetEnemy(tower, enemy));
-    if (enemies.length === 0) {
+  /**
+   * Gosterinin en kalabalik konisi. Yonler eskisi gibi: merkezi 1,5 menzil
+   * icindeki hedeflenebilir dusmanlarin yonleri. Koni cizildigi gibi vuruyor
+   * (beam-renderer `drawKinShowcaseLight`): tepe kule, uzak kenar menzilde
+   * duz, koseleri yari genislik kadar yanda; govdesi o ucgene degen dusman
+   * hedef (ucgen bir kez `writeKinShowcaseTriangle` ile yaziliyor, aday
+   * basina `isBodyInTriangle`; istemcinin `isBodyInKinShowcase`i ayni iki
+   * adim). Eskiden dairesel dilimdi: cizilen ucgenin koselerindeki dusman
+   * vurulmuyordu. Ucgenin sayilari isinin teldeki sayilari (yuvarlanmis):
+   * istemcinin spot isigi (`isInKinShowcaseCone`) ayni sayilarla. Hedef
+   * havuzu ucgenin en uzak kosesine kadar (Abarti en fazla iki kat), govde
+   * payiyla.
+   */
+  private findBestKinShowcaseCone(tower: TowerModel) {
+    const range = this.getTowerRange(tower);
+    const half = this.getTowerConeAngleRadians(tower) / 2;
+    const longest = range * getAbartiShowcaseRangeMultiplier(10);
+    const poolRadius = Math.max(range * 1.5, Math.hypot(longest, Math.max(6, Math.tan(half) * longest)) + this.enemyBodyReachMax);
+    const pool = this.getEnemiesNear(tower.x, tower.y, poolRadius).filter((enemy) => this.canTowerTargetEnemy(tower, enemy));
+    const directionLimitSq = (range * 1.5) ** 2;
+    const directions = pool.filter((enemy) => distanceSq(tower.x, tower.y, enemy.x, enemy.y) <= directionLimitSq);
+    if (directions.length === 0) {
       return undefined;
     }
 
-    const range = this.getTowerRange(tower);
-    let best: { endX: number; endY: number; targets: EnemyModel[]; score: number; abartiLevel: number } | undefined;
-    for (const enemy of enemies.length > 0 ? enemies : [fallbackTarget]) {
+    const x1 = roundNetworkNumber(tower.x);
+    const y1 = roundNetworkNumber(tower.y);
+    let best: { x1: number; y1: number; x2: number; y2: number; width: number; targets: EnemyModel[]; score: number; abartiLevel: number } | undefined;
+    for (const enemy of directions) {
       const angle = Math.atan2(enemy.y - tower.y, enemy.x - tower.x);
       const baseEndX = tower.x + Math.cos(angle) * range;
       const baseEndY = tower.y + Math.sin(angle) * range;
       const abartiLevel = this.getAbartiPassThroughLevel(tower.ownerId, tower.x, tower.y, baseEndX, baseEndY);
       const finalRange = range * (abartiLevel > 0 ? getAbartiShowcaseRangeMultiplier(abartiLevel) : 1);
-      const targets = enemies.filter((candidate) => this.isPointInsideCone(candidate.x, candidate.y, tower.x, tower.y, angle, this.getTowerConeAngleRadians(tower) / 2, finalRange));
-      const score = targets.length * 100000 + targets.reduce((total, candidate) => total + candidate.pathDistance, 0);
+      const x2 = roundNetworkNumber(tower.x + Math.cos(angle) * finalRange);
+      const y2 = roundNetworkNumber(tower.y + Math.sin(angle) * finalRange);
+      const width = roundNetworkNumber(Math.max(12, Math.tan(half) * finalRange * 2));
+      // Ucgen yon basina bir kez (`writeKinShowcaseTriangle`); aday basina yalnizca govde.
+      const triangle = this.kinShowcaseTriangle;
+      if (!writeKinShowcaseTriangle(triangle, x1, y1, x2, y2, width)) continue;
+      const targets = pool.filter((candidate) => isBodyInTriangle(candidate.body, triangle));
+      const score = targets.length * 100000 + targets.reduce((total, candidate) => total + this.getEnemyProgress(candidate), 0);
       if (!best || score > best.score) {
-        best = {
-          endX: tower.x + Math.cos(angle) * finalRange,
-          endY: tower.y + Math.sin(angle) * finalRange,
-          targets,
-          score,
-          abartiLevel
-        };
+        best = { x1, y1, x2, y2, width, targets, score, abartiLevel };
       }
     }
 
     return best;
-  }
-
-  private isPointInsideCone(x: number, y: number, originX: number, originY: number, angle: number, halfAngle: number, range: number) {
-    const dx = x - originX;
-    const dy = y - originY;
-    const distance = Math.hypot(dx, dy);
-    if (distance > range) {
-      return false;
-    }
-    return Math.abs(normalizeAngle(Math.atan2(dy, dx) - angle)) <= halfAngle;
   }
 
   private fireZeynepSynthesisCopiedProjectile(tower: TowerModel, target: EnemyModel, copySourceTower: TowerModel) {
@@ -6817,12 +10125,13 @@ export class MatchRoom extends Room<MatchState> {
   private fireZeynepSynthesisDualProjectiles(tower: TowerModel) {
     const range = this.getTowerRange(tower);
     const targets = this.getEnemiesNear(tower.x, tower.y, range)
-      .filter((enemy) => this.canTowerTargetEnemy(tower, enemy) && distanceSq(tower.x, tower.y, enemy.x, enemy.y) <= this.getTowerRange(tower) * this.getTowerRange(tower))
-      .sort((a, b) => b.pathDistance - a.pathDistance)
+      .filter((enemy) => this.canTowerTargetEnemy(tower, enemy) && distanceSq(tower.x, tower.y, enemy.x, enemy.y) <= this.getTowerRange(tower) * this.getTowerRange(tower)
+        && !this.isEnemyBehindAegis(tower, enemy))
+      .sort((a, b) => this.getEnemyProgress(b) - this.getEnemyProgress(a))
       .slice(0, 2);
     const damage = this.getTowerDamage(tower);
     const speed = Math.max(1, tower.definition.projectileSpeed + tower.level * 22);
-    const pierceLimit = 2 + this.getZeynepSynthesisAmplifierBonus(tower.ownerId, "1-1") + this.getWorkerPierceBonus(tower);
+    const pierceLimit = 2 + this.getZeynepPalaceEffectsFor(tower).pierce + this.getWorkerPierceBonus(tower);
 
     for (const target of targets) {
       this.spawnZeynepSynthesisProjectile(tower, target, damage, speed, getTowerModeDamageType(tower.definition, "dual-projectile"), pierceLimit);
@@ -6835,7 +10144,7 @@ export class MatchRoom extends Room<MatchState> {
     const endY = result?.endY ?? target.y;
     const targets = result?.targets ?? [target];
     const damage = this.getTowerDamage(tower);
-    const burnDurationMs = ZEYNEP_SYNTHESIS_BURN_DURATION_MS + this.getZeynepSynthesisAmplifierBonus(tower.ownerId, "2-2") * 1000;
+    const burnDurationMs = ZEYNEP_SYNTHESIS_BURN_DURATION_MS + this.getZeynepPalaceEffectsFor(tower).burnMs;
     for (const enemy of targets) {
       this.damageEnemyFromTowerAs(tower, enemy, damage, 0, getTowerModeDamageType(tower.definition, "burn-impact"));
     }
@@ -6875,7 +10184,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private fireZeynepSynthesisMirrorBeam(tower: TowerModel, target: EnemyModel) {
-    const bounces = 1 + this.getZeynepSynthesisAmplifierBonus(tower.ownerId, "1-2");
+    const bounces = 1 + this.getZeynepPalaceEffectsFor(tower).bounces;
     const segments = getMirrorBeamSegments(tower.x, tower.y, target.x, target.y, bounces, this.getActiveWorldBounds());
     const abartiLevel = this.getAbartiPassThroughLevelForSegments(tower.ownerId, segments);
     const firstSegment = segments[0];
@@ -6914,6 +10223,8 @@ export class MatchRoom extends Room<MatchState> {
           deleteRay = true;
           break;
         }
+        const headX = ray.x;
+        const headY = ray.y;
 
         const distanceLeftOnSegment = segment.length - ray.distanceOnSegment;
         const step = Math.min(remainingDistance, distanceLeftOnSegment);
@@ -6923,6 +10234,15 @@ export class MatchRoom extends Room<MatchState> {
         const ratio = segment.length <= 0 ? 1 : Math.min(1, ray.distanceOnSegment / segment.length);
         ray.x = segment.x1 + (segment.x2 - segment.x1) * ratio;
         ray.y = segment.y1 + (segment.y2 - segment.y1) * ratio;
+        // Siper dalgasi: isinin basi siperi kesince isin orada bitiyor.
+        if (this.lineBlockersActive) {
+          const aegisT = this.getAegisProjectileCrossing(headX, headY, ray.x, ray.y);
+          if (aegisT !== undefined) {
+            this.noteLineBlock(headX + (ray.x - headX) * aegisT, headY + (ray.y - headY) * aegisT);
+            deleteRay = true;
+            break;
+          }
+        }
 
         const visibleSegment = this.getZeynepRayVisibleSegment(ray);
         this.damageEnemiesAlongZeynepRay(ray, visibleSegment.x1, visibleSegment.y1, visibleSegment.x2, visibleSegment.y2);
@@ -6968,14 +10288,25 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
 
+    const beamRadius = this.scaleWorldDistance(ZEYNEP_SYNTHESIS_BEAM_RADIUS);
+    const band = this.rayBand;
+    band.x1 = x1;
+    band.y1 = y1;
+    band.x2 = x2;
+    band.y2 = y2;
+    band.halfWidth = beamRadius;
     for (const enemy of this.enemies.values()) {
       this.perfCounters.aoeChecks += 1;
       if (ray.hitEnemyIds.includes(enemy.id) || !this.canTowerTargetEnemy(tower, enemy)) {
         continue;
       }
+      const raySegment = this.lineBlockersActive ? ray.segments[ray.segmentIndex] : undefined;
+      if (raySegment && this.isLineBlockedByAegis(raySegment.x1, raySegment.y1, enemy.x, enemy.y)) {
+        continue;
+      }
 
-      const hitRadius = this.scaleWorldDistance(ZEYNEP_SYNTHESIS_BEAM_RADIUS) + getEnemyCollisionRadius(enemy);
-      if (distanceToSegmentSq(enemy.x, enemy.y, x1, y1, x2, y2) > hitRadius * hitRadius) {
+      // Isinin gorunen parcasi (bant) gorunen govdeye degiyor mu.
+      if (!isBodyTouchingBandShape(enemy.body, band)) {
         continue;
       }
 
@@ -7037,13 +10368,18 @@ export class MatchRoom extends Room<MatchState> {
       pierceLimit,
       armorBreakAmount: getModifierAdd(this.getTowerRunModifiers(tower), "armorBreak"),
       piercedEnemyIds: [],
+      // Taht'in kopyaladigi Hiza mermisi oyun kuralinda "zeynep-1"; istemci onu
+      // kopya mizragi olarak ciziyor, govde de o.
+      shape: this.getProjectileShapeFor(definitionId === "zeynep-1" && tower.definition.id === "zeynep-3" ? TAHT_COPY_PROJECTILE_ID : definitionId, tower),
+      tier: getTowerTier(tower.level),
+      flown: 0,
       luck: tower.characterId === "onur" ? tower.lastLuckMultiplier : undefined
     });
     this.broadcastProjectileSpawn(this.projectiles.get(id)!);
   }
 
   private addZeynepBurnLine(tower: TowerModel, x1: number, y1: number, x2: number, y2: number, damage: number, durationMs = ZEYNEP_SYNTHESIS_BURN_DURATION_MS) {
-    const now = Date.now();
+    const now = this.runtime.now();
     const id = `burn-${this.nextBurnZoneId++}`;
     this.burnZones.set(id, {
       id,
@@ -7096,20 +10432,83 @@ export class MatchRoom extends Room<MatchState> {
     return (r << 16) | (g << 8) | b;
   }
 
-  private getZeynepSynthesisAmplifierBonus(ownerId: string, combo: "1-1" | "2-2" | "1-2") {
-    const requiredLevel = combo === "1-1" ? 2 : combo === "2-2" ? 3 : 6;
-    let bonus = 0;
-    for (const tower of this.towers.values()) {
-      const providesSynthesisAura = tower.definition.engine?.auras?.some((aura) => aura.affects === "towers" && aura.stat === "synthesis");
-      if (tower.ownerId === ownerId && providesSynthesisAura && tower.level >= requiredLevel && tower.hp > 0) {
-        bonus += 1;
-      }
+  /**
+   * Saray Arsivi aurasi: bu kuleyi kapsayan arsivin seviyesi, yoksa 0.
+   *
+   * Kapsama: sahibin kulesi (Abarti ve destek esyalari gibi), merkezi
+   * arsivin merkezinden aura yaricapi (`ZEYNEP_PALACE_AURA_RADIUS`) icinde.
+   * Yigilma yok: kapsayan en yuksek seviyeli arsiv sayiliyor. Arsivler
+   * birbirini etkilemiyor. Eskiden sentez paylari sahadaki butun arsivlerden
+   * dogrusal toplaniyordu; artik yalnizca alandaki Taht Muhru aliyor.
+   */
+  private getZeynepPalaceCoverLevel(tower: TowerModel) {
+    if (tower.definition.id === ZEYNEP_PALACE_ID) return 0;
+    const palaces = this.getZeynepPalaces();
+    if (palaces.length === 0) return 0;
+    const radius = this.scaleWorldDistance(ZEYNEP_PALACE_AURA_RADIUS);
+    const radiusSq = radius * radius + 1e-6;
+    let best = 0;
+    for (const palace of palaces) {
+      if (palace.ownerId !== tower.ownerId || palace.level <= best) continue;
+      if (distanceSq(palace.x, palace.y, tower.x, tower.y) > radiusSq) continue;
+      if (!this.isZeynepPalaceActive(palace)) continue;
+      best = palace.level;
     }
-    return bonus;
+    return best;
+  }
+
+  /** Kapsayan arsivin etkileri (`getZeynepPalaceEffects`); kapsama yoksa hepsi sifir. */
+  private getZeynepPalaceEffectsFor(tower: TowerModel): Readonly<ReturnType<typeof getZeynepPalaceEffects>> {
+    const cache = this.tickLayoutCache;
+    const cached = cache?.palaceEffects?.get(tower);
+    if (cached) return cached;
+    // Sahada arsiv yoksa kapsama hep 0: sonuc okuma anindan bagimsiz, kule
+    // basina tik basina nesne kurup onbellege yazmaya gerek yok (maclarin
+    // cogu). Arsiv varken sonuc eskisi gibi ilk okumada sabitleniyor: arsivin
+    // devre hali tik icinde degisebiliyor. Okuyanlar yalnizca alan okuyor.
+    if (this.getZeynepPalaces().length === 0) return NO_ZEYNEP_PALACE_EFFECTS;
+    const effects = getZeynepPalaceEffects(this.getZeynepPalaceCoverLevel(tower));
+    if (cache) (cache.palaceEffects ??= new Map()).set(tower, effects);
+    return effects;
+  }
+
+  /** Bu arsivin alanindaki (sahibin, arsiv olmayan) kuleler; panelin kapsama sayisi. */
+  private getZeynepPalaceCoveredTowers(palace: TowerModel) {
+    const radius = this.scaleWorldDistance(ZEYNEP_PALACE_AURA_RADIUS);
+    const radiusSq = radius * radius + 1e-6;
+    const covered: TowerModel[] = [];
+    for (const tower of this.towers.values()) {
+      if (tower === palace || tower.definition.id === ZEYNEP_PALACE_ID || tower.ownerId !== palace.ownerId || tower.hp <= 0) continue;
+      if (distanceSq(palace.x, palace.y, tower.x, tower.y) <= radiusSq) covered.push(tower);
+    }
+    return covered;
+  }
+
+  /** Sahadaki arsivler; tik ici yerlesim onbellegiyle tik basina bir kez toplaniyor. */
+  private getZeynepPalaces() {
+    const cache = this.tickLayoutCache;
+    if (cache?.palaces) return cache.palaces;
+    const palaces: TowerModel[] = [];
+    for (const tower of this.towers.values()) {
+      if (tower.definition.id === ZEYNEP_PALACE_ID) palaces.push(tower);
+    }
+    if (cache) cache.palaces = palaces;
+    return palaces;
+  }
+
+  /**
+   * Arsiv calisiyor mu: oteki aura kuleleri gibi tazelenmis, ayakta ve devrede
+   * (`isTowerAuraPowered`). Hazirlikta aura tiklemiyor; orada yalnizca ayakta
+   * ve devrede olmasi yetiyor ki panel kurulan dizilimin etkisini gostersin.
+   */
+  private isZeynepPalaceActive(palace: TowerModel) {
+    if (palace.hp <= 0) return false;
+    if (this.setupPhase) return !palace.standby && palace.offlineUntil <= this.runtime.now();
+    return this.isTowerAuraPowered(palace);
   }
 
   private updateBurnZones() {
-    const now = Date.now();
+    const now = this.runtime.now();
     for (const [id, zone] of this.burnZones) {
       if (now >= zone.expiresAt) {
         this.burnZones.delete(id);
@@ -7121,10 +10520,17 @@ export class MatchRoom extends Room<MatchState> {
       }
 
       zone.nextTickAt += scaleGameDuration(ZEYNEP_SYNTHESIS_BURN_TICK_MS);
+      // Bant zon basina bir kez: aday basina yalnizca govde (cift sayilar kutulanmiyor).
+      // Hasar dongunun icinde: bant yalnizca bu donguye ait (baska bir yol yazmasin).
+      const band = this.burnZoneBand;
+      band.x1 = zone.x1;
+      band.y1 = zone.y1;
+      band.x2 = zone.x2;
+      band.y2 = zone.y2;
+      band.halfWidth = zone.radius;
       for (const enemy of this.enemies.values()) {
         this.perfCounters.aoeChecks += 1;
-        const hitRadius = zone.radius + getEnemyCollisionRadius(enemy);
-        if (distanceToSegmentSq(enemy.x, enemy.y, zone.x1, zone.y1, zone.x2, zone.y2) <= hitRadius * hitRadius) {
+        if (isBodyTouchingBandShape(enemy.body, band)) {
           this.damageEnemy(enemy, zone.damage, 0, "zeynep-3-burn", zone.ownerId, zone.damageType, 0, 1, zone.towerId, "aura");
         }
       }
@@ -7132,21 +10538,24 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   /**
-   * Asiri yukleme kirisi.
+   * Asiri yukleme kirisi: tam tur.
+   *
+   * Aci zamandan hesaplaniyor: turun donulen payi `getDebugLaserOverdriveTurn`
+   * (yavas baslangic, hizli orta, yavas bitis), kiris basladigi yonden saat
+   * yonunde o kadar donmus. 10. seviyede ikinci kiris ayni payla saat yonunun
+   * tersine donuyor. Kare atlansa da kiris sicramiyor.
    *
    * `firesThisTick` cagiran yerden gelir: kiris her karede ciziliyor ama hasar
-   * yalnizca ates sayacinin doldugu karede uygulaniyor. Iki kare arasinda
-   * taranan yay atlanmasin diye vurus testi onceki aciyla su anki aci arasini
-   * birlikte olcer.
-   *
-   * 10. seviyede zincir kirisine iki ters donen kiris ekleniyor. Uc kirisin
+   * yalnizca ates sayacinin doldugu karede uygulaniyor. Iki atis arasinda
+   * donulen yay atlanmasin diye vurus testi son vurustaki payla su anki pay
+   * arasini tariyor (hizli ortada bir atista ~25 derece). Iki kirisin
    * vuruslari ayni atista birlesiyor: dusman basina atis basina en fazla bir
    * vurus. Kaynak ve isi kule basina (atis basina bir tuketim, asiri yukleme
    * isi penceresi zamana gore), kiris basina degil. Havayi vuramayan lazer
    * hicbir kirisle ucani vurmuyor.
    */
   private updateDebugLaserSweep(tower: TowerModel, firesThisTick = false) {
-    const now = Date.now();
+    const now = this.runtime.now();
     if (this.updateDebugLaserOverdriveHeat(tower, now)) {
       return;
     }
@@ -7155,166 +10564,100 @@ export class MatchRoom extends Room<MatchState> {
       tower.debugSweepStartedAt = now;
     }
 
-    if (tower.debugTwinSweep) {
-      this.updateDebugLaserTwinSweep(tower, tower.debugTwinSweep, now, firesThisTick);
-      return;
+    const turn = this.getDebugLaserOverdriveTurnAt(tower, now);
+    // Kiris sonduyse -- ates edemedi ya da dongu onu hic calistirmadi (kule
+    // askida, uykuda, duraklatilmis) -- karanlikta donulen yay vurulmuyor:
+    // taranan yay su anki acidan yeniden basliyor.
+    const dark = tower.debugSweepDrawnAt > 0 && now - tower.debugSweepDrawnAt > DEBUG_LASER_SWEEP_DARK_GAP_MS;
+    if (tower.debugSweepDamageTurn < 0 || dark) tower.debugSweepDamageTurn = turn;
+    tower.debugSweepDrawnAt = now;
+    const origin = tower.debugSweepOrigin;
+    const bounds = this.getActiveWorldBounds();
+    // Saat yonu ekranda aci artiyor (y asagi). Tek kiris `beam-<kule>`; 10.
+    // seviyede `-b` saat yonunun tersine, `-c` saat yonunde.
+    const beams = tower.debugSweepTwin
+      ? getDebugLaserTwinBeamIds(tower.id).map((id, index) => ({ id, direction: index === 0 ? -1 : 1 }))
+      : [{ id: `beam-${tower.id}`, direction: 1 }];
+    for (const beam of beams) {
+      const angle = origin + beam.direction * DEBUG_LASER_OVERDRIVE_TURN_RADIANS * turn;
+      const end = getRayAngleToWorldEdge(tower.x, tower.y, angle, bounds);
+      const scanPoint = getPointOnRay(tower.x, tower.y, angle, this.scaleWorldDistance(190));
+      this.setBeam(tower, end.x, end.y, true, scanPoint.x, scanPoint.y, beam.id);
     }
-
-    const elapsedSeconds = Math.max(0, (now - tower.debugSweepStartedAt) / 1000);
-    const sweepAngles = this.getDebugLaserSweepAngles(tower);
-    const durationSeconds = (tower.debugOverdriveUntil - tower.debugSweepStartedAt) / 1000;
-    const turnAt = durationSeconds * 0.75;
-    const routeSeconds = elapsedSeconds <= turnAt ? elapsedSeconds : Math.max(0, 2 * turnAt - elapsedSeconds);
-    const desiredAngle = getDebugLaserChainSweepAngle(sweepAngles, routeSeconds, tower.debugSweepAngle);
-
-    // Donus hizi tavani cizilen acinin uzerinde.
-    //
-    // Zincirin toplam yayini sureye gore kismak, kare basina hareketi kismiyor:
-    // acilar canli okundugu icin ilk halka oldugunde hesap bir anda zincirin
-    // ikinci halkasindan baslar ve kiris o farki tek karede kapatir. Sinir
-    // burada, gercekten donen sey uzerinde uygulaniyor -- altinda kalabilir,
-    // ustune cikamaz.
-    const previousAngle = tower.debugSweepAngleAt > 0 ? tower.debugSweepAngle : desiredAngle;
-    const sinceLastFrame = tower.debugSweepAngleAt > 0 ? Math.max(0, now - tower.debugSweepAngleAt) / 1000 : 0;
-    const currentAngle = rotateTowerTowards(previousAngle, desiredAngle, sinceLastFrame, DEBUG_LASER_MAX_SWEEP_RADIANS_PER_SECOND);
-    tower.debugSweepAngle = currentAngle;
-    tower.debugSweepAngleAt = now;
-    const end = getRayAngleToWorldEdge(tower.x, tower.y, currentAngle, this.getActiveWorldBounds());
-    const scanPoint = getPointOnRay(tower.x, tower.y, currentAngle, this.scaleWorldDistance(190));
-
-    this.setBeam(tower, end.x, end.y, true, scanPoint.x, scanPoint.y);
+    tower.debugSweepAngle = origin + DEBUG_LASER_OVERDRIVE_TURN_RADIANS * turn;
     if (!firesThisTick) {
       return;
     }
 
-    // Taranan yay artik yeniden hesaplanmiyor: kirisin bir onceki karede
-    // gercekten durdugu aci ile su anki acisi arasi. Hesaplanan degerden yay
-    // cikarmak, sinirin kirptigi hareketi de vurulmus saymak olurdu.
-    const sweptFromAngle = tower.debugSweepDamageAngleAt > 0 ? tower.debugSweepDamageAngle : previousAngle;
+    // Son atis turun sonuna kadar tariyor: sonraki atis bitisten sonraya
+    // kalacaksa kirisin bitise kadar gececegi dilim simdi vuruluyor. Yoksa
+    // baslangicin hemen gerisindeki dilim hic vurulmazdi (sicak kulede aralik
+    // uzuyor, dilim ~10 dereceyi buluyor) ve bitiste ritim disi bir kapanis
+    // vurusu da gerekmiyor. Sayac dolunca bir sonraki atis (gercek ms).
+    const nextShotAt = now + Math.max(0, tower.cooldownMs) / GAME_SPEED_MULTIPLIER;
+    const toTurn = nextShotAt >= tower.debugOverdriveUntil ? 1 : turn;
+    const fromTurn = Math.min(tower.debugSweepDamageTurn, toTurn);
     const hit = new Set<EnemyModel>();
-    this.collectDebugLaserArcHits(tower, sweptFromAngle, currentAngle, hit);
-    tower.debugSweepDamageAngle = currentAngle;
-    tower.debugSweepDamageAngleAt = now;
+    for (const beam of beams) {
+      this.collectDebugLaserArcHits(
+        tower,
+        origin + beam.direction * DEBUG_LASER_OVERDRIVE_TURN_RADIANS * fromTurn,
+        beam.direction * DEBUG_LASER_OVERDRIVE_TURN_RADIANS * (toTurn - fromTurn),
+        hit
+      );
+    }
+    tower.debugSweepDamageTurn = toTurn;
     this.damageDebugLaserSweepHits(tower, hit);
     tower.debugSweepLastDamageAt = now;
   }
 
-  /**
-   * 10. seviye: asiri yukleme dogal sonuna vardiktan sonraki ilk karede
-   * supuren kirislerin kapanis vurusu.
-   *
-   * Sweep yalnizca `debugOverdriveUntil > now` iken calisiyor, yani kirislerin
-   * son vurustan bitise kadar taradigi yay -- ortaya donusun son dilimi --
-   * hic vurulmuyordu. Burada bir kez, bitis anina kadar kapatiliyor (5-9.
-   * seviyenin zincir kirisinde kapanis yok: yerinde duruyor ve kapanisi ritim
-   * disi bir ekstra vurus olurdu). Kule ates edemiyorsa ya da bitisin ustunden
-   * uzun sure gectiyse (kule askida kaldi) kapanis yok. Bir atis sayiliyor:
-   * kaynak bir kez tukeniyor, hasar asiri yukleme carpaniyla, normal lazer bir
-   * aralik bekliyor.
-   */
-  private finishDebugLaserOverdrive(tower: TowerModel, now: number) {
-    const sweep = tower.debugTwinSweep;
-    if (!sweep) {
-      return;
-    }
-    const endedAt = tower.debugOverdriveUntil;
-    if (endedAt <= 0 || endedAt > now || now - endedAt > DEBUG_LASER_CLOSING_PASS_WINDOW_MS) {
-      return;
-    }
-    if (!this.canTowerFire(tower)) {
-      return;
-    }
-    const hit = new Set<EnemyModel>();
-    this.collectDebugLaserTwinHits(tower, sweep, this.getDebugLaserTwinAngles(tower, sweep, endedAt), hit);
-    if (hit.size === 0) {
-      return;
-    }
-    this.consumeTowerResources(tower);
-    tower.cooldownMs = Math.max(tower.cooldownMs, this.getTowerFireInterval(tower));
-    this.damageDebugLaserSweepHits(tower, hit);
+  /** Turun `time` anindaki donulen payi (0..1). */
+  private getDebugLaserOverdriveTurnAt(tower: TowerModel, time: number) {
+    const startedAt = tower.debugSweepStartedAt;
+    const duration = Math.max(1, tower.debugOverdriveUntil - startedAt);
+    return getDebugLaserOverdriveTurn((time - startedAt) / duration);
   }
 
-  /** Supuren bir kirisin `from`dan `to`ya taradigi yaydaki dusmanlar. */
-  private collectDebugLaserArcHits(tower: TowerModel, from: number, to: number, hit: Set<EnemyModel>) {
-    const end = getRayAngleToWorldEdge(tower.x, tower.y, to, this.getActiveWorldBounds());
+  /**
+   * Bir kirisin `from` acisindan `sweep` kadar (isaretli: arti saat yonu)
+   * donerken taradigi yaydaki dusmanlar: taranan dilim (kiris yaricapi kadar
+   * sisirilmis) gorunen govdeye degiyor mu. Dilim kulenin merkezinden dunyanin
+   * en uzak kosesine kadar (kiris dunyanin kenarina gidiyor). Sifir yay kirisin
+   * kendisi (kapsul). Genis yay ceyrek turluk dilimlere bolunuyor: dilim
+   * sorgusu yarim turdan genis kamayi tek parca olcmuyor.
+   */
+  private collectDebugLaserArcHits(tower: TowerModel, from: number, sweep: number, hit: Set<EnemyModel>) {
+    const bounds = this.getActiveWorldBounds();
+    const reach = Math.hypot(Math.max(tower.x - bounds.left, bounds.right - tower.x), Math.max(tower.y - bounds.top, bounds.bottom - tower.y));
     const beamRadius = this.scaleWorldDistance(DEBUG_LASER_OVERDRIVE_BEAM_RADIUS);
     const canHitAir = this.canTowerHitAir(tower);
-    for (const enemy of this.enemies.values()) {
-      if (hit.has(enemy) || (!canHitAir && enemy.movementKind === "air")) continue;
-      if (didDebugLaserSweepHitEnemy(tower, enemy, from, to, end.x, end.y, beamRadius)) {
-        hit.add(enemy);
-      }
-    }
-  }
-
-  /**
-   * 10. seviyenin karesi: iki kiris cizilir, ates karesinde taradiklari yay vurulur.
-   * Zincir kirisi yok; namlu bitiste kirislerin bulustugu yerden (ortadaki
-   * dusman) devam etsin diye `debugSweepAngle` oraya yaziliyor.
-   */
-  private updateDebugLaserTwinSweep(tower: TowerModel, sweep: DebugLaserTwinSweep, now: number, firesThisTick: boolean) {
-    const angles = this.getDebugLaserTwinAngles(tower, sweep, now);
-    const bounds = this.getActiveWorldBounds();
-    getDebugLaserTwinBeamIds(tower.id).forEach((id, index) => {
-      const end = getRayAngleToWorldEdge(tower.x, tower.y, angles[index], bounds);
-      const scanPoint = getPointOnRay(tower.x, tower.y, angles[index], this.scaleWorldDistance(190));
-      this.setBeam(tower, end.x, end.y, true, scanPoint.x, scanPoint.y, id);
-    });
-    tower.debugSweepAngle = sweep.routes[0].angles[0];
-    tower.debugSweepAngleAt = now;
-    if (!firesThisTick) {
-      return;
-    }
-    const hit = new Set<EnemyModel>();
-    this.collectDebugLaserTwinHits(tower, sweep, angles, hit);
-    this.damageDebugLaserSweepHits(tower, hit);
-    tower.debugSweepLastDamageAt = now;
-  }
-
-  /**
-   * Iki kirisin `time` anindaki acilari (`-b` sol, `-c` sag).
-   *
-   * Her kiris rotasinda ileri gidiyor: ortadaki dusmandan kenara, zincirle
-   * ayni acisal hizla, dusmanlarda durmadan. Kenardaki son dusmana varinca ya
-   * da surenin yarisi dolunca geri donuyor ve kalan surede ortaya iniyor --
-   * 1. saniyede varan kiris kalan 2 saniyede doner. Konum zamandan
-   * hesaplaniyor, yani kare atlansa da kiris sicramiyor.
-   */
-  private getDebugLaserTwinAngles(tower: TowerModel, sweep: DebugLaserTwinSweep, time: number) {
-    const startedAt = tower.debugSweepStartedAt;
-    const endsAt = Math.max(startedAt + 1, tower.debugOverdriveUntil);
-    const radiansPerMs = DEBUG_LASER_MAX_SWEEP_RADIANS_PER_SECOND / 1000;
-    return sweep.routes.map((route) => {
-      route.targetIds.forEach((id, index) => {
-        const enemy = this.enemies.get(id);
-        if (enemy) route.angles[index] = Math.atan2(enemy.y - tower.y, enemy.x - tower.x);
-      });
-      if (route.turnAt === undefined) {
-        const length = getAngularRouteLength(route.angles);
-        const turnAt = Math.min(startedAt + length / radiansPerMs, startedAt + (endsAt - startedAt) / 2);
-        if (time < turnAt) {
-          return getAngleAlongRoute(route.angles, (time - startedAt) * radiansPerMs);
+    const total = Math.min(DEBUG_LASER_OVERDRIVE_TURN_RADIANS, Math.abs(sweep));
+    const start = sweep >= 0 ? from : from - total;
+    const pieces = Math.max(1, Math.ceil(total / (Math.PI / 2)));
+    const pieceSweep = total / pieces;
+    // Dilim cagri basina bir kez (`createBodySector`): aday basina yalnizca govde.
+    const sector = this.areaSector;
+    sector.x = tower.x;
+    sector.y = tower.y;
+    sector.inner = 0;
+    sector.outer = reach;
+    sector.inflate = beamRadius;
+    for (let piece = 0; piece < pieces; piece += 1) {
+      const pieceStart = start + piece * pieceSweep;
+      sector.startX = Math.cos(pieceStart);
+      sector.startY = Math.sin(pieceStart);
+      sector.endX = Math.cos(pieceStart + pieceSweep);
+      sector.endY = Math.sin(pieceStart + pieceSweep);
+      sector.sweep = pieceSweep;
+      for (const enemy of this.enemies.values()) {
+        if (hit.has(enemy) || (!canHitAir && enemy.movementKind === "air")) continue;
+        // Siper dalgasi: donen kiris siperin ardini taramiyor.
+        if (this.isEnemyBehindAegis(tower, enemy)) continue;
+        if (isBodyTouchingSweepShape(enemy.body, sector)) {
+          hit.add(enemy);
         }
-        // Donus ani bir kez sabitleniyor: rota canli, her karede yeniden
-        // hesaplansa yuruyen dusmanlar donus anini ileri geri oynatirdi.
-        route.turnAt = turnAt;
-        route.turnDistance = Math.min(length, (turnAt - startedAt) * radiansPerMs);
       }
-      const back = Math.max(1, endsAt - route.turnAt);
-      const returned = Math.min(1, Math.max(0, (time - route.turnAt) / back));
-      return getAngleAlongRoute(route.angles, route.turnDistance * (1 - returned));
-    });
-  }
-
-  /**
-   * Iki kirisin son vurustan beri taradigi yaylar. Iki kirisin altinda kalan
-   * dusman `hit` kumesinde bir kez: atis basina bir vurus.
-   */
-  private collectDebugLaserTwinHits(tower: TowerModel, sweep: DebugLaserTwinSweep, angles: number[], hit: Set<EnemyModel>) {
-    sweep.routes.forEach((route, index) => {
-      this.collectDebugLaserArcHits(tower, route.damageAngle, angles[index], hit);
-      route.damageAngle = angles[index];
-    });
+    }
   }
 
   /** Atisin birlesik vurus listesi: her dusmana bir kez kule hasari. */
@@ -7322,8 +10665,7 @@ export class MatchRoom extends Room<MatchState> {
     if (hit.size === 0) {
       return;
     }
-    // Her zaman asiri yukleme vurusu: kapanis vurusu bitisten sonraki karede
-    // geliyor ve saate baksaydi normal carpanla vururdu.
+    // Her zaman asiri yukleme vurusu (saate bakmadan): tur kirislerinden geliyor.
     const damage = this.getTowerDamage(tower, true);
     for (const enemy of hit) {
       this.damageEnemyFromTower(tower, enemy, damage, 0);
@@ -7376,149 +10718,102 @@ export class MatchRoom extends Room<MatchState> {
     tower.overheatMs = Math.max(tower.overheatMs, DEBUG_LASER_OVERHEAT_MS);
     tower.debugOverdriveUntil = 0;
     tower.debugSweepStartedAt = 0;
-    tower.debugSweepTargetIds = [];
-    tower.debugSweepAngleAt = 0;
+    tower.debugSweepTwin = false;
+    tower.debugSweepDamageTurn = -1;
+    tower.debugSweepDrawnAt = 0;
     tower.debugSweepLastDamageAt = 0;
     tower.debugOverdriveHeatLastAt = 0;
     tower.debugOverdriveHeatSegments = [];
-    tower.debugTwinSweep = undefined;
     this.deleteDebugLaserOverdriveBeams(tower);
   }
-
-  /**
-   * Supurmenin ugrak sirasi: en yakin dusmandan baslayip uzaga dogru.
-   *
-   * Kiris menzil tanimadigi icin liste kulenin menziliyle degil sahadaki
-   * dusmanlarla sinirli. Sira baslangicta bir kez donduruluyor; her karede
-   * yeniden siralamak, dusmanlar birbirini gectikce kirisi ileri geri
-   * sicratirdi.
-   */
-  private getDebugLaserSweepTargetIds(tower: TowerModel) {
-    const remaining = Array.from(this.enemies.values()).filter((enemy) => enemy.hp > 0);
-    const ids: string[] = [];
-    let origin = { x: tower.x, y: tower.y };
-    while (remaining.length) {
-      remaining.sort((a, b) => distanceSq(origin.x, origin.y, a.x, a.y) - distanceSq(origin.x, origin.y, b.x, b.y) || a.id.localeCompare(b.id));
-      const next = remaining.shift()!;
-      ids.push(next.id);
-      origin = next;
-    }
-    return ids;
-  }
-
-  /**
-   * Zincirin su anki acilari.
-   *
-   * Hedefler yururken acilar guncellenir. Olen hedefin son acisi rotada
-   * kalir; boylece yol kisalmaz ve geri donus ayni rotayi izler.
-   */
-  private getDebugLaserSweepAngles(tower: TowerModel) {
-    if (tower.debugSweepRouteAngles) {
-      tower.debugSweepTargetIds.forEach((id, index) => {
-        const enemy = this.enemies.get(id);
-        if (enemy) tower.debugSweepRouteAngles![index] = Math.atan2(enemy.y - tower.y, enemy.x - tower.x);
-      });
-      return tower.debugSweepRouteAngles;
-    }
-    const angles: number[] = [];
-    for (const id of tower.debugSweepTargetIds) {
-      const enemy = this.enemies.get(id);
-      if (!enemy) continue;
-      angles.push(Math.atan2(enemy.y - tower.y, enemy.x - tower.x));
-    }
-    return angles;
-  }
   private updateProjectiles(seconds: number) {
+    const contact = this.projectileContact;
     for (const [id, projectile] of this.projectiles) {
       const previousX = projectile.x;
       const previousY = projectile.y;
+      const shape = projectile.shape ?? this.resolveProjectileShape(projectile);
 
-      if (usesLinearBallistics(projectile.hitType)) {
+      if (usesLinearBallistics(projectile.hitType) || (projectile.piercedEnemyIds.length > 0 && projectile.piercedEnemyIds.length < projectile.pierceLimit)) {
+        // Duz mermi; delip gecen gudumlu mermi de ilk temastan sonra duz gidiyor.
+        const linear = usesLinearBallistics(projectile.hitType);
         projectile.x += projectile.vx * seconds;
         projectile.y += projectile.vy * seconds;
         this.updateProjectileAbartiModifier(projectile, previousX, previousY);
-        const sourceTower = this.towers.get(projectile.towerId);
         const segmentLength = Math.hypot(projectile.x - previousX, projectile.y - previousY);
-        const collisionCandidates = this.getEnemiesNear(
-          (previousX + projectile.x) / 2,
-          (previousY + projectile.y) / 2,
-          segmentLength / 2 + this.scaleWorldDistance(48)
-        );
-        const collision = findFirstLinearCollision(
-          { x: previousX, y: previousY },
-          { x: projectile.x, y: projectile.y },
-          collisionCandidates
-            .filter((enemy) => !sourceTower || this.canTowerTargetEnemy(sourceTower, enemy))
-            .filter((enemy) => !sourceTower || distanceSq(sourceTower.x, sourceTower.y, enemy.x, enemy.y) >= this.getTowerMinimumRange(sourceTower) ** 2)
-            .map((enemy) => ({ id: enemy.id, x: enemy.x, y: enemy.y, radius: getEnemyCollisionRadius(enemy) })),
-          getBallisticCollisionRadius(projectile.hitType),
-          new Set(projectile.piercedEnemyIds)
-        );
-        if (collision) {
-          // Carpisma govdesi yalnizca geometri tasir. Hasar canli dusman
-          // nesnesine uygulanmali; govdenin kendisine yazilan can ve kalkan
-          // degisiklikleri kaybolur.
-          const hitEnemy = this.enemies.get(collision.body.id);
-          projectile.x = previousX + (projectile.x - previousX) * collision.progress;
-          projectile.y = previousY + (projectile.y - previousY) * collision.progress;
-          if (hitEnemy) {
-            this.applyProjectileHit(projectile, hitEnemy);
-          }
-          projectile.piercedEnemyIds.push(collision.body.id);
-          if (projectile.piercedEnemyIds.length >= projectile.pierceLimit) {
+        const ux = segmentLength > 0 ? (projectile.x - previousX) / segmentLength : 1;
+        const uy = segmentLength > 0 ? (projectile.y - previousY) / segmentLength : 0;
+        // Siper dalgasi ve meka kalkani: cizilen uc cizgiyi kesiyorsa carpisma yalnizca siperin onunde aranir.
+        const blockedAt = this.getProjectileBlockCrossing(projectile, shape, previousX, previousY, ux, uy, segmentLength);
+        if (!linear && blockedAt !== undefined) {
+          this.stopProjectileAtAegis(id, projectile, previousX, previousY, ux, uy, blockedAt);
+          continue;
+        }
+        if (!linear && this.isProjectileOutOfBounds(projectile)) {
+          this.removeProjectile(id, projectile);
+          continue;
+        }
+        const travel = blockedAt ?? segmentLength;
+        const hitEnemy = this.findProjectileContact(projectile, shape, previousX, previousY, travel, contact);
+        if (hitEnemy) {
+          // Mermi cizilen govdesinin gorunen govdeye degdigi yerde; temas o kenarda.
+          projectile.x = previousX + contact.ux * contact.along;
+          projectile.y = previousY + contact.uy * contact.along;
+          projectile.flown = (projectile.flown ?? 0) + contact.along;
+          this.applyProjectileHit(projectile, hitEnemy, contact.x, contact.y);
+          projectile.piercedEnemyIds.push(hitEnemy.id);
+          if (!linear || projectile.piercedEnemyIds.length >= projectile.pierceLimit) {
             this.removeProjectile(id, projectile);
           }
           continue;
         }
+        projectile.flown = (projectile.flown ?? 0) + travel;
+        if (blockedAt !== undefined) {
+          this.stopProjectileAtAegis(id, projectile, previousX, previousY, ux, uy, blockedAt);
+          continue;
+        }
         if (this.isProjectileOutOfBounds(projectile)) {
           this.removeProjectile(id, projectile);
         }
-        continue;
-      }
-
-      if (projectile.piercedEnemyIds.length > 0 && projectile.piercedEnemyIds.length < projectile.pierceLimit) {
-        projectile.x += projectile.vx * seconds;
-        projectile.y += projectile.vy * seconds;
-        this.updateProjectileAbartiModifier(projectile, previousX, previousY);
-
-        if (this.isProjectileOutOfBounds(projectile)) {
-          this.removeProjectile(id, projectile);
-          continue;
-        }
-
-        const pierceTarget = this.findPierceLineTarget(projectile, previousX, previousY);
-        if (!pierceTarget) {
-          continue;
-        }
-
-        this.applyProjectileHit(projectile, pierceTarget);
-        this.removeProjectile(id, projectile);
         continue;
       }
 
       const target = this.enemies.get(projectile.targetId);
-      if (!target) {
+      // Hedef yer altina girdi ya da faza gecti: gudumlu mermi bosa sonuyor.
+      if (!target || target.untargetable) {
         this.removeProjectile(id, projectile);
         continue;
       }
 
+      // Gudumlu mermi hedefine (dokunun merkezine) donuyor ve bu tikte o yonde
+      // gidiyor: cizilen govdesi gorunen govdeye degdigi yerde duruyor; merkeze
+      // atlamiyor. Yalnizca kendi hedefi sinaniyor. Yon gercek uzaklikla birim:
+      // eskiden `max(1, uzaklik)` hedefin bir birim yakininda yonu kisaltiyor,
+      // tam merkezinde (0, 0) yapiyordu; yonsuz mermi govdenin icinde takili
+      // kaliyordu. Merkezin tam ustundeyse son ucus yonu (o da yoksa +x).
       const dx = target.x - projectile.x;
       const dy = target.y - projectile.y;
-      const distance = Math.max(1, Math.hypot(dx, dy));
+      const distance = Math.hypot(dx, dy);
       const speed = Math.max(1, Math.hypot(projectile.vx, projectile.vy));
       const travel = speed * seconds;
-      const hitRadius = getEnemyCollisionRadius(target) + 4;
-
-      projectile.vx = (dx / distance) * speed;
-      projectile.vy = (dy / distance) * speed;
-
-      if (distance <= travel + hitRadius) {
-        projectile.x = target.x;
-        projectile.y = target.y;
-      } else {
-        projectile.x += projectile.vx * seconds;
-        projectile.y += projectile.vy * seconds;
+      const headingSpeed = Math.hypot(projectile.vx, projectile.vy);
+      const ux = distance > 0 ? dx / distance : headingSpeed > 0 ? projectile.vx / headingSpeed : 1;
+      const uy = distance > 0 ? dy / distance : headingSpeed > 0 ? projectile.vy / headingSpeed : 0;
+      projectile.vx = ux * speed;
+      projectile.vy = uy * speed;
+      const flown = projectile.flown ?? 0;
+      const reached = getProjectileBodyContact(previousX, previousY, ux, uy, travel, shape, flown, target.body);
+      const advance = reached >= 0 ? reached : travel;
+      const blockedAt = this.getProjectileBlockCrossing(projectile, shape, previousX, previousY, ux, uy, advance);
+      if (blockedAt !== undefined) {
+        projectile.x = previousX + ux * blockedAt;
+        projectile.y = previousY + uy * blockedAt;
+        this.updateProjectileAbartiModifier(projectile, previousX, previousY);
+        this.stopProjectileAtAegis(id, projectile, previousX, previousY, ux, uy, blockedAt);
+        continue;
       }
+      projectile.x = previousX + ux * advance;
+      projectile.y = previousY + uy * advance;
+      projectile.flown = (projectile.flown ?? 0) + advance;
       this.updateProjectileAbartiModifier(projectile, previousX, previousY);
 
       if (this.isProjectileOutOfBounds(projectile)) {
@@ -7526,19 +10821,78 @@ export class MatchRoom extends Room<MatchState> {
         continue;
       }
 
-      if (distance > travel + hitRadius && !didProjectileHitTarget(projectile, target, previousX, previousY)) {
+      if (reached < 0) {
         continue;
       }
 
-      projectile.x = target.x;
-      projectile.y = target.y;
-      this.applyProjectileHit(projectile, target);
+      writeProjectileBodyContactPoint(previousX, previousY, ux, uy, reached, shape, flown, target.body, contact);
+      this.applyProjectileHit(projectile, target, contact.x, contact.y);
       projectile.piercedEnemyIds.push(target.id);
 
       if (projectile.piercedEnemyIds.length >= projectile.pierceLimit) {
         this.removeProjectile(id, projectile);
       }
     }
+  }
+
+  /**
+   * Duz giden merminin bu tikte cizilen govdesiyle ilk degdigi dusman.
+   *
+   * Sekil cizilen govde (`projectile.shape`: cizicinin dis bukey parcalari ve
+   * disk), dusman gorunen
+   * govdesi (yonlu dis bukey cokgen). Cizilen kenar govdeye degdiginde
+   * vurus, oncesinde degil; geriye ancak ucmus oldugu ve cizildigi kadar
+   * (`flown`, `getProjectileReach`). Bulunursa `out`a yon, temastaki ilerleme
+   * (`along`) ve temas noktasi (govdenin kenari) yaziliyor.
+   *
+   * Aday sorgusu seridin cevresinde: yaricap seridin yarisi + en + sahadaki en
+   * uzak govde payi. Tik icinde itilen dusman izgarada yeni hucresinde
+   * (`tryDisplaceEnemy`), sorgunun ekstra paya ihtiyaci yok. Adaylar once
+   * geometriyle eleniyor (`getProjectileBodyContact`: seridin disindaki govde
+   * donusumsuz), hedef kurallari yalnizca degen dusmana soruluyor; ara dizi,
+   * `Set` ve nesne kurulmuyor. Esitlikte (pratikte tikin basinda zaten degen
+   * birden cok govde, ilerleme 0) ucus yonunde en ondeki govde: ucun degdigi.
+   */
+  private findProjectileContact(projectile: ProjectileModel, shape: ProjectileShape, fromX: number, fromY: number, travel: number, out: ProjectileContactScratch) {
+    const speed = Math.sqrt(projectile.vx * projectile.vx + projectile.vy * projectile.vy);
+    const ux = speed > 0 ? projectile.vx / speed : 1;
+    const uy = speed > 0 ? projectile.vy / speed : 0;
+    const flown = projectile.flown ?? 0;
+    // Sekil merkezin `reach` gerisinden en on noktasina (`front`), yanlara `halfWidth`.
+    const near = -getProjectileReach(shape, flown);
+    const far = travel + shape.front;
+    const offset = (near + far) / 2;
+    const reach = (far - near) / 2 + shape.halfWidth + this.enemyBodyReachMax;
+    const sourceTower = this.towers.get(projectile.towerId);
+    // Aktarilan mermi ortagin merkezinden cikti: olu bolge oradan, ortagin alaniyla.
+    const relayOrigin = projectile.relayOrigin;
+    let minimumRangeSq = relayOrigin ? relayOrigin.minimumRange ** 2 : -1;
+    let best: EnemyModel | undefined;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    let bestAlong = Number.NEGATIVE_INFINITY;
+    for (const enemy of this.enemySpatialGrid.queryCircle(fromX + ux * offset, fromY + uy * offset, reach)) {
+      const body = enemy.body;
+      const distance = getProjectileBodyContact(fromX, fromY, ux, uy, travel, shape, flown, body);
+      if (distance < 0 || distance > bestDistance) continue;
+      const along = distance === 0 ? (getBodyCentreX(body) - fromX) * ux + (getBodyCentreY(body) - fromY) * uy : 0;
+      if (distance === bestDistance && along <= bestAlong) continue;
+      // Hedeflenemeyen (yer alti, faz), izgarada kalmis olu kayit ve delinmis dusman aday degil.
+      if (this.enemies.get(enemy.id) !== enemy || enemy.untargetable || projectile.piercedEnemyIds.includes(enemy.id)) continue;
+      if (sourceTower) {
+        if (!this.canTowerTargetEnemy(sourceTower, enemy)) continue;
+        if (minimumRangeSq < 0) minimumRangeSq = this.getTowerMinimumRange(sourceTower) ** 2;
+        if (distanceSq(relayOrigin?.x ?? sourceTower.x, relayOrigin?.y ?? sourceTower.y, body.x, body.y) < minimumRangeSq) continue;
+      }
+      best = enemy;
+      bestDistance = distance;
+      bestAlong = along;
+    }
+    if (!best) return undefined;
+    out.ux = ux;
+    out.uy = uy;
+    out.along = bestDistance;
+    writeProjectileBodyContactPoint(fromX, fromY, ux, uy, bestDistance, shape, flown, best.body, out);
+    return best;
   }
 
   private isProjectileOutOfBounds(projectile: ProjectileModel) {
@@ -7549,21 +10903,6 @@ export class MatchRoom extends Room<MatchState> {
       projectile.y < bounds.top - 30 ||
       projectile.y > bounds.bottom + 30
     );
-  }
-
-  private findPierceLineTarget(projectile: ProjectileModel, previousX: number, previousY: number) {
-    return this.selectEnemiesForAttackShape({
-      shape: "line",
-      x: previousX,
-      y: previousY,
-      aimX: projectile.x,
-      aimY: projectile.y,
-      length: Math.hypot(projectile.x - previousX, projectile.y - previousY),
-      width: 4,
-      pierceCount: 1,
-      canHitAir: true,
-      alreadyHitIds: projectile.piercedEnemyIds
-    }, Array.from(this.enemies.values()))[0];
   }
 
   private updateProjectileAbartiModifier(projectile: ProjectileModel, previousX: number, previousY: number) {
@@ -7584,12 +10923,32 @@ export class MatchRoom extends Room<MatchState> {
     projectile.armorBreakAmount = Math.max(projectile.armorBreakAmount, getAbartiArmorBreak(abartiLevel));
   }
 
-  private applyProjectileHit(projectile: ProjectileModel, target: EnemyModel) {
+  /**
+   * Temas: `contactX/Y` cizilen kenarin gorunen govdeye degdigi nokta (yoksa
+   * merminin konumu). Carpma cizimi ve alan hasarinin merkezi orada: halka
+   * oyuncunun gordugu vurusun yerinde.
+   */
+  private applyProjectileHit(projectile: ProjectileModel, target: EnemyModel, contactX = projectile.x, contactY = projectile.y) {
+    // Aktarilan mermi: mesafeye bakan paylar atisin ciktigi yerden (`getActiveRelayOrigin`).
+    if (!projectile.relayOrigin) {
+      this.applyProjectileHitNow(projectile, target, contactX, contactY);
+      return;
+    }
+    const previous = this.activeRelayShot;
+    this.activeRelayShot = { ...projectile.relayOrigin, towerId: projectile.towerId };
+    try {
+      this.applyProjectileHitNow(projectile, target, contactX, contactY);
+    } finally {
+      this.activeRelayShot = previous;
+    }
+  }
+
+  private applyProjectileHitNow(projectile: ProjectileModel, target: EnemyModel, contactX: number, contactY: number) {
     this.broadcast("projectile:contact", {
       id: projectile.id,
       definitionId: projectile.definitionId,
-      x: roundNetworkNumber(projectile.x),
-      y: roundNetworkNumber(projectile.y),
+      x: roundNetworkNumber(contactX),
+      y: roundNetworkNumber(contactY),
       angle: Math.atan2(projectile.vy, projectile.vx),
       tier: this.getProjectileTier(projectile),
       // Alan hasarinin gercek yaricapi: istemci patlamayi o boyda ciziyor
@@ -7601,23 +10960,27 @@ export class MatchRoom extends Room<MatchState> {
     const projectileOwnerId = projectileTower?.ownerId ?? "";
     const projectileTowerLevel = projectileTower?.level ?? 1;
     if (projectile.armorBreakAmount > 0) {
-      this.applyArmorBreak(target, projectile.armorBreakAmount, projectileTower);
+      this.applyArmorBreak(target, projectile.armorBreakAmount);
     }
     if (projectile.aoeRadius > 0) {
+      // Alan temas noktasinda: istemci halkayi orada, gercek yaricapta ciziyor
+      // (eskiden halka mermide, alan hedefin merkezindeydi). Govdesi halkaya
+      // degen her dusman vuruluyor (sahibin karari); dogrudan degilen her zaman.
       const areaTargets = this.selectEnemiesForAttackShape({
         shape: "circle",
-        x: projectile.x,
-        y: projectile.y,
-        aimX: target.x,
-        aimY: target.y,
+        x: contactX,
+        y: contactY,
+        aimX: contactX,
+        aimY: contactY,
         radius: projectile.aoeRadius,
         canHitAir: true
-      }, Array.from(this.enemies.values()), false);
+      }, Array.from(this.enemies.values()));
+      if (!areaTargets.includes(target)) areaTargets.push(target);
       for (const enemy of areaTargets) {
         this.perfCounters.aoeChecks += 1;
         const killed = this.damageEnemy(enemy, this.getProjectileDamage(projectile, 0.82), projectile.slowMs, projectile.definitionId, projectileOwnerId, projectile.damageType, projectile.maxHealthDamageRatio, projectileTowerLevel, projectile.towerId, projectile.hitType, projectile.luck);
         if (projectile.definitionId === "archer-6-whisper" && !killed && projectileTower) {
-          this.applyMelisDoubt(projectileTower, enemy, Date.now());
+          this.applyMelisDoubt(projectileTower, enemy, this.runtime.now());
         }
         this.applyKinProjectileSlow(projectile, enemy);
       }
@@ -7628,15 +10991,13 @@ export class MatchRoom extends Room<MatchState> {
     this.applyPostHitEffects(projectile, target);
   }
 
-  private applyArmorBreak(enemy: EnemyModel, amount: number, sourceTower?: TowerModel) {
+  private applyArmorBreak(enemy: EnemyModel, amount: number) {
     if (amount <= 0) {
       return;
     }
 
-    // Sunucu'nun Ezici bilgisi kulenin zirh kirmasini buyutuyor; vermiyor.
-    if (enemy.type === "brute") amount *= 1 + this.getTowerServerKnowledgeBonus(sourceTower, "brute");
     enemy.armor = Math.max(-100, enemy.armor - amount);
-    enemy.armorBrokenUntil = Math.max(enemy.armorBrokenUntil, Date.now() + scaleGameDuration(ARMOR_BREAK_MARKER_MS));
+    enemy.armorBrokenUntil = Math.max(enemy.armorBrokenUntil, this.runtime.now() + scaleGameDuration(ARMOR_BREAK_MARKER_MS));
   }
 
   private applyKinProjectileSlow(projectile: ProjectileModel, target: EnemyModel) {
@@ -7687,16 +11048,15 @@ export class MatchRoom extends Room<MatchState> {
       drone.ttlMs -= deltaTime;
 
       if (drone.mode === "attack") {
-        let target = drone.targetId ? this.enemies.get(drone.targetId) : undefined;
+        const target = this.findDroneEnemy(drone.x, drone.y, drone);
         if (!target) {
-          target = this.findNearestEnemy(drone.x, drone.y);
-          drone.targetId = target?.id;
-          if (!target) {
-            this.drones.delete(id);
-            continue;
-          }
+          drone.targetId = undefined;
+          // Yalnizca hedeflenemeyen dusman kaldiysa drone bekliyor (omru akiyor).
+          if (this.enemies.size === 0 || drone.ttlMs <= 0) this.drones.delete(id);
+          continue;
         }
 
+        drone.targetId = target.id;
         const dx = target.x - drone.x;
         const dy = target.y - drone.y;
         const length = Math.max(1, Math.hypot(dx, dy));
@@ -7706,13 +11066,15 @@ export class MatchRoom extends Room<MatchState> {
         drone.x += drone.vx * seconds;
         drone.y += drone.vy * seconds;
 
-        const hitRadius = this.scaleWorldDistance(18);
-        if (distanceSq(drone.x, drone.y, target.x, target.y) <= hitRadius * hitRadius) {
+        // Dron hedefine bakan bir govde: cizilen govdesi (2/3 boyda doku) gorunen
+        // govdeye degdiginde vuruyor (dronun diski govdeye degiyor); eskiden her
+        // dusmana merkezden 18 birimdi.
+        if (isPointInBody(target.body, drone.x, drone.y, getAttackDroneBodyRadius(getMapGridSize(this.activeMap)))) {
           const report = this.findDroneUltimateReport(id);
           if (report) {
-            this.strikeForUltimate(report, target, drone.damage, 0, "warrior-ultimate-drone", drone.ownerId);
+            this.strikeForUltimate(report, target, drone.damage, 0, ATAKAN_ULTIMATE_DRONE_SOURCE_ID, drone.ownerId);
           } else {
-            this.damageEnemy(target, drone.damage, 0, "warrior-ultimate-drone", drone.ownerId);
+            this.damageEnemy(target, drone.damage, 0, ATAKAN_ULTIMATE_DRONE_SOURCE_ID, drone.ownerId);
           }
           this.drones.delete(id);
         }
@@ -7722,8 +11084,10 @@ export class MatchRoom extends Room<MatchState> {
         continue;
       }
 
-      const dx = nexusX - drone.x;
-      const dy = nexusY - drone.y;
+      // Tamir dronu sahibinin ussune donuyor (us duzeni); eski kuralda nexusa.
+      const home = this.isBaseMode() ? this.getHomePoint(drone.ownerId) : { x: nexusX, y: nexusY };
+      const dx = home.x - drone.x;
+      const dy = home.y - drone.y;
       const length = Math.max(1, Math.hypot(dx, dy));
       const speed = this.scaleWorldSpeed(ATAKAN_DRONE_REPAIR_SPEED);
       drone.vx = (dx / length) * speed;
@@ -7732,13 +11096,14 @@ export class MatchRoom extends Room<MatchState> {
       drone.y += drone.vy * seconds;
 
       const repairRadius = this.scaleWorldDistance(18);
-      if (distanceSq(drone.x, drone.y, nexusX, nexusY) <= repairRadius * repairRadius) {
-        const healthBefore = this.teamHealth;
-        this.teamHealth = Math.min(MAX_TEAM_HEALTH, this.teamHealth + drone.repairAmount);
+      if (distanceSq(drone.x, drone.y, home.x, home.y) <= repairRadius * repairRadius) {
+        const pool = this.getHealthPoolFor(drone.ownerId);
+        const healthBefore = pool?.hp ?? 0;
+        if (pool) pool.hp = Math.min(pool.maxHp, pool.hp + drone.repairAmount);
         // Karneye usse gercekten donen can: tavanda kirpilan kisim yazilmiyor.
         const report = this.findDroneUltimateReport(id);
         if (report) {
-          report.heal = (report.heal ?? 0) + (this.teamHealth - healthBefore);
+          report.heal = (report.heal ?? 0) + ((pool?.hp ?? 0) - healthBefore);
         }
         this.drones.delete(id);
       }
@@ -7746,20 +11111,32 @@ export class MatchRoom extends Room<MatchState> {
         this.drones.delete(id);
       }
     }
+    // Sirasi gelen ulti drone'lari donguden sonra cikiyor: bu tick'in
+    // karesinde cikis noktasinda (bedenin icinde) gorunuyor, ilk adimini
+    // atistaki drone gibi bir sonraki tick'te atiyor.
+    if (this.pendingAtakanDrones.length > 0) this.launchPendingAtakanDrones(deltaTime);
   }
 
   private updateEnemies(seconds: number) {
     const deepFreezeTowers = this.collectDeepFreezeTowers();
+    // Metal Kalkan: suresi dolan kalkiyor ve gezinme tazeleniyor. Kalkan
+    // yokken (macin neredeyse tamami) tek bir uzunluk karsilastirmasi.
+    if (this.metalShields.length > 0) this.updateMetalShields(this.runtime.now());
     // Yapi degistiyse ana kapiyi bir kez yeniden olc: yonlendirme artik alani
-    // sormadigi icin bunu tetikleyecek baska bir yer kalmadi.
-    if (this.mainGateDirty) {
+    // sormadigi icin bunu tetikleyecek baska bir yer kalmadi. Kalkan dururken
+    // olcum bekliyor: 3 saniyelik engel surunun kapisi sayilmaz.
+    if (this.mainGateDirty && this.metalShields.length === 0) {
       this.announceFlowShift();
     }
-    const now = Date.now();
+    const now = this.runtime.now();
     // Karsi atak dusman degil ama dusman tikinde ilerliyor; dalga bitse de
     // haritayi gecene kadar suruyor (mac bitince `finishMatch` kaldiriyor).
-    if (this.counterSurge && !this.matchResult) this.updateCounterSurge(now);
+    if (this.counterSurges.length > 0 && !this.matchResult) this.updateCounterSurge(now);
+    // Meka kalkanlari: inen kalkan atis kesmeye basliyor, suresi dolan kalkiyor.
+    if (this.mekaShields.length > 0) this.updateMekaShields(now);
     for (const [id, enemy] of this.enemies) {
+      // Hiz her tik yeniden yaziliyor; yurumeyen dal sifir birakiyor.
+      if (enemy.moveVx || enemy.moveVy) enemy.moveVx = enemy.moveVy = 0;
       if (!this.updateEnemyEngineStatusOutcomes(enemy, now)) {
         continue;
       }
@@ -7780,6 +11157,12 @@ export class MatchRoom extends Room<MatchState> {
 
       if (enemy.dominatedUntil > now) {
         this.applyDominatedEnemyAura(enemy, seconds);
+        continue;
+      }
+
+      // Irk ozelligi: yer altindaki kazici burada yuruyor; yavaslatma, yapi
+      // vurusu ve gezinme ona islemiyor.
+      if (enemy.raceTrait && this.updateEnemyRaceTrait(enemy, enemy.raceTrait, now)) {
         continue;
       }
 
@@ -7810,7 +11193,6 @@ export class MatchRoom extends Room<MatchState> {
       }
 
       const isFeared = enemy.fearUntil > now;
-      const slowStatusMultiplier = this.getEnemySlowSpeedMultiplier(enemy, now);
       const isHesitating = enemy.melisDoubtHesitateUntil > now;
       const zeynepSlowMultiplier = this.zeynepSlowUntil > now ? this.zeynepSlowMultiplier : 1;
       const doubtSlowMultiplier = enemy.melisDoubtUntil > now ? Math.max(0.1, 1 - Math.min(3, enemy.melisDoubtStacks) * MELIS_DOUBT_SLOW_PER_STACK) : 1;
@@ -7828,24 +11210,40 @@ export class MatchRoom extends Room<MatchState> {
       if (whisperBlocker) {
         this.damageMelisWhisperTurnedBlocker(whisperBlocker, enemy.maxHp * 0.18 * seconds);
       }
-      const statusSpeedMultiplier = getTowerStatusOutcomes(enemy.statusEffects, now).speedMultiplier;
+      const frozen = getTowerStatusOutcomes(enemy.statusEffects, now).frozen;
       const enemyCell = worldToGrid(enemy.x, enemy.y, this.activeMap);
+      // Tepe ve cukur (yasak bolge): kara dusmani yavas geciyor. Oyuncunun
+      // yavaslatmasi degil; yavaslatma istatistigine ve Derin Dondurma'ya girmiyor.
+      const terrainMultiplier = this.getTerrainSpeedMultiplier(enemy.movementKind, enemyCell.col, enemyCell.row);
       const tarMultiplier = this.tarredCells.has(`${enemyCell.col}:${enemyCell.row}`) ? 0.75 : 1;
       const debrisMultiplier = (this.debrisCells.get(`${enemyCell.col}:${enemyCell.row}`) ?? 0) > now ? 0.6 : 1;
       const crystalTrapMultiplier = this.getCrystalTrapMultiplier(enemy, now);
       const repairBreachMultiplier = this.getRepairBreachMultiplier(enemy, now);
-      const movementSlowMultiplier = Math.min(slowStatusMultiplier, statusSpeedMultiplier, enemy.auraSlowMultiplier, zeynepSlowMultiplier, doubtSlowMultiplier, tarMultiplier, debrisMultiplier, crystalTrapMultiplier, repairBreachMultiplier) * coolantSlowMultiplier;
+      // Yavaslatmalar etki basina toplaniyor: ayni etki (ayni kule tanimi,
+      // ayni kart, ayni esya) kendisiyle yiginlanmiyor, en guclusu sayiliyor;
+      // farkli etkiler carpimla birlesiyor ve sonuc %90 yavaslatmada
+      // kirpiliyor (`combineSlowKinds`). Sogutma da artik oteki etkilerle
+      // ayni kurala tabi -- eskiden yalniz o carpiliyordu, otekiler `min`
+      // icinde en guclusune birakiyordu. Donma yavaslatma degil, tam kesme.
+      const slowKinds = this.slowKindScratch;
+      slowKinds.clear();
+      this.collectEnemyFloorSlowKinds(enemy, now, slowKinds);
+      if (enemy.statusEffects.chill) {
+        for (const [kind, magnitude] of getActiveStatusKindMagnitudes(enemy.statusEffects.chill, now)) noteSlowKind(slowKinds, kind, 1 - magnitude);
+      }
+      this.collectEnemyAuraSlowKinds(enemy, slowKinds);
+      noteSlowKind(slowKinds, ZEYNEP_COMMAND_SLOW_KIND, zeynepSlowMultiplier);
+      noteSlowKind(slowKinds, MELIS_DOUBT_SLOW_KIND, doubtSlowMultiplier);
+      noteSlowKind(slowKinds, TAR_SLOW_KIND, tarMultiplier);
+      noteSlowKind(slowKinds, DEBRIS_SLOW_KIND, debrisMultiplier);
+      noteSlowKind(slowKinds, CRYSTAL_TRAP_SLOW_KIND, crystalTrapMultiplier);
+      noteSlowKind(slowKinds, REPAIR_BREACH_SLOW_KIND, repairBreachMultiplier);
+      noteSlowKind(slowKinds, COOLANT_SLOW_KIND, coolantSlowMultiplier);
+      const movementSlowMultiplier = frozen ? 0 : combineSlowKinds(slowKinds.values());
       // Soguk Av Kaydi okuyor: tikin yavaslatma carpani (hizlanma ve durdurma haric).
       enemy.movementSlowMultiplier = movementSlowMultiplier;
       const speedMultiplier = isHesitating || undeadBlocker || whisperBlocker
         ? 0
-        // Sogutma yavaslatmasi `min` icinde degil, sonucun **carpani**.
-        //
-        // Oyunun oteki yavaslatmalari birbiriyle yarisir ve en gucluse
-        // birakir; sogutma ise kartin kendi metninde yazdigi gibi
-        // ustlerine biner. Icerde olsaydi %9'luk bir yavaslatma, %52'lik
-        // bir yavaslatmanin yaninda hicbir sey yapmazdi -- olcup gorduk:
-        // 0,48 varken 0,91 hic gorunmuyordu.
         : movementSlowMultiplier * doubtHasteMultiplier;
       // Derin Dondurma burada bakiyor: karar dusmanin **su anki** hizina
       // gore veriliyor, yavaslatmayi kimin verdigine gore degil. Kartin
@@ -7863,16 +11261,25 @@ export class MatchRoom extends Room<MatchState> {
       enemy.towerAttackCooldownMs = Math.max(0, enemy.towerAttackCooldownMs - seconds * 1000);
       // Avci ve yiyici kendi yol alanindan; hedef kalmadiysa normal yola dusuyor.
       const special = enemy.special;
+      if (special?.kind === "harvester") {
+        this.updateHarvester(enemy, seconds, isFeared ? 0 : speedMultiplier * terrainMultiplier);
+        continue;
+      }
       const specialRoute = special && special.kind !== "heater" ? this.findSpecialEnemyRoute(enemy, special.kind) : undefined;
       const route = specialRoute ?? this.findEnemyRoute(enemy);
-      if (route.reachedBottom) {
+      if (route.reachedGoal) {
         if (this.melisGothicNightmareUntil > now) {
-          enemy.y = Math.min(enemy.y, TOWER_BUILD_BOTTOM - 1);
+          // Kabus: sizinti yok, dusman hedefinin esiginde tutuluyor.
+          if (route.reachedBase) this.holdEnemyOutsideBase(enemy, route.reachedBase);
+          else enemy.y = Math.min(enemy.y, TOWER_BUILD_BOTTOM - 1);
+          this.syncEnemyBody(enemy);
           if (enemy.special?.drainId) this.stopEnergyDrain(enemy.special);
         } else {
           this.runEnemyEscapeTriggers(enemy, now);
           this.enemies.delete(id);
-          const healthBefore = this.teamHealth;
+          // Can hedefin: us duzeninde girdigi ussun, eski kuralda takimin.
+          const pool: HealthPool = route.reachedBase ?? this.teamPool;
+          const healthBefore = pool.hp;
           // Sampiyon yerine gectigi dogumlar kadar birim: her birim kendi
           // kalkan sarjini yiyor ya da kendi payini vuruyor. Tek birim gibi
           // davransaydi bir kalkan sarji bes dusmanlik sizintiyi yutardi.
@@ -7884,12 +11291,13 @@ export class MatchRoom extends Room<MatchState> {
           // kaybettiyse sizinti kalkanda kalmadi.
           let absorbedParts = 0;
           for (const part of leakParts) {
-            const shieldOwner = Array.from(this.state.players.values()).find((player) => player.nexusShieldCharges > 0);
+            const shieldOwner = this.findLeakShieldOwner(route.reachedBase?.ownerId);
             if (shieldOwner) {
               shieldOwner.nexusShieldCharges -= 1;
               absorbedParts += 1;
             } else {
-              this.teamHealth = Math.max(0, this.teamHealth - part);
+              // Ogreticide nexus olmuyor: sizinti can aliyor ama tabanin altina inmiyor.
+              pool.hp = Math.max(this.tutorialMode ? TUTORIAL_NEXUS_FLOOR : 0, pool.hp - part);
             }
           }
           // Kalkanin tuttugu dusman da sizinti: temiz dalga ve yildiz candan
@@ -7899,10 +11307,12 @@ export class MatchRoom extends Room<MatchState> {
           this.runLedger.recordLeak({
             air: enemy.movementKind === "air",
             absorbed: absorbedParts === leakParts.length,
-            hpLost: healthBefore - this.teamHealth
+            hpLost: healthBefore - pool.hp
           });
-          if (this.teamHealth === 0) {
-            this.finishMatch("defeat");
+          if (pool.hp === 0 && !this.tutorialMode) {
+            // Us duzeninde yalnizca o us dusuyor; butun usler dusunce yenilgi (`destroyBase`).
+            if (route.reachedBase) this.destroyBase(route.reachedBase);
+            else this.finishMatch("defeat");
           }
         }
         continue;
@@ -7918,10 +11328,38 @@ export class MatchRoom extends Room<MatchState> {
         const dx = point.x - enemy.x;
         const dy = point.y - enemy.y;
         const distance = Math.max(0.001, Math.hypot(dx, dy));
-        const movement = Math.min(distance, enemy.speed * speedMultiplier * seconds);
-        enemy.x += dx / distance * movement;
-        enemy.y += dy / distance * movement;
-        enemy.pathDistance += movement;
+        const movement = Math.min(distance, enemy.speed * speedMultiplier * terrainMultiplier * seconds);
+        // Surekli uzayda son kapi: adim bir Metal Kalkan'i kesiyorsa atilmaz.
+        // Yonlendirme zaten kalkani dolasiyor; burasi hucre kararinin
+        // goremedigi egik gecisleri (kose kesme, cikis satiri) tutuyor.
+        if (this.metalShields.length > 0 && enemy.movementKind !== "air"
+          && this.isShieldBlockingSegment(enemy.x, enemy.y, enemy.x + dx / distance * movement, enemy.y + dy / distance * movement)) {
+          enemy.shieldTouched = true;
+        } else {
+          enemy.x += dx / distance * movement;
+          enemy.y += dy / distance * movement;
+          // Govde yeni yerinde: bu tikin yuruyusten sonraki vuruslari (olum
+          // patlamalari, efsanevi etkiler, ultiler) onu cizildigi yerde bulsun.
+          this.syncEnemyBody(enemy);
+          enemy.pathDistance += movement;
+          if (seconds > 0) {
+            enemy.moveVx = dx / distance * movement / seconds;
+            enemy.moveVy = dy / distance * movement / seconds;
+          }
+        }
+      }
+
+      // Takilma bekcisi: yalnizca kor gezinen kara dusmani (ozel dusmanin
+      // kendi yol alani var, ucan zaten takilmiyor). Mesru bekleyis sureyi
+      // durdurur: donma/sersemleme (hiz 0), korku, yapiya saldiri, Metal
+      // Kalkan, hedeflenemezlik (faz kaymasi).
+      if (!specialRoute && enemy.movementKind !== "air") {
+        // Kutle cekim capasinin cektigi dusman da mesru bekliyor: ileri yuruyup
+        // geri cekildigi icin yerinde sayiyor gorunur.
+        const held = speedMultiplier <= 0 || isFeared || Boolean(route.targetTower)
+          || (this.metalShields.length > 0 && Boolean(enemy.shieldTouched)) || Boolean(enemy.untargetable)
+          || (enemy.legendary?.pulledUntil ?? 0) > now;
+        this.watchEnemyStall(enemy, seconds, held);
       }
 
       if (bomberContact && Math.hypot(bomberContact.x - enemy.x, bomberContact.y - enemy.y) <= getMapGridSize(this.activeMap) * 1.1) {
@@ -7942,6 +11380,63 @@ export class MatchRoom extends Room<MatchState> {
           this.strikeStructure(enemy, target);
         }
       }
+    }
+  }
+
+  /** Resource raids share cached navigation fields and still respect walls and control effects. */
+  private updateHarvester(enemy: EnemyModel, seconds: number, speedMultiplier: number) {
+    const harvest = enemy.special?.harvest;
+    if (!harvest) return;
+    const nodes = this.getMaterialNodes();
+    let node = nodes.find((entry) => entry.id === harvest.nodeId && entry.remaining > 0);
+    if (!harvest.returning && !node) {
+      node = nodes.filter((entry) => entry.remaining > 0)
+        .sort((a, b) => distanceSq(enemy.x, enemy.y, a.x, a.y) - distanceSq(enemy.x, enemy.y, b.x, b.y))[0];
+      harvest.nodeId = node?.id;
+      if (!node) harvest.returning = true;
+    }
+    const goal = harvest.returning ? harvest.home : node!;
+    const cell = worldToGrid(goal.x, goal.y, this.activeMap);
+    const key = `harvest:${cell.col}:${cell.row}`;
+    let field = this.specialRouteFields.get(key);
+    if (!field) {
+      field = this.buildSpecialRouteField("hunter", [cell]);
+      if (field) this.specialRouteFields.set(key, field);
+    }
+    if (!field || speedMultiplier <= 0) return;
+    const standing = this.getTowerAtCell(cell.col, cell.row);
+    const close = Math.hypot(enemy.x - goal.x, enemy.y - goal.y) <= getMapGridSize(this.activeMap) * 0.15;
+    if (close && (!standing || standing.hp <= 0)) {
+      if (harvest.returning) {
+        // Side escapes steal cargo, but do not damage the nexus or grant kill rewards.
+        this.enemies.delete(enemy.id);
+        return;
+      }
+      const amount = this.extractNodeResource(node!.id, Math.min(HARVESTER_QUOTA - harvest.total, HARVESTER_GATHER_PER_SECOND * seconds));
+      harvest.cargo[node!.id] = (harvest.cargo[node!.id] ?? 0) + amount;
+      harvest.total += amount;
+      if (harvest.total >= HARVESTER_QUOTA - 0.001) harvest.returning = true;
+      return;
+    }
+    const route = this.findSpecialEnemyRoute(enemy, "hunter", field);
+    if (route?.targetTower && route.cells.length <= 1) {
+      if (enemy.towerAttackCooldownMs <= 0) this.strikeStructure(enemy, route.targetTower);
+      return;
+    }
+    const next = route?.cells[1];
+    const point = next ? gridToWorld(next.col, next.row, this.activeMap) : goal;
+    const dx = point.x - enemy.x, dy = point.y - enemy.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance > 0) {
+      const step = Math.min(distance, enemy.speed * speedMultiplier * seconds);
+      // Metal Kalkan toplayicilari da durdurur (yer dusmani).
+      if (this.metalShields.length > 0 && enemy.movementKind !== "air"
+        && this.isShieldBlockingSegment(enemy.x, enemy.y, enemy.x + dx / distance * step, enemy.y + dy / distance * step)) {
+        enemy.shieldTouched = true;
+        return;
+      }
+      enemy.x += dx / distance * step; enemy.y += dy / distance * step; enemy.pathDistance += step;
+      this.syncEnemyBody(enemy);
     }
   }
 
@@ -8027,7 +11522,7 @@ export class MatchRoom extends Room<MatchState> {
    * yoldan. Kirilacak duvar o yolun uzerindeki ilk engel, yani en yakin
    * hedefe giden yolun duvari. Harita en fazla 24x36: kurulum mikro saniye.
    */
-  private buildSpecialRouteField(kind: "hunter" | "eater" | "bomber"): SpecialRouteField | undefined {
+  private buildSpecialRouteField(kind: "hunter" | "eater" | "bomber", goals?: Array<{ col: number; row: number }>): SpecialRouteField | undefined {
     const cols = this.activeMap.cols;
     const rows = this.activeMap.rows;
     const size = cols * rows;
@@ -8038,7 +11533,7 @@ export class MatchRoom extends Room<MatchState> {
     const heap = new SpecialRouteHeap();
     for (const tower of this.towers.values()) {
       if (tower.hp <= 0 || tower.definition.engine?.placement?.requiresEdge) continue;
-      const isTarget = this.isSpecialRouteTarget(kind, tower);
+      const isTarget = !goals && this.isSpecialRouteTarget(kind, tower);
       for (const cell of this.getTowerFootprintCells(tower.x, tower.y, tower.definition.id, tower.orientation)) {
         if (cell.col < 0 || cell.col >= cols || cell.row < 0 || cell.row >= rows) continue;
         const index = cell.row * cols + cell.col;
@@ -8050,12 +11545,19 @@ export class MatchRoom extends Room<MatchState> {
         }
       }
     }
+    for (const cell of goals ?? []) {
+      if (!isInsideMap(this.activeMap, cell.col, cell.row)) continue;
+      const index = cell.row * cols + cell.col;
+      target[index] = 1; cost[index] = 0; heap.push(index, 0);
+    }
     if (heap.size === 0) return undefined;
 
     // Kenar yapilari dizi halinden: `getEdgeStructure` her komsuda dizgi
     // anahtar kuruyordu (24x36 haritada kurulum basina binlerce).
     const edges = this.getEdgeStructureGrid();
     const stride = edges.stride;
+    const shielded = this.metalShields.length > 0;
+    const nodeCells: ReadonlySet<number> = this.resourceNodesSolid ? this.getResourceNodeCellIndexes() : new Set<number>();
     while (heap.size > 0) {
       const current = heap.pop();
       const base = cost[current];
@@ -8075,6 +11577,13 @@ export class MatchRoom extends Room<MatchState> {
         if (neighborCol < 0 || neighborCol >= cols || neighborRow < 0 || neighborRow >= rows) continue;
         const neighbor = neighborRow * cols + neighborCol;
         if (target[neighbor]) continue;
+        // Kaynak dugumu duvar gibi: icinden gecilmiyor. Adim degeri yaziliyor
+        // ama dugumden yayilim yok -- ustunde kalmis bir birim (dugumun
+        // karesinde dogan, itilen) disari cikabiliyor, baskasi oradan gecemiyor.
+        const solidNode = nodeCells.has(neighbor);
+        // Metal Kalkan'in kestigi gecis yok hukmunde: kirilamaz, bedeli yok,
+        // alan onu hicbir zaman "kirilacak engel" olarak secemez.
+        if (shielded && this.isShieldBetweenCells(neighborCol, neighborRow, col, row)) continue;
         // `getEdgeStructure` ile ayni kural: yatay komsuda dikey kenar
         // (buyuk sutun), dikey komsuda yatay kenar (buyuk satir).
         const edge = neighborRow === row
@@ -8084,7 +11593,7 @@ export class MatchRoom extends Room<MatchState> {
         if (total < cost[neighbor]) {
           cost[neighbor] = total;
           next[neighbor] = current;
-          heap.push(neighbor, total);
+          if (!solidNode) heap.push(neighbor, total);
         }
       }
     }
@@ -8096,8 +11605,8 @@ export class MatchRoom extends Room<MatchState> {
    * hedefe varmak (avci vurur, yiyici emer). Alan hucre basina bir sonraki
    * adimi tutuyor; burada yalnizca canli kontrol var, arama yok.
    */
-  private findSpecialEnemyRoute(enemy: EnemyModel, kind: "hunter" | "eater" | "bomber"): SpecialEnemyRoute | undefined {
-    const field = this.getSpecialRouteField(kind);
+  private findSpecialEnemyRoute(enemy: EnemyModel, kind: "hunter" | "eater" | "bomber", override?: SpecialRouteField): SpecialEnemyRoute | undefined {
+    const field = override ?? this.getSpecialRouteField(kind);
     if (!field) return undefined;
     const start = worldToGrid(enemy.x, enemy.y, this.activeMap);
     if (!isInsideMap(this.activeMap, start.col, start.row)) return undefined;
@@ -8106,24 +11615,35 @@ export class MatchRoom extends Room<MatchState> {
     if (standing && standing.hp > 0) {
       // Yapinin ustunde duruyor (ustune kuruldu): hedefse ona, degilse kirarak.
       return (kind === "eater" || kind === "bomber") && field.target[index]
-        ? { cells: [start], reachedBottom: false, targetTower: undefined, exitPoint: undefined, drainTower: standing }
-        : { cells: [start], reachedBottom: false, targetTower: standing, exitPoint: undefined };
+        ? { cells: [start], reachedGoal: false, targetTower: undefined, exitPoint: undefined, drainTower: standing }
+        : { cells: [start], reachedGoal: false, targetTower: standing, exitPoint: undefined };
     }
     const nextIndex = field.next[index];
     if (!Number.isFinite(field.cost[index]) || nextIndex < 0) return undefined;
     const nextCell = { col: nextIndex % field.cols, row: Math.floor(nextIndex / field.cols) };
     const edge = this.getEdgeStructure(start, nextCell);
     if (edge && edge.hp > 0) {
-      return { cells: [start], reachedBottom: false, targetTower: edge, exitPoint: undefined };
+      return { cells: [start], reachedGoal: false, targetTower: edge, exitPoint: undefined };
     }
     const occupant = this.getTowerAtCell(nextCell.col, nextCell.row);
     if (occupant && occupant.hp > 0) {
       if ((kind === "eater" || kind === "bomber") && field.target[nextIndex]) {
-        return { cells: [start], reachedBottom: false, targetTower: undefined, exitPoint: undefined, drainTower: occupant };
+        return { cells: [start], reachedGoal: false, targetTower: undefined, exitPoint: undefined, drainTower: occupant };
       }
-      return { cells: [start], reachedBottom: false, targetTower: occupant, exitPoint: undefined };
+      return { cells: [start], reachedGoal: false, targetTower: occupant, exitPoint: undefined };
     }
-    return { cells: [start, nextCell], reachedBottom: false, targetTower: undefined, exitPoint: undefined };
+    // Alan hucre merkezinden merkeze kuruluyor; dusman ise hucrenin
+    // herhangi bir yerinde. Duz yolu bir Metal Kalkan'i kesiyorsa once kendi
+    // hucresinin merkezine donuyor (oradan sonraki adim acik); merkeze de
+    // gidemiyorsa hareket kapisi onu kalkan kalkana kadar tutuyor.
+    if (this.metalShields.length > 0 && enemy.movementKind !== "air") {
+      const target = gridToWorld(nextCell.col, nextCell.row, this.activeMap);
+      if (this.isShieldBlockingSegment(enemy.x, enemy.y, target.x, target.y)) {
+        enemy.shieldTouched = true;
+        return { cells: [start, start], reachedGoal: false, targetTower: undefined, exitPoint: undefined };
+      }
+    }
+    return { cells: [start, nextCell], reachedGoal: false, targetTower: undefined, exitPoint: undefined };
   }
 
   /**
@@ -8159,7 +11679,7 @@ export class MatchRoom extends Room<MatchState> {
 
   /** Yapiyi yikar; yikimin yan etkileri (`damageTower`) aynen isliyor. */
   private destroyStructure(tower: TowerModel) {
-    this.damageTower(tower, 1e12, { pierceArmor: true });
+    this.damageTower(tower, 1e12, { pierceArmor: true, destroy: true });
   }
 
   /**
@@ -8203,46 +11723,105 @@ export class MatchRoom extends Room<MatchState> {
     if (tower.temperature >= this.getTowerHeatLockThreshold(tower)) {
       tower.heatLocked = true;
     }
-    if (!wasHeatLocked && tower.heatLocked) {
-      this.runTowerTriggers(tower, "overheat");
-      if (this.towerHasUnlock(tower, "heat:overheatBurst")) this.applyOverheatBurst(tower, Date.now());
-    }
+    if (!wasHeatLocked && tower.heatLocked) this.onTowerHeatLocked(tower, this.runtime.now());
   }
 
   /**
-   * Planin karsi atagi, sirasi gelen dogumla birlikte uyariya basliyor.
-   * Ayni anda tek serit: onceki dalganin seridi hala geciyorsa bu dalganin
-   * seridi atlaniyor (ertelenmiyor).
+   * Planin karsi ataklari, sirasi gelen dogumla birlikte uyariya basliyor.
+   * Haritada en fazla iki serit ve bir siper: dolu iken sirasi gelen serit
+   * atlaniyor (ertelenmiyor).
    */
   private maybeStartCounterSurge() {
     const plan = this.waveSpecialPlan;
-    const surge = plan?.surge;
-    if (!plan || !surge || this.waveSurgeStarted || plan.wave !== this.wave || this.waveSpawned <= surge.atSpawn || this.matchResult) return;
-    if (this.counterSurge) {
-      this.waveSurgeStarted = true;
-      return;
+    const surges = plan?.surges;
+    if (!plan || !surges || plan.wave !== this.wave || this.matchResult) return;
+    while (this.waveSurgeCursor < surges.length && this.waveSpawned > surges[this.waveSurgeCursor].atSpawn) {
+      const planned = surges[this.waveSurgeCursor];
+      this.waveSurgeCursor += 1;
+      if (this.counterSurges.length >= COUNTER_SURGE_MAX_ACTIVE) continue;
+      if (planned.kind === "aegis"
+        && this.counterSurges.filter((surge) => surge.kind === "aegis").length >= COUNTER_SURGE_MAX_ACTIVE_AEGIS) continue;
+      this.launchCounterSurge(planned);
     }
-    this.startCounterSurge(surge.col, surge.width);
+  }
+
+  /** Ilk karsi atak (testler ve tek serit bekleyen eski cagiranlar icin). */
+  private get counterSurge(): CounterSurgeModel | undefined {
+    return this.counterSurges[0];
+  }
+
+  private clearCounterSurges() {
+    this.counterSurges = [];
+    this.activeAegis = undefined;
+    this.aegisBlockPending.length = 0;
+  }
+
+  /** Bugunku serit (`band`): ust kenardan, `col` sol sutun. */
+  private startCounterSurge(col: number, width: number, now = this.runtime.now()) {
+    return this.launchCounterSurge({ atSpawn: 0, kind: "band", travel: "down", lane: col, width }, now);
   }
 
   /**
    * Seridi kaldirir. Sureler oyun suresi: oyun hizi carpani (`scaleGameDuration`)
    * oteki zamanlayicilar gibi seride de biniyor. Hasar payi burada, kalkilan
    * dalgadan aliniyor ve seritle birlikte tasiniyor: serit sonraki dalgaya
-   * sarkarsa o dalganin (daha yuksek) orani binmiyor.
+   * sarkarsa o dalganin (daha yuksek) orani binmiyor. Siperin gecis suresi
+   * dalganin grunt yurume hizindan.
    */
-  private startCounterSurge(col: number, width: number, now = Date.now()) {
-    this.waveSurgeStarted = true;
-    this.counterSurge = {
+  private launchCounterSurge(planned: PlannedCounterSurge, now = this.runtime.now()) {
+    const spec = COUNTER_SURGE_KIND_TABLE[planned.kind];
+    const map = this.activeMap;
+    const width = Math.max(1, Math.floor(planned.width));
+    const band = getCounterSurgeGeometry(planned.travel, planned.lane, width, getMapOrigin(map), getMapGridSize(map), map.cols, map.rows);
+    // Serit ekseni yoldan: dikeyde sutun, yatayda satir (us duzeninde perde
+    // yandan da gelebiliyor). Caprazda indeks ana kosegene gore kaydirma
+    // (ceyrek hucre); geometri ayni sayiyi okuyor.
+    const axis = getCounterSurgeTravelAxis(planned.travel);
+    const col = axis === "diagonal" ? clipCounterSurgeLane(planned.kind, map.cols, map.rows, planned.lane, width).lane
+      : Math.max(0, Math.min((axis === "rows" ? map.rows : map.cols) - width, Math.floor(planned.lane)));
+    const crossGameMs = spec.crossMs > 0 ? spec.crossMs : getAegisCrossMs(band.length, this.getAegisSpeed());
+    const surge: CounterSurgeModel = {
       id: this.nextCounterSurgeId++,
-      col: Math.max(0, Math.min(this.activeMap.cols - 1, Math.floor(col))),
-      width: Math.max(1, Math.floor(width)),
+      kind: planned.kind,
+      travel: planned.travel,
+      col,
+      width,
       createdAt: now,
-      launchAt: now + scaleGameDuration(COUNTER_SURGE_TELEGRAPH_MS),
-      crossMs: scaleGameDuration(COUNTER_SURGE_CROSS_MS),
-      damageRatio: getCounterSurgeDamageRatio(this.wave),
-      hitIds: new Set()
+      launchAt: now + scaleGameDuration(spec.telegraphMs),
+      crossMs: scaleGameDuration(crossGameMs),
+      damageRatio: getCounterSurgeKindDamageRatio(planned.kind, this.wave),
+      hitIds: new Set(),
+      absorbed: [],
+      lastProgress: 0,
+      band,
+      frontAlong: 0,
+      previousFrontAlong: 0
     };
+    this.counterSurges.push(surge);
+    return surge;
+  }
+
+  /** Siperin hizi: dalganin grunt'unun yurume hizi (dunya birimi / oyun saniyesi). */
+  private getAegisSpeed() {
+    return this.scaleWorldSpeed((getEnemyCombatDefinition("grunt").speed + this.wave * 2.4) * ENEMY_MOVEMENT_SPEED_MULTIPLIER);
+  }
+
+  /**
+   * Metal Kalkan seridi kesiyor: on cizgi bu tikte bir kalkana ulastiysa
+   * kalkanin seridin genislik eksenindeki izdusumu (seride kirpilmis) o
+   * serit icin kalici olarak duruyor; genisligin geri kalani ilerliyor.
+   * Kalkan harcanmiyor, kendi 3 saniyesini yasiyor. Serit kalkmadan (uyari
+   * evresi) ve kalkanin coktan gecilmis kisminda yutulma yok.
+   */
+  private absorbCounterSurgeAtShields(surge: CounterSurgeModel, band: SurgeBandGeometry, progress: number, now: number) {
+    const previousAlong = surge.lastProgress * band.length;
+    const frontAlong = progress * band.length;
+    for (const shield of this.metalShields) {
+      if (shield.expiresAt <= now) continue;
+      const contact = getSurgeObstacleContact(band, shield.x1, shield.y1, shield.x2, shield.y2, previousAlong, frontAlong);
+      if (!contact) continue;
+      addSurgeAbsorbedInterval(surge.absorbed, contact.from, contact.to, band.length > 0 ? contact.along / band.length : progress);
+    }
   }
 
   private getCounterSurgeProgress(surge: CounterSurgeModel, now: number) {
@@ -8250,24 +11829,51 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   /**
-   * Seridin ilerlemesi ve vuruslari. On cizgisi yapinin merkezini gecince
-   * yapi bir kez, azami caninin `surge.damageRatio` payi kadar (seridin
-   * basladigi dalganin orani; zirh delinir) vuruluyor. Kuleler, kaynak
-   * binalari ve duvarlar; dusman, isci ve nexus degil. Serit tek; yapilar tick basina bir kez taraniyor.
+   * Seritlerin ilerlemesi (en fazla iki). Hasarli seritte vuruslar
+   * (`updateDamagingCounterSurge`); siperde yalnizca on cizgi (atis kapisi).
+   * Haritayi gecen serit kalkiyor.
    */
   private updateCounterSurge(now: number) {
-    const surge = this.counterSurge;
-    if (!surge || now < surge.launchAt) return;
-    const progress = this.getCounterSurgeProgress(surge, now);
-    const origin = getMapOrigin(this.activeMap);
+    if (this.counterSurges.length === 0) return;
+    let aegis: CounterSurgeModel | undefined;
+    for (let index = this.counterSurges.length - 1; index >= 0; index -= 1) {
+      const surge = this.counterSurges[index];
+      if (now < surge.launchAt) continue;
+      const progress = this.getCounterSurgeProgress(surge, now);
+      surge.previousFrontAlong = surge.frontAlong;
+      surge.frontAlong = progress * surge.band.length;
+      if (surge.kind === "aegis") {
+        surge.lastProgress = progress;
+        if (progress < 1) aegis = surge;
+      } else {
+        this.updateDamagingCounterSurge(surge, progress, now);
+      }
+      if (progress >= 1) this.counterSurges.splice(index, 1);
+    }
+    this.activeAegis = aegis;
+    if (this.aegisBlockPending.length > 0) this.flushAegisBlocks(now);
+  }
+
+  /**
+   * Hasarli seridin vuruslari. On cizgisi yapinin merkezine varinca yapi
+   * bir kez, azami caninin `surge.damageRatio` payi kadar (seridin basladigi
+   * dalganin orani x cesit carpani; zirh delinir) vuruluyor. Kuleler, kaynak
+   * binalari ve duvarlar; dusman, isci ve nexus degil.
+   */
+  private updateDamagingCounterSurge(surge: CounterSurgeModel, progress: number, now: number) {
+    const band = surge.band;
+    const frontAlong = surge.frontAlong;
     const gridSize = getMapGridSize(this.activeMap);
-    const frontY = origin.y + progress * this.activeMap.rows * gridSize;
-    const left = origin.x + surge.col * gridSize;
-    const right = left + surge.width * gridSize;
     const hits: CounterSurgeHitMessage["hits"] = [];
+    if (this.metalShields.length > 0) this.absorbCounterSurgeAtShields(surge, band, progress, now);
+    surge.lastProgress = progress;
     for (const tower of this.towers.values()) {
-      if (tower.hp <= 0 || tower.y > frontY || surge.hitIds.has(tower.id)) continue;
-      if (!this.isInCounterSurgeBand(tower, left, right, gridSize)) continue;
+      if (tower.hp <= 0 || surge.hitIds.has(tower.id)) continue;
+      if ((tower.x - band.originX) * band.dirX + (tower.y - band.originY) * band.dirY > frontAlong) continue;
+      if (!this.isInCounterSurgeBand(tower, band, gridSize)) continue;
+      // Yutulan parcanin arkasinda kalan yapi bu seritten korunuyor: serit
+      // oraya hic varmadi. Isaretlenmiyor; korunma araliktan okunuyor.
+      if (surge.absorbed.length > 0 && isSparedFromSurge(band, surge.absorbed, tower.x, tower.y)) continue;
       surge.hitIds.add(tower.id);
       const before = tower.hp;
       this.damageTower(tower, tower.maxHp * surge.damageRatio, { pierceArmor: true });
@@ -8277,29 +11883,1009 @@ export class MatchRoom extends Room<MatchState> {
       const message: CounterSurgeHitMessage = { id: surge.id, hits };
       this.broadcast("surge:hit", message);
     }
-    if (progress >= 1) this.counterSurge = undefined;
   }
 
-  /** Yapi seridin sutunlarina biniyor mu (dikey kenar yapisi sinirda da sayiliyor). */
-  private isInCounterSurgeBand(tower: TowerModel, left: number, right: number, gridSize: number) {
+  /**
+   * Yapi seridin genisligine biniyor mu (`isStructureInSurgeWidth`): ayak izi
+   * genislik eksenine izdusuruluyor; ince kenar yapisi (duvar) sinirda da sayiliyor.
+   */
+  private isInCounterSurgeBand(tower: TowerModel, band: SurgeBandGeometry, gridSize: number) {
     const edge = tower.definition.engine?.placement?.requiresEdge;
-    if (edge && tower.orientation === "vertical") return tower.x >= left - 0.5 && tower.x <= right + 0.5;
-    const half = edge
-      ? (gridSize * this.getEdgeLength(tower.definition.id)) / 2
-      : (gridSize * this.getTowerPlacementSpan(tower.definition.id)) / 2;
-    return tower.x + half > left + 0.5 && tower.x - half < right - 0.5;
+    if (edge) {
+      const half = (gridSize * this.getEdgeLength(tower.definition.id)) / 2;
+      return tower.orientation === "vertical"
+        ? isStructureInSurgeWidth(band, tower.x, tower.y, 0, half)
+        : isStructureInSurgeWidth(band, tower.x, tower.y, half, 0);
+    }
+    const half = (gridSize * this.getTowerPlacementSpan(tower.definition.id)) / 2;
+    return isStructureInSurgeWidth(band, tower.x, tower.y, half, half);
   }
 
-  private getCounterSurgeWire(now: number): CounterSurgeSnapshot | undefined {
-    const surge = this.counterSurge;
-    if (!surge) return undefined;
+  /**
+   * Telde serit kaydi. Bugunku serit (`band`, ustten) eski kayitla bire bir
+   * ayni; diger cesitler cesit (`k`) ve yon (`d`) kodunu ekliyor.
+   */
+  private getCounterSurgeWire(surge: CounterSurgeModel, now: number): CounterSurgeSnapshot {
+    const kind = COUNTER_SURGE_KIND_CODES[surge.kind];
+    const travel = COUNTER_SURGE_TRAVEL_CODES[surge.travel];
     return {
       id: surge.id,
       col: surge.col,
       w: surge.width,
       p: Math.round(this.getCounterSurgeProgress(surge, now) * 1000) / 1000,
-      ...(now < surge.launchAt ? { warn: true as const } : {})
+      ...(kind !== 0 ? { k: kind } : {}),
+      ...(travel !== 0 ? { d: travel } : {}),
+      ...(now < surge.launchAt ? { warn: true as const } : {}),
+      // Yalnizca kesik varken: seritsiz ve kalkansiz karede anahtar yok.
+      ...(surge.absorbed.length > 0 ? { cut: encodeSurgeCuts(surge.band, surge.absorbed, getMapGridSize(this.activeMap)) } : {})
     };
+  }
+
+  // --- Siper dalgasi: atis kapisi ------------------------------------------------------
+
+  /**
+   * Duz hat (kuleden hedefe, isinin cikisindan dusmana) kalkmis siperin on
+   * cizgisini (seridin tam genisligi) kesiyor mu. Siper yokken tek
+   * karsilastirma; varken aday basina tek parca kesisimi.
+   */
+  private isLineBlockedByAegis(x1: number, y1: number, x2: number, y2: number) {
+    const aegis = this.activeAegis;
+    if (aegis !== undefined && getSurgeFrontCrossing(aegis.band, aegis.frontAlong, aegis.frontAlong, x1, y1, x2, y2) !== undefined) return true;
+    // Meka kalkanlari ayni kapidan: atis hatti inmis bir kalkani kesiyorsa kapali.
+    return this.activeMekaShieldCount > 0 && this.getMekaShieldCrossing(x1, y1, x2, y2) !== undefined;
+  }
+
+  /**
+   * Atis kapisi acik mi: kalkmis siper ya da inmis meka kalkani. Yokken
+   * (maclarin cogu) her hat tek karsilastirma, kesisim hesabi yok.
+   */
+  private get lineBlockersActive() {
+    return this.activeAegis !== undefined || this.activeMekaShieldCount > 0;
+  }
+
+  /**
+   * Kule bu dusmani siperin, bir meka kalkaninin ya da bir tepenin ardinda mi
+   * goruyor (atis hatti engeli kesiyor): hedef secimi ve kilidi buna bakiyor.
+   */
+  /** Atis hatti siperi kesiyor mu; `fromX/Y` atisin ciktigi yer (aktarimda ortagin merkezi). */
+  private isEnemyBehindAegis(tower: TowerModel, enemy: EnemyModel, fromX = tower.x, fromY = tower.y) {
+    return (this.lineBlockersActive && this.isLineBlockedByAegis(fromX, fromY, enemy.x, enemy.y)) || this.isEnemyBehindHill(tower, enemy, fromX, fromY);
+  }
+
+  /**
+   * Ucan atis bu tikte siperi kesti mi: siper de ilerliyor, merminin onceki
+   * yeri onceki on cizgiyle, simdiki yeri simdiki on cizgiyle olculuyor.
+   * Kestiyse kesisme parametresi (0..1).
+   */
+  private getAegisProjectileCrossing(previousX: number, previousY: number, x: number, y: number) {
+    const aegis = this.activeAegis;
+    const aegisT = aegis ? getSurgeFrontCrossing(aegis.band, aegis.previousFrontAlong, aegis.frontAlong, previousX, previousY, x, y) : undefined;
+    // Meka kalkani duruyor: onceki ve simdiki konum ayni parcayla olculuyor.
+    // Iki engel birden kesiliyorsa once gelen; kaynagi `lastLineBlocker`.
+    const mekaT = this.activeMekaShieldCount > 0 ? this.getMekaShieldCrossing(previousX, previousY, x, y) : undefined;
+    if (mekaT !== undefined && (aegisT === undefined || mekaT < aegisT)) return mekaT;
+    this.lastLineBlocker = undefined;
+    return aegisT;
+  }
+
+  /**
+   * Merminin cizilen govdesinin bu tikte levhaya (`plate`) ilk degdigi yol
+   * (dunya birimi; tikin basinda degiyorsa 0), degmiyorsa ya da mermi
+   * engelin cizgisine gitmiyorsa -1. Engelin cizgisi ve normali ana
+   * levhanin (`line`: merkezi cizgide, yonu normal); `plate` ana levhanin
+   * kendisi ya da bir uc parcasi (meka kalkaninin kertigi, siperin diregi:
+   * merkezi cizgide). `front` / `back`: levhanin cizgiden normal yonunde
+   * one ve geriye en uzak noktasi (ana levhada ikisi de engelin yuzu).
+   *
+   * Yalnizca gelen yan: merkez engelin cizgisinin hangi yanindaysa `m` o
+   * yandan cizgiye (tam ustundeyse gidis yonunde). Mermi cizgiden
+   * uzaklasiyor ya da ona paralel gidiyorsa (`u . m <= 0`) levha yok
+   * sayiliyor: namlunun gerisindeki kalkan dogan mermiyi, merkezi cizgiyi
+   * coktan gecmis mermiyi de (kalkan sonradan indi) arkadan durdurmuyor.
+   * Merkez hala gelen yandayken govde levhaya zaten degiyorsa (kalkan tam
+   * o tikte indi, siper ustune geldi, mermi levhanin icinde dogdu) temas 0:
+   * mermi yerinde duruyor.
+   *
+   * Kapilar once (engel basina, cogu mermi burada kaliyor): yaklasiyor mu
+   * (O(1)); govdenin kutusu (`[-reach, front]` x `halfWidth`) tikin sonunda
+   * cizilen yuze varabiliyor mu (O(1)); govdenin `m` yonundeki en ileri
+   * noktasi (`writeProjectileSupport`, kesik) varabiliyor mu. Kalan mermide
+   * kesin temas dusman govdesiyle ayni hesap (`getProjectileBodyContact`):
+   * levhanin uclari ve koseleri dahil, merminin parcalari ve diski merkezin
+   * `reach` gerisinde kesik.
+   */
+  private getPlateBlock(plate: EnemyBody, line: EnemyBody, front: number, back: number, shape: ProjectileShape, flown: number, fromX: number, fromY: number, ux: number, uy: number, travel: number) {
+    const nx = line.headingX;
+    const ny = line.headingY;
+    const side = (fromX - line.x) * nx + (fromY - line.y) * ny;
+    const rate = ux * nx + uy * ny;
+    const sign = side > 0 || (side === 0 && rate < 0) ? -1 : 1;
+    const closing = sign * rate;
+    if (!(closing > 0)) return -1;
+    // Gelen yandaki yuzun cizgiye uzakligi: ondeki mermide `front`, arkadakinde `back`.
+    const gap = sign < 0 ? side - front : -side - back;
+    const lateral = ux * ny - uy * nx;
+    if (gap > (travel + shape.front) * closing + shape.halfWidth * (lateral < 0 ? -lateral : lateral)) return -1;
+    const support = writeProjectileSupport(shape, getProjectileReach(shape, flown), ux, uy, sign * nx, sign * ny, this.plateSupport);
+    if (gap > travel * closing + sign * (support.x * nx + support.y * ny)) return -1;
+    return getProjectileBodyContact(fromX, fromY, ux, uy, travel, shape, flown, plate);
+  }
+
+  /**
+   * Meka kalkaninin cizilen levhasi (parca arti eksi `getMekaShieldFace`) ve
+   * iki ucundaki kertik (`ends`: ucun uzerinde, cizgiye dik, iki yana
+   * `getMekaShieldTickHalf`, parca boyunca `tickWidth` kalin; yuzun 1,8,
+   * ucun 0,8 otesine tasiyor); ilk sorguda kuruluyor.
+   */
+  private getMekaShieldPlate(shield: MekaShieldModel, face: number) {
+    if (shield.plate === undefined) {
+      const sx = shield.x2 - shield.x1;
+      const sy = shield.y2 - shield.y1;
+      const plate = createPlateBody((shield.x1 + shield.x2) / 2, (shield.y1 + shield.y2) / 2, sx, sy, Math.sqrt(sx * sx + sy * sy) / 2, face) ?? null;
+      shield.plate = plate;
+      const ends: PlatePart[] = [];
+      if (plate) {
+        const tick = getMekaShieldTickHalf(getMapGridSize(this.activeMap));
+        for (let end = 0; end < 2; end += 1) {
+          const body = createPlateBody(end === 0 ? shield.x1 : shield.x2, end === 0 ? shield.y1 : shield.y2, plate.headingX, plate.headingY, tick, MEKA_SHIELD_DRAWN.tickWidth / 2);
+          if (body) ends.push({ body, front: tick, back: tick });
+        }
+      }
+      shield.ends = createPlateParts(ends, face, Math.hypot(shield.x2 - shield.x1, shield.y2 - shield.y1) / 2);
+    }
+    return shield.plate ?? undefined;
+  }
+
+  /**
+   * Siperin cizilen on levhasi (on cizgi arti eksi `getAegisFrontFace`,
+   * seridin genisligi boyunca), on cizginin bu tikteki yerinde: dusmanlar
+   * gibi tikin basindaki konumunda. Ilk sorguda kuruluyor, sonra yalnizca
+   * merkezi yaziliyor.
+   */
+  private getAegisPlate(aegis: CounterSurgeModel) {
+    const band = aegis.band;
+    if (aegis.plate === undefined) {
+      const plate = createPlateBody(band.originX, band.originY, band.dirY, -band.dirX, band.width / 2, getAegisFrontFace()) ?? null;
+      aegis.plate = plate;
+      // Iki direk seridin uclarinda (`getAegisPostOutline`, cercevesi levhaninki:
+      // +y seridin yonu); on cizgiden one ve geriye uzanisi zarfin kendisinden.
+      const posts: PlatePart[] = [];
+      if (plate) {
+        const outline = getAegisPostOutline(getMapGridSize(this.activeMap));
+        let front = Number.NEGATIVE_INFINITY;
+        let back = Number.NEGATIVE_INFINITY;
+        for (let k = 1; k < outline.length; k += 2) {
+          front = Math.max(front, outline[k]);
+          back = Math.max(back, -outline[k]);
+        }
+        for (let end = 0; end < 2; end += 1) {
+          const body = createPlateOutlineBody(band.originX, band.originY, band.dirY, -band.dirX, outline);
+          if (body) posts.push({ body, front, back });
+        }
+      }
+      aegis.posts = createPlateParts(posts, getAegisFrontFace(), band.width / 2);
+    }
+    const plate = aegis.plate;
+    if (plate === null) return undefined;
+    plate.x = band.originX + band.dirX * aegis.frontAlong;
+    plate.y = band.originY + band.dirY * aegis.frontAlong;
+    const posts = aegis.posts?.list;
+    if (posts) {
+      // Levhanin uzun ekseni (dirY, -dirX): direkler merkezden yarim genislik iki yanda, on cizgide.
+      const half = band.width / 2;
+      for (let end = 0; end < posts.length; end += 1) {
+        const offset = end === 0 ? -half : half;
+        posts[end].body.x = plate.x + band.dirY * offset;
+        posts[end].body.y = plate.y - band.dirX * offset;
+      }
+    }
+    return plate;
+  }
+
+  /**
+   * Engelin (ana levha `line`, yuzu `face`, uc parcalari `parts`: kertik,
+   * direk) bu tikteki ilk temasi (-1 degmiyor) ve parcasi (`plateBlockPart`,
+   * ana levha kazandiysa `undefined`). Ana levhanin kapisi kendi cizgisiyle
+   * (`getPlateBlock`). Uc parcalari kendi govdeleriyle: cizgiye paralel ya da
+   * cizgiyi coktan gecmis mermi de direge/kertige carpinca duruyor (eskiden
+   * ana cizginin kapisi onlari da eliyordu, mermi opak diregin icinden
+   * geciyordu). Tek istisna parcanin icinde baslayip hem ondan hem ana
+   * cizgiden uzaklasan mermi (orada dogdu): onu arkadan durdurmuyor; ana
+   * cizgiye yaklasan, parcanin icinde baslayan mermi yerinde duruyor.
+   * Cagiran once `isBlockerInReach`e soruyor.
+   */
+  private getBlockerContact(line: EnemyBody, face: number, parts: PlateParts | undefined, shape: ProjectileShape, flown: number, fromX: number, fromY: number, ux: number, uy: number, travel: number) {
+    this.plateBlockPart = undefined;
+    const contact = this.getPlateBlock(line, line, face, face, shape, flown, fromX, fromY, ux, uy, travel);
+    if (!parts || contact === 0) return contact;
+    return this.getBlockerPartContact(line, parts, contact, shape, flown, fromX, fromY, ux, uy, travel);
+  }
+
+  /**
+   * `getBlockerContact`in uc parcalari; ayri tutuluyor ki ana levha yolu kucuk
+   * kalsin (gomulsun). Ana cizgiye yaklasan mermi parcalarda da O(1) kapili
+   * `getPlateBlock`ten geciyor (cogu mermi kapida kaliyor). Yaklasmayan mermi
+   * (cizgiye paralel ya da cizgiyi gecmis; ucun seridine
+   * yakinsa `isBlockerInReach` buraya gonderiyor) parcanin kendi govdesiyle: parcanin icinde
+   * baslayip ondan uzaklasan mermi disinda degince duruyor.
+   */
+  private getBlockerPartContact(line: EnemyBody, parts: PlateParts, contact: number, shape: ProjectileShape, flown: number, fromX: number, fromY: number, ux: number, uy: number, travel: number) {
+    const list = parts.list;
+    let best = contact;
+    const side = (fromX - line.x) * line.headingX + (fromY - line.y) * line.headingY;
+    const rate = ux * line.headingX + uy * line.headingY;
+    const closing = (side > 0 || (side === 0 && rate < 0) ? -rate : rate) > 0;
+    const reach = travel + Math.max(shape.front, shape.tail) + shape.halfWidth;
+    for (let index = 0; index < list.length; index += 1) {
+      const part = list[index];
+      let hit: number;
+      if (closing) {
+        hit = this.getPlateBlock(part.body, line, part.front, part.back, shape, flown, fromX, fromY, ux, uy, travel);
+      } else {
+        const px = part.body.x - fromX;
+        const py = part.body.y - fromY;
+        const limit = part.body.reach + reach;
+        if (px * px + py * py > limit * limit) continue;
+        hit = getProjectileBodyContact(fromX, fromY, ux, uy, travel, shape, flown, part.body);
+        if (hit === 0 && px * ux + py * uy <= 0) continue;
+      }
+      if (hit >= 0 && (best < 0 || hit < best)) {
+        best = hit;
+        this.plateBlockPart = part.body;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Engelin tamami icin O(1) kapilar (`getBlockerContact`ten once, mermi ve
+   * engel basina): yaklasiyor mu; kutu engelin en uzak yuzune varabiliyor mu;
+   * cizgi boyunca engelin boyuna (merkezden `reach`, uclarda parcanin
+   * `reach`i) varabiliyor mu (kalkanin uzantisindaki, ona hic varmayacak
+   * mermi). Cogu mermi burada kaliyor. Kucuk tutuluyor ki cagirana gomulsun:
+   * kapilar uc parcalariyla buyuyen tek fonksiyondayken 6 kalkanli olcumde
+   * mermi bolumu %8 pahalilasti, ayri kapiyla eskisi kadar (gomulmeyen
+   * cagri ondalik argumanlari yigina kutuluyor).
+   */
+  private isBlockerInReach(line: EnemyBody, face: number, parts: PlateParts | undefined, shape: ProjectileShape, fromX: number, fromY: number, ux: number, uy: number, travel: number) {
+    const nx = line.headingX;
+    const ny = line.headingY;
+    const side = (fromX - line.x) * nx + (fromY - line.y) * ny;
+    const rate = ux * nx + uy * ny;
+    const sign = side > 0 || (side === 0 && rate < 0) ? -1 : 1;
+    const closing = sign * rate;
+    if (!(closing > 0)) {
+      // Cizgiye yaklasmayan mermi yalnizca uc parcalarina (kertik, direk)
+      // carpabilir: iki ucun seridine yakin degilse hicbirine varamaz.
+      // Ayri bir cagri olarak (gomulmeyen) 6 kalkanda mermi bolumunu %8
+      // pahalilastiriyordu; burada birkac islem.
+      if (!parts) return false;
+      const limit = parts.span + travel + Math.max(shape.front, shape.tail) + shape.halfWidth;
+      if ((side < 0 ? -side : side) > limit) return false;
+      const along = (fromX - line.x) * ny - (fromY - line.y) * nx;
+      const fromEnd = (along < 0 ? -along : along) - parts.endAlong;
+      return (fromEnd < 0 ? -fromEnd : fromEnd) <= limit;
+    }
+    const front = parts ? parts.front : face;
+    const back = parts ? parts.back : face;
+    const span = parts ? parts.span : 0;
+    const gap = sign < 0 ? side - front : -side - back;
+    const lateral = ux * ny - uy * nx;
+    const across = lateral < 0 ? -lateral : lateral;
+    if (gap > (travel + shape.front) * closing + shape.halfWidth * across) return false;
+    // Cizgi boyunca (levhanin uzun ekseni (ny, -nx)): merkezin engelin boyuna uzakligi.
+    const along = (fromX - line.x) * ny - (fromY - line.y) * nx;
+    return (along < 0 ? -along : along) <= line.reach + span + travel * across + Math.max(shape.front, shape.tail) + shape.halfWidth;
+  }
+
+  /**
+   * Ucan merminin cizilen govdesi bu tikte bir siperin ya da meka kalkaninin
+   * cizilen levhasina degiyor mu; degiyorsa merkezin o ana kadar gidecegi
+   * yol (dunya birimi), degmiyorsa `undefined`. Levha engelin cizilen yuzu:
+   * meka kalkaninda parca arti eksi kalkanin govdesi ve kenar cizgisi
+   * (`getMekaShieldFace`), boyu parcanin kendisi, uclar dahil; siperde on
+   * cizgi arti eksi sert kenarin yarisi (`getAegisFrontFace`), seridin
+   * genisligi boyunca. Uclardaki opak cizimler de levha: meka kalkaninin iki
+   * kertigi (`getMekaShieldTickHalf`), siperin iki diregi
+   * (`getAegisPostOutline`). Temas `getPlateBlock`: yalnizca engelin
+   * cizgisine giden mermi, merkez gelen yandayken degiyorsa yerinde.
+   *
+   * Merkezin engelin cizgisini kestigi an (eski kural; siperde ilerleyen on
+   * cizgi) ust sinir: durus ondan gec degil, govdeli kural eskisinden fazla
+   * mermi gecirmiyor. Inen kalkan sayaci (`activeMekaShieldCount`) dusman
+   * tikinde guncelleniyor, mermilerden sonra: kapi kalkanin kendi inis
+   * aniyla, bir tik gecikmeden. Iki engel birden kesiliyorsa once gelen
+   * (esitlikte siper); kaynagi `lastLineBlocker`, durus isaretinin merkezden
+   * farki `blockSupport` (levhanin kenarindaki temas noktasi).
+   */
+  private getProjectileBlockCrossing(projectile: ProjectileModel, shape: ProjectileShape, fromX: number, fromY: number, ux: number, uy: number, travel: number) {
+    const aegis = this.activeAegis;
+    if (aegis === undefined && this.mekaShields.length === 0) return undefined;
+    const flown = projectile.flown ?? 0;
+    const toX = fromX + ux * travel;
+    const toY = fromY + uy * travel;
+    let best: number | undefined;
+    let bestPlate: EnemyBody | undefined;
+    let blocker: MekaShieldModel | undefined;
+    if (aegis) {
+      const plate = this.getAegisPlate(aegis);
+      let contact = -1;
+      let contactPlate = plate;
+      const face = getAegisFrontFace();
+      if (plate && this.isBlockerInReach(plate, face, aegis.posts, shape, fromX, fromY, ux, uy, travel)) {
+        contact = this.getBlockerContact(plate, face, aegis.posts, shape, flown, fromX, fromY, ux, uy, travel);
+        contactPlate = this.plateBlockPart ?? plate;
+      }
+      const crossing = getSurgeFrontCrossing(aegis.band, aegis.previousFrontAlong, aegis.frontAlong, fromX, fromY, toX, toY);
+      const centre = crossing === undefined ? -1 : crossing * travel;
+      if (contact >= 0 && (centre < 0 || contact <= centre)) {
+        best = contact;
+        bestPlate = contactPlate;
+      } else if (centre >= 0) {
+        best = centre;
+      }
+    }
+    if (this.mekaShields.length > 0) {
+      const now = this.runtime.now();
+      const face = getMekaShieldFace(getMapGridSize(this.activeMap));
+      for (const shield of this.mekaShields) {
+        if (now < shield.landAt || now >= shield.expiresAt) continue;
+        const plate = this.getMekaShieldPlate(shield, face);
+        if (plate === undefined) continue;
+        const contact = this.isBlockerInReach(plate, face, shield.ends, shape, fromX, fromY, ux, uy, travel)
+          ? this.getBlockerContact(plate, face, shield.ends, shape, flown, fromX, fromY, ux, uy, travel)
+          : -1;
+        const contactPlate = contact >= 0 ? this.plateBlockPart ?? plate : plate;
+        const crossing = getSegmentCrossingT(fromX, fromY, toX, toY, shield.x1, shield.y1, shield.x2, shield.y2);
+        const centre = crossing === undefined ? -1 : crossing * travel;
+        const plateFirst = contact >= 0 && (centre < 0 || contact <= centre);
+        const t = plateFirst ? contact : centre;
+        if (t >= 0 && (best === undefined || t < best)) {
+          best = t;
+          bestPlate = plateFirst ? contactPlate : undefined;
+          blocker = shield;
+        }
+      }
+    }
+    this.lastLineBlocker = blocker;
+    this.blockSupport.x = 0;
+    this.blockSupport.y = 0;
+    if (best !== undefined && bestPlate !== undefined) {
+      // Durus isareti govdenin levhaya degdigi yerde (isabet basina bir kez).
+      writeProjectileBodyContactPoint(fromX, fromY, ux, uy, best, shape, flown, bestPlate, this.blockSupport);
+      this.blockSupport.x -= fromX + ux * best;
+      this.blockSupport.y -= fromY + uy * best;
+    }
+    return best;
+  }
+
+  /**
+   * Mermi siperde (ya da meka kalkaninda) duruyor: merkez `travel` kadar
+   * ilerlemis, govdesi engelin cizilen levhasina degiyor (degdigi nokta
+   * `blockSupport`, levhanin kenarinda); hasar ve alan yok. Durus isareti o
+   * noktada (istemci engelin boyunca yerini okuyor).
+   */
+  private stopProjectileAtAegis(id: string, projectile: ProjectileModel, fromX: number, fromY: number, ux: number, uy: number, travel: number) {
+    projectile.x = fromX + ux * travel;
+    projectile.y = fromY + uy * travel;
+    this.noteLineBlock(projectile.x + this.blockSupport.x, projectile.y + this.blockSupport.y);
+    this.removeProjectile(id, projectile);
+  }
+
+  /** Son kesisimin engeline durma noktasi: meka kalkani ya da siper. */
+  private noteLineBlock(x: number, y: number) {
+    const shield = this.lastLineBlocker;
+    if (shield) this.noteMekaShieldBlock(shield, x, y);
+    else this.noteAegisBlock(x, y);
+  }
+
+  /**
+   * Durdurulan atisin yeri, seyrek `surge:block` icin: seridin genislik
+   * ekseninde dusuk kenardan hucre. Mesaj basina en fazla birkac nokta,
+   * araya en az `SURGE_BLOCK_MESSAGE_INTERVAL_MS`; fazlasi atiliyor.
+   */
+  private noteAegisBlock(x: number, y: number) {
+    const aegis = this.activeAegis;
+    if (!aegis || this.aegisBlockPending.length >= SURGE_BLOCK_MAX_POINTS) return;
+    const gridSize = getMapGridSize(this.activeMap);
+    const across = x * aegis.band.dirY - y * aegis.band.dirX;
+    const offset = (across - getSurgeBandSpan(aegis.band).from) / gridSize;
+    this.aegisBlockPending.push(Math.round(Math.max(0, Math.min(aegis.width, offset)) * 10) / 10);
+  }
+
+  private flushAegisBlocks(now: number) {
+    const aegis = this.activeAegis;
+    if (!aegis) {
+      this.aegisBlockPending.length = 0;
+      return;
+    }
+    if (now - this.aegisBlockSentAt < SURGE_BLOCK_MESSAGE_INTERVAL_MS) return;
+    this.aegisBlockSentAt = now;
+    const message: CounterSurgeBlockMessage = { id: aegis.id, a: this.aegisBlockPending.slice() };
+    this.aegisBlockPending.length = 0;
+    this.broadcast("surge:block", message);
+  }
+
+  // --- Irk mekanikleri (races/race-mechanics) -------------------------------------------
+
+  /**
+   * Dogumda irk ozelligi. Golemlerin hepsi Taslasma tasiyor (sampiyon ve
+   * ozel dahil); oteki irklarda zar (`rollRaceTrait`). Zarin tohumu odanin
+   * patern tohumu ve dusmanin sira numarasi: `Math.random` cekilmiyor, oteki
+   * zar akislari kaymiyor ve ayni tohum ayni dagitimi veriyor.
+   */
+  private assignRaceTrait(enemy: EnemyModel, champion: boolean, special: boolean) {
+    if (enemy.race === "golem") {
+      enemy.golemStacks = 0;
+      return;
+    }
+    const serial = Number(enemy.id.slice(1)) || 0;
+    const seed = hashRaceTraitSeed(this.wavePatternSeed ?? 0, serial);
+    const trait = rollRaceTrait(enemy.race, { seed, champion, special, air: enemy.movementKind === "air" });
+    if (!trait) return;
+    const now = this.runtime.now();
+    enemy.raceTrait = {
+      trait,
+      random: createRaceRandom(seed ^ 0x5bd1e995),
+      spawnedAt: now,
+      nextThrowAt: now,
+      nextThrowCheckAt: now,
+      burrowPhase: 0,
+      digAt: 0,
+      emergeAt: 0,
+      fromX: 0,
+      fromY: 0,
+      emergeCol: 0,
+      emergeRow: 0,
+      stacks: 0,
+      baseMaxHp: enemy.maxHp,
+      baseSpeed: enemy.speed,
+      phaseAt: now + scaleGameDuration(FOURTH_PHASE_SHIFT.intervalMs),
+      phaseUntil: 0,
+      foldAt: now + scaleGameDuration(FOURTH_FOLD_JUMP.intervalMs),
+      foldCol: 0,
+      foldRow: 0,
+      foldPending: false
+    };
+  }
+
+  /**
+   * Irk ozelliginin tiki (`updateEnemies` icinde). `true`: dusmanin bu tiki
+   * burada bitti -- yer altindaki kazici yurumuyor, yavaslamiyor, yapi
+   * vurmuyor; konumu kazdigi yerden cikis hucresine dogru ilerliyor.
+   */
+  private updateEnemyRaceTrait(enemy: EnemyModel, state: RaceTraitState, now: number) {
+    if (state.trait === "burrower") return this.updateBurrower(enemy, state, now);
+    if (state.trait === "phaser") this.updatePhaser(enemy, state, now);
+    else if (state.trait === "folder") this.updateFolder(enemy, state, now);
+    else if (state.trait === "thrower") this.updateShieldThrower(enemy, state, now);
+    return false;
+  }
+
+  /**
+   * Yapi dolu degil ve harita icinde: kazicinin cikisi ve katlanmanin inisi
+   * icin. Yikilmis yapinin hucresi bos sayiliyor (dusman orada da yuruyor).
+   */
+  private isRaceLandingFree(col: number, row: number) {
+    if (col < 0 || row < 0 || col >= this.activeMap.cols || row >= this.activeMap.rows) return false;
+    const standing = this.getTowerCellIndex().get(`${col}:${row}`);
+    return !standing || standing.hp <= 0;
+  }
+
+  /**
+   * Isinlanan dusmanin gezinme hafizasi: eski hucrenin karari ve duvar turu
+   * yeni yerde gecersiz. El korunuyor (yeni zar yok).
+   */
+  private resetEnemyNavigation(enemy: EnemyModel) {
+    if (enemy.navigator) enemy.navigator = createBlindNavigatorState(enemy.navigator.hand);
+    enemy.navigatorStep = undefined;
+    enemy.structureTargetId = undefined;
+    enemy.shieldTouched = undefined;
+    enemy.shieldBreachLock = undefined;
+  }
+
+  /**
+   * Kazici: ilk satira varinca ya da dogumdan 1,5 sn sonra (hangisi once)
+   * bir kez kaziyor; 3,5 sn yer altinda duz cizgide cikis hucresine
+   * ilerliyor. Yer altinda hedeflenemez, hasar almaz, yavaslamaz, duvar ve
+   * kule onu durdurmuyor, Metal Kalkan'in altindan geciyor. Cikis hucresi
+   * kazarken seciliyor (catlaklar orada); cikis aninda oraya yapi kurulduysa
+   * en yakin bos hucre.
+   */
+  private updateBurrower(enemy: EnemyModel, state: RaceTraitState, now: number) {
+    if (state.burrowPhase === 2) return false;
+    if (state.burrowPhase === 0) {
+      const cell = worldToGrid(enemy.x, enemy.y, this.activeMap);
+      const row = cell.row;
+      // Ilk satira varinca (us duzeninde: dogdugu kenari terk edince) ya da sure dolunca.
+      const onSpawnEdge = this.isBaseMode()
+        ? cell.col <= 0 || cell.row <= 0 || cell.col >= this.activeMap.cols - 1 || cell.row >= this.activeMap.rows - 1
+        : row < BUG_BURROWER.digRow;
+      if (onSpawnEdge && now < state.spawnedAt + scaleGameDuration(BUG_BURROWER.digDelayMs)) return false;
+      // Kazamadiysa (ileride yer yok) evre 2: normal yurumeye devam.
+      return this.startBurrow(enemy, state, row, now);
+    }
+    if (now >= state.emergeAt) {
+      this.emergeBurrower(enemy, state);
+      return false;
+    }
+    const target = gridToWorld(state.emergeCol, state.emergeRow, this.activeMap);
+    const t = Math.max(0, Math.min(1, (now - state.digAt) / Math.max(1, state.emergeAt - state.digAt)));
+    const x = state.fromX + (target.x - state.fromX) * t;
+    const y = state.fromY + (target.y - state.fromY) * t;
+    enemy.pathDistance += Math.hypot(x - enemy.x, y - enemy.y);
+    enemy.x = x;
+    enemy.y = y;
+    this.syncEnemyBody(enemy);
+    return true;
+  }
+
+  private startBurrow(enemy: EnemyModel, state: RaceTraitState, row: number, now: number) {
+    const map = this.activeMap;
+    const target = this.getEnemyTargetBase(enemy);
+    let cell: { col: number; row: number } | undefined;
+    if (target) {
+      // Us duzeni: ileri, ussune dogru; hicbir ayakta ussun dibinde cikmiyor.
+      const from = worldToGrid(enemy.x, enemy.y, map);
+      const goal = getBaseRect(target);
+      cell = pickBurrowEmergenceToward({
+        col: from.col,
+        row: from.row,
+        goal,
+        avoid: this.getLivingBases().map((base) => getBaseRect(base)),
+        cols: map.cols,
+        rows: map.rows,
+        random: state.random,
+        isFree: (col, candidateRow) => this.isRaceLandingFree(col, candidateRow)
+      });
+      // Usse yaklastirmayan cikis kazmaya degmez: normal yurumeye devam.
+      if (cell && getCellDistanceToRect(goal, cell.col, cell.row) >= getCellDistanceToRect(goal, from.col, from.row)) cell = undefined;
+    } else {
+      cell = pickBurrowEmergence({ row, cols: map.cols, rows: map.rows, random: state.random, isFree: (col, candidateRow) => this.isRaceLandingFree(col, candidateRow) });
+      if (cell && cell.row <= row) cell = undefined;
+    }
+    // Ileride cikacak yer yoksa (kucuk harita, dolu tahta) hic kazmiyor.
+    if (!cell) {
+      state.burrowPhase = 2;
+      return false;
+    }
+    state.burrowPhase = 1;
+    state.digAt = now;
+    state.emergeAt = now + scaleGameDuration(BUG_BURROWER.undergroundMs);
+    state.fromX = enemy.x;
+    state.fromY = enemy.y;
+    state.emergeCol = cell.col;
+    state.emergeRow = cell.row;
+    enemy.untargetable = true;
+    this.resetEnemyNavigation(enemy);
+    return true;
+  }
+
+  private emergeBurrower(enemy: EnemyModel, state: RaceTraitState) {
+    const map = this.activeMap;
+    let cell = { col: state.emergeCol, row: state.emergeRow };
+    if (!this.isRaceLandingFree(cell.col, cell.row)) {
+      // Us duzeninde butun harita (kenar payi icinde) ve ussun dibi haric.
+      const bounds = this.isBaseMode()
+        ? { minCol: BUG_BURROWER.edgeMarginCells, maxCol: map.cols - 1 - BUG_BURROWER.edgeMarginCells, minRow: BUG_BURROWER.edgeMarginCells, maxRow: map.rows - 1 - BUG_BURROWER.edgeMarginCells }
+        : getBurrowEmergenceBounds(map.cols, map.rows);
+      const clear = (col: number, row: number) => !this.isBaseMode()
+        || this.getLivingBases().every((base) => getCellDistanceToRect(getBaseRect(base), col, row) > BUG_BURROWER.nexusClearRows);
+      cell = (bounds && findNearestFreeCell(cell.col, cell.row, bounds, (col, row) => this.isRaceLandingFree(col, row) && clear(col, row))) || cell;
+    }
+    const point = gridToWorld(cell.col, cell.row, map);
+    enemy.pathDistance += Math.hypot(point.x - enemy.x, point.y - enemy.y);
+    enemy.x = point.x;
+    enemy.y = point.y;
+    this.syncEnemyBody(enemy);
+    state.emergeCol = cell.col;
+    state.emergeRow = cell.row;
+    state.burrowPhase = 2;
+    enemy.untargetable = false;
+    this.resetEnemyNavigation(enemy);
+  }
+
+  /** Faz kaymasi: her 6 sn'de 1,5 sn hedeflenemez ve hasar almaz; yurumeye devam ediyor. */
+  private updatePhaser(enemy: EnemyModel, state: RaceTraitState, now: number) {
+    if (now >= state.phaseAt) {
+      state.phaseUntil = state.phaseAt + scaleGameDuration(FOURTH_PHASE_SHIFT.durationMs);
+      state.phaseAt += scaleGameDuration(FOURTH_PHASE_SHIFT.intervalMs);
+    }
+    enemy.untargetable = now < state.phaseUntil;
+  }
+
+  /**
+   * Katlanma: her 7 sn'de gezinme yonunde 3 hucre ileri isinlaniyor. Hedef
+   * sicramadan 0,8 sn once seciliyor ve uyari isareti orada; sicrama aninda
+   * hedef yapi dolduysa ya da hat bir Metal Kalkan'i kesiyorsa iptal.
+   */
+  private updateFolder(enemy: EnemyModel, state: RaceTraitState, now: number) {
+    const interval = scaleGameDuration(FOURTH_FOLD_JUMP.intervalMs);
+    if (!state.foldPending) {
+      if (now < state.foldAt - scaleGameDuration(FOURTH_FOLD_JUMP.warningMs)) return;
+      const map = this.activeMap;
+      const cell = worldToGrid(enemy.x, enemy.y, map);
+      // Gezinme yonu; bilinmiyorsa eski kuralda asagi, us duzeninde ussune dogru.
+      const target = enemy.navigatorStep ? undefined : this.getEnemyTargetBase(enemy);
+      let { dc, dr } = getFoldDirection(enemy.navigatorStep);
+      if (target) {
+        const step = this.getGoalStep(target.goal, cell);
+        dc = step.col - cell.col;
+        dr = step.row - cell.row;
+      }
+      const destination = pickFoldDestination({
+        col: cell.col,
+        row: cell.row,
+        dc,
+        dr,
+        cols: map.cols,
+        rows: map.rows,
+        isFree: (col, row) => this.isRaceLandingFree(col, row),
+        crossesShield: (col, row) => this.isFoldLineShielded(enemy, col, row),
+        ...(this.isBaseMode() ? {
+          isClear: (col: number, row: number) => this.getLivingBases()
+            .every((base) => getCellDistanceToRect(getBaseRect(base), col, row) > FOURTH_FOLD_JUMP.nexusClearRows)
+        } : {})
+      });
+      if (!destination) {
+        state.foldAt += interval;
+        return;
+      }
+      state.foldPending = true;
+      state.foldCol = destination.col;
+      state.foldRow = destination.row;
+      return;
+    }
+    if (now < state.foldAt) return;
+    state.foldPending = false;
+    state.foldAt += interval;
+    if (!this.isRaceLandingFree(state.foldCol, state.foldRow) || this.isFoldLineShielded(enemy, state.foldCol, state.foldRow)) return;
+    const point = gridToWorld(state.foldCol, state.foldRow, this.activeMap);
+    enemy.pathDistance += Math.hypot(point.x - enemy.x, point.y - enemy.y);
+    enemy.x = point.x;
+    enemy.y = point.y;
+    this.syncEnemyBody(enemy);
+    this.resetEnemyNavigation(enemy);
+  }
+
+  /** Sicrama hatti bir Metal Kalkan'i kesiyor mu (kalkan yokken tek karsilastirma). */
+  private isFoldLineShielded(enemy: EnemyModel, col: number, row: number) {
+    if (this.metalShields.length === 0) return false;
+    const point = gridToWorld(col, row, this.activeMap);
+    return this.isShieldBlockingSegment(enemy.x, enemy.y, point.x, point.y);
+  }
+
+  /**
+   * Kalkan atici: saldiran bir kuleye 4 hucre yaklasinca en yakinina dogru
+   * kalkan firlatiyor (8 sn bekleme, ayni anda en fazla bir kalkan). Hazir
+   * atici yakin kuleyi 0,2 sn'de bir ariyor; arama tik basina bir kez
+   * kurulan kule izgarasindan.
+   */
+  private updateShieldThrower(enemy: EnemyModel, state: RaceTraitState, now: number) {
+    if (now < state.nextThrowAt || now < state.nextThrowCheckAt) return;
+    state.nextThrowCheckAt = now + scaleGameDuration(MEKA_SHIELD_THROWER.checkIntervalMs);
+    if (this.mekaShields.some((shield) => shield.ownerEnemyId === enemy.id)) return;
+    const cellSize = getMapGridSize(this.activeMap);
+    const tower = this.findNearestAttackTower(enemy.x, enemy.y, MEKA_SHIELD_THROWER.triggerRangeCells * cellSize, now);
+    if (!tower) return;
+    const geometry = getMekaShieldGeometry(enemy.x, enemy.y, tower.x, tower.y, cellSize);
+    if (!geometry) return;
+    state.nextThrowAt = now + scaleGameDuration(MEKA_SHIELD_THROWER.cooldownMs);
+    const landAt = now + scaleGameDuration(MEKA_SHIELD_THROWER.flightMs);
+    this.mekaShields.push({
+      id: this.nextMekaShieldId++,
+      ownerEnemyId: enemy.id,
+      ox: enemy.x,
+      oy: enemy.y,
+      x1: geometry.x1,
+      y1: geometry.y1,
+      x2: geometry.x2,
+      y2: geometry.y2,
+      landAt,
+      expiresAt: landAt + scaleGameDuration(MEKA_SHIELD_THROWER.lifetimeMs)
+    });
+  }
+
+  /**
+   * Yaricap icindeki en yakin saldiran kule: hasar veren (`towerDealsDamage`)
+   * ve ayakta. Duvar, kaynak binasi, yalniz aura ya da bag kuran yapi degil.
+   * Izgara tik basina en fazla bir kez kuruluyor ve yalnizca bir atici
+   * aradiginda.
+   */
+  private findNearestAttackTower(x: number, y: number, radius: number, now: number) {
+    if (this.attackTowerGridAt !== now) {
+      const attackers: TowerModel[] = [];
+      for (const tower of this.towers.values()) {
+        if (tower.hp > 0 && towerDealsDamage(tower.definition)) attackers.push(tower);
+      }
+      this.attackTowerGrid.rebuild(attackers);
+      this.attackTowerGridAt = now;
+    }
+    let best: TowerModel | undefined;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const tower of this.attackTowerGrid.queryCircle(x, y, radius)) {
+      if (tower.hp <= 0 || this.towers.get(tower.id) !== tower) continue;
+      const distance = distanceSq(x, y, tower.x, tower.y);
+      if (distance < bestDistance) {
+        best = tower;
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  /** Mac bitti ya da arena yeniden kuruldu: meka kalkanlari kalkiyor. */
+  private clearMekaShields() {
+    this.mekaShields = [];
+    this.activeMekaShieldCount = 0;
+    this.mekaBlockPending.clear();
+    this.lastLineBlocker = undefined;
+  }
+
+  /** Meka kalkanlarinin tiki: inen kalkan sayiliyor, suresi dolan kalkiyor, bekleyen durma noktalari gidiyor. */
+  private updateMekaShields(now: number) {
+    let active = 0;
+    for (let index = this.mekaShields.length - 1; index >= 0; index -= 1) {
+      const shield = this.mekaShields[index];
+      if (now >= shield.expiresAt) {
+        this.mekaShields.splice(index, 1);
+        continue;
+      }
+      if (now >= shield.landAt) active += 1;
+    }
+    this.activeMekaShieldCount = active;
+    if (this.mekaBlockPending.size > 0) this.flushMekaShieldBlocks(now);
+  }
+
+  /**
+   * Hat inmis bir meka kalkanini kesiyor mu: en yakin kesisim (0..1), kalkan
+   * `lastLineBlocker`a yaziliyor. Kalkan duruyor; parca-parca kesisimi.
+   */
+  private getMekaShieldCrossing(x1: number, y1: number, x2: number, y2: number) {
+    this.lastLineBlocker = undefined;
+    if (this.activeMekaShieldCount === 0) return undefined;
+    const now = this.runtime.now();
+    let best: number | undefined;
+    for (const shield of this.mekaShields) {
+      if (now < shield.landAt || now >= shield.expiresAt) continue;
+      const t = getSegmentCrossingT(x1, y1, x2, y2, shield.x1, shield.y1, shield.x2, shield.y2);
+      if (t !== undefined && (best === undefined || t < best)) {
+        best = t;
+        this.lastLineBlocker = shield;
+      }
+    }
+    return best;
+  }
+
+  /** Durdurulan atisin kalkan boyundaki yeri (0..1), seyrek `race:block` icin. */
+  private noteMekaShieldBlock(shield: MekaShieldModel, x: number, y: number) {
+    const pending = this.mekaBlockPending.get(shield.id) ?? [];
+    if (pending.length >= SURGE_BLOCK_MAX_POINTS) return;
+    const dx = shield.x2 - shield.x1;
+    const dy = shield.y2 - shield.y1;
+    const lengthSq = dx * dx + dy * dy;
+    const along = lengthSq > 0 ? ((x - shield.x1) * dx + (y - shield.y1) * dy) / lengthSq : 0.5;
+    pending.push(Math.round(Math.max(0, Math.min(1, along)) * 100) / 100);
+    this.mekaBlockPending.set(shield.id, pending);
+  }
+
+  private flushMekaShieldBlocks(now: number) {
+    if (now - this.mekaBlockSentAt < SURGE_BLOCK_MESSAGE_INTERVAL_MS) return;
+    this.mekaBlockSentAt = now;
+    for (const [id, points] of this.mekaBlockPending) {
+      const message: MekaShieldBlockMessage = { id, a: points };
+      this.broadcast("race:block", message);
+    }
+    this.mekaBlockPending.clear();
+  }
+
+  private getMekaShieldsWire(now: number): MekaShieldSnapshot[] {
+    return this.mekaShields.map((shield) => {
+      const flying = now < shield.landAt;
+      return {
+        id: shield.id,
+        x1: roundNetworkNumber(shield.x1),
+        y1: roundNetworkNumber(shield.y1),
+        x2: roundNetworkNumber(shield.x2),
+        y2: roundNetworkNumber(shield.y2),
+        ms: Math.max(0, Math.round(shield.expiresAt - Math.max(now, shield.landAt))),
+        ...(flying ? { f: Math.round(shield.landAt - now), ox: roundNetworkNumber(shield.ox), oy: roundNetworkNumber(shield.oy) } : {})
+      };
+    });
+  }
+
+  /**
+   * Ruh cekici: yakinda (2,5 hucre) bir dusmus oldukce yigin aliyor: +%8
+   * azami can (o kadar iyilesiyor), +%4 hiz, +%6 boy; en fazla 10. Olen
+   * takim tarafinda degilse. Izgara tikin basinda kuruldu; mesafe canli
+   * konumdan yeniden olculuyor.
+   */
+  private feedSoulDrawers(dead: EnemyModel, now: number) {
+    if (dead.melisUndeadUntil > now || dead.dominatedUntil > now || dead.melisWhisperTurnedUntil > now) return;
+    const cellSize = getMapGridSize(this.activeMap);
+    const radius = FALLEN_SOUL_DRAWER.radiusCells * cellSize;
+    const radiusSq = radius * radius;
+    for (const drawer of this.enemySpatialGrid.queryCircle(dead.x, dead.y, radius + cellSize)) {
+      const state = drawer.raceTrait;
+      if (!state || state.trait !== "drawer" || drawer === dead || this.enemies.get(drawer.id) !== drawer) continue;
+      if (state.stacks >= FALLEN_SOUL_DRAWER.maxStacks || distanceSq(dead.x, dead.y, drawer.x, drawer.y) > radiusSq) continue;
+      state.stacks += 1;
+      const multipliers = getSoulDrawerMultipliers(state.stacks);
+      const maxHp = state.baseMaxHp * multipliers.hp;
+      drawer.hp += maxHp - drawer.maxHp;
+      drawer.maxHp = maxHp;
+      drawer.speed = state.baseSpeed * multipliers.speed;
+      // Govde %6 buyudu (istemci yigini `ds` ile ciziyor): isabet de onunla.
+      this.assignEnemyBody(drawer);
+      const message: RaceSoulDrawMessage = { x: roundNetworkNumber(dead.x), y: roundNetworkNumber(dead.y), to: drawer.id, n: state.stacks };
+      this.broadcast("race:soul", message);
+    }
+  }
+
+  /**
+   * Dusman kaydinin irk alanlari (yalnizca dolu olanlar). Ozelliksiz ve
+   * yigimsiz dusmanda ortak bos nesne: tahsis yok.
+   */
+  private getRaceTraitWire(enemy: EnemyModel, now: number): RaceTraitWire {
+    const state = enemy.raceTrait;
+    if (!state) return enemy.golemStacks ? { ga: enemy.golemStacks } : NO_RACE_TRAIT_WIRE;
+    const wire: RaceTraitWire = { rt: RACE_TRAIT_CODES[state.trait] };
+    if (state.trait === "burrower" && state.burrowPhase === 1) wire.bu = [state.emergeCol, state.emergeRow, Math.round(state.emergeAt)];
+    else if (state.trait === "drawer" && state.stacks > 0) wire.ds = state.stacks;
+    else if (state.trait === "phaser" && now < state.phaseUntil) wire.ph = true;
+    else if (state.trait === "folder" && state.foldPending) {
+      const point = gridToWorld(state.foldCol, state.foldRow, this.activeMap);
+      wire.fj = [roundNetworkNumber(point.x), roundNetworkNumber(point.y), Math.round(state.foldAt)];
+    }
+    return wire;
+  }
+
+  // --- Metal Kalkan (AttackLord, yuva 1) -------------------------------------------
+
+  /**
+   * Metal Kalkan: basis noktasindan birakis noktasina duz, yikilmaz bir parca.
+   *
+   * Dogrulama burada (istemciye guvenilmiyor): iki nokta sonlu ve harita
+   * icinde, boy en az `METAL_SHIELD_MIN_LENGTH_CELLS` hucre; uzun gelen uc
+   * yonu korunarak azami boya (karsi atak seridinin genisligi) kirpiliyor.
+   * Red `skill:rejected` ile ve `useSkill` bekleme suresini geri aliyor.
+   * Operator, yuva ve bekleme `useSkill`de soruldu.
+   *
+   * Kalkan belirirken cizgiye deyen yer dusmanlari bulunduklari tarafa
+   * itiliyor ve gezinme hafizasi tazeleniyor. Yeni zar yok.
+   */
+  private castMetalShield(client: Client, message: UseSkillMessage, now: number) {
+    const reject = (reason: MetalShieldRejectReason) => {
+      this.rejectSkill(client, ATAKAN_SHIELD_SLOT, reason);
+      return false;
+    };
+    if (this.matchResult) return reject("invalid");
+    const { x, y, x2, y2 } = message;
+    if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(x2) || !isFiniteNumber(y2)) return reject("invalid");
+    const origin = getMapOrigin(this.activeMap);
+    const gridSize = getMapGridSize(this.activeMap);
+    const right = origin.x + this.activeMap.cols * gridSize;
+    const bottom = origin.y + this.activeMap.rows * gridSize;
+    const inside = (px: number, py: number) => px >= origin.x && px <= right && py >= origin.y && py <= bottom;
+    if (!inside(x, y) || !inside(x2, y2)) return reject("bounds");
+    const segment = clampMetalShieldSegment(x, y, x2, y2, getMetalShieldMaxLength(gridSize));
+    // Kucuk pay: istemcinin esigi tam sinirda yuvarlamayla reddedilmesin.
+    if (!(segment.length >= getMetalShieldMinLength(gridSize) - 0.01)) return reject("short");
+    if (this.metalShields.length >= METAL_SHIELD_MAX_ACTIVE) return reject("invalid");
+
+    const shield: MetalShieldModel = {
+      id: this.nextMetalShieldId++,
+      ownerId: client.sessionId,
+      x1: roundNetworkNumber(segment.x1),
+      y1: roundNetworkNumber(segment.y1),
+      x2: roundNetworkNumber(segment.x2),
+      y2: roundNetworkNumber(segment.y2),
+      expiresAt: now + scaleGameDuration(METAL_SHIELD_DURATION_MS)
+    };
+    this.metalShields.push(shield);
+    this.pushEnemiesOffShield(shield, gridSize, now);
+    this.markShieldNavigationDirty();
+    return true;
+  }
+
+  /**
+   * Kalkan belirdigi an cizgiye deyen yer dusmanlari bulunduklari tarafa
+   * itilir (tam cizgideki dusman kalkanin normalinin arti yanina). Itis
+   * kisa (`METAL_SHIELD_CLEARANCE_CELLS`); dusmani baska bir hucreye
+   * tasiyacaksa ve o gecis bir yapiyla kapaliysa itilmez: kalkan kimseyi
+   * duvarin obur yanina gecirmemeli. Ucanlar ve takimin tarafindaki
+   * (hukmedilmis, olumsuz, cevrilmis) dusmanlar haric.
+   */
+  private pushEnemiesOffShield(shield: MetalShieldModel, gridSize: number, now: number) {
+    const clearance = gridSize * METAL_SHIELD_CLEARANCE_CELLS;
+    const dx = shield.x2 - shield.x1;
+    const dy = shield.y2 - shield.y1;
+    const length = Math.hypot(dx, dy);
+    if (!(length > 0)) return;
+    // Normal: `getPointToSegment`in `side` isaretiyle ayni yon.
+    const normalX = -dy / length;
+    const normalY = dx / length;
+    for (const enemy of this.enemies.values()) {
+      if (enemy.movementKind === "air" || enemy.hp <= 0) continue;
+      if (enemy.dominatedUntil > now || enemy.melisUndeadUntil > now || enemy.melisWhisperTurnedUntil > now) continue;
+      const near = getPointToSegment(enemy.x, enemy.y, shield);
+      if (near.distance >= clearance) continue;
+      // Cizgiye dik uzaklik: govdenin karsilik gelen noktasindan olculuyor.
+      const offset = (enemy.x - near.nearX) * normalX + (enemy.y - near.nearY) * normalY;
+      const push = near.side * clearance - offset;
+      const targetX = enemy.x + normalX * push;
+      const targetY = enemy.y + normalY * push;
+      const from = worldToGrid(enemy.x, enemy.y, this.activeMap);
+      const to = worldToGrid(targetX, targetY, this.activeMap);
+      if ((from.col !== to.col || from.row !== to.row)
+        && (Math.abs(from.col - to.col) + Math.abs(from.row - to.row) !== 1 || !this.isStructurePassable(from, to.col, to.row))) {
+        continue;
+      }
+      enemy.x = targetX;
+      enemy.y = targetY;
+      this.syncEnemyBody(enemy);
+      enemy.shieldTouched = true;
+    }
+  }
+
+  /** Suresi dolan kalkanlari kaldirir; kalkan kalktiysa gezinme tazelenir. */
+  private updateMetalShields(now: number) {
+    let expired = false;
+    for (let index = this.metalShields.length - 1; index >= 0; index -= 1) {
+      if (this.metalShields[index].expiresAt > now) continue;
+      this.metalShields.splice(index, 1);
+      expired = true;
+    }
+    if (expired) this.releaseShieldNavigation();
+  }
+
+  /**
+   * Kalkan kalkti: gezinme eski haline donuyor.
+   *
+   * Hafizalar (kapali cikis, cikmaz sokak, ozel yol alani) atiliyor. Kalkanin
+   * adimini kestigi dusmanlarin kor gezinme durumu da sifirlaniyor: kalkani
+   * "duvar" diye tutup dolasan dusman artik olmayan bir duvari izlemesin,
+   * cikisa dogru yuruyusune donsun. Kalkan dururken alinan kirma kilidi de
+   * dusuyor; yol acildiysa dusman duvari dovmeyi birakiyor.
+   */
+  private releaseShieldNavigation() {
+    this.markShieldNavigationDirty();
+    for (const enemy of this.enemies.values()) {
+      if (!enemy.shieldTouched) continue;
+      enemy.shieldTouched = undefined;
+      enemy.navigator = undefined;
+      enemy.navigatorStep = undefined;
+      if (enemy.shieldBreachLock) {
+        enemy.shieldBreachLock = undefined;
+        enemy.structureTargetId = undefined;
+      }
+    }
+  }
+
+  /** Verilen dunya parcasi sahadaki bir Metal Kalkan'i kesiyor mu. */
+  private isShieldBlockingSegment(ax: number, ay: number, bx: number, by: number) {
+    for (const shield of this.metalShields) {
+      if (segmentsTouch(ax, ay, bx, by, shield.x1, shield.y1, shield.x2, shield.y2)) return true;
+    }
+    return false;
+  }
+
+  /** Iki hucrenin merkezleri arasindaki gecisi bir Metal Kalkan kesiyor mu. */
+  private isShieldBetweenCells(fromCol: number, fromRow: number, toCol: number, toRow: number) {
+    const from = gridToWorld(fromCol, fromRow, this.activeMap);
+    const to = gridToWorld(toCol, toRow, this.activeMap);
+    return this.isShieldBlockingSegment(from.x, from.y, to.x, to.y);
+  }
+
+  private getMetalShieldsWire(now: number): MetalShieldSnapshot[] {
+    return this.metalShields.map((shield) => ({
+      id: shield.id,
+      x1: shield.x1,
+      y1: shield.y1,
+      x2: shield.x2,
+      y2: shield.y2,
+      ms: Math.max(0, Math.round(shield.expiresAt - now))
+    }));
   }
 
   /**
@@ -8351,15 +12937,19 @@ export class MatchRoom extends Room<MatchState> {
     return extracted;
   }
 
-  private getMaterialNodes() {
-    const kinds: ResourceKind[] = ["gunpowder", "mystic", "plasma", "iron"];
+  /** Dugumun dunya konumu: yerlesimdeki karesinin merkezi. */
+  private getResourceNodePoint(id: string, cells = this.getResourceNodeCells()) {
     const origin = getMapOrigin(this.activeMap);
     const grid = getMapGridSize(this.activeMap);
-    return kinds.map((kind, index) => {
-      const existing = this.getAmmoNodes()[index];
-      return { id: existing?.id ?? "iron-1", kind, remaining: this.getNodeRemaining(existing?.id ?? "iron-1"),
-        x: existing?.x ?? origin.x + Math.max(1, Math.floor(this.activeMap.cols * 0.32)) * grid + grid / 2,
-        y: existing?.y ?? origin.y + Math.max(2, Math.floor(this.activeMap.rows * 0.48)) * grid + grid / 2 };
+    const cell = cells[id] ?? { col: 1, row: 2 };
+    return { x: origin.x + cell.col * grid + grid / 2, y: origin.y + cell.row * grid + grid / 2 };
+  }
+
+  private getMaterialNodes() {
+    const cells = this.getResourceNodeCells();
+    return getResourceNodeGroups(this.mapScale).materials.map((node) => {
+      const point = this.getResourceNodePoint(node.id, cells);
+      return { id: node.id, kind: node.kind, remaining: this.getNodeRemaining(node.id), x: point.x, y: point.y };
     });
   }
 
@@ -8367,11 +12957,21 @@ export class MatchRoom extends Room<MatchState> {
     return [...this.getCrystalNodes().map((node) => ({ ...node, kind: "energy" as ResourceKind })), ...this.getMaterialNodes()];
   }
 
-  private assignWorker(client: Client, message: { workerId?: string; nodeId?: string; sourceTowerId?: string; product?: string }) {
+  /**
+   * Isciyi bir dugume ya da binaya atar.
+   *
+   * Sahibin istegi (2026-11-24): tek tip isci; is atandigi yerden geliyor
+   * (`WorkerPostKind`). Uzmanlik ve urun secimi yok: dugum toplama,
+   * Hammadde Deposu / enerji binasi / cephanelik tasima, Tamir Merkezi
+   * onarim. Elde yuk varsa once o teslim ediliyor (alicisi yoksa onu saklayan
+   * binaya); yuk hicbir zaman donusturulmuyor. Yalnizca koyacak hicbir yer
+   * yoksa (tamircide: merkez dolu ya da yok) yuk birakiliyor, isci takili kalmasin.
+   */
+  private assignWorker(client: Client, message: { workerId?: string; nodeId?: string; sourceTowerId?: string; product?: unknown }) {
     const worker = message.workerId ? this.drones.get(message.workerId) : undefined;
     if (!worker || worker.ownerId !== client.sessionId || !isLogisticsWorkerMode(worker.mode)) return;
     let assignment: WorkerAssignment;
-    if (worker.mode === "crystalCollector" || worker.mode === "ammoCollector") {
+    if (message.nodeId) {
       const node = this.getEconomyNodes().find((entry) => entry.id === message.nodeId);
       if (!node) return;
       // Tukenmis kaynaga atanan isci orada sonsuza dek bekler. Istemci bunu
@@ -8384,20 +12984,67 @@ export class MatchRoom extends Room<MatchState> {
     } else {
       const source = message.sourceTowerId ? this.towers.get(message.sourceTowerId) : undefined;
       if (!source || source.ownerId !== client.sessionId || source.hp <= 0) return;
-      if (worker.mode === "repairer") {
-        if (!isRepairDepotDefinition(source.definition)) return;
-        assignment = { sourceTowerId: source.id };
-      } else {
-        if (!isTransportProduct(message.product)) return;
-        if (message.product === "materials" ? source.definition.resourceProvider !== "ammunition" && !isRepairDepotDefinition(source.definition)
-          : source.definition.resourceProvider !== (message.product === "energy" ? "energy" : "ammunition")) return;
-        assignment = { sourceTowerId: source.id, product: message.product };
-      }
+      const postKind = getWorkerPostKind(source.definition);
+      if (!postKind) return;
+      // Eski istemci (yayindaki itch surumu) hammadde tasiyicisini cephanelige
+      // ya da Tamir Merkezi'ne gonderiyor (`product: "materials"`). Tek tip
+      // iscide bu is Hammadde Deposu'nda: en yakin depo (yoksa kurulunca).
+      assignment = message.product === "materials" ? { postKind: "warehouse" } : { sourceTowerId: source.id, postKind };
     }
     // Finish the current delivery before switching: never discard or convert cargo.
     this.workerAssignments.set(worker.id, assignment);
     if ((worker.cargo ?? 0) > 0) worker.pendingAssignment = assignment;
-    else { worker.assignment = assignment; worker.targetTowerId = undefined; worker.extractionRemainingMs = undefined; }
+    else this.applyWorkerAssignment(worker, assignment);
+  }
+
+  /**
+   * Atamayi iscinin uzerine yazar: kip (`getWorkerJobMode`) isin aynasi, yani
+   * gorunus, isci agaci ve tamirci kurallari yeni isi okuyor.
+   */
+  private applyWorkerAssignment(worker: DroneModel, assignment: WorkerAssignment | undefined) {
+    worker.assignment = assignment;
+    worker.pendingAssignment = undefined;
+    worker.mode = getWorkerJobMode(getWorkerJob(assignment));
+    worker.targetTowerId = undefined;
+    worker.extractionRemainingMs = undefined;
+    worker.logisticsPhase = "pickup";
+    worker.repairing = undefined;
+    worker.plannedCargo = undefined;
+  }
+
+  /**
+   * Baslangic iscilerinin (ve rolle alinmis eski kayitlarin) varsayilan isi:
+   * toplayici usse en yakin enerji kristali ya da barut yatagi, tasiyicilar
+   * en yakin enerji binasi ve cephanelik. Yeni alinan isci rolsuz: bosta
+   * (oyuncu bir binaya dokunarak atiyor).
+   */
+  private getDefaultWorkerAssignment(role: HiredWorker["role"], spawnX: number, spawnY: number): WorkerAssignment | undefined {
+    if (role === "crystalCollector") return { nodeId: this.getDefaultGatherNodeId("energy", spawnX, spawnY) };
+    if (role === "ammoCollector") return { nodeId: this.getDefaultGatherNodeId("gunpowder", spawnX, spawnY) };
+    if (role === "energyTransport") return { postKind: "energy" };
+    if (role === "ammoTransport") return { postKind: "factory" };
+    if (role === "repairer") return { postKind: "repair" };
+    return undefined;
+  }
+
+  /**
+   * Iscinin calistigi bina: atandigi bina ayaktaysa o; yikildi ya da
+   * satildiysa (ya da atama "en yakin bu tur" ise) sahibinin ayni turden en
+   * yakin binasi. Hic yoksa `undefined`: isci bekler.
+   */
+  private getWorkerPostBuilding(worker: DroneModel) {
+    const kind = worker.assignment?.postKind;
+    if (!kind) return undefined;
+    const assigned = worker.assignment?.sourceTowerId ? this.towers.get(worker.assignment.sourceTowerId) : undefined;
+    if (assigned && assigned.ownerId === worker.ownerId && assigned.hp > 0 && getWorkerPostKind(assigned.definition) === kind) return assigned;
+    let best: TowerModel | undefined;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const tower of this.towers.values()) {
+      if (tower.ownerId !== worker.ownerId || tower.hp <= 0 || getWorkerPostKind(tower.definition) !== kind) continue;
+      const distance = distanceSq(tower.x, tower.y, worker.x, worker.y);
+      if (distance < bestDistance) { best = tower; bestDistance = distance; }
+    }
+    return best;
   }
 
   /**
@@ -8419,9 +13066,18 @@ export class MatchRoom extends Room<MatchState> {
     tower.productionAmmo = message.ammoType as AmmoType;
   }
 
+  /**
+   * Binanin deposu. Enerji binasi ve cephanelik `getResourceProviderCapacity`
+   * (5. seviyede 400), Tamir Merkezi kendi egrisinde (`getRepairDepotCapacity`,
+   * 5. seviyede 200).
+   */
+  private getStorageCapacity(tower: Pick<TowerModel, "definition" | "level">) {
+    return isRepairDepotDefinition(tower.definition) ? getRepairDepotCapacity(tower.level) : getResourceProviderCapacity(tower.level);
+  }
+
   private produceFactoryResources(tower: TowerModel, seconds: number) {
     if (tower.hp <= 0 || tower.energy <= 0 || !tower.materials) return;
-    const capacity = getResourceProviderCapacity(tower.level);
+    const capacity = this.getStorageCapacity(tower);
     if (isRepairDepotDefinition(tower.definition)) {
       const amount = Math.max(0, Math.min(getRepairPartRate(tower.level) * seconds,
         capacity - (tower.repairParts ?? 0), tower.energy / REPAIR_PART_ENERGY_COST,
@@ -8449,18 +13105,48 @@ export class MatchRoom extends Room<MatchState> {
     tower.rawAmmo = Object.values(tower.materials).reduce((sum, n) => sum + n, 0);
   }
 
+  /**
+   * Toplayicinin yukunu birakacagi depo (enerji kristalinde enerji binasi,
+   * otekilerde Hammadde Deposu). Yeri olan en yakin depo, ama oraya bu
+   * iscinin onunde varacak yuk dusulerek: dolmus ya da onundekilerle dolacak
+   * depo atlaniyor, yuku sigan bir sonraki depoya gidiliyor. "Onunde":
+   * depoya bu isciden yakin olan (esitlikte kimlik sirasi); deponun basinda
+   * duran isci arkadan gelen buyuk yuk yuzunden yerinden edilmesin. Yuku
+   * sigan depo yoksa yeri kalan en yakini, o da yoksa yeri olan en yakini
+   * (tek depo: dolana dek oraya). Eli bos toplayicida yalnizca yon.
+   */
+  private pickGatherDepot(worker: DroneModel, kind: ResourceKind, candidates: TowerModel[], room: (tower: TowerModel) => number) {
+    if (candidates.length === 0) return undefined;
+    const ordered = candidates.sort((a, b) => distanceSq(a.x, a.y, worker.x, worker.y) - distanceSq(b.x, b.y, worker.x, worker.y));
+    const load = worker.cargo ?? 0;
+    if (!(load > 0)) return ordered[0];
+    const ahead = (tower: TowerModel) => {
+      const own = distanceSq(tower.x, tower.y, worker.x, worker.y);
+      let total = 0;
+      for (const other of this.drones.values()) {
+        if (other.id === worker.id || other.ownerId !== worker.ownerId || other.logisticsPhase !== "deliver" || other.targetTowerId !== tower.id) continue;
+        if (!((other.cargo ?? 0) > 0) || other.cargoAmmoType || (other.cargoResource ?? "energy") !== kind) continue;
+        const distance = distanceSq(tower.x, tower.y, other.x, other.y);
+        if (distance < own || (distance === own && other.id < worker.id)) total += other.cargo!;
+      }
+      return total;
+    };
+    const free = (tower: TowerModel) => room(tower) - ahead(tower);
+    return ordered.find((tower) => free(tower) >= load - 0.01) ?? ordered.find((tower) => free(tower) > 0.01) ?? ordered[0];
+  }
+
   private updateAssignedWorker(worker: DroneModel, seconds: number) {
     if ((worker.cargo ?? 0) <= 0 && worker.pendingAssignment) {
-      worker.assignment = worker.pendingAssignment;
-      worker.pendingAssignment = undefined;
-      worker.targetTowerId = undefined;
-      worker.extractionRemainingMs = undefined;
+      this.applyWorkerAssignment(worker, worker.pendingAssignment);
+      if (worker.mode === "repairer") return;
     }
     worker.vx = worker.vy = 0;
-    const gatherer = worker.mode === "crystalCollector" || worker.mode === "ammoCollector";
     const assignment = worker.assignment!;
-    const owned = [...this.towers.values()].filter((tower) => tower.ownerId === worker.ownerId && tower.hp > 0);
-    const nearest = (towers: TowerModel[]) => towers.sort((a, b) => distanceSq(a.x, a.y, worker.x, worker.y) - distanceSq(b.x, b.y, worker.x, worker.y))[0];
+    const gatherer = getWorkerJob(assignment) === "gather";
+    // Sahibin ayakta yapilari. Her cagrida butun kulelerden bir dizi
+    // kurulup suzuluyordu; asagidaki dallar ayni suzgeci kendi suzgecleriyle
+    // ayni sirada tek geciste uyguluyor (ayni elemanlar, ayni sira).
+    const owned = (tower: TowerModel) => tower.ownerId === worker.ownerId && tower.hp > 0;
     if (gatherer) {
       const node = this.getEconomyNodes().find((entry) => entry.id === assignment.nodeId);
       if (!node) return;
@@ -8470,11 +13156,20 @@ export class MatchRoom extends Room<MatchState> {
       }
       const kind = worker.cargoResource ?? node.kind;
       const stock = (tower: TowerModel) => kind === "energy" ? tower.energy : tower.materials?.[kind] ?? 0;
-      const candidates = owned.filter((tower) => (kind === "energy" ? tower.definition.resourceProvider === "energy"
-        : tower.definition.id === "warehouse-1")
-        && stock(tower) < (kind === "energy" ? getResourceProviderCapacity(tower.level) : getWarehouseCapacity(tower.level)));
-      const depot = nearest(candidates);
-      if (!depot) return;
+      const capacity = (tower: TowerModel) => kind === "energy" ? getResourceProviderCapacity(tower.level) : getWarehouseCapacity(tower.level);
+      const candidates: TowerModel[] = [];
+      for (const tower of this.towers.values()) {
+        if (owned(tower) && (kind === "energy" ? tower.definition.resourceProvider === "energy"
+          : tower.definition.id === "warehouse-1")
+          && stock(tower) < capacity(tower)) candidates.push(tower);
+      }
+      const depot = this.pickGatherDepot(worker, kind, candidates, (tower) => capacity(tower) - stock(tower));
+      if (!depot) {
+        // Yeri olan depo yok: yeni isine gecmeyi bekleyen isci yuku birakiyor
+        // (kayip), yoksa atama depo bosalana dek islemezdi.
+        if ((worker.cargo ?? 0) > 0 && worker.pendingAssignment) this.dropWorkerCargo(worker);
+        return;
+      }
       worker.targetTowerId = depot.id;
       worker.logisticsPhase = (worker.cargo ?? 0) > 0 ? "deliver" : "pickup";
       if ((worker.cargo ?? 0) <= 0) {
@@ -8498,80 +13193,298 @@ export class MatchRoom extends Room<MatchState> {
       if (worker.cargo <= 0) worker.cargoResource = undefined;
       return;
     }
-    if (assignment.product === "materials") { this.updateMaterialCarrier(worker, seconds); return; }
-    const product = assignment.product ?? "energy";
-    const source = assignment.sourceTowerId ? owned.find((tower) => tower.id === assignment.sourceTowerId)
-      : nearest(owned.filter((tower) => tower.definition.resourceProvider === (product === "energy" ? "energy" : "ammunition")));
-    const resource = product === "energy" ? "energy" : "ammo";
+    this.updateHaulWorker(worker, seconds);
+  }
+
+  /**
+   * Tasima isi: Hammadde Deposu, enerji binasi ya da cephanelik.
+   *
+   * Elde yuk varsa o yukun en bos alicisina gidiyor; alici kalmadiysa yuku
+   * saklayan en yakin binaya geri birakiyor (yuk atilmiyor, isci de takili
+   * kalmiyor). Bossa gorev yerindeki stoktan en bos alicinin ihtiyaci kadar
+   * aliyor. Alicilar `getHaulConsumer`da; sira `deliveryScore` (doluluk,
+   * kulenin onceligi, bekleme suresi, uzaklik).
+   */
+  private updateHaulWorker(worker: DroneModel, seconds: number) {
+    if ((worker.cargo ?? 0) > 0) {
+      worker.plannedCargo = undefined;
+      this.deliverHaulCargo(worker, seconds);
+      return;
+    }
+    worker.logisticsPhase = "pickup";
+    worker.cargoResource = undefined;
+    worker.cargoAmmoType = undefined;
+    const post = this.getWorkerPostBuilding(worker);
+    if (!post) {
+      worker.targetTowerId = undefined;
+      worker.plannedCargo = undefined;
+      return;
+    }
+    const trip = this.planHaulTrip(worker, post);
+    if (!trip) {
+      // Is yok: gorev yerinde bekliyor; ihtiyac dogunca oradan cikiyor.
+      worker.targetTowerId = undefined;
+      worker.plannedCargo = undefined;
+      this.moveLogisticsWorker(worker, post.x, post.y, seconds);
+      return;
+    }
+    // Sefer secildi: yuku alana kadar da o kuleyi ve gorev yerindeki stoktan
+    // payini ayiriyor (`plannedCargo`). Gorev yerine yolu kapaliysa plan
+    // `moveLogisticsWorker`de siliniyor: varamayacak isci kuleyi tutmasin.
+    worker.targetTowerId = trip.target.id;
+    worker.plannedCargo = {
+      amount: trip.amount, resource: trip.resource, postId: post.id,
+      ...(trip.kind ? { kind: trip.kind } : {}), ...(trip.ammoType ? { ammoType: trip.ammoType } : {})
+    };
+    if (!this.moveLogisticsWorker(worker, post.x, post.y, seconds)) return;
+    const amount = trip.amount;
+    if (!(amount > 0)) return;
+    if (trip.resource === "energy") {
+      post.energy -= amount;
+      worker.cargoResource = "energy";
+    } else if (trip.resource === "ammo") {
+      post.ammoStock![trip.ammoType!] = Math.max(0, (post.ammoStock![trip.ammoType!] ?? 0) - amount);
+      post.ammo = Object.values(post.ammoStock!).reduce((sum, n) => sum + n, 0);
+      worker.cargoAmmoType = trip.ammoType;
+    } else {
+      post.materials![trip.kind!] = Math.max(0, (post.materials![trip.kind!] ?? 0) - amount);
+      worker.cargoResource = trip.kind;
+    }
+    worker.cargo = amount;
+    worker.logisticsPhase = "deliver";
+    worker.plannedCargo = undefined;
+  }
+
+  /**
+   * Gorev yerinin stogundan, bu iscinin onunde varacak oteki tasiyicilarin
+   * yuklenmek uzere planladigi pay (`plannedCargo`: ayni bina, ayni sinif;
+   * mühimmatta ayni tur, hammaddede ayni kaynak). Stoktan dusuluyor: binada
+   * bir kez duran yuk iki tasiyiciya iki ayri kule icin vaat edilmesin.
+   * "Onunde": binaya bu isciden yakin olan (esitlikte kimlik sirasi); uzaktan
+   * yuruyen, binanin basinda bekleyenin onune gecmesin (o zaman yeni gelen
+   * stok, uzaktaki varana dek bekliyordu). Arkadaki, bir sonraki adimda
+   * onundekinin planini gorup kendi planini kucultuyor.
+   */
+  private getPlannedPickup(worker: DroneModel, post: TowerModel, resource: "energy" | "ammo" | "materials", type?: AmmoType | ResourceKind) {
+    const own = distanceSq(post.x, post.y, worker.x, worker.y);
+    let total = 0;
+    for (const other of this.drones.values()) {
+      const planned = other.plannedCargo;
+      if (!planned || other.id === worker.id || other.ownerId !== worker.ownerId || planned.postId !== post.id || planned.resource !== resource) continue;
+      if (other.logisticsPhase !== "pickup" || (other.cargo ?? 0) > 0) continue;
+      if ((resource === "ammo" && planned.ammoType !== type) || (resource === "materials" && planned.kind !== type)) continue;
+      const distance = distanceSq(post.x, post.y, other.x, other.y);
+      if (distance > own || (distance === own && other.id > worker.id)) continue;
+      total += planned.amount;
+    }
+    return total;
+  }
+
+  /** Gorev yerindeki hammaddenin, oteki tasiyicilarin planladigi pay dusulmus hali. */
+  private getPostMaterialAvailable(worker: DroneModel, post: TowerModel, kind: ResourceKind) {
+    return (post.materials?.[kind] ?? 0) - this.getPlannedPickup(worker, post, "materials", kind);
+  }
+
+  /**
+   * Gorev yerinden bir sefer: en ihtiyacli alici ve yuklenecek miktar
+   * (tasima kapasitesi, gorev yerindeki stoktan oteki tasiyicilarin
+   * planladigi pay dusulmus kalan ve alicinin ayrilmis yuk dusulmus
+   * ihtiyaci). Is yoksa `undefined`.
+   */
+  private planHaulTrip(worker: DroneModel, post: TowerModel): { resource: "energy" | "ammo" | "materials"; target: TowerModel; amount: number; ammoType?: AmmoType; kind?: ResourceKind } | undefined {
+    const kind = worker.assignment?.postKind;
+    if (kind === "energy") {
+      const available = post.energy - this.getPlannedPickup(worker, post, "energy");
+      if (!(available > 0.01)) return undefined;
+      const target = this.selectDeliveryTarget(worker, "energy");
+      if (!target) return undefined;
+      const needed = Math.max(0, target.maxEnergy - target.energy - this.getReservedCargo(worker, target, "energy"));
+      return { resource: "energy", target, amount: Math.min(this.getWorkerCapacity(worker) * this.getEconomyResearchMultiplier(worker, "transport", "energy"), available, needed) };
+    }
+    if (kind === "factory") {
+      const stock = post.ammoStock ?? {};
+      const available = (type: AmmoType) => (stock[type] ?? 0) - this.getPlannedPickup(worker, post, "ammo", type);
+      const target = this.selectDeliveryTarget(worker, "ammo", (tower) => available(tower.ammoType) > 0.01);
+      if (!target) return undefined;
+      const ammoType = target.ammoType;
+      const needed = Math.max(0, target.maxAmmo - target.ammo - this.getReservedCargo(worker, target, "ammo"));
+      return { resource: "ammo", target, ammoType, amount: Math.min(this.getWorkerCapacity(worker) * this.getEconomyResearchMultiplier(worker, "transport", AMMO_RECIPES[ammoType]), available(ammoType), needed) };
+    }
+    if (kind === "warehouse") {
+      const pick = this.selectMaterialTarget(worker, post);
+      if (!pick) return undefined;
+      return { resource: "materials", target: pick.tower, kind: pick.kind,
+        amount: Math.min(this.getWorkerCapacity(worker) * this.getEconomyResearchMultiplier(worker, "transport", pick.kind), this.getPostMaterialAvailable(worker, post, pick.kind), pick.remaining) };
+    }
+    return undefined;
+  }
+
+  /** Eldeki yukun sinifi: mühimmat, enerji ya da hammadde. */
+  private getHaulCargoResource(worker: DroneModel): "energy" | "ammo" | "materials" {
+    if (worker.cargoAmmoType) return "ammo";
+    return !worker.cargoResource || worker.cargoResource === "energy" ? "energy" : "materials";
+  }
+
+  /** Eldeki yuku teslim et: once alicisi, alici yoksa yuku saklayan en yakin bina. */
+  private deliverHaulCargo(worker: DroneModel, seconds: number) {
+    const resource = this.getHaulCargoResource(worker);
+    const kind = worker.cargoResource as ResourceKind | undefined;
     const locked = worker.targetTowerId ? this.towers.get(worker.targetTowerId) : undefined;
-    const target = (worker.cargo ?? 0) > 0 && locked && locked.ownerId === worker.ownerId && locked.hp > 0
-      && (product === "energy" ? locked.definition.resourceProvider !== "energy" && locked.energy < locked.maxEnergy
-        : locked.ammoType === product && locked.ammoLogisticsEnabled && locked.ammo < locked.maxAmmo)
-      && this.getWorkerApproachPoint(worker, locked.x, locked.y) ? locked : this.selectDeliveryTarget(worker, resource);
-    if (!target) return;
-    if ((worker.cargo ?? 0) <= 0) {
-      if (!source || !this.moveLogisticsWorker(worker, source.x, source.y, seconds)) return;
-      const available = product === "energy" ? source.energy : source.ammoStock?.[product] ?? 0;
-      const needed = Math.max(0, (product === "energy" ? target.maxEnergy - target.energy : target.maxAmmo - target.ammo) - this.getReservedCargo(worker, target));
-      const amount = Math.min(this.getWorkerCapacity(worker) * this.getEconomyResearchMultiplier(worker, "transport", product === "energy" ? "energy" : AMMO_RECIPES[product]), available, needed);
-      if (product === "energy") source.energy -= amount;
-      else { source.ammoStock![product] = available - amount; source.ammo = Object.values(source.ammoStock!).reduce((sum, n) => sum + n, 0); }
-      worker.cargo = amount;
-      worker.cargoAmmoType = product === "energy" ? undefined : product;
-      worker.targetTowerId = target.id;
-      worker.logisticsPhase = "deliver";
+    const lockedValid = locked && locked.ownerId === worker.ownerId && locked.hp > 0
+      && this.getHaulConsumerRoom(locked, resource, worker) > 0.01
+      && this.getWorkerApproachPoint({ ...worker, logisticsPhase: "deliver", routeStep: undefined }, locked.x, locked.y);
+    const consumer = lockedValid ? locked
+      : resource === "materials" ? this.selectMaterialTarget(worker)?.tower : this.selectDeliveryTarget(worker, resource);
+    const target = consumer ?? this.findHaulCargoStore(worker, resource);
+    if (!target) {
+      worker.vx = worker.vy = 0;
+      // Yeni isine gecmeyi bekleyen iscinin yukunu koyacak hicbir yer yok: yuk
+      // birakiliyor (kayip), yoksa oyuncunun atamasi hic islemezdi. Yer var da
+      // yol kapaliysa bekliyor (duvar kalkinca teslim eder, yuk kaybolmaz).
+      if (worker.pendingAssignment && !this.hasHaulCargoRoomAnywhere(worker, resource)) this.dropWorkerCargo(worker);
       return;
     }
     worker.targetTowerId = target.id;
+    worker.logisticsPhase = "deliver";
     if (!this.moveLogisticsWorker(worker, target.x, target.y, seconds)) return;
-    const amount = Math.min(worker.cargo!, product === "energy" ? target.maxEnergy - target.energy : target.maxAmmo - target.ammo);
-    const hadNoAmmo = target.ammo <= 0;
-    if (product === "energy") target.energy += amount;
-    else target.ammo += amount;
-    worker.cargo = Math.max(0, worker.cargo! - amount);
-    if (amount > 0) {
-      if (product === "energy") this.applyEnergyWorkerArrival(worker, target);
-      else this.applyAmmoTransportArrival(worker, target, hadNoAmmo);
-      this.awardDeliveryGold(target, amount, resource);
-      this.deliveryWaitingSince.delete(`${resource}:${target.id}`);
+    let delivered = 0;
+    if (consumer) {
+      delivered = Math.min(worker.cargo!, this.getHaulConsumerRoom(target, resource, worker));
+      // Yuk varis etkilerinden once dusuluyor: etkiler (or. aktarma iskelesi)
+      // yalnizca elde kalanla calisiyor, teslim edilen ikinci kez dagitilmiyor.
+      worker.cargo = Math.max(0, worker.cargo! - delivered);
+      if (resource === "energy") {
+        target.energy += delivered;
+        if (delivered > 0) {
+          this.applyEnergyWorkerArrival(worker, target);
+          this.awardDeliveryGold(target, delivered, "energy");
+          this.deliveryWaitingSince.energy.delete(target.id);
+        }
+      } else if (resource === "ammo") {
+        const hadNoAmmo = target.ammo <= 0;
+        target.ammo += delivered;
+        if (delivered > 0) {
+          this.applyAmmoTransportArrival(worker, target, hadNoAmmo);
+          this.awardDeliveryGold(target, delivered, "ammo");
+          this.deliveryWaitingSince.ammo.delete(target.id);
+        }
+      } else if (kind) {
+        target.materials ??= {};
+        target.materials[kind] = (target.materials[kind] ?? 0) + delivered;
+        if (delivered > 0) this.deliveryWaitingSince.materials.delete(target.id);
+      }
+    } else {
+      // Geri birakma: alicisi kalmayan yuk onu saklayan binaya.
+      delivered = Math.min(worker.cargo!, this.getHaulStoreRoom(target, resource, worker));
+      worker.cargo = Math.max(0, worker.cargo! - delivered);
+      if (resource === "energy") target.energy += delivered;
+      else if (resource === "ammo") {
+        const type = worker.cargoAmmoType!;
+        target.ammoStock ??= {};
+        target.ammoStock[type] = (target.ammoStock[type] ?? 0) + delivered;
+        target.ammo = Object.values(target.ammoStock).reduce((sum, n) => sum + n, 0);
+      } else if (kind) {
+        target.materials ??= {};
+        target.materials[kind] = (target.materials[kind] ?? 0) + delivered;
+      }
     }
-    if (worker.cargo <= 0) { worker.logisticsPhase = "pickup"; worker.targetTowerId = undefined; }
+    if ((worker.cargo ?? 0) <= 0) this.dropWorkerCargo(worker);
   }
 
-  /** Assigned production building pulls only its recipe input from an owned warehouse. */
-  private updateMaterialCarrier(worker: DroneModel, seconds: number) {
-    const destination = this.towers.get(worker.assignment?.sourceTowerId ?? "");
-    const valid = destination && destination.ownerId === worker.ownerId && destination.hp > 0
-      && (destination.definition.resourceProvider === "ammunition" || isRepairDepotDefinition(destination.definition));
-    const ownedWarehouses = [...this.towers.values()].filter(tower => tower.ownerId === worker.ownerId && tower.hp > 0 && tower.definition.id === "warehouse-1")
-      .sort((a, b) => distanceSq(a.x, a.y, worker.x, worker.y) - distanceSq(b.x, b.y, worker.x, worker.y));
-    const kind = valid ? isRepairDepotDefinition(destination.definition) ? "iron" : AMMO_RECIPES[destination.productionAmmo ?? "bullet"] : undefined;
-    if ((worker.cargo ?? 0) > 0) {
-      const cargoKind = worker.cargoResource!;
-      // Recipe changes and demolished destinations return cargo rather than converting or losing it.
-      const target = valid && kind === cargoKind ? destination : ownedWarehouses.find(tower => (tower.materials?.[cargoKind] ?? 0) < getWarehouseCapacity(tower.level));
-      if (!target) return;
-      worker.targetTowerId = target.id; worker.logisticsPhase = "deliver";
-      if (!this.moveLogisticsWorker(worker, target.x, target.y, seconds)) return;
-      const capacity = target.definition.id === "warehouse-1" ? getWarehouseCapacity(target.level) : getResourceProviderCapacity(target.level);
-      const amount = Math.min(worker.cargo!, Math.max(0, capacity - (target.materials?.[cargoKind] ?? 0)));
-      target.materials ??= {}; target.materials[cargoKind] = (target.materials[cargoKind] ?? 0) + amount;
-      worker.cargo = Math.max(0, worker.cargo! - amount);
-      if (worker.cargo === 0) { worker.cargoResource = undefined; worker.logisticsPhase = "pickup"; }
-      return;
+  /**
+   * Yuk icin herhangi bir yerde (alici ya da saklama binasi) bos yer var mi;
+   * yol bakilmiyor. Yalnizca yer hic yokken yuk birakilsin diye.
+   */
+  private hasHaulCargoRoomAnywhere(worker: DroneModel, resource: "energy" | "ammo" | "materials") {
+    for (const tower of this.towers.values()) {
+      if (tower.ownerId !== worker.ownerId || tower.hp <= 0) continue;
+      if (this.getHaulConsumerRoom(tower, resource, worker) > 0.01 || this.getHaulStoreRoom(tower, resource, worker) > 0.01) return true;
     }
-    if (!valid || !kind) return;
-    const needed = getResourceProviderCapacity(destination.level) - (destination.materials?.[kind] ?? 0)
-      - [...this.drones.values()].filter(other => other.id !== worker.id && other.assignment?.product === "materials"
-        && other.assignment.sourceTowerId === destination.id && other.cargoResource === kind).reduce((sum, other) => sum + (other.cargo ?? 0), 0);
-    if (needed <= 0) return;
-    const source = ownedWarehouses.find(tower => (tower.materials?.[kind] ?? 0) > 0
-      && this.getWorkerApproachPoint(worker, tower.x, tower.y));
-    if (!source) return;
-    worker.targetTowerId = destination.id; worker.logisticsPhase = "pickup";
-    if (!this.moveLogisticsWorker(worker, source.x, source.y, seconds)) return;
-    const amount = Math.min(needed, source.materials![kind]!, this.getWorkerCapacity(worker) * this.getEconomyResearchMultiplier(worker, "transport", kind));
-    source.materials![kind]! -= amount; worker.cargo = amount; worker.cargoResource = kind; worker.logisticsPhase = "deliver";
+    return false;
+  }
+
+  /** Iscinin eli bosaliyor: yuk, turu ve teslimat hedefi siliniyor. */
+  private dropWorkerCargo(worker: DroneModel) {
+    worker.cargo = 0;
+    worker.cargoResource = undefined;
+    worker.cargoAmmoType = undefined;
+    worker.logisticsPhase = "pickup";
+    worker.targetTowerId = undefined;
+  }
+
+  /** Alicinin bu yuk icin bos yeri; alici degilse 0. */
+  private getHaulConsumerRoom(tower: TowerModel, resource: "energy" | "ammo" | "materials", worker: DroneModel) {
+    if (resource === "energy") return tower.definition.resourceProvider === "energy" ? 0 : tower.maxEnergy - tower.energy;
+    if (resource === "ammo") {
+      return this.acceptsTowerOperation(tower) && tower.ammoLogisticsEnabled && tower.ammoType === worker.cargoAmmoType ? tower.maxAmmo - tower.ammo : 0;
+    }
+    const kind = worker.cargoResource as ResourceKind | undefined;
+    return kind && this.getMaterialConsumerKind(tower) === kind ? this.getStorageCapacity(tower) - (tower.materials?.[kind] ?? 0) : 0;
+  }
+
+  /** Yuku saklayan binanin bos yeri (enerji binasi, cephanelik, Hammadde Deposu). */
+  private getHaulStoreRoom(tower: TowerModel, resource: "energy" | "ammo" | "materials", worker: DroneModel) {
+    if (resource === "energy") return tower.definition.resourceProvider === "energy" ? getResourceProviderCapacity(tower.level) - tower.energy : 0;
+    if (resource === "ammo") {
+      return tower.definition.resourceProvider === "ammunition"
+        ? getResourceProviderCapacity(tower.level) - Object.values(tower.ammoStock ?? {}).reduce((sum, n) => sum + n, 0) : 0;
+    }
+    const kind = worker.cargoResource as ResourceKind | undefined;
+    return kind && tower.definition.id === "warehouse-1" ? getWarehouseCapacity(tower.level) - (tower.materials?.[kind] ?? 0) : 0;
+  }
+
+  /** Alicisi kalmayan yuk icin yeri olan en yakin saklama binasi. */
+  private findHaulCargoStore(worker: DroneModel, resource: "energy" | "ammo" | "materials") {
+    let best: TowerModel | undefined;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const tower of this.towers.values()) {
+      if (tower.ownerId !== worker.ownerId || tower.hp <= 0 || this.getHaulStoreRoom(tower, resource, worker) <= 0.01) continue;
+      const distance = distanceSq(tower.x, tower.y, worker.x, worker.y);
+      if (distance >= bestDistance) continue;
+      if (!this.getWorkerApproachPoint({ ...worker, targetTowerId: tower.id, logisticsPhase: "deliver", routeStep: undefined }, tower.x, tower.y)) continue;
+      best = tower;
+      bestDistance = distance;
+    }
+    return best;
+  }
+
+  /** Hammadde alicisinin istedigi tur: cephaneligin tarifinin girdisi, Tamir Merkezi'nde demir. */
+  private getMaterialConsumerKind(tower: TowerModel): ResourceKind | undefined {
+    if (tower.definition.resourceProvider === "ammunition") return AMMO_RECIPES[tower.productionAmmo ?? "bullet"];
+    if (isRepairDepotDefinition(tower.definition)) return "iron";
+    return undefined;
+  }
+
+  /**
+   * Hammadde alicisi: girdisi eksik cephanelik ya da demiri eksik Tamir
+   * Merkezi, en bostan baslayarak (`deliveryScore`; yoldaki yuk dusulmus).
+   * `post` verilirse (bos isci) yalnizca deponun stogunda olan turler;
+   * verilmezse eldeki yukun turu.
+   */
+  private selectMaterialTarget(worker: DroneModel, post?: TowerModel): { tower: TowerModel; kind: ResourceKind; remaining: number } | undefined {
+    const waiting = this.deliveryWaitingSince.materials;
+    const carried = post ? undefined : worker.cargoResource as ResourceKind | undefined;
+    const ranked: Array<{ tower: TowerModel; kind: ResourceKind; remaining: number; score: number }> = [];
+    for (const tower of this.towers.values()) {
+      if (tower.ownerId !== worker.ownerId || tower.hp <= 0) continue;
+      const kind = this.getMaterialConsumerKind(tower);
+      if (!kind || (carried && carried !== kind) || (post && !(this.getPostMaterialAvailable(worker, post, kind) > 0.01))) continue;
+      const max = this.getStorageCapacity(tower);
+      const current = tower.materials?.[kind] ?? 0;
+      const reserved = this.getReservedCargo(worker, tower, "materials", kind);
+      const remaining = max - current - reserved;
+      if (current >= max) { waiting.delete(tower.id); continue; }
+      if (remaining <= 0.01) continue;
+      if (!waiting.has(tower.id)) waiting.set(tower.id, this.logisticsClock);
+      ranked.push({ tower, kind, remaining, score: deliveryScore("normal", (current + reserved) / Math.max(1, max),
+        this.getDeliveryWaitingSeconds(waiting, tower.id, reserved), Math.hypot(worker.x - tower.x, worker.y - tower.y)) });
+    }
+    ranked.sort((a, b) => b.score - a.score || a.tower.id.localeCompare(b.tower.id));
+    for (const entry of ranked) {
+      const probe = { ...worker, targetTowerId: entry.tower.id, logisticsPhase: "deliver" as const, routeStep: undefined };
+      if (this.getWorkerApproachPoint(probe, entry.tower.x, entry.tower.y)) return entry;
+    }
+    return undefined;
   }
 
   private getEconomyResearchMultiplier(worker: DroneModel, action: "gather" | "gatherLoad" | "transport" | "transportSpeed", kind: ResourceKind) {
@@ -8581,15 +13494,11 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private getCrystalNodes() {
-    const origin = getMapOrigin(this.activeMap);
-    const { gridSize } = getMapMetrics(this.activeMap);
-    const columns = [0.2, 0.5, 0.8];
-    return columns.map((ratio, index) => ({
-      id: `crystal-${index + 1}`,
-      remaining: this.getNodeRemaining(`crystal-${index + 1}`),
-      x: origin.x + Math.max(1, Math.min(this.activeMap.cols - 2, Math.round((this.activeMap.cols - 1) * ratio))) * gridSize + gridSize / 2,
-      y: origin.y + Math.max(2, Math.min(this.activeMap.rows - 3, Math.round((this.activeMap.rows - 1) * (index % 2 === 0 ? 0.35 : 0.62)))) * gridSize + gridSize / 2
-    }));
+    const cells = this.getResourceNodeCells();
+    return getResourceNodeGroups(this.mapScale).crystals.map((node) => {
+      const point = this.getResourceNodePoint(node.id, cells);
+      return { id: node.id, remaining: this.getNodeRemaining(node.id), x: point.x, y: point.y };
+    });
   }
 
   private getCrystalTrapMultiplier(enemy: EnemyModel, now: number) {
@@ -8612,16 +13521,38 @@ export class MatchRoom extends Room<MatchState> {
     return multiplier;
   }
 
+  /** Uc muhimmat hammaddesi yatagi (`ammo-source-N`); demir bunlarin disinda. */
   private getAmmoNodes() {
-    const origin = getMapOrigin(this.activeMap);
-    const { gridSize } = getMapMetrics(this.activeMap);
-    const columns = [0.14, 0.56, 0.86];
-    return columns.map((ratio, index) => ({
-      id: `ammo-source-${index + 1}`,
-      remaining: this.getNodeRemaining(`ammo-source-${index + 1}`),
-      x: origin.x + Math.max(1, Math.min(this.activeMap.cols - 2, Math.round((this.activeMap.cols - 1) * ratio))) * gridSize + gridSize / 2,
-      y: origin.y + Math.max(2, Math.min(this.activeMap.rows - 3, Math.round((this.activeMap.rows - 1) * (index % 2 === 0 ? 0.68 : 0.28)))) * gridSize + gridSize / 2
-    }));
+    const cells = this.getResourceNodeCells();
+    return getResourceNodeGroups(this.mapScale).ammoSources.map((node) => {
+      const point = this.getResourceNodePoint(node.id, cells);
+      return { id: node.id, remaining: this.getNodeRemaining(node.id), x: point.x, y: point.y };
+    });
+  }
+
+  /** Oturum -> rol -> `logistics-<oturum>-<rol>`. */
+  private readonly baseWorkerIds = new Map<string, Map<string, string>>();
+
+  /**
+   * `logistics-${ownerId}-${mode}`, ayni icerikte ama her tick yeniden
+   * kurulmadan. `ensureLogisticsWorkers` her tick her oyuncunun her iscisi
+   * icin kimligi dizgi birlestirerek kurup sozlukte ariyordu; yeni dizginin
+   * her seferinde duzlestirilip ozetlenmesi o dongunun maliyetinin cogunu
+   * olusturuyordu. Kimlik yalnizca iki parcadan uretiliyor, yani saklanan
+   * dizgi her zaman yeniden kurulacak olanla ayni.
+   */
+  private getBaseWorkerId(ownerId: string, mode: string) {
+    let byMode = this.baseWorkerIds.get(ownerId);
+    if (!byMode) {
+      byMode = new Map();
+      this.baseWorkerIds.set(ownerId, byMode);
+    }
+    let id = byMode.get(mode);
+    if (id === undefined) {
+      id = `logistics-${ownerId}-${mode}`;
+      byMode.set(mode, id);
+    }
+    return id;
   }
 
   private ensureLogisticsWorkers() {
@@ -8638,11 +13569,14 @@ export class MatchRoom extends Room<MatchState> {
         drone.hp = this.getWorkerMaxHp(drone);
       }
     }
-    const now = Date.now();
+    const now = this.runtime.now();
     const baseWorkerModes: Array<DroneSnapshot["mode"]> = ["crystalCollector", "energyTransport", "ammoCollector", "ammoTransport"];
     const origin = getMapOrigin(this.activeMap);
     const { gridSize } = getMapMetrics(this.activeMap);
     for (const ownerId of this.state.players.keys()) {
+      // Arenada ekip ussuyle birlikte iniyor: ussu olmayan oyuncunun (henuz
+      // kurmadi) iscisi yok. Eski haritada (test duzenegi) eskisi gibi.
+      if (this.arenaBuilt && !this.bases.has(ownerId)) continue;
       const player = this.state.players.get(ownerId);
       // Temel dort isciden sonrakiler: magazadan gelen besinci ve altinla
       // alinanlar. Her birinin anahtari ayri olmali, yoksa ayni rolu iki kez
@@ -8651,15 +13585,19 @@ export class MatchRoom extends Room<MatchState> {
         ...(player?.ownedShopItemIds.includes("besinci-isci") ? [{ role: "ammoTransport" as const }] : []),
         ...(player?.hiredWorkers ?? [])
       ];
+      // Tek tip isci: altinla alinan rolsuz (kimlikte "worker"); baslangic
+      // iscilerinin ve eski kayitlarin rolu yalnizca kimlik ve varsayilan is.
       const workers: HiredWorker[] = [
         ...baseWorkerModes.map((role) => ({ role: role as HirableWorkerRole })),
-        ...extraWorkers.filter((worker) => isHirableWorkerRole(worker.role))
+        ...extraWorkers.filter((worker) => worker.role === undefined || isHirableWorkerRole(worker.role))
       ];
       for (const [index, worker] of workers.entries()) {
-        const mode = worker.role as DroneSnapshot["mode"];
+        const mode = (worker.role ?? "worker") as DroneSnapshot["mode"] | "worker";
         const legacySuffix = Boolean((worker as HiredWorker & { legacySuffix?: boolean }).legacySuffix);
         const suffix = index >= baseWorkerModes.length ? `:${legacySuffix ? `extra${index - baseWorkerModes.length}` : worker.id ?? `extra${index - baseWorkerModes.length}`}` : "";
-        const id = `logistics-${ownerId}-${mode}${suffix}`;
+        // Temel dort iscinin kimligi her tick ayni dizgi: tek kez kurulup
+        // saklaniyor (bkz. `getBaseWorkerId`); icerik birebir ayni.
+        const id = suffix === "" ? this.getBaseWorkerId(ownerId, mode) : `logistics-${ownerId}-${mode}${suffix}`;
         if (this.drones.has(id)) {
           continue;
         }
@@ -8668,14 +13606,22 @@ export class MatchRoom extends Room<MatchState> {
           if (respawnAt > now) continue;
           this.workerRespawnAt.delete(id);
         }
+        const homeBase = this.bases.get(ownerId);
+        const spawnAt = homeBase ? this.getWorkerHomeSpot(homeBase, index) : undefined;
+        const spawnX = spawnAt?.x ?? origin.x + gridSize * (1.5 + index);
+        const spawnY = spawnAt?.y ?? origin.y + gridSize * (this.activeMap.rows - 1.5);
+        // Elle atama varsa o; yoksa varsayilan is (toplayicinin varsayilani
+        // turunun usse en yakin dugumu: dugumler rastgele yerlestigi icin
+        // sabit "1 numara" uzakta kalabilirdi). Yeni alinan isci bosta.
+        const assignment = this.workerAssignments.get(id) ?? this.getDefaultWorkerAssignment(worker.role, spawnX, spawnY);
         this.drones.set(id, {
           id,
-          assignment: this.workerAssignments.get(id) ?? (mode === "crystalCollector" ? { nodeId: "crystal-1" } : mode === "ammoCollector" ? { nodeId: "ammo-source-1" } : { product: mode === "ammoTransport" ? "bullet" : "energy" }),
+          assignment,
           hiredWorkerId: worker.id,
           ownerId,
-          mode: mode === "ammoCollector" ? "crystalCollector" : mode === "ammoTransport" ? "energyTransport" : mode,
-          x: origin.x + gridSize * (1.5 + index),
-          y: origin.y + gridSize * (this.activeMap.rows - 1.5),
+          mode: getWorkerJobMode(getWorkerJob(assignment)),
+          x: spawnX,
+          y: spawnY,
           vx: 0,
           vy: 0,
           damage: 0,
@@ -8733,7 +13679,7 @@ export class MatchRoom extends Room<MatchState> {
       if (factory) factory.ammo = Math.min(factory.maxAmmo, factory.ammo + (worker.cargo ?? 0));
     }
     this.drones.delete(worker.id);
-    this.workerRespawnAt.set(worker.id, Date.now() + WORKER_RESPAWN_MS);
+    this.workerRespawnAt.set(worker.id, this.runtime.now() + WORKER_RESPAWN_MS);
     return true;
   }
 
@@ -8755,10 +13701,22 @@ export class MatchRoom extends Room<MatchState> {
       // durmasi, oyuncuya sorunun nerede oldugunu daha iyi gosteriyor.
       worker.vx = 0;
       worker.vy = 0;
+      // Gorev yerine varamayan tasiyicinin plani yayinlanmasin: yoksa kuleyi
+      // ve stogu sonsuza dek ayirir, oteki tasiyicilar o kuleye gitmezdi.
+      worker.plannedCargo = undefined;
       return false;
     }
     const reached = this.stepWorkerToward(worker, approach.x, approach.y, seconds);
     return reached && approach.final;
+  }
+
+  /** Tasima arastirmasinin turu: eldeki yuk; yuk yoksa gorev yerinin ana turu. */
+  private getWorkerHaulResearchKind(worker: DroneModel): ResourceKind {
+    if (worker.cargoAmmoType) return AMMO_RECIPES[worker.cargoAmmoType];
+    if (worker.cargoResource) return worker.cargoResource as ResourceKind;
+    const kind = worker.assignment?.postKind;
+    if (kind === "factory") return AMMO_RECIPES[this.getWorkerPostBuilding(worker)?.productionAmmo ?? "bullet"];
+    return kind === "warehouse" ? "iron" : "energy";
   }
 
   /** Tek bir noktaya duz yuruyus; hucreler arasi adimin kendisi. */
@@ -8773,10 +13731,13 @@ export class MatchRoom extends Room<MatchState> {
       worker.vy = 0;
       return true;
     }
-    const product = worker.assignment?.product;
-    const researchSpeed = product ? this.getEconomyResearchMultiplier(worker, "transportSpeed", product === "energy" ? "energy" : product === "materials" ? worker.cargoResource ?? "iron" : AMMO_RECIPES[product]) : 1;
+    // Tasima hizi arastirmasi tasinan turle (yuk yoksa gorev yerinin ana turu).
+    const haulKind = getWorkerJob(worker.assignment) === "haul" ? this.getWorkerHaulResearchKind(worker) : undefined;
+    const researchSpeed = haulKind ? this.getEconomyResearchMultiplier(worker, "transportSpeed", haulKind) : 1;
+    const cell = worldToGrid(worker.x, worker.y, this.activeMap);
     const speed = researchSpeed * this.scaleWorldSpeed(worker.speed ?? LOGISTICS_WORKER_SPEED)
-      * getModifierMultiplier(this.getWorkerModifiers(worker), "workerSpeed");
+      * getModifierMultiplier(this.getWorkerModifiers(worker), "workerSpeed")
+      * this.getTerrainSpeedMultiplier("ground", cell.col, cell.row);
     worker.vx = (dx / Math.max(1, distance)) * speed;
     worker.vy = (dy / Math.max(1, distance)) * speed;
     worker.x += worker.vx * seconds;
@@ -8821,7 +13782,7 @@ export class MatchRoom extends Room<MatchState> {
   /** Isci hucreye girebilir mi: ayakta yapi yok ya da o yapi isciye acik. */
   private isWorkerCellOpen(col: number, row: number, worker?: DroneModel) {
     if (!isInsideMap(this.activeMap, col, row)) return false;
-    const standing = this.getTowerCellIndex().get(`${col}:${row}`);
+    const standing = this.getIndexedTowerAt(col, row);
     if (!standing || standing.hp <= 0) return true;
     return this.canWorkerEnterStructure(worker, standing);
   }
@@ -8902,6 +13863,334 @@ export class MatchRoom extends Room<MatchState> {
     if (!isInsideMap(map, start.col, start.row) || !Number.isInteger(start.col) || !Number.isInteger(start.row)) {
       return this.searchWorkerStepByKey(worker, start, goal, goalOpen);
     }
+    // Hucre ve kenar indeksinin dizi halleri bu haritanin olcusunde mi. Kirli
+    // indeks ilk okumada bu haritadan yeniden kuruluyor, yani o da uyuyor.
+    // Uymayan (olmamasi gereken) durumda eski, `canWorkerEnter`li yol.
+    const cols = map.cols;
+    const rows = map.rows;
+    const cellGrid = this.towerCellGrid;
+    const cellGridFits = this.towerCellIndexDirty
+      ? Number.isInteger(cols) && Number.isInteger(rows) && cols > 0 && rows > 0
+      : cellGrid !== undefined && cellGrid.cols === cols && cellGrid.rows === rows;
+    const edgeGrid = this.edgeStructureGrid;
+    const edgeGridFits = this.edgeStructureIndexDirty
+      || (edgeGrid !== undefined && edgeGrid.stride === cols + 1 && edgeGrid.vertical.length === (cols + 1) * (rows + 1));
+    if (!cellGridFits || !edgeGridFits) return this.searchWorkerStepByIndex(worker, start, goal, goalOpen);
+    return this.searchWorkerStepByGrid(worker, start, goal, goalOpen);
+  }
+
+  /**
+   * `searchWorkerStepByIndex`in aynisi, giris kurali (`canWorkerEnter`)
+   * komsu basina dizilerden okunuyor: yasak kare tablosu, `towerCellGrid` ve
+   * `edgeStructureGrid`. Dizgi anahtar yok, tampon da her aramada yeniden
+   * ayrilmiyor. Ayni kuyruk, ayni komsu sirasi (asagi, sol, sag, yukari), ayni
+   * kosul sirasi (gorulmus mu, yasak mi, kare acik mi, kenar acik mi) ve
+   * yapilarin cani/kapisi yine okuma aninda: sonuc adim adim ayni.
+   *
+   * Indeksler de eskisi gibi tembel: kirli indeks, eski yolun ilk kez okuyacagi
+   * anda (ilk kare / ilk kenar sorusu) yeniden kuruluyor; aramanin hic kenar
+   * sormadigi durumda kenar indeksi burada da kurulmuyor.
+   *
+   * Sonuc `workerStepCache`te saklaniyor (bkz. orada): teslimat adayi yoklamasi
+   * ayni isci, ayni hedef ve ayni kare icin her tick ayni aramayi yapiyordu.
+   */
+  private searchWorkerStepByGrid(
+    worker: DroneModel,
+    start: { col: number; row: number },
+    goal: { col: number; row: number },
+    goalOpen: boolean
+  ) {
+    const map = this.activeMap;
+    const cols = map.cols;
+    // `isWorkerCellBanned`: sahipsiz isciye yasak yok; tablo arama boyunca degismiyor.
+    const ownerBans = worker?.ownerId ? this.workerBannedCells.get(worker.ownerId) : undefined;
+    // Kayit isci -> hedef kule -> evre; anahtar dizgisi kurulmuyor.
+    const phaseSlot = worker?.logisticsPhase === "pickup" ? 1 : worker?.logisticsPhase === "deliver" ? 2 : 0;
+    if (worker) {
+      const cached = this.workerStepCache.get(worker.id)?.get(worker.targetTowerId)?.[phaseSlot];
+      if (cached && this.isWorkerStepCacheValid(cached, worker, start, goal, goalOpen, ownerBans)) {
+        return cached.step ? { col: cached.step.col, row: cached.step.row } : undefined;
+      }
+    }
+    const size = cols * map.rows;
+    const scratch = this.getWorkerSearchScratch(size);
+    const seen = scratch.seen;
+    const stamp = scratch.stamp;
+    const firstStep = scratch.firstStep;
+    const queue = scratch.queue;
+    const banned = ownerBans && ownerBans.size > 0 ? this.fillWorkerBanGrid(scratch.banned, ownerBans, map) : undefined;
+    // Aramanin cevabina giren her yapi ve verdigi cevap (onbellegin dogrulamasi).
+    const consulted = scratch.consulted;
+    const consultedTowers = scratch.consultedTowers;
+    const consultedEdge = scratch.consultedEdge;
+    const consultedBlocked = scratch.consultedBlocked;
+    consulted.clear();
+    consultedTowers.length = 0;
+    consultedEdge.length = 0;
+    consultedBlocked.length = 0;
+    const consult = (tower: TowerModel, edge: boolean, blocked: boolean) => {
+      const bit = edge ? 2 : 1;
+      const mask = consulted.get(tower) ?? 0;
+      if ((mask & bit) !== 0) return;
+      consulted.set(tower, mask | bit);
+      consultedTowers.push(tower);
+      consultedEdge.push(edge);
+      consultedBlocked.push(blocked);
+    };
+    let tail = 0;
+    const startIndex = start.row * cols + start.col;
+    queue[tail++] = startIndex;
+    seen[startIndex] = stamp;
+    firstStep[startIndex] = 0;
+    // Hedef kosulu (`isWorkerDeliveryReach`) bu nesneyi yalnizca okuyor.
+    const cell = { col: start.col, row: start.row };
+    let cellTowers: Array<TowerModel | undefined> | undefined;
+    let edges: { stride: number; vertical: Array<TowerModel | undefined>; horizontal: Array<TowerModel | undefined> } | undefined;
+    let result: { col: number; row: number } | undefined;
+    search: for (let head = 0; head < tail; head += 1) {
+      const index = queue[head];
+      const col = index % cols;
+      const row = (index - col) / cols;
+      cell.col = col;
+      cell.row = row;
+      // `isWorkerDeliveryReach` adim adim: ayni mesafe, ayni kenar sorusu
+      // (`getEdgeStructure` -> `isWorkerEdgeOpen`), yalnizca kenar kaydediliyor.
+      let reached: boolean;
+      if (goalOpen) {
+        reached = col === goal.col && row === goal.row;
+      } else {
+        const distance = Math.abs(cell.col - goal.col) + Math.abs(cell.row - goal.row);
+        if (distance === 0) reached = true;
+        else if (distance !== 1) reached = false;
+        else {
+          const goalEdge = this.getEdgeStructure(cell, goal);
+          if (!goalEdge) reached = true;
+          else {
+            const blocked = !(goalEdge.hp <= 0) && goalEdge.gate !== true;
+            consult(goalEdge, true, blocked);
+            reached = !blocked;
+          }
+        }
+      }
+      if (reached) {
+        const step = firstStep[index];
+        result = step === 0 ? undefined : { col: (step - 1) % cols, row: Math.floor((step - 1) / cols) };
+        break search;
+      }
+      // `getGridNeighbors` sirasi: asagi, sol, sag, yukari.
+      for (let direction = 0; direction < 4; direction += 1) {
+        const neighborCol = col + WORKER_NEIGHBOR_COL_STEPS[direction];
+        const neighborRow = row + WORKER_NEIGHBOR_ROW_STEPS[direction];
+        if (!isInsideMap(map, neighborCol, neighborRow)) continue;
+        const neighborIndex = neighborRow * cols + neighborCol;
+        if (seen[neighborIndex] === stamp) continue;
+        // `canWorkerEnter`: once yasak kare...
+        if (banned !== undefined && banned[neighborIndex] === 1) continue;
+        // ...sonra `isWorkerCellOpen`: ayakta yapi yok ya da isciye acik...
+        cellTowers ??= this.getTowerCellGridCells();
+        const standing = cellTowers[neighborIndex];
+        if (standing) {
+          const blocked = !(standing.hp <= 0) && !this.canWorkerEnterStructure(worker, standing);
+          consult(standing, false, blocked);
+          if (blocked) continue;
+        }
+        // ...en son `isWorkerEdgeOpen` (`getEdgeStructure` ile ayni kenar:
+        // dikey gecis buyuk sutunda, yatay gecis buyuk satirda).
+        edges ??= this.getEdgeStructureGrid();
+        const edge = direction === 0 ? edges.horizontal[neighborRow * edges.stride + col]
+          : direction === 1 ? edges.vertical[row * edges.stride + col]
+          : direction === 2 ? edges.vertical[row * edges.stride + neighborCol]
+          : edges.horizontal[row * edges.stride + col];
+        if (edge) {
+          const blocked = !(edge.hp <= 0) && edge.gate !== true;
+          consult(edge, true, blocked);
+          if (blocked) continue;
+        }
+        seen[neighborIndex] = stamp;
+        firstStep[neighborIndex] = firstStep[index] !== 0 ? firstStep[index] : neighborIndex + 1;
+        queue[tail++] = neighborIndex;
+      }
+    }
+    // Iki indeks de temizse (arama ikisini de okudu ya da zaten kuruluydu)
+    // sonuc saklaniyor; kirli kalan indeksle saklamak, bir sonraki aramanin
+    // yapacagi yeniden kurulumu atlamak olurdu.
+    if (worker && !this.towerCellIndexDirty && !this.edgeStructureIndexDirty) {
+      let byTarget = this.workerStepCache.get(worker.id);
+      if (!byTarget) {
+        byTarget = new Map();
+        this.workerStepCache.set(worker.id, byTarget);
+      }
+      let slots = byTarget.get(worker.targetTowerId);
+      if (!slots) {
+        slots = [undefined, undefined, undefined];
+        byTarget.set(worker.targetTowerId, slots);
+      }
+      slots[phaseSlot] = {
+        ownerId: worker.ownerId,
+        targetTowerId: worker.targetTowerId,
+        logisticsPhase: worker.logisticsPhase,
+        mode: worker.mode,
+        startCol: start.col,
+        startRow: start.row,
+        goalCol: goal.col,
+        goalRow: goal.row,
+        goalOpen,
+        map,
+        cols,
+        rows: map.rows,
+        cellBuild: this.towerCellIndexBuild,
+        edgeBuild: this.edgeStructureIndexBuild,
+        bans: ownerBans,
+        banVersion: this.workerBanVersion,
+        banSize: ownerBans?.size ?? 0,
+        towers: consultedTowers.slice(),
+        edge: consultedEdge.slice(),
+        blocked: consultedBlocked.slice(),
+        step: result ? { col: result.col, row: result.row } : undefined
+      };
+    }
+    return result;
+  }
+
+  /**
+   * Isci aramasinin sonucu, isci + hedef kule + evre basina son arama.
+   *
+   * Teslimat adayi yoklamasi (`selectDeliveryTarget`) bekleyen ya da yuruyen
+   * her tasiyici icin her tick ayni hedefe ayni kareden ayni aramayi
+   * yapiyordu (kayitlarda aramalarin %96'si bir oncekinin aynisi). Sonuc
+   * yeniden kullaniliyor, ama yalnizca aramanin okudugu her sey ayniysa:
+   *
+   * - iscinin aramaya giren alanlari (sahip, hedef kule, evre, rol), baslangic,
+   *   hedef ve hedefin acik olup olmadigi;
+   * - harita (nesne ve olcu);
+   * - hucre ve kenar indeksi: ikisi de temiz ve o aramadan beri yeniden
+   *   kurulmamis (kurulum sayaci). Indeks yalnizca yeniden kurulurken
+   *   degisiyor, yani her hucrenin yapisi ve her kenarin yapisi ayni;
+   * - oyuncunun yasak kare kumesi: ayni nesne, ayni boy ve o aramadan beri
+   *   hicbir yasak degismemis (`workerBanVersion`, tek yazan
+   *   `toggleWorkerBannedCell`);
+   * - aramanin baktigi her yapinin cevabi: hucredeki yapi icin "can sifirin
+   *   ustunde ve isci giremez", kenardaki icin "can sifirin ustunde ve kapi
+   *   kapali" bugun yeniden hesaplanip o gunku cevapla karsilastiriliyor.
+   *   Can, kapi, sahip ve tanim boylece okuma aninda.
+   *
+   * Arama belirlenimli: her komsu karari yalnizca bunlara bagli (yapisiz kare
+   * ve yapisiz kenar ayni indekste yapisiz kaliyor, yasakli karede yapiya hic
+   * bakilmiyor). Hepsi ayniysa yeniden kosmak ayni karar dizisini, ayni
+   * sonucu verirdi. Tutmayan herhangi biri: arama yeniden kosuyor.
+   * Yerlesim degisince (`markNavigationDirty`) tablo bosaltiliyor; bu yalnizca
+   * bellek icin, sayac zaten tutmazdi.
+   */
+  private readonly workerStepCache = new Map<string, Map<string | undefined, Array<WorkerStepCacheEntry | undefined>>>();
+
+  private isWorkerStepCacheValid(
+    entry: WorkerStepCacheEntry,
+    worker: DroneModel,
+    start: { col: number; row: number },
+    goal: { col: number; row: number },
+    goalOpen: boolean,
+    ownerBans: Set<string> | undefined
+  ) {
+    const map = this.activeMap;
+    if (entry.ownerId !== worker.ownerId || entry.targetTowerId !== worker.targetTowerId
+      || entry.logisticsPhase !== worker.logisticsPhase || entry.mode !== worker.mode
+      || entry.startCol !== start.col || entry.startRow !== start.row
+      || entry.goalCol !== goal.col || entry.goalRow !== goal.row || entry.goalOpen !== goalOpen
+      || entry.map !== map || entry.cols !== map.cols || entry.rows !== map.rows
+      || this.towerCellIndexDirty || entry.cellBuild !== this.towerCellIndexBuild
+      || this.edgeStructureIndexDirty || entry.edgeBuild !== this.edgeStructureIndexBuild
+      || entry.bans !== ownerBans || entry.banVersion !== this.workerBanVersion || entry.banSize !== (ownerBans?.size ?? 0)) {
+      return false;
+    }
+    const towers = entry.towers;
+    for (let index = 0; index < towers.length; index += 1) {
+      const tower = towers[index];
+      const blocked = entry.edge[index]
+        ? !(tower.hp <= 0) && tower.gate !== true
+        : !(tower.hp <= 0) && !this.canWorkerEnterStructure(worker, tower);
+      if (blocked !== entry.blocked[index]) return false;
+    }
+    return true;
+  }
+
+  /** Isci aramasinin tamponlari; arama ic ice cagrilmadigi icin tek takim yetiyor. */
+  private workerSearchScratch?: {
+    size: number;
+    stamp: number;
+    seen: Uint32Array;
+    firstStep: Int32Array;
+    queue: Int32Array;
+    banned: Uint8Array;
+    /** Bakilan yapi -> bakilan turler (1 hucre, 2 kenar); ayni yapi bir kez kaydediliyor. */
+    consulted: Map<TowerModel, number>;
+    consultedTowers: TowerModel[];
+    consultedEdge: boolean[];
+    consultedBlocked: boolean[];
+  };
+
+  /**
+   * Arama basina yeni damga: `seen[i] === stamp` o aramada gorulmus demek,
+   * diziyi sifirlamak gerekmiyor. `firstStep` yalnizca gorulmus karelerde
+   * okunuyor ve gorulurken yaziliyor; `queue` da yalnizca yazilan kisimda.
+   */
+  private getWorkerSearchScratch(size: number) {
+    let scratch = this.workerSearchScratch;
+    if (!scratch || scratch.size !== size) {
+      scratch = {
+        size,
+        stamp: 0,
+        seen: new Uint32Array(size),
+        firstStep: new Int32Array(size),
+        queue: new Int32Array(size),
+        banned: new Uint8Array(size),
+        consulted: new Map(),
+        consultedTowers: [],
+        consultedEdge: [],
+        consultedBlocked: []
+      };
+      this.workerSearchScratch = scratch;
+    }
+    if (scratch.stamp >= 0xffffffff) {
+      scratch.seen.fill(0);
+      scratch.stamp = 0;
+    }
+    scratch.stamp += 1;
+    return scratch;
+  }
+
+  /**
+   * Oyuncunun yasak kare kumesi harita dizisinde (1 = yasak). Anahtar
+   * `isWorkerCellBanned`in sordugu `${col}:${row}` bicimine birebir geri
+   * donuyorsa isaretleniyor; donmeyen anahtar (harita disi, tamsayi olmayan,
+   * baska yazim) o soruda hicbir zaman eslesmezdi, burada da isaretlenmiyor.
+   */
+  private fillWorkerBanGrid(target: Uint8Array, banned: Set<string>, map: EditableMapData) {
+    target.fill(0);
+    for (const key of banned) {
+      const separator = key.indexOf(":");
+      if (separator < 0) continue;
+      const col = Number(key.slice(0, separator));
+      const row = Number(key.slice(separator + 1));
+      if (!Number.isInteger(col) || !Number.isInteger(row) || !isInsideMap(map, col, row) || `${col}:${row}` !== key) continue;
+      target[row * map.cols + col] = 1;
+    }
+    return target;
+  }
+
+  /** `towerCellGrid` hucreleri; kirliyse indeksle birlikte yeniden kuruluyor. */
+  private getTowerCellGridCells() {
+    this.getTowerCellIndex();
+    return this.towerCellGrid!.cells;
+  }
+
+  /** Dizi halleri haritaya uymadiginda: ayni arama, kurallar `canWorkerEnter`den. */
+  private searchWorkerStepByIndex(
+    worker: DroneModel,
+    start: { col: number; row: number },
+    goal: { col: number; row: number },
+    goalOpen: boolean
+  ) {
+    const map = this.activeMap;
     // Ayni genislik oncelikli arama, ayni komsu sirasi ve ayni giris kurali;
     // yalnizca hucreler metin anahtar yerine dizi indeksinde tutuluyor. Gec
     // oyunda isciler ve kule ozetleri (teslimat yolu acik mi) bunu tick basina
@@ -8985,6 +14274,15 @@ export class MatchRoom extends Room<MatchState> {
     };
   }
 
+  /**
+   * Oyuncunun kurabilecegi yapilar: operatorun kadrosu ve ortak yapilar
+   * (`towerCatalog`), arti sahadaki kuleleri. Vitrin kule esyasini ancak
+   * bunlardan birinde is goruyorsa sunuyor.
+   */
+  private getPlayerBuildableTowerDefinitions(playerId: string, player: Player): TowerDefinition[] {
+    return [...(towerCatalog[player.characterId as CharacterId] ?? []), ...this.getPlayerTowerDefinitions(playerId)];
+  }
+
   private getPlayerTowerDefinitions(playerId: string) {
     return Array.from(this.towers.values()).filter((tower) => tower.ownerId === playerId).map((tower) => tower.definition);
   }
@@ -9010,7 +14308,7 @@ export class MatchRoom extends Room<MatchState> {
 
   private openPlayerSetupShop(playerId: string, player: Player) {
     player.shopRerolls = 0;
-    player.shopOffers = drawShopOffers({ wave: this.wave, preferredAxes: getCharacterCardAxes(player.characterId), towers: this.getPlayerTowerDefinitions(playerId), ownedItemIds: player.ownedShopItemIds, ownedCardIds: player.ownedCardIds, marksAvailable: this.canTeamMarkEnemies(), excludeItemIds: this.getShopOfferExclusions(player), loadout: this.getPlayerShopLoadout(playerId, player) });
+    player.shopOffers = drawShopOffers({ wave: this.wave, preferredAxes: getCharacterCardAxes(player.characterId), towers: this.getPlayerTowerDefinitions(playerId), buildableTowers: this.getPlayerBuildableTowerDefinitions(playerId, player), ownedItemIds: player.ownedShopItemIds, ownedCardIds: player.ownedCardIds, marksAvailable: this.canTeamMarkEnemies(), excludeItemIds: this.getShopOfferExclusions(player), loadout: this.getPlayerShopLoadout(playerId, player), random: this.runtime.random });
   }
 
   /**
@@ -9019,6 +14317,9 @@ export class MatchRoom extends Room<MatchState> {
    * geri getirebiliyordu ve ikinci alim bir +400 daha veriyordu.
    */
   private getShopOfferExclusions(_player: Player) {
+    // Ogretici vitrini sade: haritaya yerlestirilen esyalar kurulum ister,
+    // Riskli Yatirim nexus caniyla oynar; ikisi de bu asamada yok.
+    if (this.tutorialMode) return ["riskli-yatirim", "bariyer", "ziftli-zemin"];
     return this.riskyInvestmentWave === this.wave ? ["riskli-yatirim"] : [];
   }
 
@@ -9032,20 +14333,23 @@ export class MatchRoom extends Room<MatchState> {
 
   private rerollShop(client: Client) {
     const player = this.state.players.get(client.sessionId);
-    if (!player || !this.setupPhase) return;
+    // Ogreticide magaza dalga icinde aciliyor (adim istedigi an); kurulum yok.
+    if (!player || !(this.setupPhase || this.tutorialMode)) return;
     const price = Math.ceil(getShopRerollPrice(player.shopRerolls) * getModifierMultiplier(player.runModifiers, "shopRerollCost"));
     if (player.gold < price) return;
     player.gold -= price;
     player.goldSpent += price;
     player.shopRerolls += 1;
-    player.shopOffers = drawShopOffers({ wave: this.wave, preferredAxes: getCharacterCardAxes(player.characterId), towers: this.getPlayerTowerDefinitions(client.sessionId), ownedItemIds: player.ownedShopItemIds, ownedCardIds: player.ownedCardIds, marksAvailable: this.canTeamMarkEnemies(), excludeItemIds: this.getShopOfferExclusions(player), loadout: this.getPlayerShopLoadout(client.sessionId, player) });
+    player.shopOffers = drawShopOffers({ wave: this.wave, preferredAxes: getCharacterCardAxes(player.characterId), towers: this.getPlayerTowerDefinitions(client.sessionId), buildableTowers: this.getPlayerBuildableTowerDefinitions(client.sessionId, player), ownedItemIds: player.ownedShopItemIds, ownedCardIds: player.ownedCardIds, marksAvailable: this.canTeamMarkEnemies(), excludeItemIds: this.getShopOfferExclusions(player), loadout: this.getPlayerShopLoadout(client.sessionId, player), random: this.runtime.random });
   }
 
   private buyShopItem(client: Client, message: BuyShopItemMessage) {
     const player = this.state.players.get(client.sessionId);
     const item = message.itemId ? getShopItem(message.itemId) : undefined;
-    if (!player || !item || !this.setupPhase || !player.shopOffers.some(({ id }) => id === item.id)) return;
-    if (item.id === "riskli-yatirim" && (this.teamHealth <= RISKY_INVESTMENT_NEXUS_COST || this.riskyInvestmentWave === this.wave)) return;
+    if (!player || !item || !(this.setupPhase || this.tutorialMode) || !player.shopOffers.some(({ id }) => id === item.id)) return;
+    // Bedel alanin ussunden (us duzeni); eski kuralda takim canindan.
+    const riskPool = this.getHealthPoolFor(client.sessionId);
+    if (item.id === "riskli-yatirim" && (!riskPool || riskPool.hp <= RISKY_INVESTMENT_NEXUS_COST || this.riskyInvestmentWave === this.wave)) return;
     const price = getShopItemPrice(item, player.ownedShopItemIds, this.getPlayerShopLoadout(client.sessionId, player));
     if (player.gold < price) return;
     player.gold -= price;
@@ -9057,7 +14361,8 @@ export class MatchRoom extends Room<MatchState> {
     // etkisini ancak oyuncu bir kule sectiginde gosterir.
     if (!isGlobalShopItem(item)) {
       player.inventoryItemIds.push(item.id);
-      player.shopOffers = player.shopOffers.filter(({ id }) => id !== item.id);
+      // Ogretici: tek alim yeter, vitrin kapaniyor (dalga suruyor, magaza kalmasin).
+      player.shopOffers = this.tutorialMode ? [] : player.shopOffers.filter(({ id }) => id !== item.id);
       client.send("shop:purchased", { itemId: item.id, price, toInventory: true });
       return;
     }
@@ -9073,9 +14378,9 @@ export class MatchRoom extends Room<MatchState> {
       this.shopPlacementCharges.set(client.sessionId, charges);
       client.send("shop:placement-required", { itemId: item.id });
     }
-    if (item.id === "riskli-yatirim" && this.teamHealth > RISKY_INVESTMENT_NEXUS_COST) {
+    if (item.id === "riskli-yatirim" && riskPool && riskPool.hp > RISKY_INVESTMENT_NEXUS_COST) {
       this.riskyInvestmentWave = this.wave;
-      this.teamHealth -= RISKY_INVESTMENT_NEXUS_COST;
+      riskPool.hp -= RISKY_INVESTMENT_NEXUS_COST;
       player.gold += RISKY_INVESTMENT_GOLD;
       // Takimin vitrinlerinden de duser; herkese kimin aldigi soyleniyor.
       for (const other of this.state.players.values()) {
@@ -9084,7 +14389,7 @@ export class MatchRoom extends Room<MatchState> {
       const notice: RiskyInvestmentMessage = { buyerId: client.sessionId, nexusCost: RISKY_INVESTMENT_NEXUS_COST, gold: RISKY_INVESTMENT_GOLD };
       this.broadcast("shop:risky-investment", notice);
     }
-    player.shopOffers = player.shopOffers.filter(({ id }) => id !== item.id);
+    player.shopOffers = this.tutorialMode ? [] : player.shopOffers.filter(({ id }) => id !== item.id);
     client.send("shop:purchased", { itemId: item.id, price });
   }
 
@@ -9101,14 +14406,15 @@ export class MatchRoom extends Room<MatchState> {
     const player = this.state.players.get(client.sessionId);
     const item = message.itemId ? getShopItem(message.itemId) : undefined;
     const tower = message.towerId ? this.towers.get(message.towerId) : undefined;
-    if (!player || !item || !tower || tower.ownerId !== client.sessionId) return;
+    // Yikilan yapiya esya takilmiyor: tick sonunda kalkiyor, esya kaybolurdu.
+    if (!player || !item || !tower || tower.ownerId !== client.sessionId || tower.hp <= 0) return;
 
     const inventoryIndex = player.inventoryItemIds.indexOf(item.id);
     if (inventoryIndex < 0) return;
 
     const check = canEquipShopItem(item, tower.definition, tower.equippedShopItemIds);
     if (!check.ok) {
-      client.send("inventory:equip-rejected", { itemId: item.id, towerId: tower.id, reason: check.reason });
+      client.send("inventory:equip-rejected", getEquipRejectedPayload(item.id, tower.id, check));
       return;
     }
 
@@ -9116,11 +14422,15 @@ export class MatchRoom extends Room<MatchState> {
     tower.equippedShopItemIds.push(item.id);
     this.invalidateTowerGrants();
 
-    const healthRatio = this.getTowerHealthRescaleRatio(tower, item.effects);
+    const effects = getShopItemTowerEffects(item, tower.definition);
+    const healthRatio = this.getTowerHealthRescaleRatio(tower, effects);
     tower.maxHp *= healthRatio;
     tower.hp *= healthRatio;
 
-    tower.runModifiers.push(...item.effects);
+    tower.runModifiers.push(...effects);
+    // Dalga ortasinda takilan Kan Bankasi bu dalganin bedelini hemen oduyor;
+    // hazirlikta takilan bedeli dalga basinda oduyor (`chargeBloodBanks`).
+    if (!this.setupPhase && item.unlocks?.includes("bloodBank")) this.payBloodBank(tower, 1);
     client.send("inventory:equipped", { itemId: item.id, towerId: tower.id });
   }
 
@@ -9166,6 +14476,14 @@ export class MatchRoom extends Room<MatchState> {
     if (!charges || !(charges[itemId] > 0)) return;
     const cell = worldToGrid(message.x, message.y, this.activeMap);
     if (!isInsideMap(this.activeMap, cell.col, cell.row) || getTile(this.activeMap, cell.col, cell.row) !== "road" || cell.row === 0 || cell.row === this.activeMap.rows - 1) return;
+    // Us duzeninde dort kenar da dogum yeri; ussun karesine de konmuyor.
+    if (this.isBaseMode() && (cell.col === 0 || cell.col === this.activeMap.cols - 1 || this.isCellInAnyBase(cell.col, cell.row))) return;
+    // Bariyer bir yapi: kurulum yasak bolgeye konmuyor. Zift zemin etkisi,
+    // yapi degil; bolgede de serilebiliyor.
+    if (itemId === "bariyer" && this.getBuildZoneLookup().has(cell.col, cell.row)) {
+      client.send("placement:rejected", serverTextMessage("placement.forbiddenZone"));
+      return;
+    }
     const key = `${cell.col}:${cell.row}`;
     if (itemId === "ziftli-zemin") {
       if (this.tarredCells.has(key)) return;
@@ -9197,7 +14515,7 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
 
-    const share = (enemy.champion?.exp ?? enemy.special?.budget?.exp ?? getEnemyExp(this.wave, enemy.type, enemy.movementKind)) / players.length;
+    const share = (enemy.champion?.exp ?? enemy.special?.budget?.exp ?? getEnemyExp(this.wave, enemy.type, enemy.movementKind) * (enemy.expScale ?? 1)) / players.length;
     const killer = sourceTower ? this.state.players.get(sourceTower.ownerId) : undefined;
     for (const player of players) {
       // Kazanc oyuncu basina olceklenir: tecrube kartlari oyuncunun kendi
@@ -9206,176 +14524,32 @@ export class MatchRoom extends Room<MatchState> {
       const modifiers = player === killer && sourceTower
         ? [...(player.runModifiers ?? []), ...(sourceTower.runModifiers ?? [])]
         : player.runModifiers ?? [];
-      player.experience = (player.experience ?? 0) + share * getModifierMultiplier(modifiers, "experienceGain");
+      // Zor Ders: olduren kulenin agir hedefi (brute, kusatma, sampiyon, ozel)
+      // tecrubesine ek pay, ayni `1 + toplam` havuzunda.
+      const elite = player === killer && sourceTower && (enemy.type === "brute" || enemy.type === "siege" || enemy.champion || enemy.special)
+        ? getModifierAdd(sourceTower.runModifiers ?? [], "eliteKillExperience")
+        : 0;
+      player.experience = (player.experience ?? 0) + share * Math.max(0, getModifierMultiplier(modifiers, "experienceGain") + elite);
     }
   }
 
+  /**
+   * Isci tick'i: is atamadan (`getWorkerJob`). Atamasiz isci bosta bekliyor;
+   * eskiden rol basina atamasiz davranislar vardi (her isci bir varsayilan
+   * isle dogdugu icin hic calismiyorlardi), tek tip isciyle kalktilar.
+   */
   private updateLogisticsWorker(worker: DroneModel, seconds: number) {
-    const capacity = this.getWorkerCapacity(worker);
-    if (worker.assignment && worker.mode !== "repairer") { this.updateAssignedWorker(worker, seconds); return; }
+    if (!worker.assignment) {
+      worker.vx = 0;
+      worker.vy = 0;
+      worker.extractionRemainingMs = undefined;
+      return;
+    }
     if (worker.mode === "repairer") {
       this.updateRepairWorker(worker, seconds);
       return;
     }
-    if (worker.mode === "crystalCollector") {
-      const reactor = this.getCrystalWorkerReactor(worker);
-      if (!reactor) {
-        worker.vx = 0;
-        worker.vy = 0;
-        worker.extractionRemainingMs = undefined;
-        return;
-      }
-      if (worker.logisticsPhase === "pickup") {
-        if (reactor.energy >= reactor.maxEnergy) {
-          worker.vx = 0;
-          worker.vy = 0;
-          worker.extractionRemainingMs = undefined;
-          return;
-        }
-        const node = this.getCrystalNodes().filter((entry) => entry.remaining > 0)
-          .sort((left, right) => distanceSq(reactor.x, reactor.y, left.x, left.y) - distanceSq(reactor.x, reactor.y, right.x, right.y))[0];
-        if (!node) { worker.extractionRemainingMs = undefined; return; }
-        if (this.moveLogisticsWorker(worker, node.x, node.y, seconds)) {
-          const extraction = advanceResourceExtraction(worker.extractionRemainingMs, seconds * 1000 * this.getWorkerGatherSpeedMultiplier(worker));
-          worker.extractionRemainingMs = extraction.remainingMs;
-          if (extraction.completed) {
-            worker.cargo = this.extractNodeResource(node.id, Math.min(capacity, reactor.maxEnergy - reactor.energy));
-            worker.logisticsPhase = "deliver";
-            worker.extractionRemainingMs = undefined;
-            this.applyCrystalNodePickup(worker, node.id);
-          }
-        } else {
-          worker.extractionRemainingMs = undefined;
-        }
-        return;
-      }
-      if (reactor.energy < reactor.maxEnergy && this.moveLogisticsWorker(worker, reactor.x, reactor.y, seconds)) {
-        const delivered = Math.min(worker.cargo ?? 0, reactor.maxEnergy - reactor.energy);
-        const becameFull = reactor.energy + delivered >= reactor.maxEnergy;
-        reactor.energy += delivered;
-        worker.cargo = 0;
-        if (delivered > 0) this.applyCrystalWorkerArrival(worker, reactor, becameFull);
-        worker.logisticsPhase = "pickup";
-      }
-      return;
-    }
-
-    if (worker.mode === "ammoCollector") {
-      const factory = this.getAmmoCollectorFactory(worker);
-      if (!factory) {
-        worker.vx = 0;
-        worker.vy = 0;
-        worker.extractionRemainingMs = undefined;
-        return;
-      }
-      if (worker.logisticsPhase === "pickup") {
-        if (factory.rawAmmo >= factory.maxRawAmmo) {
-          worker.vx = 0;
-          worker.vy = 0;
-          worker.extractionRemainingMs = undefined;
-          return;
-        }
-        const node = this.getAmmoNodes().filter((entry) => entry.remaining > 0)
-          .sort((left, right) => distanceSq(factory.x, factory.y, left.x, left.y) - distanceSq(factory.x, factory.y, right.x, right.y))[0];
-        if (!node) { worker.extractionRemainingMs = undefined; return; }
-        if (this.moveLogisticsWorker(worker, node.x, node.y, seconds)) {
-          const extraction = advanceResourceExtraction(worker.extractionRemainingMs, seconds * 1000 * this.getWorkerGatherSpeedMultiplier(worker));
-          worker.extractionRemainingMs = extraction.remainingMs;
-          if (extraction.completed) {
-            worker.cargo = this.extractNodeResource(node.id, Math.min(capacity, factory.maxRawAmmo - factory.rawAmmo));
-            worker.logisticsPhase = "deliver";
-            worker.extractionRemainingMs = undefined;
-          }
-        } else {
-          worker.extractionRemainingMs = undefined;
-        }
-        return;
-      }
-      if (factory.rawAmmo < factory.maxRawAmmo && this.moveLogisticsWorker(worker, factory.x, factory.y, seconds)) {
-        const delivered = Math.min(worker.cargo ?? 0, factory.maxRawAmmo - factory.rawAmmo);
-        factory.rawAmmo += delivered;
-        worker.cargo = 0;
-        if (delivered > 0) this.applyAmmoCollectorArrival(worker, factory);
-        worker.logisticsPhase = "pickup";
-      }
-      return;
-    }
-
-    if (worker.mode === "energyTransport") {
-      if (worker.logisticsPhase === "pickup") {
-        if ((worker.cargo ?? 0) > 0) { worker.logisticsPhase = "deliver"; return; }
-        const recipient = this.selectDeliveryTarget(worker, "energy");
-        const reactor = Array.from(this.towers.values()).find((tower) => tower.ownerId === worker.ownerId && tower.hp > 0 && tower.definition.resourceProvider === "energy");
-        if (reactor && this.moveLogisticsWorker(worker, reactor.x, reactor.y, seconds) && reactor.energy > 0) {
-          const loaded = Math.min(capacity, reactor.energy, recipient ? Math.max(0, recipient.maxEnergy - recipient.energy - this.getReservedCargo(worker, recipient)) : capacity);
-          reactor.energy -= loaded;
-          worker.cargo = loaded;
-          worker.logisticsPhase = "deliver";
-          worker.targetTowerId = recipient?.id ?? "";
-        }
-        return;
-      }
-      const locked = worker.targetTowerId ? this.towers.get(worker.targetTowerId) : undefined;
-      const target = locked && locked.hp > 0 && locked.ownerId === worker.ownerId && locked.energy < locked.maxEnergy
-        && this.getWorkerApproachPoint(worker, locked.x, locked.y)
-        ? locked : this.selectDeliveryTarget(worker, "energy");
-      if (!target) {
-        worker.targetTowerId = "";
-        return;
-      }
-      worker.targetTowerId = target.id;
-      if (this.moveLogisticsWorker(worker, target.x, target.y, seconds)) {
-        const delivered = Math.min(worker.cargo ?? 0, target.maxEnergy - target.energy);
-        target.energy += delivered;
-        worker.cargo = Math.max(0, (worker.cargo ?? 0) - delivered);
-        if (delivered > 0) this.applyEnergyWorkerArrival(worker, target);
-        if (delivered > 0) this.awardDeliveryGold(target, delivered, "energy");
-        worker.logisticsPhase = (worker.cargo ?? 0) > 0 ? "deliver" : "pickup";
-        this.deliveryWaitingSince.delete(`energy:${target.id}`);
-        worker.targetTowerId = "";
-      }
-      return;
-    }
-
-    if (worker.logisticsPhase === "pickup") {
-      if ((worker.cargo ?? 0) > 0) { worker.logisticsPhase = "deliver"; return; }
-      const factory = Array.from(this.towers.values()).find((tower) => tower.ownerId === worker.ownerId && tower.hp > 0 && tower.definition.resourceProvider === "ammunition");
-      if (!factory || !this.moveLogisticsWorker(worker, factory.x, factory.y, seconds)) {
-        return;
-      }
-      const target = this.selectDeliveryTarget(worker, "ammo");
-      if (target && factory.ammo > 0) {
-        const loaded = Math.min(capacity, factory.ammo, Math.max(0, target.maxAmmo - target.ammo - this.getReservedCargo(worker, target)));
-        factory.ammo -= loaded;
-        worker.cargo = loaded;
-        worker.cargoSpecial = Boolean(factory.ammoRefinerUntil && factory.ammoRefinerUntil > Date.now());
-        worker.cargoAmmoPayloadKind = worker.cargoSpecial ? "refined" : undefined;
-        worker.cargoAmmoType = target.ammoType;
-        worker.targetTowerId = target.id;
-        worker.logisticsPhase = "deliver";
-      }
-      return;
-    }
-    const locked = worker.targetTowerId ? this.towers.get(worker.targetTowerId) : undefined;
-    const target = locked && locked.hp > 0 && locked.ownerId === worker.ownerId && locked.ammoLogisticsEnabled && locked.ammo < locked.maxAmmo
-      && this.getWorkerApproachPoint(worker, locked.x, locked.y)
-      ? locked : this.selectDeliveryTarget(worker, "ammo");
-    if (!target) {
-      worker.targetTowerId = "";
-      return;
-    }
-    worker.targetTowerId = target.id;
-    if (this.moveLogisticsWorker(worker, target.x, target.y, seconds)) {
-      const delivered = Math.min(worker.cargo ?? 0, target.maxAmmo - target.ammo);
-      const hadNoAmmo = target.ammo <= 0;
-      target.ammo += delivered;
-      worker.cargo = Math.max(0, (worker.cargo ?? 0) - delivered);
-      if (delivered > 0) this.applyAmmoTransportArrival(worker, target, hadNoAmmo);
-      if (delivered > 0) this.awardDeliveryGold(target, delivered, "ammo");
-      worker.logisticsPhase = (worker.cargo ?? 0) > 0 ? "deliver" : "pickup";
-      this.deliveryWaitingSince.delete(`ammo:${target.id}`);
-      worker.targetTowerId = "";
-    }
+    this.updateAssignedWorker(worker, seconds);
   }
 
   private hasWorkerSkill(worker: DroneModel, skill: WorkerSkillId) {
@@ -9384,12 +14558,13 @@ export class MatchRoom extends Room<MatchState> {
     return Boolean(player?.workerSkillIds?.includes(skill));
   }
 
+  /** Bu isi su an yapan (atanmis) bir iscide bu agac secimi var mi. Kip isin aynasi. */
   private hasWorkerSkillForOwner(ownerId: string, role: HirableWorkerRole, skill: WorkerSkillId) {
-    return Array.from(this.drones.values()).some((drone) => drone.ownerId === ownerId && drone.mode === role && this.hasWorkerSkill(drone, skill));
+    return Array.from(this.drones.values()).some((drone) => drone.ownerId === ownerId && drone.assignment !== undefined && drone.mode === role && this.hasWorkerSkill(drone, skill));
   }
 
   /** Etkin bir isci agaci etkisi; suresi dolmus ya da atislari bitmisse yok. */
-  private getWorkerBoost(tower: TowerModel, kind: WorkerBoostKind, now = Date.now()) {
+  private getWorkerBoost(tower: TowerModel, kind: WorkerBoostKind, now = this.runtime.now()) {
     const boost = tower.workerBoosts?.[kind];
     if (!boost || boost.until <= now || (boost.shots !== undefined && boost.shots <= 0)) return undefined;
     return boost;
@@ -9416,7 +14591,7 @@ export class MatchRoom extends Room<MatchState> {
    * Etkiyi kuleye yazar. Ayni etki yeniden gelirse toplanmiyor: en guclu
    * deger ve en uzun sure kaliyor, atis sayisi da en buyugune tamamlaniyor.
    */
-  private grantWorkerBoost(tower: TowerModel, kind: WorkerBoostKind, value: number, durationMs: number, shots?: number, now = Date.now()) {
+  private grantWorkerBoost(tower: TowerModel, kind: WorkerBoostKind, value: number, durationMs: number, shots?: number, now = this.runtime.now()) {
     const boosts = tower.workerBoosts ??= {};
     const current = this.getWorkerBoost(tower, kind, now);
     boosts[kind] = {
@@ -9447,7 +14622,7 @@ export class MatchRoom extends Room<MatchState> {
     const slow = this.getWorkerBoost(tower, "slowShots", now);
     if (slow) {
       this.spendWorkerBoostShot(tower, "slowShots", now);
-      this.extendFlatSlow(enemy, now + slow.value, now);
+      this.extendFlatSlow(enemy, now + slow.value, now, "worker:slowShots");
     }
   }
 
@@ -9583,7 +14758,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private applyCrystalWorkerArrival(worker: DroneModel, reactor: TowerModel, becameFull: boolean) {
-    const now = Date.now();
+    const now = this.runtime.now();
     if (this.hasWorkerSkill(worker, "crystal-reserve")) {
       reactor.crystalReserve = Math.min(24, (reactor.crystalReserve ?? 0) + 12);
     }
@@ -9614,7 +14789,7 @@ export class MatchRoom extends Room<MatchState> {
     const key = `${worker.ownerId}:${nodeId}:${this.wave}`;
     if (this.crystalTrapKeys.has(key)) return;
     this.crystalTrapKeys.add(key);
-    this.crystalTrapUntil.set(`${worker.ownerId}:${nodeId}`, Date.now() + 5_000);
+    this.crystalTrapUntil.set(`${worker.ownerId}:${nodeId}`, this.runtime.now() + 5_000);
   }
 
   private applyCrystalReactorEmergency(reactor: TowerModel, now: number) {
@@ -9637,7 +14812,7 @@ export class MatchRoom extends Room<MatchState> {
       reactor.crystalCriticalResonanceWave = this.wave;
       const radius = getMapGridSize(this.activeMap) * 3;
       for (const enemy of this.enemies.values()) {
-        if (distanceSq(enemy.x, enemy.y, reactor.x, reactor.y) <= radius * radius) this.extendFlatSlow(enemy, now + 3_000, now);
+        if (distanceSq(enemy.x, enemy.y, reactor.x, reactor.y) <= radius * radius) this.extendFlatSlow(enemy, now + 3_000, now, "worker:crystal-critical-resonance");
       }
       for (const tower of this.towers.values()) {
         if (tower.ownerId === reactor.ownerId && distanceSq(tower.x, tower.y, reactor.x, reactor.y) <= radius * radius) tower.heatLocked = false;
@@ -9646,7 +14821,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private applyAmmoCollectorArrival(worker: DroneModel, factory: TowerModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     if (this.hasWorkerSkill(worker, "ammo-refiner")) factory.ammoRefinerUntil = now + 20_000;
     if (this.hasWorkerSkill(worker, "ammo-cast-shell")) factory.ammoFactoryShield = Math.min(40, (factory.ammoFactoryShield ?? 0) + 20);
     if (this.hasWorkerSkill(worker, "ammo-emergency-refinery") && factory.energy <= 0) {
@@ -9657,7 +14832,8 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private applyAmmoTransportArrival(worker: DroneModel, target: TowerModel, hadNoAmmo: boolean) {
-    const now = Date.now();
+    const now = this.runtime.now();
+    this.noteTutorialAmmoDelivery(worker);
     if (worker.cargoSpecial || this.hasWorkerSkill(worker, "ammo-special-payload")) {
       target.ammoPayloadUntil = now + 20_000;
       target.ammoPayloadKind = worker.cargoAmmoPayloadKind ?? "special";
@@ -9704,7 +14880,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private applyEnergyWorkerArrival(worker: DroneModel, target: TowerModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     if (this.hasEnergyWorkerSkill(worker, "energy-relay")) {
       target.energyRelayUntil = now + 8_000;
       target.energyRelaySourceId = target.id;
@@ -9747,7 +14923,7 @@ export class MatchRoom extends Room<MatchState> {
     this.applyEnergyWorkerDevelopment(worker, target, now);
   }
 
-  private getEnergyRelaySource(tower: TowerModel, now = Date.now()) {
+  private getEnergyRelaySource(tower: TowerModel, now = this.runtime.now()) {
     if (tower.energyRelayUntil && tower.energyRelayUntil > now) {
       const source = this.towers.get(tower.energyRelaySourceId ?? "");
       if (source && source.hp > 0 && source.ownerId === tower.ownerId && source.id !== tower.id) {
@@ -9762,18 +14938,18 @@ export class MatchRoom extends Room<MatchState> {
     return undefined;
   }
 
-  private getTowerEnergySource(tower: TowerModel, now = Date.now()) {
+  private getTowerEnergySource(tower: TowerModel, now = this.runtime.now()) {
     const source = this.getEnergyRelaySource(tower, now) ?? tower;
     if (source.definition.resourceProvider === "energy") this.applyCrystalReactorEmergency(source, now);
     return source;
   }
 
-  private getTowerAvailableEnergy(tower: TowerModel, now = Date.now()) {
+  private getTowerAvailableEnergy(tower: TowerModel, now = this.runtime.now()) {
     const source = this.getTowerEnergySource(tower, now);
     return source.energy + (source === tower ? (tower.energyLocalReserve ?? 0) : 0);
   }
 
-  private consumeTowerEnergy(tower: TowerModel, amount: number, now = Date.now()) {
+  private consumeTowerEnergy(tower: TowerModel, amount: number, now = this.runtime.now()) {
     const source = this.getTowerEnergySource(tower, now);
     const fromSource = Math.min(source.energy, amount);
     source.energy = Math.max(0, source.energy - fromSource);
@@ -9796,24 +14972,47 @@ export class MatchRoom extends Room<MatchState> {
    * hicbirini bitiremezdi. Dusmanin kirma hedefini kilitlemesiyle ayni
    * sebep.
    */
+  /** Tamircinin siradaki isi icin gereken parca; is yoksa sinirsiz (en az yuk gecerli). */
+  private getRepairWorkerNeedParts(worker: DroneModel) {
+    const pool = this.getHealthPoolFor(worker.ownerId);
+    if (this.hasWorkerSkill(worker, "repair-nexus-watch") && pool && pool.hp <= pool.maxHp * 0.4) {
+      return (pool.maxHp - pool.hp) / REPAIR_HP_PER_PART;
+    }
+    const target = this.getRepairWorkerTarget(worker);
+    return target ? Math.max(0, target.maxHp - target.hp) / REPAIR_HP_PER_PART : Number.POSITIVE_INFINITY;
+  }
+
   private updateRepairWorker(worker: DroneModel, seconds: number) {
-    if ((worker.cargo ?? 0) <= 0 && worker.pendingAssignment) { worker.assignment = worker.pendingAssignment; worker.pendingAssignment = undefined; }
+    // Kirinti bos yuk sayilir (bkz. `REPAIR_CARGO_EPSILON`).
+    if ((worker.cargo ?? 0) > 0 && (worker.cargo ?? 0) <= REPAIR_CARGO_EPSILON) worker.cargo = 0;
+    if ((worker.cargo ?? 0) <= 0 && worker.pendingAssignment) {
+      this.applyWorkerAssignment(worker, worker.pendingAssignment);
+      if (worker.mode !== "repairer") return;
+    }
     worker.repairing = undefined;
     if ((worker.cargo ?? 0) <= 0) {
       const depot = this.getRepairDepot(worker);
       worker.vx = worker.vy = 0;
       if (!depot || !this.moveLogisticsWorker(worker, depot.x, depot.y, seconds)) return;
-      const load = Math.min(this.getWorkerCapacity(worker), depot.repairParts ?? 0);
+      const capacity = this.getWorkerCapacity(worker);
+      const available = depot.repairParts ?? 0;
+      // Kirintiyla yola cikmiyor: yeterli parca birikene kadar merkezde bekler.
+      // Ihtiyac yalnizca merkez az parcadayken hesaplaniyor (yapilari tariyor).
+      const minimum = Math.min(capacity, REPAIR_MIN_LOAD_PARTS);
+      if (available < minimum && available < this.getRepairWorkerNeedParts(worker)) return;
+      const load = Math.min(capacity, available);
       depot.repairParts = Math.max(0, (depot.repairParts ?? 0) - load);
       worker.cargo = load;
       return;
     }
-    if (this.hasWorkerSkill(worker, "repair-nexus-watch") && this.teamHealth <= MAX_TEAM_HEALTH * 0.4) {
-      const nexus = this.activePaths[0]?.points.at(-1);
+    // Nexus nobeti: sahibinin ussu (us duzeni) ya da takim cani (eski kural) %40'in altinda.
+    const nexusPool = this.getHealthPoolFor(worker.ownerId);
+    if (this.hasWorkerSkill(worker, "repair-nexus-watch") && nexusPool && nexusPool.hp <= nexusPool.maxHp * 0.4) {
+      const nexus = this.isBaseMode() ? this.getHomePoint(worker.ownerId) : this.activePaths[0]?.points.at(-1);
       if (nexus && this.moveLogisticsWorker(worker, nexus.x, nexus.y, seconds)) {
-        const healed = Math.min(MAX_TEAM_HEALTH - this.teamHealth, 2 * seconds, (worker.cargo ?? 0) * REPAIR_HP_PER_PART);
-        this.teamHealth += healed;
-        worker.cargo = Math.max(0, (worker.cargo ?? 0) - healed / REPAIR_HP_PER_PART);
+        const healed = Math.min(nexusPool.maxHp - nexusPool.hp, WORKER_NEXUS_REPAIR_PER_SECOND * seconds, (worker.cargo ?? 0) * REPAIR_HP_PER_PART);
+        nexusPool.hp += healed;
+        this.spendRepairCargo(worker, healed);
         worker.repairing = true;
       }
       return;
@@ -9823,15 +15022,28 @@ export class MatchRoom extends Room<MatchState> {
       // Bosta: merkeze don. Merkez yoksa oldugu yerde bekler -- iscinin
       // haritanin ortasinda durdugu yer bir karar degil, sadece son isinin
       // bittigi yer; merkez o keyfiligi oyuncunun karari haline getiriyor.
+      // Baska bir yoldan (altinla onarim, yeniden insa) dolan eski hedef
+      // birakiliyor; yoksa isci bos dururken o duvara bagli gorunurdu.
+      worker.targetTowerId = "";
       const depot = this.getRepairDepot(worker);
       if (depot) {
-        this.moveLogisticsWorker(worker, depot.x, depot.y, seconds);
+        const arrived = this.moveLogisticsWorker(worker, depot.x, depot.y, seconds);
+        // Gorevi degisen tamirci onaracak yapi yokken parcalari merkeze birakip
+        // yeni isine geciyor (takili kalmasin). Merkez doluysa artan parca kayip.
+        if (arrived && worker.pendingAssignment && (worker.cargo ?? 0) > 0) {
+          depot.repairParts = Math.min(getRepairDepotCapacity(depot.level), (depot.repairParts ?? 0) + worker.cargo!);
+          worker.cargo = 0;
+        }
       } else {
         worker.vx = 0;
         worker.vy = 0;
+        // Merkez de yok: parcalarin gidecegi yer kalmadi, gorevi degisen tamirci
+        // onlari birakip yeni isine geciyor.
+        if (worker.pendingAssignment && (worker.cargo ?? 0) > 0) worker.cargo = 0;
       }
       return;
     }
+    if (worker.targetTowerId !== target.id) worker.repairLockedAt = this.runtime.now();
     worker.targetTowerId = target.id;
     if (!this.moveLogisticsWorker(worker, target.x, target.y, seconds)) {
       return;
@@ -9841,7 +15053,7 @@ export class MatchRoom extends Room<MatchState> {
     const previousHp = target.hp;
     const wasCritical = previousHp / Math.max(1, target.maxHp) <= 0.2;
     target.hp = Math.min(target.maxHp, target.hp + Math.min(this.getWorkerRepairPerSecond(worker) * seconds, (worker.cargo ?? 0) * REPAIR_HP_PER_PART));
-    worker.cargo = Math.max(0, (worker.cargo ?? 0) - (target.hp - previousHp) / REPAIR_HP_PER_PART);
+    this.spendRepairCargo(worker, target.hp - previousHp);
     worker.repairing = target.hp > previousHp || undefined;
     if (worker.repairing && this.hasWorkerSkill(worker, "repair-thermal-welder")) {
       target.heatLocked = false;
@@ -9853,7 +15065,7 @@ export class MatchRoom extends Room<MatchState> {
       this.runLedger.recordRepair(this.getPlayerSlot(worker.ownerId), target.hp - previousHp);
     }
     // Pencere burada aciliyor: Tamirci dokundugu surece acik kaliyor.
-    target.repairedUntil = Date.now() + REPAIR_WINDOW_LINGER_MS;
+    target.repairedUntil = this.runtime.now() + REPAIR_WINDOW_LINGER_MS;
     // Kalibrasyon Turu dokunmayla veriliyor ve dalga numarasiyla suruyor.
     if (this.towerHasUnlock(target, "repair:performanceCeiling")) {
       target.repairPerformanceWave = this.wave;
@@ -9862,20 +15074,27 @@ export class MatchRoom extends Room<MatchState> {
       target.breachAnnounced = false;
       if (this.hasWorkerSkill(worker, "repair-fortification-seal")) {
         target.repairFortificationHp = 30;
-        target.repairFortificationUntil = Date.now() + 10_000;
+        target.repairFortificationUntil = this.runtime.now() + 10_000;
       }
-      if (previousHp < target.maxHp) this.applyRepairWorkerDevelopment(worker, target, Date.now());
+      if (previousHp < target.maxHp) this.applyRepairWorkerDevelopment(worker, target, this.runtime.now());
       worker.targetTowerId = "";
     }
     if (wasCritical && target.hp / Math.max(1, target.maxHp) > 0.2 && this.hasWorkerSkill(worker, "repair-breach-engineer")) {
-      target.repairBreachUntil = Date.now() + 5_000;
+      target.repairBreachUntil = this.runtime.now() + 5_000;
     }
+  }
+
+  /** Yazilan can kadar parca yukten dusulur; kirinti kalirsa yuk bosalir. */
+  private spendRepairCargo(worker: DroneModel, repairedHp: number) {
+    const remaining = (worker.cargo ?? 0) - repairedHp / REPAIR_HP_PER_PART;
+    worker.cargo = remaining > REPAIR_CARGO_EPSILON ? remaining : 0;
   }
 
   /**
    * Tamircinin onaracagi yapi.
    *
-   * Kilitli hedef hala hasarliysa ona devam edilir. Yeni secimde olcut can
+   * Ilk iscinin kilidi korunur; ek isciler once sahipsiz hasarli yapiya gider.
+   * Tum yapilar paylasilmissa ayni hedefe yardim edilebilir. Secimde olcut can
    * **orani**: oyuncunun kaygisi "hangisi dusmeye en yakin", eksik can
    * miktari degil. Esitlik mesafeyle bozuluyor ki secim belirlenimli olsun.
    *
@@ -9886,12 +15105,64 @@ export class MatchRoom extends Room<MatchState> {
    * cevabi oluyor.
    */
   private getRepairWorkerTarget(worker: DroneModel) {
+    // Once her hasarli yapiya bir isci. Hepsi paylasildiysa eksik can ve
+    // tasinan parca ek iscilerin dagilimini belirler; fazlalik da yardim eder.
+    const plan = this.getRepairPlan(worker.ownerId);
     const locked = worker.targetTowerId ? this.towers.get(worker.targetTowerId) : undefined;
-    if (locked && locked.ownerId === worker.ownerId && locked.hp > 0 && locked.hp < locked.maxHp) {
-      return locked;
-    }
+    const validLock = locked && locked.ownerId === worker.ownerId && locked.hp > 0 && locked.hp < locked.maxHp;
     const depot = this.getRepairDepot(worker);
-    return (depot && this.findWorstStructure(worker, depot)) ?? this.findWorstStructure(worker);
+    // Ilk baglanan isci kalir; digerleri once sahipsiz hasarli yapilari alir.
+    if (validLock && (!plan.get(locked.id)?.length || plan.get(locked.id)?.[0] === worker)) return locked;
+    const unclaimed = (depot && this.findWorstStructure(worker, depot, plan, true))
+      ?? this.findWorstStructure(worker, undefined, plan, true);
+    if (unclaimed) return unclaimed;
+    if (locked && locked.ownerId === worker.ownerId && locked.hp > 0 && locked.hp < locked.maxHp) {
+      // Once gelenler kaliyor: bu tamirciden once baglananlar eksigi zaten
+      // karsiliyorsa bu fazlalik, ayriliyor.
+      if (this.getRepairCoverBefore(plan, locked.id, worker) < locked.maxHp - locked.hp) return locked;
+    }
+    return (depot && this.findWorstStructure(worker, depot, plan))
+      ?? this.findWorstStructure(worker, undefined, plan)
+      ?? (validLock ? locked : undefined)
+      ?? (depot && this.findWorstStructure(worker, depot))
+      ?? this.findWorstStructure(worker);
+  }
+
+  /**
+   * Sahibin yuklu tamircileri, hedeflerine gore, baglanma sirasiyla
+   * (`repairLockedAt`, esitlikte isci sirasi). Tik basina tamirci basina bir
+   * kez kuruluyor; tamirci az, liste kisa.
+   */
+  private getRepairPlan(ownerId: string) {
+    const plan = new Map<string, DroneModel[]>();
+    for (const drone of this.drones.values()) {
+      if (drone.mode !== "repairer" || drone.ownerId !== ownerId || !drone.targetTowerId || !((drone.cargo ?? 0) > 0)) continue;
+      const list = plan.get(drone.targetTowerId);
+      if (list) list.push(drone);
+      else plan.set(drone.targetTowerId, [drone]);
+    }
+    for (const list of plan.values()) {
+      if (list.length > 1) list.sort((a, b) => (a.repairLockedAt ?? 0) - (b.repairLockedAt ?? 0));
+    }
+    return plan;
+  }
+
+  /** Tamircinin tasidigi onarim (can): yuku; bos tamircide doldurabilecegi kadar. */
+  private getRepairCommitment(worker: DroneModel) {
+    const cargo = worker.cargo ?? 0;
+    return (cargo > 0 ? cargo : this.getWorkerCapacity(worker)) * REPAIR_HP_PER_PART;
+  }
+
+  /** Kuleye bu tamirciden once baglanmis (`worker` yoksa hepsi) tamircilerin tasidigi can. */
+  private getRepairCoverBefore(plan: Map<string, DroneModel[]>, towerId: string, worker?: DroneModel) {
+    const list = plan.get(towerId);
+    if (!list) return 0;
+    let cover = 0;
+    for (const other of list) {
+      if (other === worker) break;
+      cover += this.getRepairCommitment(other);
+    }
+    return cover;
   }
 
   /**
@@ -9901,7 +15172,7 @@ export class MatchRoom extends Room<MatchState> {
    * merkezden olculur -- cemberin icinde "yakin" demek iscinin o anda
    * nerede durdugu degil, merkeze ne kadar yakin oldugu demek.
    */
-  private findWorstStructure(worker: DroneModel, depot?: TowerModel) {
+  private findWorstStructure(worker: DroneModel, depot?: TowerModel, plan?: Map<string, DroneModel[]>, unclaimedOnly = false) {
     const origin = depot ?? worker;
     const rangeSq = depot ? this.getTowerRange(depot) ** 2 : Number.POSITIVE_INFINITY;
     let best: TowerModel | undefined;
@@ -9909,6 +15180,9 @@ export class MatchRoom extends Room<MatchState> {
     let bestDistanceSq = Number.POSITIVE_INFINITY;
     for (const tower of this.towers.values()) {
       if (tower.ownerId !== worker.ownerId || tower.hp <= 0 || tower.hp >= tower.maxHp) continue;
+      if (unclaimedOnly && plan?.get(tower.id)?.some((other) => other !== worker)) continue;
+      // Eksigi baska tamircilerin yuku zaten karsiliyorsa kule dolu.
+      if (plan && this.getRepairCoverBefore(plan, tower.id, worker) >= tower.maxHp - tower.hp) continue;
       const distance = distanceSq(origin.x, origin.y, tower.x, tower.y);
       if (distance > rangeSq) continue;
       const ratio = tower.hp / Math.max(1, tower.maxHp);
@@ -9926,9 +15200,10 @@ export class MatchRoom extends Room<MatchState> {
    * Yikilan merkez us sayilmaz; iscinin enkazda beklemesinin bir anlami yok.
    */
   private getRepairDepot(worker: DroneModel) {
+    // Atandigi merkez yikildi ya da satildiysa en yakin merkez (tek tip isci kurali).
     if (worker.assignment?.sourceTowerId) {
       const assigned = this.towers.get(worker.assignment.sourceTowerId);
-      return assigned && assigned.ownerId === worker.ownerId && assigned.hp > 0 && isRepairDepotDefinition(assigned.definition) ? assigned : undefined;
+      if (assigned && assigned.ownerId === worker.ownerId && assigned.hp > 0 && isRepairDepotDefinition(assigned.definition)) return assigned;
     }
     let best: TowerModel | undefined;
     let bestDistanceSq = Number.POSITIVE_INFINITY;
@@ -10028,44 +15303,64 @@ export class MatchRoom extends Room<MatchState> {
    * iki hucre arasindaki gecisi kapatir. Alan hucre tabanli oldugu icin bu
    * durum adim atilirken ayrica kontrol ediliyor.
    */
-  private findEnemyRoute(enemy: EnemyModel) {
+  private findEnemyRoute(enemy: EnemyModel): EnemyRoute {
     const start = worldToGrid(enemy.x, enemy.y, this.activeMap);
-    if (start.row === this.activeMap.rows - 1) {
+    const base = this.getEnemyTargetBase(enemy);
+    if (base) {
+      // Us duzeni: dusman ayakta bir ussun icine girince sizinti -- hedefi
+      // olmasa da (yolu ustundeki baska bir us). Alt satirin artik ozel bir
+      // anlami yok, orasi da bir kenar.
+      const reached = this.findReachedBase(enemy);
+      if (reached) {
+        enemy.structureTargetId = undefined;
+        return { cells: [start], reachedGoal: true, reachedBase: reached, targetTower: undefined, exitPoint: undefined };
+      }
+      // Ucanlar yapilari yok sayip ussun ortasina ucuyor; duvar meta'sinin karsi-oyunu ayni.
+      if (enemy.movementKind === "air") {
+        return { cells: [start], reachedGoal: false, targetTower: undefined, exitPoint: this.getBaseCenterWorld(base) };
+      }
+    } else if (start.row === this.activeMap.rows - 1) {
       const exitPoint = { x: enemy.x, y: this.getArenaBottom() + this.getMapCellRadius() };
       enemy.structureTargetId = undefined;
       return {
         cells: [start],
-        reachedBottom: enemy.y >= exitPoint.y - 0.01,
+        reachedGoal: enemy.y >= exitPoint.y - 0.01,
         targetTower: undefined,
         exitPoint
       };
     }
 
-    // Ucanlar akis alanini tumden yok sayar ve nexusa dogru ucar. Duvar
-    // meta'sinin ana karsi-oyunu bu: yerde ne kadar kalin ordu olursa olsun
-    // havadan gelen dusman onu gormez. Yapiya saldirmazlar da.
-    if (enemy.movementKind === "air") {
-      const nexus = this.activePaths[0]?.points.at(-1);
-      const bounds = this.getActiveWorldBounds();
+    // Eski kural (us yok). Ucanlar akis alanini tumden yok sayar ve nexusa
+    // dogru ucar. Duvar meta'sinin ana karsi-oyunu bu: yerde ne kadar kalin
+    // ordu olursa olsun havadan gelen dusman onu gormez. Yapiya saldirmazlar da.
+    //
+    // Hedef en yakin nexus karesi. Eskiden `activePaths[0]`in son noktasiydi:
+    // acik arenada bu ilk dogum noktasindan en yakin nexus karesi, yani sol
+    // alt kose -- butun hava dalgalari tek koseye akiyordu. En yakin kare
+    // acik arenada dusmanin tam altindaki nexus karesi: hava dogumlari ust
+    // satira nasil yayiliyorsa nexusa da oyle iniyor.
+    if (!base && enemy.movementKind === "air") {
       return {
         cells: [start],
-        reachedBottom: false,
+        reachedGoal: false,
         targetTower: undefined,
-        exitPoint: nexus ?? { x: bounds.left + bounds.width / 2, y: bounds.bottom }
+        exitPoint: this.getNearestNexusPoint(enemy.x, enemy.y)
       };
     }
 
     const startTower = this.getTowerCellIndex().get(`${start.col}:${start.row}`);
     if (startTower && startTower.hp > 0) {
       // Yapinin ustunde duruyor: onu kirmadan ilerlemek yok.
-      return { cells: [start], reachedBottom: false, targetTower: startTower };
+      return { cells: [start], reachedGoal: false, targetTower: startTower };
     }
     // Yikilan yapinin hucresi artik bos: dusman ne saldirir ne de orada donar.
 
     // Kilitli hedef hala ayaktaysa ve komsuysa, karar yenilenmez.
     const locked = enemy.structureTargetId ? this.towers.get(enemy.structureTargetId) : undefined;
-    if (locked && locked.hp > 0 && this.isStructureAdjacent(start, locked)) {
-      return { cells: [start], reachedBottom: false, targetTower: locked };
+    // Araya Metal Kalkan girdiyse kilit dusuyor: kalkanin arkasindaki yapiya vurulamaz.
+    if (locked && locked.hp > 0 && this.isStructureAdjacent(start, locked)
+      && (this.metalShields.length === 0 || !this.isShieldBlockingSegment(enemy.x, enemy.y, locked.x, locked.y))) {
+      return { cells: [start], reachedGoal: false, targetTower: locked };
     }
     enemy.structureTargetId = undefined;
 
@@ -10079,40 +15374,86 @@ export class MatchRoom extends Room<MatchState> {
     // bir adim varsayiyor; karari saklamak o varsayimi geri veriyor.
     const committed = enemy.navigatorStep;
     if (committed && committed.fromCol === start.col && committed.fromRow === start.row) {
-      if (this.isCellWalkable(start, committed.toCol, committed.toRow)) {
-        return { cells: [start, { col: committed.toCol, row: committed.toRow }], reachedBottom: false, targetTower: undefined, exitPoint: undefined };
+      const diagonal = committed.toCol !== start.col && committed.toRow !== start.row;
+      if (diagonal
+        ? this.isEnemyDiagonalOpen(enemy, start, committed.toCol, committed.toRow)
+        : this.isEnemyStepOpen(enemy, start, committed.toCol, committed.toRow)) {
+        return { cells: [start, { col: committed.toCol, row: committed.toRow }], reachedGoal: false, targetTower: undefined, exitPoint: undefined };
       }
-      // Oyuncu tam o araliga yapi kurmus: karar gecersiz.
+      // Oyuncu tam o araliga yapi kurmus (ya da kalkan cekmis): karar gecersiz.
       enemy.navigatorStep = undefined;
     }
 
     // Bu hucrenin turu daha once kapanmissa dolasmanin anlami yok: onceki
     // dusman oradan cikis olmadigini ogrendi ve haber verdi.
-    if (this.sealedCells.has(`${start.col}:${start.row}`)) {
+    const goal = base?.goal ?? BLIND_DOWN_GOAL;
+    if (this.sealedCells.has(this.getSealedCellKey(enemy, start.col, start.row))) {
       enemy.navigatorStep = undefined;
-      return this.breakThrough(enemy, start, { col: start.col, row: start.row + 1 });
+      return this.breakThrough(enemy, start, this.getGoalStep(goal, start));
     }
 
-    // Kor gezinme: dusman haritayi bilmiyor, cikisa dogru yuruyup onune
-    // cikani duvar tutarak dolasiyor.
+    // Kor gezinme: dusman haritayi bilmiyor, hedefe (ussune; eski kuralda
+    // asagi) dogru yuruyup onune cikani duvar tutarak dolasiyor. Us
+    // duzeninde onu bosken capraz da yuruyor: merdiven zikzaki cizmesin.
     enemy.navigator ??= createBlindNavigatorState(this.pickNavigatorHand());
     const result = stepBlindNavigator(
       start,
       enemy.navigator,
-      (col, row) => this.isCellWalkable(start, col, row),
-      () => this.pickNavigatorHand()
+      (col, row) => this.isEnemyStepOpen(enemy, start, col, row),
+      () => this.takeNavigatorHand(enemy),
+      goal,
+      base ? (col, row) => this.isEnemyDiagonalOpen(enemy, start, col, row) : undefined
     );
     enemy.navigator = result.state;
 
     if (result.kind === "move") {
       enemy.navigatorStep = { fromCol: start.col, fromRow: start.row, toCol: result.col, toRow: result.row };
-      return { cells: [start, { col: result.col, row: result.row }], reachedBottom: false, targetTower: undefined, exitPoint: undefined };
+      return { cells: [start, { col: result.col, row: result.row }], reachedGoal: false, targetTower: undefined, exitPoint: undefined };
     }
 
     // Cevrim kapandi ya da dort yan da kapali: bu yoldan cikis yok.
     enemy.navigatorStep = undefined;
-    this.rememberSealedCell(enemy.navigator);
-    return this.breakThrough(enemy, start, { col: result.col, row: result.row });
+    const closedTour = enemy.navigator;
+    const broken = this.breakThrough(enemy, start, { col: result.col, row: result.row });
+    // Kapali cikis yalnizca kirilacak bir yapi bulununca hatirlaniyor: yapi
+    // yoksa cevrim karari bayat (takip edilen duvar yikildi ya da satildi) ve
+    // girisi kapali isaretlemek arkadan gelenleri bos zemine kilitlerdi.
+    // Kalkan dururken eski davranis: dusman kalkanin kalkmasini bekler.
+    if (broken.targetTower || this.metalShields.length > 0) this.rememberSealedCell(enemy, closedTour);
+    return broken;
+  }
+
+  /** Hedefe dogru tek adim (en iyi yaklasan yon); eski kuralda bir alt hucre. */
+  private getGoalStep(goal: BlindGoal, cell: { col: number; row: number }) {
+    const heading = goal.toward(cell.col, cell.row)[0] ?? 0;
+    const direction = BLIND_DIRECTIONS[heading];
+    return { col: cell.col + direction.col, row: cell.row + direction.row };
+  }
+
+  /**
+   * Kapali cikis hafizasinin anahtari. Kapali olan "bu hucreden **bu hedefe**
+   * giden yol"; baska usse yuruyen dusman icin ayni hucre acik olabilir. Us
+   * duzeninde anahtar hedef ussun sahibini tasiyor; eski kuralda tek hedef.
+   */
+  private getSealedCellKey(enemy: EnemyModel, col: number, row: number) {
+    return enemy.targetBaseOwnerId === undefined ? `${col}:${row}` : `${enemy.targetBaseOwnerId}|${col}:${row}`;
+  }
+
+  /**
+   * Capraz adim acik mi (us duzeni, serbest yuruyus). Kose kesilmiyor: iki
+   * ara kare de yurunebilir ve ikisinden de capraz kareye gecilebiliyor
+   * olmali; kenar yapisi (duvar) koseye degiyorsa ara yollardan biri kapali
+   * cikar. Metal Kalkan sahadayken capraz yok: kalkan kurali hucre
+   * merkezleri arasindaki duz adimlar icin kurulu.
+   */
+  private isEnemyDiagonalOpen(enemy: EnemyModel, from: { col: number; row: number }, col: number, row: number) {
+    if (this.metalShields.length > 0) return false;
+    const sideA = { col, row: from.row };
+    const sideB = { col: from.col, row };
+    return this.isEnemyStepOpen(enemy, from, sideA.col, sideA.row)
+      && this.isEnemyStepOpen(enemy, from, sideB.col, sideB.row)
+      && this.isCellWalkable(sideA, col, row)
+      && this.isCellWalkable(sideB, col, row);
   }
 
   /**
@@ -10123,14 +15464,49 @@ export class MatchRoom extends Room<MatchState> {
    * secim degisir ve dusman hicbir duvari bitiremezdi.
    */
   private breakThrough(enemy: EnemyModel, start: { col: number; row: number }, ahead: { col: number; row: number }) {
+    if (this.metalShields.length > 0) return this.breakThroughAroundShield(enemy, start, ahead);
     const blocker = this.getBlockingTowerBetween(start, ahead)
       ?? this.getTowerCellIndex().get(`${ahead.col}:${ahead.row}`)
-      ?? this.findCheapestAdjacentStructure(start);
+      ?? this.findCheapestAdjacentStructure(start, this.getEnemyTargetBase(enemy)?.goal);
     const target = blocker && blocker.hp > 0 ? blocker : undefined;
     if (target) {
       enemy.structureTargetId = target.id;
+    } else {
+      // Kiracak yapi yok: "kir" karari takip edilen yapi yikildiktan ya da
+      // satildiktan sonra kalmis bir cevrim hafizasindan geliyor. Gezgin
+      // sifirlanmazsa her tick ayni karari verir ve dusman o karede sonsuza
+      // kadar durur (dalga bitmez). Arama kipine donup yeniden yurusun.
+      this.forceEnemyReroute(enemy, start);
     }
-    return { cells: [start], reachedBottom: false, targetTower: target, exitPoint: undefined };
+    return { cells: [start], reachedGoal: false, targetTower: target, exitPoint: undefined };
+  }
+
+  /**
+   * Kirma, sahada Metal Kalkan varken.
+   *
+   * Sira `breakThrough` ile ayni (onundeki, sonra komsular); tek fark aday
+   * dusmanin **ulasabildigi** bir yapi olmali: dusmanla yapi arasina kalkan
+   * giriyorsa o yapi aday degil. Kalkanin kendisi hic aday degil -- yapi
+   * degil, cani yok, kirilamaz. Ulasilabilen yapi yoksa dusman kalkan
+   * kalkana kadar bekler. Kilit, adimini kalkanin kestigi dusmanda isaretli:
+   * kalkan kalkinca dusuyor (`releaseShieldNavigation`).
+   */
+  private breakThroughAroundShield(enemy: EnemyModel, start: { col: number; row: number }, ahead: { col: number; row: number }) {
+    const reachable = (tower: TowerModel | undefined) => tower && tower.hp > 0
+      && !this.isShieldBlockingSegment(enemy.x, enemy.y, tower.x, tower.y) ? tower : undefined;
+    let target = reachable(this.getBlockingTowerBetween(start, ahead))
+      ?? reachable(this.getTowerCellIndex().get(`${ahead.col}:${ahead.row}`));
+    if (!target) {
+      for (const neighbor of this.getGridNeighbors(start.col, start.row, this.getEnemyTargetBase(enemy)?.goal)) {
+        target = reachable(this.getTowerCellIndex().get(`${neighbor.col}:${neighbor.row}`) ?? this.getBlockingTowerBetween(start, neighbor));
+        if (target) break;
+      }
+    }
+    if (target) {
+      enemy.structureTargetId = target.id;
+      if (enemy.shieldTouched) enemy.shieldBreachLock = true;
+    }
+    return { cells: [start], reachedGoal: false, targetTower: target, exitPoint: undefined };
   }
 
   /**
@@ -10173,9 +15549,47 @@ export class MatchRoom extends Room<MatchState> {
     return !this.isDeadEnd(col, row);
   }
 
-  /** Yapi ve harita siniri acisindan gecilebilirlik; cikmaz sokak hafizasi haric. */
+  /**
+   * Bu dusman bulundugu hucreden komsu hucreye yuruyebilir mi.
+   *
+   * Kalkan yokken `isCellWalkable`in kendisi. Kalkan varken hucre kuralina
+   * dusmanin **gercek konumu** biniyor: dusman hucre merkezinde durmuyor
+   * (koseleri keserek yuruyor, kalkan onu hucrenin icinde ikiye bolebiliyor),
+   * o yuzden soru "durdugum yerden o hucrenin merkezine duz yururken kalkani
+   * keser miyim". Hucre merkezleri arasindaki kural (`isCellPassable`)
+   * burada sorulmuyor: kalkanin obur yaninda kalmis dusman, merkezlere gore
+   * kapali gorunen ama kendisine acik olan komsuya yuruyebilmeli.
+   */
+  private isEnemyStepOpen(enemy: EnemyModel, from: { col: number; row: number }, col: number, row: number) {
+    if (this.metalShields.length === 0) return this.isCellWalkable(from, col, row);
+    if (!this.isStructurePassable(from, col, row)) return false;
+    const target = gridToWorld(col, row, this.activeMap);
+    if (this.isShieldBlockingSegment(enemy.x, enemy.y, target.x, target.y)) {
+      enemy.shieldTouched = true;
+      return false;
+    }
+    if (this.deadEndCells.has(`${from.col}:${from.row}`)) return true;
+    return !this.isDeadEnd(col, row);
+  }
+
+  /**
+   * Gecilebilirlik; cikmaz sokak hafizasi haric. Yapilar ve harita siniri,
+   * ustune Metal Kalkan: hucre merkezleri arasindaki gecisi kesen kalkan o
+   * gecisi kapatir (yer dusmanlari icin; isciler bu soruyu sormuyor).
+   */
   private isCellPassable(from: { col: number; row: number }, col: number, row: number) {
+    if (!this.isStructurePassable(from, col, row)) return false;
+    return this.metalShields.length === 0 || !this.isShieldBetweenCells(from.col, from.row, col, row);
+  }
+
+  /** Yapi ve harita siniri acisindan gecilebilirlik (kalkan haric). */
+  private isStructurePassable(from: { col: number; row: number }, col: number, row: number) {
     if (col < 0 || col >= this.activeMap.cols || row < 0 || row >= this.activeMap.rows) {
+      return false;
+    }
+    // Kaynak dugumleri gercekten yer kapliyor: kara dusmani ustunden gecemiyor
+    // (dolasiyor). Kirilamaz; tukenmis dugum de yerinde duruyor.
+    if (this.isResourceNodeCell(col, row)) {
       return false;
     }
     const standing = this.getTowerCellIndex().get(`${col}:${row}`);
@@ -10206,7 +15620,9 @@ export class MatchRoom extends Room<MatchState> {
     if (this.deadEndCells.has(key)) {
       return true;
     }
-    if (row === this.activeMap.rows - 1) {
+    // Hedefin kendisi cikmaz sokak sayilmaz: us duzeninde uslerin kareleri,
+    // eski kuralda cikis satiri.
+    if (this.isBaseMode() ? this.isCellInLivingBase(col, row) : row === this.activeMap.rows - 1) {
       return false;
     }
     const cell = { col, row };
@@ -10224,7 +15640,65 @@ export class MatchRoom extends Room<MatchState> {
 
   /** Ilk temasta el secimi: yarisi saga, yarisi sola. */
   private pickNavigatorHand(): BlindHand {
-    return Math.random() < 0.5 ? "left" : "right";
+    return this.runtime.random() < 0.5 ? "left" : "right";
+  }
+
+  /** Ilk temasin eli: zorla yonlendirmenin biraktigi el varsa o (zar yok), yoksa zar. */
+  private takeNavigatorHand(enemy: EnemyModel): BlindHand {
+    const hint = enemy.navigatorHandHint;
+    if (hint) {
+      enemy.navigatorHandHint = undefined;
+      return hint;
+    }
+    return this.pickNavigatorHand();
+  }
+
+  /**
+   * Takilan dusmani yeniden yola sokar.
+   *
+   * Gezgin arama kipine doner, hucrenin karari ve kilidi duser, bulundugu
+   * hucre kapali cikis hafizasindan silinir (yoksa bir sonraki tick ayni
+   * "kir" karari geri gelirdi). Bir sonraki temasta obur el denenir: ayni
+   * el ayni turu tekrar ederdi. Oda zarina dokunmuyor -- belirlenimlilik ve
+   * tohumlu tekrar oynatma bunu sart kosuyor.
+   */
+  private forceEnemyReroute(enemy: EnemyModel, cell = worldToGrid(enemy.x, enemy.y, this.activeMap)) {
+    const hand = enemy.navigator?.hand;
+    this.sealedCells.delete(this.getSealedCellKey(enemy, cell.col, cell.row));
+    this.resetEnemyNavigation(enemy);
+    if (hand) enemy.navigatorHandHint = hand === "left" ? "right" : "left";
+    enemy.stallAnchorX = enemy.x;
+    enemy.stallAnchorY = enemy.y;
+    enemy.stallSeconds = 0;
+  }
+
+  /**
+   * Takilma bekcisi (genel emniyet agi).
+   *
+   * Yurumesi gereken bir kara dusmani `ENEMY_STALL_RESET_SECONDS` oyun
+   * saniyesi boyunca `ENEMY_STALL_DISTANCE_CELLS` hucreden fazla
+   * ilerlemezse gezinmesi zorla sifirlanir. Mesru bekleyisler (`held`:
+   * donma, sersemleme, korku, yapiya saldiri, Metal Kalkan, hedeflenemezlik)
+   * sureyi durdurur ama sifirlamaz: aralikli sersemletilen takili dusman da
+   * sonunda yakalanir. Zar cekmez; yalnizca konum ve tik suresi okur.
+   */
+  private watchEnemyStall(enemy: EnemyModel, seconds: number, held: boolean) {
+    if (enemy.stallAnchorX === undefined || enemy.stallAnchorY === undefined) {
+      enemy.stallAnchorX = enemy.x;
+      enemy.stallAnchorY = enemy.y;
+      enemy.stallSeconds = 0;
+      return;
+    }
+    const limit = getMapGridSize(this.activeMap) * ENEMY_STALL_DISTANCE_CELLS;
+    if (Math.hypot(enemy.x - enemy.stallAnchorX, enemy.y - enemy.stallAnchorY) > limit) {
+      enemy.stallAnchorX = enemy.x;
+      enemy.stallAnchorY = enemy.y;
+      enemy.stallSeconds = 0;
+      return;
+    }
+    if (held) return;
+    enemy.stallSeconds = (enemy.stallSeconds ?? 0) + seconds;
+    if (enemy.stallSeconds >= ENEMY_STALL_RESET_SECONDS) this.forceEnemyReroute(enemy);
   }
 
   /**
@@ -10234,10 +15708,26 @@ export class MatchRoom extends Room<MatchState> {
    * arkadan gelenler ayni turu bastan atmaz. Oyuncu hatti acinca hafiza
    * temizlenir ve dusmanlar yeniden iki yana esit dagilir.
    */
-  private rememberSealedCell(state: BlindNavigatorState) {
+  private rememberSealedCell(enemy: EnemyModel, state: BlindNavigatorState) {
     if (state.mode === "wall" && state.entryCol >= 0 && state.entryRow >= 0) {
-      this.sealedCells.add(`${state.entryCol}:${state.entryRow}`);
+      this.sealedCells.add(this.getSealedCellKey(enemy, state.entryCol, state.entryRow));
     }
+  }
+
+  /** Hucre bir ussun (ayakta ya da kalinti) icinde mi. */
+  private isCellInAnyBase(col: number, row: number) {
+    for (const base of this.bases.values()) {
+      if (isCellInBase(base, col, row)) return true;
+    }
+    return false;
+  }
+
+  /** Hucre ayakta bir ussun icinde mi. */
+  private isCellInLivingBase(col: number, row: number) {
+    for (const base of this.bases.values()) {
+      if (!base.destroyed && isCellInBase(base, col, row)) return true;
+    }
+    return false;
   }
 
   private isStructureAdjacent(cell: { col: number; row: number }, tower: TowerModel) {
@@ -10252,8 +15742,8 @@ export class MatchRoom extends Room<MatchState> {
    * hangi yapinin secildigi belirlenimli olmak zorunda, aksi halde cok
    * oyunculuda iki sunucu ayni durumdan farkli sonuca gider.
    */
-  private findCheapestAdjacentStructure(cell: { col: number; row: number }) {
-    for (const neighbor of this.getGridNeighbors(cell.col, cell.row)) {
+  private findCheapestAdjacentStructure(cell: { col: number; row: number }, goal?: BlindGoal) {
+    for (const neighbor of this.getGridNeighbors(cell.col, cell.row, goal)) {
       const tower = this.getTowerCellIndex().get(`${neighbor.col}:${neighbor.row}`)
         ?? this.getBlockingTowerBetween(cell, neighbor);
       if (tower && tower.hp > 0) return tower;
@@ -10275,13 +15765,30 @@ export class MatchRoom extends Room<MatchState> {
     return route.reverse();
   }
 
-  private getGridNeighbors(col: number, row: number) {
-    return [
+  /**
+   * Komsular sabit sirada: asagi, sol, sag, yukari. Hedef verilirse (us
+   * duzeni) once hedefe yaklastiranlar: tikanan dusman once onundeki yapiyi
+   * kiriyor. Eski kuralda hedef asagi, sira ayni.
+   */
+  private getGridNeighbors(col: number, row: number, goal?: BlindGoal) {
+    const neighbors = [
       { col, row: row + 1 },
       { col: col - 1, row },
       { col: col + 1, row },
       { col, row: row - 1 }
-    ].filter((cell) => isInsideMap(this.activeMap, cell.col, cell.row));
+    ];
+    if (goal && goal !== BLIND_DOWN_GOAL) {
+      const toward = goal.toward(col, row);
+      const rank = (cell: { col: number; row: number }) => {
+        const index = toward.findIndex((heading) => {
+          const direction = BLIND_DIRECTIONS[heading];
+          return cell.col - col === direction.col && cell.row - row === direction.row;
+        });
+        return index < 0 ? toward.length : index;
+      };
+      neighbors.sort((left, right) => rank(left) - rank(right));
+    }
+    return neighbors.filter((cell) => isInsideMap(this.activeMap, cell.col, cell.row));
   }
 
   /**
@@ -10325,6 +15832,35 @@ export class MatchRoom extends Room<MatchState> {
 
   private getMapCellRadius() {
     return getMapGridSize(this.activeMap) / 2;
+  }
+
+  /** Haritanin nexus karelerinin dunya merkezleri; harita degisince yeniden. */
+  private nexusPointCache?: { map: EditableMapData; points: Array<{ x: number; y: number }> };
+
+  /**
+   * Verilen noktaya en yakin nexus karesinin merkezi (ucanlarin hedefi).
+   * Esitlikte haritadaki ilk kare (belirlenimli). Nexus karesi yoksa eski
+   * hedef: ana yolun sonu, o da yoksa alt kenarin ortasi.
+   */
+  private getNearestNexusPoint(x: number, y: number) {
+    if (this.nexusPointCache?.map !== this.activeMap) {
+      this.nexusPointCache = {
+        map: this.activeMap,
+        points: getMapPoints(this.activeMap, "nexus").map((cell) => gridToWorld(cell.col, cell.row, this.activeMap))
+      };
+    }
+    let best: { x: number; y: number } | undefined;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const point of this.nexusPointCache.points) {
+      const distance = distanceSq(x, y, point.x, point.y);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = point;
+      }
+    }
+    if (best) return best;
+    const bounds = this.getActiveWorldBounds();
+    return this.activePaths[0]?.points.at(-1) ?? { x: bounds.left + bounds.width / 2, y: bounds.bottom };
   }
 
   private getArenaBottom() {
@@ -10403,23 +15939,18 @@ export class MatchRoom extends Room<MatchState> {
     }
   }
 
+  /**
+   * Isci alimi.
+   *
+   * Sahibin istegi (2026-11-24): tek tip isci. Alimda uzmanlik secimi yok
+   * (eskiden kalici bir pencere aciliyordu); isci bosta doguyor ve istemci
+   * onu secili getiriyor: bir binaya ya da dugume dokunmak isini veriyor.
+   * Eski istemcinin yolladigi `role` yok sayiliyor.
+   */
   private hireWorker(client: Client, message: HireWorkerMessage) {
     const player = this.state.players.get(client.sessionId);
-    const hasRoleField = Boolean(message && Object.prototype.hasOwnProperty.call(message, "role"));
-    if (!player || (!hasRoleField && message?.advanced === undefined) || (message?.role !== undefined && !isHirableWorkerRole(message.role))) {
-      return;
-    }
-    const role = isHirableWorkerRole(message?.role) ? message.role : undefined;
-    // Secim penceresi acikken ikinci isci alinmasin; aksi halde iki is
-    // atamasindan yalnizca biri gorunur ve digeri baglanti yenilenene kadar
-    // sessizce bekler. Pencere secimsiz kapandiysa istek sessizce dusmesin:
-    // bekleyen iscinin secimi yeniden acilir, altin harcanmaz.
-    const pending = role ? undefined : player.hiredWorkers.find((worker) => !worker.role);
-    if (pending) {
-      if (pending.id) this.sendWorkerSpecializationChoice(client, pending.id);
-      return;
-    }
-    const advanced = message.advanced === true;
+    if (!player) return;
+    const advanced = message?.advanced === true;
     const cost = getWorkerHireCostWithModifiers(
       player.hiredWorkers.length,
       advanced,
@@ -10431,26 +15962,20 @@ export class MatchRoom extends Room<MatchState> {
 
     player.gold -= cost;
     player.goldSpent += cost;
-    const workerId = `worker-${this.nextHiredWorkerId++}`;
+    const hiredId = `worker-${this.nextHiredWorkerId++}`;
     // Kimlik ve secimler teldeki eski snapshot testlerini sisirmesin diye
     // enumerable degil; sunucu bunlari kalici kayit olarak yine tutuyor.
-    const hiredWorker: HiredWorker = role ? { role, advanced: advanced || undefined } : { advanced: advanced || undefined };
+    const hiredWorker: HiredWorker = { advanced: advanced || undefined };
     Object.defineProperties(hiredWorker, {
-      id: { value: workerId, writable: true, configurable: true, enumerable: false },
+      id: { value: hiredId, writable: true, configurable: true, enumerable: false },
       skillIds: { value: [], writable: true, configurable: true, enumerable: false },
-      legacySuffix: { value: Boolean(role && role !== "energyTransport"), writable: true, configurable: true, enumerable: false }
+      legacySuffix: { value: false, writable: true, configurable: true, enumerable: false }
     });
     player.hiredWorkers.push(hiredWorker);
     // Isci hemen sahaya ciksin: bir sonraki dalgayi beklemek alimin etkisini
     // oyuncunun goremedigi bir yere ertelerdi.
     this.ensureLogisticsWorkers();
-    client.send("worker:hired", { role, advanced, cost });
-    if (role) this.sendWorkerSkillChoice(client, workerId, 0);
-    else this.sendWorkerSpecializationChoice(client, workerId);
-  }
-
-  private sendWorkerSpecializationChoice(client: Client, workerId: string) {
-    client.send("worker:specialization-choice", { workerId, options: WORKER_SPECIALIZATION_CHOICES });
+    client.send("worker:hired", { advanced, cost, workerId: `logistics-${client.sessionId}-worker:${hiredId}` });
   }
 
   private sendWorkerSkillChoice(client: Client, workerId: string, tier: number) {
@@ -10505,17 +16030,6 @@ export class MatchRoom extends Room<MatchState> {
     this.broadcast("lobby:state", this.getLobbyState());
   }
 
-  private chooseWorkerSpecialization(client: Client, message: ChooseWorkerSpecializationMessage) {
-    const player = this.state.players.get(client.sessionId);
-    const hired = player?.hiredWorkers.find((worker) => worker.id === message.workerId);
-    if (!player || !hired || hired.role || !isHirableWorkerRole(message.role)) return;
-    hired.role = message.role;
-    this.ensureLogisticsWorkers();
-    // Eski istemci/test protokolu icin secim olayi gonderilebilir; yeni UI bu
-    // legacy isaretli olayi gostermez. Gelisim agaci secimi ayri ve globaldir.
-    this.sendWorkerSkillChoice(client, hired.id!, 0);
-  }
-
   private chooseWorkerSkill(client: Client, message: ChooseWorkerSkillMessage) {
     const player = this.state.players.get(client.sessionId);
     const hired = player?.hiredWorkers.find((worker) => worker.id === message.workerId);
@@ -10562,7 +16076,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private getTowerActivity(tower: TowerModel): TowerActivity {
-    const now = Date.now();
+    const now = this.runtime.now();
     if (tower.hp <= 0 || tower.standby || tower.performance <= 0 || tower.wakeReadyAt > now
       || tower.offlineUntil > now) return "disabled";
     if (tower.heatLocked || tower.overheatMs > 0) return "heat";
@@ -10572,8 +16086,9 @@ export class MatchRoom extends Room<MatchState> {
     const minimum = this.getTowerMinimumRange(tower);
     const hasTarget = this.getEnemiesNear(tower.x, tower.y, range).some((enemy) => {
       const distance = distanceSq(tower.x, tower.y, enemy.x, enemy.y);
-      return enemy.hp > 0 && this.canTowerTargetEnemy(tower, enemy) && distance <= range * range && distance >= minimum * minimum;
-    });
+      return enemy.hp > 0 && this.canTowerTargetEnemy(tower, enemy) && distance <= range * range && distance >= minimum * minimum
+        && !this.isEnemyBehindAegis(tower, enemy);
+    }) || this.hasServerRelayTarget(tower);
     if (!hasTarget) return "target";
     if (!this.isTowerOnBackupLine(tower, now)) {
       if (getTowerEnergyState(tower.energy, tower.energyDepletedAt, now) !== "powered"
@@ -10619,7 +16134,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private getTowerInsight(tower: TowerModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     const cached = this.towerInsightCache.get(tower);
     if (cached && now - cached.at < TOWER_INSIGHT_REFRESH_MS) return cached.value;
     const reasons: string[] = [];
@@ -10650,9 +16165,9 @@ export class MatchRoom extends Room<MatchState> {
   private getDeliveryReason(tower: TowerModel, resource: "ammo" | "energy") {
     const label = resource === "ammo" ? "Mühimmat" : "Enerji";
     if (resource === "ammo" && !tower.ammoLogisticsEnabled) return `${label}: sevkiyat kapalı`;
+    // Bu kaynagi tasiyanlar: cephaneliklere (mühimmat) ya da enerji binalarina (enerji) atanmis isciler.
     const workers = [...this.drones.values()].filter((worker) => worker.ownerId === tower.ownerId
-      && (worker.assignment?.product ? worker.assignment.product === (resource === "ammo" ? tower.ammoType : "energy")
-        : worker.mode === (resource === "ammo" ? "ammoTransport" : "energyTransport")));
+      && worker.assignment?.postKind === (resource === "ammo" ? "factory" : "energy"));
     const incoming = workers.filter((worker) => worker.logisticsPhase === "deliver" && worker.targetTowerId === tower.id && (worker.cargo ?? 0) > 0);
     const reachable = workers.some((worker) => this.getWorkerApproachPoint({ ...worker, targetTowerId: tower.id, logisticsPhase: "deliver", routeStep: undefined }, tower.x, tower.y));
     if (workers.length && !reachable) return `${label}: yol kapalı`;
@@ -10671,25 +16186,50 @@ export class MatchRoom extends Room<MatchState> {
     tower.logisticsPriority = message!.priority;
   }
 
-  private selectDeliveryTarget(worker: DroneModel, resource: "ammo" | "energy") {
-    for (const key of this.deliveryWaitingSince.keys()) {
-      if (!key.startsWith(`${resource}:`)) continue;
-      const tower = this.towers.get(key.slice(resource.length + 1));
-      if (!tower || tower[resource] >= (resource === "ammo" ? tower.maxAmmo : tower.maxEnergy)) this.deliveryWaitingSince.delete(key);
+  /**
+   * Enerji ya da mühimmat alicisi, en bostan (`deliveryScore`; yoldaki yuk
+   * dusulmus). `accepts`: bos iscinin gorev yerinde bu kulenin turu var mi
+   * (cephanelik yalnizca stogundaki mühimmati tasiyor).
+   */
+  /**
+   * Teslimat sirasinin bekleme suresi (`deliveryScore`). Yuk ayrilmis kule
+   * (teslimata giden ya da yukunu almaya yuruyen tasiyici) hizmet aliyor:
+   * bekleme onceligi (20 sn'den sonra 100+) ona degil, siradaki bekleyen
+   * kuleye. Yoksa bostaki butun tasiyicilar ihtiyaci dolana kadar ayni
+   * kuleye gidiyordu. Bekleme kaydi silinmiyor: ayrilan yuk baska kuleye
+   * donerse oncelik geri geliyor.
+   */
+  private getDeliveryWaitingSeconds(waiting: Map<string, number>, towerId: string, reserved: number) {
+    return reserved > 0.01 ? 0 : this.logisticsClock - (waiting.get(towerId) ?? this.logisticsClock);
+  }
+
+  private selectDeliveryTarget(worker: DroneModel, resource: "ammo" | "energy", accepts?: (tower: TowerModel) => boolean) {
+    const waiting = this.deliveryWaitingSince[resource];
+    for (const towerId of waiting.keys()) {
+      const tower = this.towers.get(towerId);
+      if (!tower || tower[resource] >= (resource === "ammo" ? tower.maxAmmo : tower.maxEnergy)) waiting.delete(towerId);
     }
-    const candidates = [...this.towers.values()].filter((tower) => tower.ownerId === worker.ownerId && tower.hp > 0
-      && (resource === "energy" ? tower.definition.resourceProvider !== "energy" && tower.energy < tower.maxEnergy
-        : this.acceptsTowerOperation(tower) && tower.ammoLogisticsEnabled && tower.ammo < tower.maxAmmo
-          && (!worker.assignment?.product || worker.assignment.product === tower.ammoType)
-          && (!(worker.cargo ?? 0) || !worker.cargoAmmoType || worker.cargoAmmoType === tower.ammoType)));
+    // Ayni suzgec, ayni sira; ara dizi kurulmadan.
+    const candidates: TowerModel[] = [];
+    for (const tower of this.towers.values()) {
+      if (tower.ownerId === worker.ownerId && tower.hp > 0
+        && (resource === "energy" ? tower.definition.resourceProvider !== "energy" && tower.energy < tower.maxEnergy
+          : this.acceptsTowerOperation(tower) && tower.ammoLogisticsEnabled && tower.ammo < tower.maxAmmo
+            && (!(worker.cargo ?? 0) || !worker.cargoAmmoType || worker.cargoAmmoType === tower.ammoType))
+        && (!accepts || accepts(tower))) candidates.push(tower);
+    }
+    // Yoldaki yuk aday basina `getReservedCargo` ile butun iscileri tariyordu;
+    // burada tek gecis, ayni suzgec ve kule basina ayni toplama sirasi (0'dan
+    // baslayip isci sirasiyla), yani ayni sayi. Adaylarin siralanmasi iscileri
+    // degistirmiyor.
+    const reservedByTower = candidates.length > 0 ? this.collectReservedCargo(worker, resource) : undefined;
     const ranked = candidates.map((tower) => {
       const max = resource === "ammo" ? tower.maxAmmo : tower.maxEnergy;
       const current = tower[resource];
-      const reserved = this.getReservedCargo(worker, tower);
-      const key = `${resource}:${tower.id}`;
-      if (!this.deliveryWaitingSince.has(key)) this.deliveryWaitingSince.set(key, this.logisticsClock);
+      const reserved = reservedByTower!.get(tower.id) ?? 0;
+      if (!waiting.has(tower.id)) waiting.set(tower.id, this.logisticsClock);
       return { tower, remaining: max - current - reserved, score: deliveryScore(tower.logisticsPriority ?? "normal",
-        (current + reserved) / Math.max(1, max), this.logisticsClock - this.deliveryWaitingSince.get(key)!,
+        (current + reserved) / Math.max(1, max), this.getDeliveryWaitingSeconds(waiting, tower.id, reserved),
         Math.hypot(worker.x - tower.x, worker.y - tower.y)) };
     }).filter((entry) => entry.remaining > 0.01).sort((a, b) => b.score - a.score || a.tower.id.localeCompare(b.tower.id));
     for (const { tower } of ranked) {
@@ -10699,11 +16239,64 @@ export class MatchRoom extends Room<MatchState> {
     return undefined;
   }
 
-  private getReservedCargo(worker: DroneModel, tower: TowerModel) {
-    return [...this.drones.values()].filter((other) => other.id !== worker.id && other.ownerId === worker.ownerId
-      && other.mode === worker.mode && other.assignment?.product === worker.assignment?.product
-      && other.logisticsPhase === "deliver" && other.targetTowerId === tower.id)
-      .reduce((sum, other) => sum + (other.cargo ?? 0), 0);
+  /** Yoldaki yukun bu iscinin yukuyle ayni sinifta olup olmadigi (`kind`: hammadde turu). */
+  private isSameHaulCargo(other: DroneModel, resource: "energy" | "ammo" | "materials", kind?: ResourceKind) {
+    if (other.logisticsPhase !== "deliver" || !((other.cargo ?? 0) > 0) || getWorkerJob(other.assignment) !== "haul") return false;
+    if (resource === "ammo") return other.cargoAmmoType !== undefined;
+    if (resource === "energy") return other.cargoAmmoType === undefined && (!other.cargoResource || other.cargoResource === "energy");
+    return other.cargoResource === kind;
+  }
+
+  /**
+   * Oteki tasiyicinin hedef kulesine ayirdigi miktar: elindeki yuk
+   * (teslimata gidiyor) ya da yukunu almaya gorev yerine yururken planladigi
+   * sefer (`plannedCargo`). Ikincisi sayilmazken arkadan gelen tasiyicilar da
+   * ayni kuleyi seciyor, hepsi ayni yere yuruyordu. Sinif tutmuyorsa 0.
+   */
+  private getHaulReservation(other: DroneModel, resource: "energy" | "ammo" | "materials", kind: ResourceKind | undefined, includePlans: boolean) {
+    if (this.isSameHaulCargo(other, resource, kind)) return other.cargo ?? 0;
+    const planned = other.plannedCargo;
+    if (!includePlans || !planned || other.logisticsPhase !== "pickup" || (other.cargo ?? 0) > 0 || getWorkerJob(other.assignment) !== "haul") return 0;
+    if (planned.resource !== resource || (resource === "materials" && planned.kind !== kind)) return 0;
+    return planned.amount;
+  }
+
+  /**
+   * Alici secen isci elinde yuk tasiyorsa yuruyenlerin planlari sayilmiyor:
+   * eldeki gercek yuk, henuz alinmamis bir plandan once gelir (yoksa
+   * hedefi dolan tasiyici yuku geri depoya goturebiliyordu). Plani olan
+   * tasiyici bir sonraki adimda bu yuku gorup baska kuleye geciyor.
+   */
+  private countsPlannedCargo(worker: DroneModel) {
+    return !((worker.cargo ?? 0) > 0);
+  }
+
+  private getReservedCargo(worker: DroneModel, tower: TowerModel, resource: "energy" | "ammo" | "materials", kind?: ResourceKind) {
+    const includePlans = this.countsPlannedCargo(worker);
+    let total = 0;
+    for (const other of this.drones.values()) {
+      if (other.id !== worker.id && other.ownerId === worker.ownerId && other.targetTowerId === tower.id) {
+        total += this.getHaulReservation(other, resource, kind, includePlans);
+      }
+    }
+    return total;
+  }
+
+  /**
+   * `getReservedCargo`in butun kuleler icin tek gecislik hali: hedef kule
+   * kimligi -> ayrilmis yuk. Suzgec ayni; her kulenin toplami isci sirasiyla
+   * 0'dan basliyor, yani `getReservedCargo(worker, tower)` ile bit bit ayni
+   * (kaydi olmayan kule 0).
+   */
+  private collectReservedCargo(worker: DroneModel, resource: "energy" | "ammo") {
+    const includePlans = this.countsPlannedCargo(worker);
+    const totals = new Map<string | undefined, number>();
+    for (const other of this.drones.values()) {
+      if (other.id === worker.id || other.ownerId !== worker.ownerId) continue;
+      const reserved = this.getHaulReservation(other, resource, undefined, includePlans);
+      if (reserved > 0) totals.set(other.targetTowerId, (totals.get(other.targetTowerId) ?? 0) + reserved);
+    }
+    return totals;
   }
 
   private sendTowerPreview(client: Client, message: { requestId?: string; towerId?: string; cardId?: string; itemId?: string } | undefined) {
@@ -10711,7 +16304,7 @@ export class MatchRoom extends Room<MatchState> {
     // Ret metni Turkce; yaninda anahtari (`errorKey`) ve gerekirse parametreleri.
     const reject = (errorKey: ServerTextKey | typeof PREVIEW_EQUIP_REJECTED_KEY, error: string = SERVER_TEXT[errorKey as ServerTextKey], errorParams?: Record<string, string>) =>
       client.send("tower:preview", { requestId: message.requestId, error, errorKey, ...(errorParams ? { errorParams } : {}) });
-    const now = Date.now();
+    const now = this.runtime.now();
     if (now - (this.previewRequestTimes.get(client.sessionId) ?? 0) < 40) return reject("preview.tooSoon");
     this.previewRequestTimes.set(client.sessionId, now);
     const player = this.state.players.get(client.sessionId);
@@ -10719,22 +16312,28 @@ export class MatchRoom extends Room<MatchState> {
     const card = this.pendingCardChoices.get(client.sessionId)?.find((entry) => entry.id === message.cardId && entry.scope.kind === "targeted");
     const item = message.itemId ? getShopItem(message.itemId) : undefined;
     if (!player || !tower || tower.ownerId !== client.sessionId || (!!message.cardId === !!message.itemId)) return reject("preview.invalidTarget");
-    if (message.cardId && (!card || !canTowerHoldTargetedCard(tower.definition) || !canAcceptTargetedCard(tower.targetedCardIds))) return reject("preview.cardRejected");
+    if (message.cardId && (!card || !canTargetedCardGoToTower(card, tower.definition) || !canAcceptTargetedCard(tower.targetedCardIds))) return reject("preview.cardRejected");
     if (message.itemId && (!item || !player.inventoryItemIds.includes(item.id))) return reject("preview.itemRejected");
     if (item) {
       // Takmayla ayni ret metni; ek ("envanterde kaldi") onizlemede yanlis olurdu.
       const check = canEquipShopItem(item, tower.definition, tower.equippedShopItemIds);
       if (!check.ok) {
-        const text = getInventoryEquipRejectedCue({ itemId: item.id, reason: check.reason }, { creative: true })?.text;
-        return text ? reject(PREVIEW_EQUIP_REJECTED_KEY, text, { itemId: item.id, reason: check.reason }) : reject("preview.itemRejected");
+        const text = getInventoryEquipRejectedCue({ itemId: item.id, reason: check.reason, need: check.need }, { creative: true })?.text;
+        return text ? reject(PREVIEW_EQUIP_REJECTED_KEY, text, { itemId: item.id, reason: check.reason, ...(check.need ? { need: check.need } : {}) }) : reject("preview.itemRejected");
       }
     }
     const change = card ?? item;
     if (!change) return reject("preview.optionGone");
-    const after: TowerModel = { ...tower, grantCache: undefined, runModifiers: [...tower.runModifiers, ...change.effects],
+    const changeEffects = item ? getShopItemTowerEffects(item, tower.definition) : change.effects;
+    const after: TowerModel = { ...tower, grantCache: undefined, runModifiers: [...tower.runModifiers, ...changeEffects],
       targetedCardIds: card ? [...tower.targetedCardIds, card.id] : [...tower.targetedCardIds],
       equippedShopItemIds: item ? [...tower.equippedShopItemIds, item.id] : [...tower.equippedShopItemIds] };
-    after.maxHp *= this.getTowerHealthRescaleRatio(tower, change.effects);
+    // Takmayla ayni oranli kural: can da olcekleniyor. Zirhin bir kismi can
+    // oranina bakiyor (Tam Govde, Reaktif Zirh); yalnizca azami can buyuseydi
+    // onizleme yarali bir kuleyi gosterirdi.
+    const healthRatio = this.getTowerHealthRescaleRatio(tower, changeEffects);
+    after.maxHp *= healthRatio;
+    after.hp *= healthRatio;
     // Etiketin anahtari `preview.stat.<anahtar>`; Turkce metni `SERVER_TEXT`te.
     type PreviewStat = [key: string, get: (value: TowerModel) => number];
     // Cifte Namlu: bedel tetikleme basina, yani mermi sayisiyla carpiliyor.
@@ -10749,6 +16348,20 @@ export class MatchRoom extends Room<MatchState> {
     const sustainedStats: PreviewStat[] = this.getTowerHeatBudget(tower)
       ? [["sustained", (value) => this.getTowerHeatBudget(value)?.sustained ?? 0]]
       : [];
+    // Efsanevi ihtimal: kulenin butun efsanevi etkilerinin saniyelik toplami.
+    // Satir yalnizca degisiklik bir efsanevi stat tasiyorsa; obur onizlemelerde gurultu.
+    const legendaryTotal = (value: TowerModel) => (this.getTowerGrantState(value).legendaryChances ?? []).reduce((sum, chance) => sum + chance, 0);
+    const legendaryStats: PreviewStat[] = changeEffects.some((modifier) => (Object.values(LEGENDARY_CHANCE_STATS) as string[]).includes(modifier.stat))
+      ? [["legendary", legendaryTotal]]
+      : [];
+    // Mermi hizi satiri yalnizca degisiklik mermi hizina dokunuyorsa (Erim
+    // Pompasi'nin cevrimi, Kinetik Uzatici, Genlesme Odasi); obur onizlemelerde gurultu.
+    const touchesSpeed = changeEffects.some((modifier) => modifier.stat === "projectileSpeed")
+      || (item?.conversions ?? []).some((conversion) => conversion.to === "projectileSpeed" || conversion.from === "projectileSpeed");
+    const speedStats: PreviewStat[] = touchesSpeed ? [["projectileSpeed", (value) => this.getTowerProjectileSpeedMultiplier(value)]] : [];
+    // Zirh satiri yalnizca degisiklik zirha dokunuyorsa (Percinli Kaplama, Agir
+    // Plaka, Reaktif Zirh, Dehset Zirhi); kosullu pay bugunku canla.
+    const armorStats: PreviewStat[] = changeEffects.some((modifier) => (ARMOR_PREVIEW_STATS as readonly string[]).includes(modifier.stat)) ? [["armor", (value) => this.getTowerArmor(value)]] : [];
     const stats: PreviewStat[] = [
       // Vurus aninda eklenen kule bonuslari da sayiya dahil; yoksa Kan
       // Bankasi gibi her vurusa +%20 veren bir esya hicbir sey degistirmiyor
@@ -10761,9 +16374,14 @@ export class MatchRoom extends Room<MatchState> {
       ["energy", (value) => this.getTowerEnergyCost(value) * shots(value)],
       ["heat", (value) => this.getTowerShotHeat(value) * shots(value)],
       ["cooling", (value) => this.getTowerCoolingPerSecond(value)],
-      ...sustainedStats
+      ...sustainedStats,
+      ...legendaryStats,
+      ...speedStats,
+      ...armorStats
     ];
-    const values = stats.map(([key, get]) => ({ key: `preview.stat.${key}`, label: SERVER_TEXT[`preview.stat.${key}` as ServerTextKey], before: get(tower).toFixed(2), after: get(after).toFixed(2) }));
+    // Efsanevi ihtimal yuzde ("%35"); obur satirlar iki ondalik.
+    const format = (key: string, value: number) => key === "legendary" ? `%${Math.round(value * 100)}` : value.toFixed(2);
+    const values = stats.map(([key, get]) => ({ key: `preview.stat.${key}`, label: SERVER_TEXT[`preview.stat.${key}` as ServerTextKey], before: format(key, get(tower)), after: format(key, get(after)) }));
     const lines = values.map(({ label, before, after: next }) => `${label}: ${before} → ${next}`);
     // Istemci degisen satiri one cikarir; ayni kalanlar arasinda kaybolmasin.
     const changed = values.map(({ before, after: next }) => before !== next);
@@ -10801,7 +16419,7 @@ export class MatchRoom extends Room<MatchState> {
    * hedef olmadan bilinmiyor; onlar ayri bir listede kosul olarak gidiyor.
    */
   private getTowerStatsBlock(tower: TowerModel, viewerId: string, requestId?: number): TowerStatsWire {
-    const now = Date.now();
+    const now = this.runtime.now();
     const definition = tower.definition;
     const engine = this.getTowerEngine(tower);
     const modifiers = this.getTowerRunModifiers(tower);
@@ -10812,6 +16430,13 @@ export class MatchRoom extends Room<MatchState> {
     if ((tower.killCount ?? 0) > 0) block.k = tower.killCount;
     if (tower.equippedShopItemIds.length > 0) block.it = [...tower.equippedShopItemIds];
     if (tower.targetedCardIds.length > 0) block.tc = [...tower.targetedCardIds];
+    // Uretim hizi: panelin stok satiri "en fazla X/sn" yaziyor (produceFactoryResources ile ayni carpanlar).
+    if (definition.resourceProvider === "ammunition") {
+      block.pp = roundTowerStat(getAmmoFactoryProductionRate(tower.level)
+        * getModifierMultiplier(modifiers, "resourceProduction") * getModifierMultiplier(modifiers, "ammoProduction"));
+    } else if (isRepairDepotDefinition(definition)) {
+      block.pp = roundTowerStat(getRepairPartRate(tower.level));
+    }
     // Kaynak binasi ve ates etmeyen yapi (duvar, Tamir Merkezi): savas sayisi yok.
     if (definition.resourceProvider || !isOperationalTower(definition)) return block;
 
@@ -10826,8 +16451,24 @@ export class MatchRoom extends Room<MatchState> {
     if (definition.id === "warrior-2" || (definition.id === "warrior-5" && tower.debugOverdriveUntil > now)) {
       block.rg = 1;
     } else {
-      block.r = closeTowerStatValue(range, this.scaleWorldDistance(getTowerBaseLevelRange(definition, tower.level)), sourcesOf("range"),
-        [["character:atakan-passive", this.getAtakanPassiveMultiplier(tower)]]);
+      // Menzil turu: kosullu paylar tek kalem ("Koşullu"), atis hiziyla ayni
+      // dilde; Teleskopik Namlu'nun duz karesi yuzdelerden once eklendigi icin
+      // dokumde carpan karsiligiyla duruyor.
+      const flatRatio = getModifierAdd(modifiers, "rangeFlat") > 0
+        ? this.getTowerOwnRange(tower) / Math.max(1e-6, this.getTowerOwnRange(tower, false))
+        : 1;
+      const flatSources: TowerStatSource[] = modifiers.filter((modifier) => modifier.stat === "rangeFlat").slice(0, 1).map((modifier) => [modifier.source, flatRatio]);
+      // Saray Arsivi'nin payi kosullu havuzda ama dokumde kendi adiyla.
+      const conditionalRange = this.getTowerConditionalRangeAdd(tower, modifiers);
+      const palaceRange = Math.min(conditionalRange, this.getZeynepPalaceEffectsFor(tower).range);
+      // Kutle Telemetresi'nin payi esyanin kendi adiyla.
+      const healthRange = this.getTowerHealthRangeAdd(tower, modifiers);
+      const healthRangeSources: TowerStatSource[] = healthRange > 0
+        ? modifiers.filter((modifier) => modifier.stat === "healthRange").slice(0, 1).map((modifier) => [modifier.source, healthRange])
+        : [];
+      block.r = closeTowerStatValue(range, this.scaleWorldDistance(getTowerBaseLevelRange(definition, tower.level)),
+        [...sourcesOf("range"), [`tower:${ZEYNEP_PALACE_ID}`, palaceRange], ["cond:range", conditionalRange - palaceRange], ...healthRangeSources],
+        [["character:atakan-passive", this.getAtakanPassiveMultiplier(tower)], ...flatSources]);
     }
 
     // Hasar: tabani seviyeli tanim, paylari dokumun kendisi. Vurus paylari
@@ -10868,10 +16509,14 @@ export class MatchRoom extends Room<MatchState> {
     if (!fixedPath) {
       rateMultipliers.push(["perf", this.getTowerPerformanceAttackMultiplier(tower, false)], ["heat", this.getTowerHeatFireRateMultiplier(tower)]);
       // Atakan'in yalnizlik pasifi kulenin kendi ritmine isliyor; aura tiki ondan gecmiyor.
-      if (auras.length === 0 && this.getAtakanPassiveMultiplier(tower) > 1) rateMultipliers.push(["character:atakan-passive", ATAKAN_ISOLATION_MULTIPLIER]);
+      // Atis hizi carpani bugun 1: satir yalnizca carpan 1'den farkliysa yaziliyor.
+      if (auras.length === 0 && ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER !== 1 && this.getAtakanPassiveMultiplier(tower) > 1) {
+        rateMultipliers.push(["character:atakan-passive", ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER]);
+      }
     }
     if (!effectInterval && !fixedPath) {
-      rateSources.push(...sourcesOf("fireRate"), ["engine:stack", 1 / this.getEngineStackStatMultiplier(tower, "fireRate") - 1]);
+      rateSources.push(...sourcesOf("fireRate"), ["engine:stack", 1 / this.getEngineStackStatMultiplier(tower, "fireRate") - 1],
+        ["cond:fireRate", this.getTowerConditionalFireRateAdd(tower, modifiers)]);
     }
     const rate = 1000 / Math.max(1, interval);
     // Sunucu saldirmiyor: tanimdaki aralik kimligin parcasi, gosterilecek bir ritim degil.
@@ -10908,6 +16553,8 @@ export class MatchRoom extends Room<MatchState> {
       if (this.towerHasUnlock(tower, "crit:vsFrozen")) conditional.push(["frozen", FROZEN_CRIT_CHANCE]);
       if (this.towerHasUnlock(tower, "crit:vsMarked")) conditional.push(["marked", MARKED_CRIT_CHANCE]);
       if (ownAir - ownGround > 0.0005) conditional.push(["air", roundTowerStat(ownAir - ownGround)]);
+      const farCrit = getModifierAdd(modifiers, "farCritChance");
+      if (farCrit > 0) conditional.push(["far", roundTowerStat(farCrit)]);
       if (conditional.length > 0) block.ccx = conditional;
       const definitionCritDamage = definition.engine?.critical?.damageMultiplier ?? TOWER_BASE_CRITICAL_DAMAGE_MULTIPLIER;
       const engineCritDamage = critical?.damageMultiplier ?? TOWER_BASE_CRITICAL_DAMAGE_MULTIPLIER;
@@ -10922,6 +16569,7 @@ export class MatchRoom extends Room<MatchState> {
         ["brute", getModifierAdd(modifiers, "damageVsBrute")],
         ["grunt", getModifierAdd(modifiers, "damageVsGrunt")],
         ["runner", getModifierAdd(modifiers, "damageVsRunner")],
+        ["fast", getModifierAdd(modifiers, "damageVsFast")],
         ["shooter", getModifierAdd(modifiers, "damageVsShooter")],
         ["siege", getModifierAdd(modifiers, "damageVsSiege")],
         ["slowed", this.towerHasUnlock(tower, "status:chill") ? 0.2 : 0],
@@ -11007,30 +16655,58 @@ export class MatchRoom extends Room<MatchState> {
       if (stacks > 0) entry.push(stacks);
       effects.push(entry);
     }
-    if (this.towerHasUnlock(tower, "status:burn") && definition.damageType === "fire") effects.push(["burn", 0.015, 4000]);
+    if (this.towerHasUnlock(tower, "status:burn") && definition.damageType === "fire") effects.push(["burn", roundTowerStat(THERMAL_FUSE_BURN_RATIO * magnitudeMultiplier), Math.round(THERMAL_FUSE_BURN_MS * durationMultiplier)]);
     if (this.towerHasUnlock(tower, "status:coolantSlow")) {
       const coolant = Math.min(COOLANT_SLOW_MAX, this.getTowerCoolingPerSecond(tower) * COOLANT_SLOW_PER_COOLING * magnitudeMultiplier);
       if (coolant > 0) effects.push(["coolant", roundTowerStat(coolant), Math.round(COOLANT_SLOW_DURATION_MS * durationMultiplier)]);
     }
-    // Takipci'nin isareti dusmani seviyeye gore %20/%40/%60 fazla hasar alir yapiyor.
-    if (definition.id === "warrior-1") effects.push(["mark", roundTowerStat(this.getTrackingStackLimit(tower.level) * 0.2), 6500]);
+    // Dehset Zirhi: zirh puani basina korku saniyesi ve bugunku zirhla korku suresi.
+    const armorFear = getModifierAdd(modifiers, "armorFear");
+    if (armorFear > 0) effects.push(["armorFear", roundTowerStat(armorFear), Math.round(getArmorFearDurationMs(armorFear, this.getTowerArmor(tower), durationMultiplier))]);
+    // Takipci'nin isareti dusmani seviyeye gore %30/%60/%90 fazla hasar alir yapiyor.
+    if (definition.id === "warrior-1") effects.push(["mark", roundTowerStat(this.getTrackingStackLimit(tower.level) * TRACKING_MARK_DAMAGE_PER_STACK), Math.round(TRACKING_MARK_DURATION_MS * durationMultiplier)]);
     const armorBreak = getModifierAdd(modifiers, "armorBreak");
     if (armorBreak > 0) effects.push(["armor", roundTowerStat(armorBreak)]);
     if (definition.id === "zeynep-8") effects.push(["armorAura", roundTowerStat(getAbartiArmorBreak(tower.level))]);
+    // Saray Arsivi: alandaki kule sayisi ve bu seviyede verdigi etkiler.
+    if (definition.id === ZEYNEP_PALACE_ID) {
+      const palace = getZeynepPalaceEffects(tower.level);
+      effects.push(["arc:cover", this.getZeynepPalaceCoveredTowers(tower).length]);
+      if (palace.cooling > 0) effects.push(["arc:cooling", roundTowerStat(palace.cooling)]);
+      if (palace.range > 0) effects.push(["arc:range", roundTowerStat(palace.range)]);
+      if (palace.pierce > 0) effects.push(["arc:pierce", palace.pierce]);
+      if (palace.burnMs > 0) effects.push(["arc:burn", 0, palace.burnMs]);
+      if (palace.bounces > 0) effects.push(["arc:bounce", palace.bounces]);
+    }
+    // Efsanevi vurus etkileri: saniyelik ihtimal ve buyukluk (`getLegendaryPanelEffect`).
+    const legendaryChances = this.getTowerGrantState(tower).legendaryChances;
+    if (legendaryChances && dealsDamage) {
+      const power = this.getTowerLegendaryPower(tower);
+      LEGENDARY_EFFECTS.forEach((kind, index) => {
+        if (legendaryChances[index] > 0) effects.push(this.getLegendaryPanelEffect(kind, legendaryChances[index], power));
+      });
+    }
     if (effects.length > 0) block.fe = effects;
 
     // Kaynak: tetik basina bedel ve soguma; anlik doluluk anlik goruntude zaten var.
     if (definition.id !== "warrior-2") {
       block.hs = roundTowerStat(this.getTowerShotHeat(tower) * shots);
       block.hc = roundTowerStat(this.getTowerCoolingPerSecond(tower));
+      // Soguma kaynaklari: bugun yalnizca Saray Arsivi aurasi.
+      const palaceCooling = this.getZeynepPalaceEffectsFor(tower).cooling;
+      if (palaceCooling > 0) block.hcs = [[`tower:${ZEYNEP_PALACE_ID}`, roundTowerStat(palaceCooling)]];
       block.hl = this.getTowerHeatLockThreshold(tower);
       block.hr = this.getTowerHeatReleaseThreshold(tower);
-      if (this.towerHasUnlock(tower, "heat:thermalMass") || definition.engine?.fixedFireInterval) block.nb = 1;
+      if (this.towerHasUnlock(tower, "heat:thermalMass") || definition.engine?.fixedFireInterval || getModifierAdd(modifiers, "overclock") > 0) block.nb = 1;
     }
-    const energyCost = this.getTowerEnergyCost(tower) * shots;
-    if (energyCost > 0) block.ec = roundTowerStat(energyCost);
-    const ammoCost = this.getTowerAmmoCost(tower) * shots;
-    if (ammoCost > 0) block.am = roundTowerStat(ammoCost);
+    // Hic ates etmeyen yapi (Sunucu) atis bedeli odemiyor; Sunucu'nun enerjisi
+    // aktarimda, saniyede sabit (panelde istemcinin kendi satiri).
+    if (!towerNeverAttacks(definition)) {
+      const energyCost = this.getTowerEnergyCost(tower) * shots;
+      if (energyCost > 0) block.ec = roundTowerStat(energyCost);
+      const ammoCost = this.getTowerAmmoCost(tower) * shots;
+      if (ammoCost > 0) block.am = roundTowerStat(ammoCost);
+    }
     // Calisma enerjisi `updateTowers`'in harcadigi: kart carpani dahil, oyun saniyesi basina.
     const upkeep = this.getWorkerBoost(tower, "upkeepFree", now)
       ? 0
@@ -11093,6 +16769,7 @@ export class MatchRoom extends Room<MatchState> {
     if (banned.has(key)) banned.delete(key);
     else banned.add(key);
     this.workerBannedCells.set(client.sessionId, banned);
+    this.workerBanVersion += 1;
     // Saklanan adim bu karari bilmiyor: bir sonraki tick yeniden aransin.
     for (const drone of this.drones.values()) {
       if (drone.ownerId === client.sessionId) drone.routeStep = undefined;
@@ -11101,7 +16778,10 @@ export class MatchRoom extends Room<MatchState> {
 
   private isWorkerCellBanned(worker: DroneModel | undefined, col: number, row: number) {
     if (!worker?.ownerId) return false;
-    return this.workerBannedCells.get(worker.ownerId)?.has(`${col}:${row}`) === true;
+    // Yasagi olmayan oyuncuda (neredeyse her mac) anahtar dizgisi kurulmuyor.
+    const banned = this.workerBannedCells.get(worker.ownerId);
+    if (banned === undefined || banned.size === 0) return false;
+    return banned.has(`${col}:${row}`);
   }
 
   private toggleWallGate(client: Client, message: ToggleWallGateMessage) {
@@ -11111,19 +16791,22 @@ export class MatchRoom extends Room<MatchState> {
     tower.gate = !tower.gate;
   }
 
-  private repairStructure(client: Client, message: RepairStructureMessage) {
+  /**
+   * Tek yapinin onarimi; odenen bedeli donduruyor (0: reddedildi). `quiet`:
+   * "Tumunu Onar" tek ozet yolluyor, yapi basina onay yok.
+   *
+   * Altinla onarim yalniz kurulum evresinde: dalga sirasinda (dalga sonu
+   * duraklamasi dahil) yapilari yalnizca tamirciler onariyor.
+   */
+  private repairStructure(client: Client, message: RepairStructureMessage, options: { quiet?: boolean } = {}) {
+    if (!this.setupPhase) return 0;
     const player = this.state.players.get(client.sessionId);
     const tower = message.towerId ? this.towers.get(message.towerId) : undefined;
-    if (!player || !tower || tower.ownerId !== client.sessionId) return;
-    if (tower.hp <= 0 || tower.hp >= tower.maxHp) return;
+    if (!player || !tower || tower.ownerId !== client.sessionId) return 0;
+    if (tower.hp <= 0 || tower.hp >= tower.maxHp) return 0;
 
-    const missingRatio = 1 - tower.hp / tower.maxHp;
-    const cost = getStructureRepairCostWithModifiers(
-      getTowerBuildCost(tower.definition.cost),
-      missingRatio,
-      this.getTowerRepairCostMultiplier(tower)
-    );
-    if (cost <= 0 || player.gold < cost) return;
+    const cost = this.getStructureRepairCost(tower);
+    if (cost <= 0 || player.gold < cost) return 0;
 
     player.gold -= cost;
     player.goldSpent += cost;
@@ -11131,14 +16814,69 @@ export class MatchRoom extends Room<MatchState> {
     // reddediliyor), yani hicbir hucrenin gecilebilirligi degismiyor.
     tower.hp = tower.maxHp;
     tower.breachAnnounced = false;
-    client.send("structure:repaired", { towerId: tower.id, cost });
+    if (!options.quiet) client.send("structure:repaired", { towerId: tower.id, cost });
+    return cost;
   }
 
-  private damageTower(tower: TowerModel, rawDamage: number, options: { pierceArmor?: boolean } = {}) {
+  /**
+   * "Tumunu Onar" plani: oyuncunun hasarli yapilari, istemcinin dugmeye
+   * yazdigi ortak `planRepairAll` ile (en hasarlidan, altin yettigince).
+   * `exclude`: bedene zaten verilmis onarimlar (cift tahsil yok).
+   */
+  private getRepairAllPlan(sessionId: string, gold: number, exclude?: ReadonlySet<string>) {
+    const candidates: RepairAllCandidate[] = [];
+    for (const tower of this.towers.values()) {
+      if (tower.ownerId !== sessionId || exclude?.has(tower.id)) continue;
+      if (tower.hp <= 0 || tower.hp >= tower.maxHp) continue;
+      candidates.push({
+        id: tower.id,
+        hp: tower.hp,
+        maxHp: tower.maxHp,
+        buildCost: getTowerBuildCost(tower.definition.cost),
+        costMultiplier: this.getTowerRepairCostMultiplier(tower)
+      });
+    }
+    return planRepairAll(candidates, gold);
+  }
+
+  /** "Tumunu Onar" ozeti; hic onarim olmadiysa sessiz. */
+  private sendRepairAllResult(client: Client, stats: { count: number; cost: number; towerIds: string[] }) {
+    if (stats.count <= 0) return;
+    client.send("structure:repairedAll", { count: stats.count, cost: stats.cost, towerIds: stats.towerIds.slice() });
+  }
+
+  /** Bedensiz "Tumunu Onar": plandaki yapilar aninda, tek tek `repairStructure` ile. */
+  private repairAllStructures(client: Client) {
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+    const plan = this.getRepairAllPlan(client.sessionId, player.gold);
+    const stats = { count: 0, cost: 0, towerIds: [] as string[] };
+    for (const towerId of plan.ids) {
+      const cost = this.repairStructure(client, { towerId }, { quiet: true });
+      if (cost <= 0) continue;
+      stats.count += 1;
+      stats.cost += cost;
+      stats.towerIds.push(towerId);
+    }
+    this.sendRepairAllResult(client, stats);
+  }
+
+  /**
+   * Yapiya hasar. `destroy`: yikim (enerji yiyici) -- Son Nefes ve Yuk
+   * Dagitici Kiris onu atliyor. `shared`: kirisin ustlendigi pay; yeniden
+   * paylasilmiyor.
+   */
+  private damageTower(tower: TowerModel, rawDamage: number, options: { pierceArmor?: boolean; destroy?: boolean; shared?: boolean } = {}) {
     if (tower.hp <= 0) {
       return;
     }
-    if ((tower.repairFortificationHp ?? 0) > 0 && (tower.repairFortificationUntil ?? 0) > Date.now()) {
+    const now = this.runtime.now();
+    // Son Nefes'in hasarsiz penceresi: yikimdan baska hicbir sey islemiyor.
+    if (!options.destroy && (tower.lastStandUntil ?? 0) > now) return;
+    // Yuk Dagitici Kiris: bitisikteki kiris payini kendi uzerine aliyor,
+    // hedefin kalkanlarindan ve indirimlerinden once.
+    if (!options.destroy && !options.shared) rawDamage = this.shareStructureDamage(tower, rawDamage, now);
+    if ((tower.repairFortificationHp ?? 0) > 0 && (tower.repairFortificationUntil ?? 0) > this.runtime.now()) {
       const absorbed = Math.min(tower.repairFortificationHp ?? 0, Math.max(0, rawDamage));
       tower.repairFortificationHp = (tower.repairFortificationHp ?? 0) - absorbed;
       rawDamage -= absorbed;
@@ -11150,7 +16888,7 @@ export class MatchRoom extends Room<MatchState> {
       rawDamage -= absorbed;
       if (rawDamage <= 0) return;
     }
-    if ((tower.ammoEvacuationUntil ?? 0) > Date.now()) {
+    if ((tower.ammoEvacuationUntil ?? 0) > this.runtime.now()) {
       rawDamage *= 0.5;
       tower.ammoEvacuationUntil = 0;
     }
@@ -11158,9 +16896,16 @@ export class MatchRoom extends Room<MatchState> {
       rawDamage *= 0.7;
     }
     rawDamage *= this.getWorkerBoostReduction(tower, "damageTaken");
+    const modifiers = this.getTowerRunModifiers(tower);
+    // Inatci Siper: vurustan onceki cana bakiyor, zirhtan once.
+    rawDamage *= getWoundedDamageMultiplier(getModifierAdd(modifiers, "woundedDamageReduction"), tower.hp, tower.maxHp);
     // Karsi atak ve yikim zirhi deliyor: oransal hasar zirhla kirpilmasin.
-    const effectiveArmor = options.pierceArmor ? 0 : applyTowerAuraModifier(tower.armor, this.getTowerAuraModifiers(tower), "armor");
-    tower.hp = Math.max(0, tower.hp - Math.max(1, rawDamage - effectiveArmor));
+    // Percinli Kaplama'nin duz puani kulenin zirhina ekleniyor (`getTowerArmor`).
+    const effectiveArmor = options.pierceArmor ? 0 : applyTowerAuraModifier(this.getTowerArmor(tower), this.getTowerAuraModifiers(tower), "armor");
+    const nextHp = Math.max(0, tower.hp - Math.max(1, rawDamage - effectiveArmor));
+    tower.lastStruckAt = now;
+    if (nextHp <= 0 && !options.destroy && this.tryLastStand(tower, modifiers, now)) return;
+    tower.hp = nextHp;
     this.announceStructureBreach(tower);
     if (tower.hp <= 0) {
       if (this.tryAmmoFactoryBlackBox(tower)) return;
@@ -11180,13 +16925,211 @@ export class MatchRoom extends Room<MatchState> {
         tower.debugOverdriveUntil = 0;
         this.beams.delete(`beam-${tower.id}`);
         this.deleteDebugLaserOverdriveBeams(tower);
+        // "Tarama: N öldü" damgasi kuleyi istiyor; kule tick sonunda kalkiyor.
+        this.finishDebugSweepRun(tower.id);
       }
       this.runTowerTriggers(tower, "towerDeath");
       if (this.towerHasUnlock(tower, "trigger:debrisOnDeath")) {
         const cell = worldToGrid(tower.x, tower.y, this.activeMap);
-        this.debrisCells.set(`${cell.col}:${cell.row}`, Date.now() + 12000);
+        this.debrisCells.set(`${cell.col}:${cell.row}`, this.runtime.now() + 12000);
+      }
+      // Kayit tick sonunda siliniyor (`clearDestroyedStructures`): bu tick'in
+      // geri kalani (dusman donguleri, mermiler) yapiyi cani sifir olarak goruyor.
+    }
+  }
+
+  /**
+   * Yikilan yapilar haritadan kalkiyor (sahibin istegi, 2026-12-08: "tamamen
+   * yikilan bir bina yok olsun, enkaz kalmasin"). Eskiden cani sifira inen
+   * yapi enkaz olarak duruyor; karesini ve kule hakkini satilana kadar
+   * tutuyordu. Olum aninin isleri (tetikler, enkaz kartinin `debrisCells`i,
+   * kiris ve baglar) `damageTower`da yapildi; burada satista oldugu gibi
+   * kayit siliniyor ve kule hakki bosaliyor. Iade yok: yikilan yapi para
+   * etmiyor (sahibin karari: eskiden enkaz satilabiliyordu). Tick sonunda,
+   * snapshot'tan once: istemci yapiyi hic enkaz olarak gormuyor;
+   * `tower:destroyed` ile yikilisi oynatiyor.
+   */
+  private clearDestroyedStructures() {
+    let removed = false;
+    for (const tower of this.towers.values()) {
+      if (tower.hp > 0) continue;
+      // Bu dalga verdigi hasarin deneyim primi dalga sonunda (Ders Defteri);
+      // carpan kule kayitliyken okunuyor. Altin primi yok: yikilan yapi para etmiyor.
+      const dealt = tower.waveDamageDealt ?? 0;
+      if (dealt > 0) {
+        const perThousand = getModifierAdd(this.getTowerRunModifiers(tower), "damageExperience");
+        if (perThousand > 0) this.destroyedWaveExperience.push({ ownerId: tower.ownerId, dealt, perThousand });
+      }
+      const player = this.state.players.get(tower.ownerId);
+      if (player && occupiesTowerSlot(tower.definition)) player.towersBuilt = Math.max(0, player.towersBuilt - 1);
+      this.removeTowerReferences(tower.id);
+      this.beams.delete(`beam-${tower.id}`);
+      this.deleteDebugLaserOverdriveBeams(tower);
+      this.towers.delete(tower.id);
+      this.broadcast("tower:destroyed", { id: tower.id, ownerId: tower.ownerId, definitionId: tower.definition.id, x: tower.x, y: tower.y });
+      this.broadcast("tower:remove", { id: tower.id });
+      removed = true;
+    }
+    if (removed) this.markNavigationDirty();
+  }
+
+  /**
+   * Son Nefes: dalga basina yapi basina bir kez oldurucu vurus yapiyi
+   * `LAST_STAND_HP` canla birakiyor ve kartin degeri kadar oyun saniyesi
+   * hasarsiz tutuyor. Kara Kutu ve acil yeniden insadan once: onlar ancak
+   * bu hak kullanildiktan sonraki oldurucu vurusta isliyor.
+   */
+  private tryLastStand(tower: TowerModel, modifiers: readonly Modifier[], now: number) {
+    const seconds = getModifierAdd(modifiers, "lastStand");
+    if (!(seconds > 0) || tower.lastStandWave === this.wave) return false;
+    tower.lastStandWave = this.wave;
+    tower.hp = Math.min(tower.maxHp, LAST_STAND_HP);
+    tower.lastStandUntil = now + scaleGameDuration(seconds * 1000);
+    this.announceStructureBreach(tower);
+    return true;
+  }
+
+  /**
+   * Yuk Dagitici Kiris: hedefin bitisigindeki (merkezler arasi, yapi
+   * boylarina gore) ayni oyuncunun ayakta duran kirisli yapilarindan en
+   * yuksek paylisi vurusun payini ustleniyor. Pay kirise zirhsiz gidiyor
+   * (zirh hedefte bir kez dusuluyor) ve yeniden paylasilmiyor. Donen deger
+   * hedefte kalan ham hasar.
+   */
+  private shareStructureDamage(tower: TowerModel, rawDamage: number, now: number) {
+    if (!(rawDamage > 0)) return rawDamage;
+    let carrier: TowerModel | undefined;
+    let best = 0;
+    for (const other of this.towers.values()) {
+      if (other === tower || other.ownerId !== tower.ownerId || other.hp <= 0 || other.equippedShopItemIds.length === 0) continue;
+      if ((other.lastStandUntil ?? 0) > now) continue;
+      const share = Math.min(DAMAGE_SHARE_CAP, getModifierAdd(other.runModifiers, "damageShare"));
+      if (share <= best || !this.areStructuresAdjacent(tower, other)) continue;
+      carrier = other;
+      best = share;
+    }
+    if (!carrier) return rawDamage;
+    const shared = rawDamage * best;
+    this.damageTower(carrier, shared, { pierceArmor: true, shared: true });
+    return rawDamage - shared;
+  }
+
+  /** Iki yapi bitisik mi: merkezler arasi uzaklik, iki yapinin yari boyu arti yarim kare (kosegen dahil). */
+  private areStructuresAdjacent(a: TowerModel, b: TowerModel) {
+    const grid = getMapGridSize(this.activeMap);
+    const reach = grid * ((this.getTowerPlacementSpan(a.definition.id) + this.getTowerPlacementSpan(b.definition.id)) / 2 + 0.55);
+    return Math.hypot(a.x - b.x, a.y - b.y) <= reach;
+  }
+
+  /**
+   * Yapinin zirhi (aura carpani haric): taban, duz puanlar (Percinli Kaplama,
+   * Agir Plaka, Takviye Levhasi...), Tam Govde, Katmanli Zirh'in dalgalari ve
+   * yarali yapida Reaktif Zirh (`getStructureArmor`). Vurustan onceki cana bakiyor.
+   */
+  private getTowerArmor(tower: TowerModel) {
+    const modifiers = this.getTowerRunModifiers(tower);
+    return getStructureArmor({
+      base: tower.armor,
+      flat: getModifierAdd(modifiers, "armorFlat"),
+      highHealth: getModifierAdd(modifiers, "highHealthArmor"),
+      veteran: getModifierAdd(modifiers, "veteranArmor"),
+      veteranWaves: tower.veteranArmorWaves ?? 0,
+      wounded: getModifierAdd(modifiers, "woundedArmor"),
+      hp: tower.hp,
+      maxHp: tower.maxHp
+    });
+  }
+
+  /**
+   * Oz Onarim Cekirdegi: yalnizca dalga sirasinda, `IDLE_REGEN_DELAY_MS` oyun
+   * suresi hasar almamis yapi saniyede azami caninin `idleRegen` payini yeniliyor.
+   */
+  private updateTowerIdleRegen(tower: TowerModel, now: number, deltaTime: number) {
+    if (this.setupPhase || tower.hp >= tower.maxHp) return;
+    const regen = getModifierAdd(this.getTowerRunModifiers(tower), "idleRegen");
+    if (!(regen > 0)) return;
+    if (now - (tower.lastStruckAt ?? Number.NEGATIVE_INFINITY) < scaleGameDuration(IDLE_REGEN_DELAY_MS)) return;
+    tower.hp = Math.min(tower.maxHp, tower.hp + tower.maxHp * regen * (deltaTime / 1000));
+    this.announceStructureBreach(tower);
+  }
+
+  /**
+   * Sertlesen Govde: dalga sonunda ayakta duran yapinin sayaci bir artiyor
+   * ve azami can (cani da oranli) buyuyor. Carpan `towerHealth`ten ayri:
+   * seviye, esya ve kart oranlari kendi carpanlariyla calismaya devam ediyor.
+   */
+  private growVeteranHealth(tower: TowerModel) {
+    if (tower.hp <= 0) return;
+    const perWave = getModifierAdd(this.getTowerRunModifiers(tower), "veteranHealth");
+    if (!(perWave > 0)) return;
+    const waves = tower.veteranWaves ?? 0;
+    const ratio = getVeteranHealthMultiplier(perWave, waves + 1) / getVeteranHealthMultiplier(perWave, waves);
+    tower.veteranWaves = waves + 1;
+    if (ratio === 1) return;
+    tower.maxHp *= ratio;
+    tower.hp *= ratio;
+  }
+
+  /**
+   * Katmanli Zirh: dalga sonunda ayakta duran yapinin sayaci bir artiyor;
+   * zirh payi ve tavani (`VETERAN_ARMOR_MAX_WAVES`) `getStructureArmor`da.
+   * Sertlesen Govde gibi kart alindiktan sonra sayiyor.
+   */
+  private growVeteranArmor(tower: TowerModel) {
+    if (tower.hp <= 0 || !(getModifierAdd(this.getTowerRunModifiers(tower), "veteranArmor") > 0)) return;
+    tower.veteranArmorWaves = (tower.veteranArmorWaves ?? 0) + 1;
+  }
+
+  /**
+   * Dehset Zirhi: dalga sirasinda kule her oyun saniyesi altili zar atiyor;
+   * 6 gelirse sonraki vurusu korkutuyor. Dolu kule zar atmiyor (tek hak) ve
+   * sure biriktirmiyor; harcanan hak burada, vurusun tick'inden sonra
+   * kapaniyor. Kurulumda ve dalga sonu duraklamasinda dusman yok, zar da yok.
+   */
+  private rollTowerArmorFear(tower: TowerModel, now: number, deltaTime: number) {
+    this.settleArmorFearCharge(tower);
+    if (tower.armorFearArmed || this.isBoardIdle() || tower.offlineUntil > now) return;
+    if (!(getModifierAdd(this.getTowerStaticRunModifiers(tower), "armorFear") > 0)) return;
+    tower.armorFearMs = (tower.armorFearMs ?? 0) + deltaTime;
+    while (tower.armorFearMs >= ARMOR_FEAR_ROLL_INTERVAL_MS) {
+      tower.armorFearMs -= ARMOR_FEAR_ROLL_INTERVAL_MS;
+      if (rollArmorFearDie(this.armorFearRandom)) {
+        tower.armorFearArmed = true;
+        tower.armorFearMs = 0;
+        return;
       }
     }
+  }
+
+  /**
+   * Dehset Zirhi: onceki tick'te harcanan hak kapaniyor. `updateTowers` bunu
+   * her kule icin cagiriyor -- yikik ve bekleyen kule dahil: yoksa yikilan
+   * kulenin havadaki mermileri ve yanma cizgileri her tick korkuturdu.
+   */
+  private settleArmorFearCharge(tower: TowerModel) {
+    if (tower.armorFearHitAt === undefined) return;
+    tower.armorFearArmed = false;
+    tower.armorFearHitAt = undefined;
+    tower.armorFearMs = 0;
+  }
+
+  /**
+   * Dehset Zirhi: dolu kulenin dogrudan vurusu dusmani korkutuyor (yurumeyi
+   * biraktiriyor): zirh puani basina kartin `armorFear` saniyesi, tavan
+   * `ARMOR_FEAR_MAX_MS` (durum suresi carpanindan sonra). Hak ilk
+   * vurusta harcaniyor ama tick'in sonuna kadar suruyor: ayni vurusun
+   * alanindaki ve deldigi oteki dusmanlar da korkuyor. Sicrama ve durum
+   * tiki dogrudan vurus degil.
+   */
+  private applyArmorFearHit(tower: TowerModel, enemy: EnemyModel, now: number) {
+    if (!tower.armorFearArmed) return;
+    tower.armorFearHitAt ??= now;
+    if (enemy.hp <= 0) return;
+    // Tavan durum suresi carpanindan sonra: kart "en fazla 6 saniye" diyor.
+    const modifiers = this.getTowerRunModifiers(tower);
+    const durationMs = getArmorFearDurationMs(getModifierAdd(modifiers, "armorFear"), this.getTowerArmor(tower), getModifierMultiplier(modifiers, "statusDuration"));
+    if (durationMs <= 0) return;
+    this.applyEnemyStatusEffect(enemy, { type: "fear", magnitude: 1, durationMs, stacking: "refresh" }, now, { durationMs, sourceTowerId: tower.id, sourceOwnerId: tower.ownerId });
   }
 
   private tryEmergencyRebuild(tower: TowerModel) {
@@ -11199,7 +17142,7 @@ export class MatchRoom extends Room<MatchState> {
     depot.repairParts! -= parts;
     tower.repairRebuildWave = this.wave;
     tower.hp = hp;
-    tower.offlineUntil = Date.now() + 5_000;
+    tower.offlineUntil = this.runtime.now() + 5_000;
     tower.heatLocked = false;
     tower.temperature = 0;
     tower.breachAnnounced = false;
@@ -11212,7 +17155,7 @@ export class MatchRoom extends Room<MatchState> {
       || !this.hasWorkerSkillForOwner(tower.ownerId, "ammoCollector", "ammo-black-box")) return false;
     tower.ammoBlackBoxWave = this.wave;
     tower.hp = 1;
-    tower.offlineUntil = Date.now() + 5_000;
+    tower.offlineUntil = this.runtime.now() + 5_000;
     tower.breachAnnounced = false;
     this.markNavigationDirty();
     return true;
@@ -11230,11 +17173,12 @@ export class MatchRoom extends Room<MatchState> {
     const damage = source.maxHp * 0.05 * MELIS_BULLY_DAMAGE_MULTIPLIER * seconds;
     const radius = this.scaleWorldDistance(MELIS_BULLY_DAMAGE_RADIUS);
     for (const enemy of Array.from(this.enemies.values())) {
-      if (enemy.id === source.id || enemy.dominatedUntil > Date.now()) {
+      if (enemy.id === source.id || enemy.dominatedUntil > this.runtime.now()) {
         continue;
       }
 
-      if (distanceSq(source.x, source.y, enemy.x, enemy.y) <= radius * radius) {
+      // Hasar veren alan: govdesi halkaya degen (yavaslatan auralar merkezde kaliyor).
+      if (isPointInBody(enemy.body, source.x, source.y, radius)) {
         this.damageEnemy(enemy, damage, 0, "archer-skill-bully", source.dominatedOwnerId, "true");
       }
     }
@@ -11249,10 +17193,10 @@ export class MatchRoom extends Room<MatchState> {
     return PLAYER_TOWER_LIMIT + Math.floor(getModifierAdd(player.runModifiers, "towerCapacity"));
   }
 
-  private placeTower(client: Client, message: PlaceTowerMessage, options: { free?: boolean; ignoreLimit?: boolean } = {}) {
+  private placeTower(client: Client, message: PlaceTowerMessage, options: PlaceTowerOptions = {}): PlaceTowerResult {
     const player = this.state.players.get(client.sessionId);
     if (!player || !isFiniteNumber(message.x) || !isFiniteNumber(message.y) || typeof message.definitionId !== "string") {
-      return;
+      return "invalid";
     }
 
     const towerLimit = this.getPlayerTowerLimit(player);
@@ -11262,8 +17206,9 @@ export class MatchRoom extends Room<MatchState> {
       const currentTowerCount = Array.from(this.towers.values())
         .filter((tower) => tower.ownerId === client.sessionId && occupiesTowerSlot(tower.definition))
         .length;
-      if (currentTowerCount >= towerLimit) {
-        return;
+      // Bedenin kuyrugunda bekleyen kuleler de kontenjandan yer tutuyor.
+      if (currentTowerCount + (options.pendingSlots ?? 0) >= towerLimit) {
+        return "limit";
       }
     }
 
@@ -11276,8 +17221,26 @@ export class MatchRoom extends Room<MatchState> {
       : getTowerPlacementOrientation(definition?.id, message.orientation);
     const placement = this.snapToTowerGrid(message.x, message.y, definition?.id, orientation);
     if (!definition || player.gold < buildCost || !this.canPlaceTower(placement.x, placement.y, definition.id, orientation)) {
-      return;
+      // Yasak bolge reddi sessiz degil: istemci onizlemesi atlatilmissa
+      // (eski istemci, yaris) oyuncu nedenini gorsun.
+      // `quiet`: duvar cizgisi parca basina mesaj yollamaz, ozeti kendisi yollar.
+      const inZone = Boolean(definition) && this.isPlacementInBuildZone(placement.x, placement.y, definition!.id, orientation);
+      if (inZone && !options.quiet) {
+        client.send("placement:rejected", serverTextMessage("placement.forbiddenZone"));
+      }
+      if (!definition) return "invalid";
+      if (player.gold < buildCost) return "gold";
+      return inZone ? "zone" : "blocked";
     }
+    if (options.out) {
+      options.out.x = placement.x;
+      options.out.y = placement.y;
+      options.out.cost = buildCost;
+      options.out.span = this.getTowerPlacementSpan(definition.id);
+      options.out.slot = occupiesTowerSlot(definition);
+    }
+    // Operator bedeni: komut aninda yalnizca dogrulama; kurulum varista.
+    if (options.validateOnly) return "placed";
 
     const applicableHealthModifiers = this.getStructureHealthModifiers(player, definition);
     // Duvarin cani kule tabanindan yuksek ve kalinlastirmayla buyur; kart ve
@@ -11293,7 +17256,7 @@ export class MatchRoom extends Room<MatchState> {
       characterId: player.characterId,
       definition,
       buildGold: buildCost,
-      builtInSetupSession: this.setupPhase ? this.setupSession : undefined,
+      builtInSetupSession: options.setupSession ?? (this.setupPhase ? this.setupSession : undefined),
       x: placement.x,
       y: placement.y,
       orientation,
@@ -11303,19 +17266,20 @@ export class MatchRoom extends Room<MatchState> {
       ammoType: inferTowerAmmoType(definition),
       // Yakitla calismayan yapinin deposu yok -- ne dolu ne bos, hic.
       // Kapasitesi olsaydi isciler ona ates etmeyecegi mühimmati ve
-      // harcamayacagi enerjiyi tasirdi; duvara tasiyorlardi da.
+      // harcamayacagi enerjiyi tasirdi; duvara tasiyorlardi da. Sunucu ates
+      // etmiyor: mermi deposu yok, enerji deposu aktarim icin (server-relay).
       ammo: definition.resourceProvider
         ? RESOURCE_PROVIDER_INITIAL_STOCK
-        : isOperationalTower(definition) ? TOWER_BASE_AMMO : 0,
+        : isOperationalTower(definition) && !towerNeverAttacks(definition) ? TOWER_BASE_AMMO : 0,
       maxAmmo: definition.resourceProvider === "ammunition"
         ? getResourceProviderCapacity(1)
-        : definition.resourceProvider || !isOperationalTower(definition) ? 0 : TOWER_BASE_AMMO,
+        : definition.resourceProvider || !isOperationalTower(definition) || towerNeverAttacks(definition) ? 0 : TOWER_BASE_AMMO,
       energy: definition.resourceProvider === "ammunition"
         ? AMMO_FACTORY_INITIAL_ENERGY
         : definition.resourceProvider ? RESOURCE_PROVIDER_INITIAL_STOCK
         : isOperationalTower(definition) ? TOWER_BASE_ENERGY : 0,
-      maxEnergy: definition.resourceProvider || isRepairDepotDefinition(definition)
-        ? getResourceProviderCapacity(1)
+      maxEnergy: definition.resourceProvider ? getResourceProviderCapacity(1)
+        : isRepairDepotDefinition(definition) ? getRepairDepotCapacity(1)
         : isOperationalTower(definition) ? TOWER_BASE_ENERGY : 0,
       energyDepletedAt: 0,
       energyConduitUntil: 0,
@@ -11342,7 +17306,8 @@ export class MatchRoom extends Room<MatchState> {
       standby: false,
       wakeReadyAt: 0,
       ammoLogisticsEnabled: true,
-      gate: false,
+      // Cercevenin kapisi kapi olarak kuruluyor; tekli duvar ve cizgi hep kapali.
+      gate: options.gate === true && isWallDefinition(definition),
       repairedUntil: 0,
       repairPerformanceWave: 0,
       temperature: 0,
@@ -11369,6 +17334,7 @@ export class MatchRoom extends Room<MatchState> {
       waveDamageDealt: 0,
       deliveryGoldCarry: 0,
       upgradeBonusGold: 0,
+      upgradeGold: 0,
       recentKillTimes: [],
       aimTargetLockUntil: 0,
       aimTargetHasFired: false,
@@ -11387,18 +17353,17 @@ export class MatchRoom extends Room<MatchState> {
       offlineUntil: 0,
       debugOverdriveUntil: 0,
       debugSweepStartedAt: 0,
-      debugSweepTargetIds: [],
+      debugSweepOrigin: 0,
+      debugSweepTwin: false,
       debugSweepAngle: 0,
-      debugSweepAngleAt: 0,
-      debugSweepDamageAngle: 0,
-      debugSweepDamageAngleAt: 0,
+      debugSweepDamageTurn: -1,
+      debugSweepDrawnAt: 0,
       debugSweepLastDamageAt: 0,
       debugOverdriveHeatLastAt: 0,
       debugOverdriveHeatSegments: [],
       ucubePerks: [],
       ucubePendingLevel: 0,
       linkedTowerIds: [],
-      serverKnowledge: {},
       streakDamageUntil: 0,
       streakDamageMultiplier: 1,
       streakHasteUntil: 0,
@@ -11416,7 +17381,8 @@ export class MatchRoom extends Room<MatchState> {
       melisMirrorCharge: 0,
       facing: Math.PI / 2,
       damageDealt: 0,
-      damageWindow: []
+      damageWindow: [],
+      damageWindowHead: 0
     };
 
     this.towers.set(tower.id, tower);
@@ -11428,6 +17394,1073 @@ export class MatchRoom extends Room<MatchState> {
     if (occupiesTowerSlot(definition)) {
       player.towersBuilt += 1;
     }
+    return "placed";
+  }
+
+  /**
+   * `wall:line`: ardisik duvar parcalarini tek mesajla kurar.
+   *
+   * Kural burada yok: cizgi `getWallLine` ile (istemcinin onizlemesiyle ayni
+   * fonksiyon) kenarlara cevriliyor ve her kenar tekli `placeTower`dan geciyor;
+   * bolge, dolu kenar, sahiplik ve altin kurali tek yerde kaliyor. Parcalar
+   * capadan disari dogru sirayla kuruluyor; gecersiz olan atlaniyor ama
+   * ardindakiler denenmeye devam ediyor. Altin bitince cizgi orada kesiliyor.
+   */
+  private placeWallLine(client: Client, message: WallLineMessage) {
+    const player = this.state.players.get(client.sessionId);
+    const line = player ? this.resolveWallLine(player, message) : undefined;
+    if (line) this.placeWallPieces(client, line);
+  }
+
+  /** `wall:rect`: cerceve, cizgiyle ayni kuralla (bedensiz oyuncu; `commandWallRect`). */
+  private placeWallRect(client: Client, message: WallRectMessage) {
+    const player = this.state.players.get(client.sessionId);
+    const rect = player ? this.resolveWallRect(player, message) : undefined;
+    if (rect) this.placeWallPieces(client, rect);
+  }
+
+  /** Cizgi ve cercevenin ortak kurulumu: parcalar sirayla, her biri tekli `placeTower`dan. */
+  private placeWallPieces(client: Client, pieces: WallPieces) {
+    const stats = { requested: pieces.points.length, placed: 0, skippedZone: 0, skippedBlocked: 0, skippedGold: 0 };
+    const placed: Array<{ x: number; y: number }> = [];
+    let gateLost: { x: number; y: number } | undefined;
+    for (const center of pieces.points) {
+      const result = this.placeTower(client, { definitionId: pieces.definition.id, x: center.x, y: center.y }, { quiet: true, gate: center.gate === true });
+      if (result === "placed") {
+        stats.placed += 1;
+        placed.push(center);
+        continue;
+      }
+      if (center.gate) gateLost = center;
+      if (result === "gold") stats.skippedGold += 1;
+      else if (result === "zone") stats.skippedZone += 1;
+      else stats.skippedBlocked += 1;
+    }
+    if (gateLost) this.moveWallGateToNearest(client.sessionId, gateLost, placed);
+    this.sendWallLineResult(client, stats);
+  }
+
+  /**
+   * Cercevenin kapi parcasi kurulamadiysa (kenar bu arada doldu, altin
+   * yetmedi) kapi kurulan parcalardan ona en yakinina geciyor: kapali cerceve
+   * kuleye mermi tasiyan isciyi disarida, ussun iscisini iceride birakmasin.
+   */
+  private moveWallGateToNearest(ownerId: string, gate: { x: number; y: number }, placed: ReadonlyArray<{ x: number; y: number }>) {
+    let best: { x: number; y: number } | undefined;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const point of placed) {
+      const distance = Math.hypot(point.x - gate.x, point.y - gate.y);
+      if (distance < bestDistance) {
+        best = point;
+        bestDistance = distance;
+      }
+    }
+    if (!best) return;
+    for (const tower of this.towers.values()) {
+      if (tower.ownerId !== ownerId || !isWallDefinition(tower.definition) || tower.hp <= 0) continue;
+      if (Math.abs(tower.x - best.x) < 0.5 && Math.abs(tower.y - best.y) < 0.5) {
+        tower.gate = true;
+        return;
+      }
+    }
+  }
+
+  /** Bedenin kuyrugunda bekleyen (henuz orulmemis) duvar parcalarinin anahtarlari. */
+  private getQueuedWallKeys(body: OperatorBodyModel) {
+    const keys = new Set<string>();
+    for (const task of body.tasks) {
+      if (task.kind !== "wall" || !task.segments) continue;
+      for (let index = task.segmentIndex ?? 0; index < task.segments.length; index += 1) keys.add(getWallPointKey(task.segments[index]));
+    }
+    return keys;
+  }
+
+  // ------------------------------------------------------------------
+  // Operator bedeni (ZentaX, AttackLord)
+  //
+  // Komut bugunku kapidan geliyor; bedeni olan oyuncuda is kuyruga giriyor
+  // ve beden vardiginda burada yapiliyor. Kural tek yerde kaliyor: varis
+  // aninda bugunku isleyici (`placeTower`, `repairStructure`, `useSkill`,
+  // `useUltimate`) aynen cagriliyor. Komut aninda ayrilan bedel varistan
+  // hemen once geri konuyor ve isleyici gercek bedeli kendisi aliyor;
+  // isleyici reddederse bedel oyuncuda kaliyor (iade). Yolda iken ayrilan
+  // bedel harcanamiyor: cift harcama ve bedava is yok.
+  //
+  // Bedeni olmayan oyuncu (diger operatorler, testlerin elle kurulan odasi)
+  // eskisi gibi aninda.
+  // ------------------------------------------------------------------
+
+  /** Oyuncunun bedeni; uygun oyuncuda yoksa kuruluyor (bagli, mac basladi, bedenli operator). */
+  private getOperatorBody(sessionId: string) {
+    const existing = this.operatorBodies.get(sessionId);
+    if (existing) return existing;
+    const player = this.state.players.get(sessionId);
+    if (!this.gameStarted || !player || player.connected !== true || !hasOperatorBody(player.characterId)
+      || this.departedSessionIds.has(sessionId)) return undefined;
+    const gridSize = getMapGridSize(this.activeMap);
+    const nexus = this.activePaths[0]?.points.at(-1);
+    const bounds = this.getActiveWorldBounds();
+    const slot = player.slot ?? this.operatorBodies.size;
+    // Us duzeninde beden oyuncunun ussunun hemen ustunde bekliyor.
+    const homeBase = this.getLivingBase(sessionId);
+    const homeCentre = homeBase ? this.getBaseCenterWorld(homeBase) : undefined;
+    const near = homeCentre ? { x: homeCentre.x, y: homeCentre.y - gridSize * 1.6 } : {
+      x: (nexus?.x ?? bounds.left + bounds.width / 2) + (slot - 1.5) * gridSize * 1.4,
+      y: (nexus?.y ?? bounds.bottom - gridSize / 2) - gridSize * 1.6
+    };
+    const rest = this.findOperatorBodyRest(near);
+    const maxHp = OPERATOR_BODY_MAX_HP;
+    const body: OperatorBodyModel = {
+      ownerId: sessionId,
+      characterId: player.characterId,
+      x: rest.x,
+      y: rest.y,
+      hp: maxHp,
+      maxHp,
+      state: "i",
+      tasks: [],
+      workUntil: 0,
+      lastDamageAt: 0,
+      restX: rest.x,
+      restY: rest.y,
+      restCheckAt: 0,
+      dead: false
+    };
+    this.operatorBodies.set(sessionId, body);
+    return body;
+  }
+
+  /** Bedeni olan ve dusmemis oyuncunun bedeni; komut kuyruga mi girecek. */
+  private getCommandBody(client: Client) {
+    const body = this.getOperatorBody(client.sessionId);
+    return body && !body.dead && !this.matchResult ? body : undefined;
+  }
+
+  /** Kuyruk dolu: oyuncuya kisa bir not, komut reddedildi. */
+  private isOperatorBodyQueueFull(client: Client, body: OperatorBodyModel) {
+    if (body.tasks.length < OPERATOR_BODY_QUEUE_MAX) return false;
+    client.send("body:task-failed", serverTextMessage("body.queueFull"));
+    return true;
+  }
+
+  private enqueueOperatorBodyTask(body: OperatorBodyModel, task: OperatorBodyTask) {
+    body.tasks.push(task);
+    // Ogretici: adim komutta degil, is gercekten yapildiginda geciyor.
+    this.bodyCommandDeferred = true;
+  }
+
+  private getPendingTowerSlots(body: OperatorBodyModel) {
+    return body.tasks.reduce((total, task) => total + (task.kind === "place" && task.slot ? 1 : 0), 0);
+  }
+
+  /** `placeTower` (ve yaratici `creative:tower`) kapisi. */
+  private commandPlaceTower(client: Client, message: PlaceTowerMessage, creative = false) {
+    const body = this.getCommandBody(client);
+    if (!body) {
+      if (creative) this.creativePlaceTower(client, message);
+      else this.placeTower(client, message);
+      return;
+    }
+    if (creative && !this.getCreativePlayer(client)) return;
+    if (this.isOperatorBodyQueueFull(client, body)) return;
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+    const out: NonNullable<PlaceTowerOptions["out"]> = {};
+    const result = this.placeTower(client, message, creative
+      ? { free: true, ignoreLimit: true, validateOnly: true, out }
+      : { validateOnly: true, pendingSlots: this.getPendingTowerSlots(body), out });
+    if (result !== "placed" || out.x === undefined || out.y === undefined) return;
+    // Ayni kareye ikinci istek: ilki kuyrukta, ikincisi varista dolu kareye carpardi.
+    const duplicate = body.tasks.some((task) => task.kind === "place" && Math.abs(task.x - out.x!) < 0.5 && Math.abs(task.y - out.y!) < 0.5);
+    if (duplicate) {
+      // Konum yok: ilk istegin hayaleti istemcide kalmali.
+      client.send("body:task-failed", serverTextMessage("body.duplicate"));
+      return;
+    }
+    const cost = creative ? 0 : out.cost ?? 0;
+    player.gold -= cost;
+    this.enqueueOperatorBodyTask(body, {
+      kind: "place",
+      x: out.x,
+      y: out.y,
+      standoffCells: (out.span ?? 1) * 0.5 + OPERATOR_BODY_WORK_REACH_CELLS - 0.5,
+      reservedGold: cost,
+      message: { ...message },
+      creative,
+      slot: out.slot === true && !creative,
+      tutorial: "build",
+      setupSession: this.setupPhase ? this.setupSession : undefined
+    });
+  }
+
+  /** `wall:line` kapisi: parcalar komut aninda dogrulanip bedelleri ayriliyor. */
+  private commandWallLine(client: Client, message: WallLineMessage) {
+    const body = this.getCommandBody(client);
+    if (!body) {
+      this.placeWallLine(client, message);
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    const line = player ? this.resolveWallLine(player, message) : undefined;
+    if (!player || !line) return;
+    this.queueWallPieces(client, body, player, line, message);
+  }
+
+  /** `wall:rect` kapisi: cizgiyle ayni; beden cerceveyi dolasarak oruyor. */
+  private commandWallRect(client: Client, message: WallRectMessage) {
+    const body = this.getCommandBody(client);
+    if (!body) {
+      this.placeWallRect(client, message);
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    const rect = player ? this.resolveWallRect(player, message) : undefined;
+    if (!player || !rect) return;
+    this.queueWallPieces(client, body, player, rect, message);
+  }
+
+  /** Bedenli oyuncu: parcalar komut aninda dogrulanip bedelleri ayriliyor, beden sirayla oruyor. */
+  private queueWallPieces(client: Client, body: OperatorBodyModel, player: Player, pieces: WallPieces, message: WallLineMessage | WallRectMessage) {
+    // Kuyrukta bekleyen parca ikinci kez ayrilmiyor: beden "Duvarla çevrele"yi
+    // orerken dugmeye yeniden basmak ayni bedeli ikinci kez kilitliyordu.
+    const queued = this.getQueuedWallKeys(body);
+    const fresh = pieces.points.filter((point) => !queued.has(getWallPointKey(point)));
+    // Hepsi zaten kuyrukta: ayni komutun tekrari, sessizce yok sayiliyor.
+    if (fresh.length === 0) return;
+    if (this.isOperatorBodyQueueFull(client, body)) return;
+    const segments: OperatorBodyWallSegment[] = [];
+    const stats = { requested: fresh.length, placed: 0, skippedZone: 0, skippedBlocked: 0, skippedGold: 0 };
+    let reserved = 0;
+    let gateLost: { x: number; y: number } | undefined;
+    for (const point of fresh) {
+      const out: NonNullable<PlaceTowerOptions["out"]> = {};
+      const result = this.placeTower(client, { definitionId: pieces.definition.id, x: point.x, y: point.y }, { quiet: true, validateOnly: true, out });
+      if (result === "placed") {
+        const cost = out.cost ?? 0;
+        // Ayirma hemen: sonraki parcanin altin denetimi kalan altini gorsun.
+        player.gold -= cost;
+        reserved += cost;
+        segments.push({ x: point.x, y: point.y, cost, ...(point.gate ? { gate: true } : {}) });
+        continue;
+      }
+      if (point.gate) gateLost = point;
+      if (result === "gold") stats.skippedGold += 1;
+      else if (result === "zone") stats.skippedZone += 1;
+      else stats.skippedBlocked += 1;
+    }
+    // Kapi parcasi komut aninda kurulamiyorsa kapi ayrilan parcalardan ona en yakinina.
+    if (gateLost && segments.length > 0 && !segments.some((segment) => segment.gate)) {
+      const lost = gateLost;
+      const nearest = segments.reduce((best, segment) => Math.hypot(segment.x - lost.x, segment.y - lost.y) < Math.hypot(best.x - lost.x, best.y - lost.y) ? segment : best);
+      nearest.gate = true;
+    }
+    if (segments.length === 0) {
+      this.sendWallLineResult(client, stats);
+      return;
+    }
+    this.enqueueOperatorBodyTask(body, {
+      kind: "wall",
+      x: segments[0].x,
+      y: segments[0].y,
+      standoffCells: OPERATOR_BODY_WORK_REACH_CELLS,
+      reservedGold: reserved,
+      message: { ...message },
+      setupSession: this.setupPhase ? this.setupSession : undefined,
+      segments,
+      segmentIndex: 0,
+      wallStats: stats,
+      tutorial: "build"
+    });
+  }
+
+  /** `structure:repair` kapisi: bedel komut aninda ayriliyor, onarim varista aninda. Yalniz kurulumda. */
+  private commandRepair(client: Client, message: RepairStructureMessage) {
+    if (!this.setupPhase) return;
+    const body = this.getCommandBody(client);
+    if (!body) {
+      this.repairStructure(client, message);
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    const tower = message.towerId ? this.towers.get(message.towerId) : undefined;
+    if (!player || !tower || tower.ownerId !== client.sessionId) return;
+    if (tower.hp <= 0 || tower.hp >= tower.maxHp) return;
+    if (this.getQueuedRepairTowerIds(body).has(tower.id)) return;
+    const cost = this.getStructureRepairCost(tower);
+    if (cost <= 0 || player.gold < cost) return;
+    if (this.isOperatorBodyQueueFull(client, body)) return;
+    player.gold -= cost;
+    this.enqueueOperatorBodyTask(body, {
+      kind: "repair",
+      x: tower.x,
+      y: tower.y,
+      standoffCells: this.getTowerPlacementSpan(tower.definition.id) * 0.5 + OPERATOR_BODY_WORK_REACH_CELLS - 0.5,
+      reservedGold: cost,
+      message: { ...message },
+      towerId: tower.id,
+      tutorial: "repair"
+    });
+  }
+
+  /**
+   * Kurulum bitti: bedene verilmis, henuz yapilmamis onarimlar dusuyor (altinla
+   * onarim yalniz kurulumda). Ayrilan bedel iade; yarida kalan "Tumunu Onar"in
+   * yapilmis onarimlari tek ozet; sahibine not. Bedenin oteki isleri suruyor.
+   */
+  private dropQueuedStructureRepairs() {
+    for (const body of this.operatorBodies.values()) {
+      const repairs = body.tasks.filter((task) => task.kind === "repair" || task.kind === "repairAll");
+      if (repairs.length === 0) continue;
+      const client = this.getBodyClient(body.ownerId);
+      for (const task of repairs) {
+        if (task.kind === "repairAll" && task.repairStats && task.repairStats.count > 0) this.sendRepairAllResult(client, task.repairStats);
+        this.refundOperatorBodyTask(body, task);
+      }
+      body.tasks = body.tasks.filter((task) => !repairs.includes(task));
+      client.send("body:task-failed", serverTextMessage("body.repairSetupOnly"));
+    }
+  }
+
+  /** Bedene verilmis, henuz yapilmamis onarimlarin yapilari (tekli ve "Tumunu Onar"in kalan duraklari). */
+  private getQueuedRepairTowerIds(body: OperatorBodyModel) {
+    const ids = new Set<string>();
+    for (const task of body.tasks) {
+      if (task.kind === "repair" && task.towerId) ids.add(task.towerId);
+      if (task.kind === "repairAll") {
+        for (const segment of (task.segments ?? []).slice(task.segmentIndex ?? 0)) {
+          if (segment.towerId) ids.add(segment.towerId);
+        }
+      }
+    }
+    return ids;
+  }
+
+  /**
+   * `structure:repairAll` kapisi. Liste ve bedel sunucuda yeniden (istemcinin
+   * sayisina guvenilmiyor), ayni karsilanabilirlik kuraliyla. Bedenli oyuncuda
+   * tek gorev: butun bedel komut aninda ayriliyor, beden duraklari en yakin
+   * komsu sirasiyla geziyor ve her varista tekli onarimin isleyicisi.
+   * Yalniz kurulumda (`repairStructure`).
+   */
+  private commandRepairAll(client: Client) {
+    if (!this.setupPhase) return;
+    const body = this.getCommandBody(client);
+    if (!body) {
+      this.repairAllStructures(client);
+      return;
+    }
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+    const plan = this.getRepairAllPlan(client.sessionId, player.gold, this.getQueuedRepairTowerIds(body));
+    if (plan.ids.length === 0) return;
+    if (this.isOperatorBodyQueueFull(client, body)) return;
+    // En yakin komsu: bedenin bulundugu yerden her seferinde en yakin durak.
+    const pending = plan.ids.map((towerId, index) => ({ tower: this.towers.get(towerId)!, cost: plan.costs[index] }));
+    const segments: OperatorBodyWallSegment[] = [];
+    let from: { x: number; y: number } = { x: body.x, y: body.y };
+    while (pending.length > 0) {
+      let best = 0;
+      for (let index = 1; index < pending.length; index += 1) {
+        if (Math.hypot(pending[index].tower.x - from.x, pending[index].tower.y - from.y)
+          < Math.hypot(pending[best].tower.x - from.x, pending[best].tower.y - from.y)) best = index;
+      }
+      const [{ tower, cost }] = pending.splice(best, 1);
+      segments.push({
+        x: tower.x,
+        y: tower.y,
+        cost,
+        towerId: tower.id,
+        standoffCells: this.getTowerPlacementSpan(tower.definition.id) * 0.5 + OPERATOR_BODY_WORK_REACH_CELLS - 0.5
+      });
+      from = tower;
+    }
+    player.gold -= plan.cost;
+    this.enqueueOperatorBodyTask(body, {
+      kind: "repairAll",
+      x: segments[0].x,
+      y: segments[0].y,
+      standoffCells: segments[0].standoffCells ?? OPERATOR_BODY_WORK_REACH_CELLS,
+      reservedGold: plan.cost,
+      message: {},
+      segments,
+      segmentIndex: 0,
+      repairStats: { count: 0, cost: 0, towerIds: [] },
+      tutorial: "repair"
+    });
+  }
+
+  /**
+   * `useSkill` kapisi. ZentaX'in komutlari bedeni yurutmuyor (aninda;
+   * beden yalnizca acilan kademeye gore isiniyor). AttackLord'un uc
+   * becerisi bedenle: Yonlendirme isaretlenen alana, Metal Kalkan cizginin
+   * ortasina, Execute hedef dusmana ucup varista. Bekleme suresi komut
+   * aninda baslar (ayrilan bedel); varista red olursa geri aliniyor.
+   */
+  private commandSkill(client: Client, message: UseSkillMessage) {
+    const body = this.getCommandBody(client);
+    const player = this.state.players.get(client.sessionId);
+    if (!body || !player || player.characterId !== "warrior") {
+      this.useSkill(client, message);
+      return;
+    }
+    const slot = isFiniteNumber(message.slot) ? Math.floor(message.slot) : -1;
+    if (slot < 0 || slot > 2 || this.getSkillCooldown(player, slot) > 0) return;
+    const skill = characters.find((character) => character.id === player.characterId)?.skills[slot];
+    if (!skill) return;
+    if (body.tasks.some((task) => task.kind === "skill" && task.skillSlot === slot)) return;
+    let target: { x: number; y: number } | undefined;
+    let standoffCells = 0;
+    let enemyId: string | undefined;
+    if (slot === ATAKAN_EXECUTE_SLOT) {
+      const enemy = message.enemyId ? this.enemies.get(message.enemyId) : undefined;
+      const reason = this.getExecuteRejectReason(enemy, this.runtime.now());
+      if (reason || !enemy) {
+        this.rejectSkill(client, ATAKAN_EXECUTE_SLOT, reason ?? "invalid");
+        return;
+      }
+      target = { x: enemy.x, y: enemy.y };
+      // Isin menzili, temas degil: beden dusmanin yanina yapismiyor.
+      standoffCells = OPERATOR_BODY_WORK_REACH_CELLS;
+      enemyId = enemy.id;
+    } else if (slot === ATAKAN_SHIELD_SLOT) {
+      if (![message.x, message.y, message.x2, message.y2].every(isFiniteNumber)) {
+        this.rejectSkill(client, ATAKAN_SHIELD_SLOT, "invalid");
+        return;
+      }
+      target = { x: (message.x! + message.x2!) / 2, y: (message.y! + message.y2!) / 2 };
+      standoffCells = 0.4;
+    } else {
+      if (!isFiniteNumber(message.x) || !isFiniteNumber(message.y)) return;
+      const bounds = this.getActiveWorldBounds();
+      target = { x: this.clamp(message.x, bounds.left, bounds.right), y: this.clamp(message.y, bounds.top, bounds.bottom) };
+    }
+    if (this.isOperatorBodyQueueFull(client, body)) return;
+    this.setSkillCooldown(player, slot, skill.cooldownMs);
+    this.enqueueOperatorBodyTask(body, {
+      kind: "skill",
+      x: target.x,
+      y: target.y,
+      standoffCells,
+      reservedGold: 0,
+      message: { ...message },
+      skillSlot: slot,
+      enemyId,
+      tutorial: "skill"
+    });
+  }
+
+  /**
+   * `useUltimate` kapisi. ZentaX secilen sutunun ustune ucup ultiyi orada
+   * atiyor; AttackLord bulundugu yerde atiyor (drone'lar bedeninden cikip
+   * sahaya yayiliyor). Sarj komut aninda harcaniyor (ayrilan bedel).
+   */
+  private commandUltimate(client: Client, message: UseUltimateMessage) {
+    const body = this.getCommandBody(client);
+    const player = this.state.players.get(client.sessionId);
+    if (!body || !player) {
+      this.useUltimate(client, message);
+      return;
+    }
+    if (player.ultimateCharge < 100) return;
+    if (body.tasks.some((task) => task.kind === "ultimate")) return;
+    let target = { x: body.x, y: body.y };
+    let inPlace = true;
+    if (player.characterId === "zeynep") {
+      const column = this.resolveUltimateColumn(message.column);
+      if (column === undefined) return;
+      const gridSize = getMapGridSize(this.activeMap);
+      const origin = getMapOrigin(this.activeMap);
+      const bounds = this.getActiveWorldBounds();
+      const y = isFiniteNumber(message.y) ? message.y : body.y;
+      target = { x: origin.x + (column + 0.5) * gridSize, y: this.clamp(y, bounds.top + gridSize, bounds.bottom - gridSize) };
+      inPlace = false;
+    }
+    if (this.isOperatorBodyQueueFull(client, body)) return;
+    player.ultimateCharge = 0;
+    this.enqueueOperatorBodyTask(body, {
+      kind: "ultimate",
+      x: target.x,
+      y: target.y,
+      standoffCells: 0,
+      reservedGold: 0,
+      message: { ...message },
+      inPlace,
+      tutorial: "ultimate"
+    });
+  }
+
+  /** Onarim bedeli (`repairStructure` ile ayni hesap). */
+  private getStructureRepairCost(tower: TowerModel) {
+    const missingRatio = 1 - tower.hp / tower.maxHp;
+    return getStructureRepairCostWithModifiers(
+      getTowerBuildCost(tower.definition.cost),
+      missingRatio,
+      this.getTowerRepairCostMultiplier(tower)
+    );
+  }
+
+  /** Gorevin bu tick'teki ucus hedefi ve isinin ucu; `undefined`: hedef kalmadi. */
+  private getOperatorBodyTaskTarget(body: OperatorBodyModel, task: OperatorBodyTask) {
+    if (task.kind === "ultimate" && task.inPlace) {
+      return { x: body.x, y: body.y, workX: body.x, workY: body.y };
+    }
+    let work: { x: number; y: number } = task;
+    if (task.kind === "skill" && task.enemyId) {
+      const enemy = this.enemies.get(task.enemyId);
+      if (!enemy || enemy.hp <= 0) return undefined;
+      work = enemy;
+    } else if ((task.kind === "wall" || task.kind === "repairAll") && task.segments) {
+      // "Tumunu Onar": yolda gecersizlesen durak (yikildi, satildi, tam can)
+      // ucmadan atlaniyor; ayrilan payi hemen iade.
+      if (task.kind === "repairAll") this.skipInvalidRepairStops(body, task);
+      const segment = task.segments[task.segmentIndex ?? 0];
+      if (!segment) return undefined;
+      work = segment;
+    }
+    const standoffCells = task.kind === "repairAll" ? task.segments?.[task.segmentIndex ?? 0]?.standoffCells ?? task.standoffCells : task.standoffCells;
+    if (!(standoffCells > 0)) return { x: work.x, y: work.y, workX: work.x, workY: work.y };
+    // Is uzaktan, isinla: hedefin cevresinde dusmanlarin temas yaricapindan
+    // uzak bir nokta. Her tick yeniden soruluyor (dusmanlar yuruyor); su anki
+    // nokta hala iyiyse korunuyor, beden titremiyor.
+    const gridSize = getMapGridSize(this.activeMap);
+    const stand = pickOperatorBodyStandPoint({
+      from: body,
+      target: work,
+      distance: gridSize * standoffCells,
+      threats: this.getBodyThreats(),
+      safeRadius: this.scaleWorldDistance(OPERATOR_BODY_CONTACT_RADIUS + OPERATOR_BODY_SAFE_MARGIN),
+      bounds: this.getActiveWorldBounds(),
+      current: task.standX !== undefined && task.standY !== undefined && task.standIndex === (task.segmentIndex ?? 0) ? { x: task.standX, y: task.standY } : undefined
+    });
+    task.standX = stand.x;
+    task.standY = stand.y;
+    task.standIndex = task.segmentIndex ?? 0;
+    return { x: stand.x, y: stand.y, workX: work.x, workY: work.y };
+  }
+
+  /** Bedenin sahibine yazmak icin istemci; kopuksa susan bir yedek. */
+  private getBodyClient(sessionId: string): Client {
+    return this.clients.find((client) => client.sessionId === sessionId)
+      ?? ({ sessionId, send: () => undefined } as unknown as Client);
+  }
+
+  /**
+   * Varis: gorevin isi. `true` donerse gorev bitti (kuyruktan cikar). Duvar
+   * cizgisi parca parca: her varista bir parca, sonuncusunda biter.
+   */
+  private arriveOperatorBodyTask(body: OperatorBodyModel, task: OperatorBodyTask) {
+    const client = this.getBodyClient(body.ownerId);
+    const player = this.state.players.get(body.ownerId);
+    if (!player) return true;
+    const tracked = this.tutorialMode && task.tutorial && task.kind !== "wall" ? task.tutorial : undefined;
+
+    if (task.kind === "wall") return this.arriveWallSegment(body, task, client, player);
+    if (task.kind === "repairAll") return this.arriveRepairStop(body, task, client, player);
+
+    // Ayrilan bedel geri; isleyici gercek bedeli kendisi aliyor.
+    player.gold += task.reservedGold;
+    task.reservedGold = 0;
+    const towerIdsBefore = tracked ? new Set(this.towers.keys()) : undefined;
+    let succeeded = false;
+
+    if (task.kind === "place") {
+      const result = task.creative
+        ? this.placeTower(client, task.message as PlaceTowerMessage, { free: true, ignoreLimit: true, quiet: true })
+        : this.placeTower(client, task.message as PlaceTowerMessage, { quiet: true, setupSession: task.setupSession });
+      if (task.creative) this.sendCreativeLoadout(client);
+      succeeded = result === "placed";
+      if (result !== "placed") {
+        client.send("placement:rejected", { ...serverTextMessage(result === "zone" ? "placement.forbiddenZone" : "body.placeFailed"), x: task.x, y: task.y });
+      }
+    } else if (task.kind === "repair") {
+      const tower = task.towerId ? this.towers.get(task.towerId) : undefined;
+      const hpBefore = tower?.hp;
+      this.repairStructure(client, task.message as RepairStructureMessage);
+      succeeded = Boolean(tower && tower.hp !== hpBefore);
+      if (!tower || tower.hp === hpBefore) {
+        // Yapi yikildi, satildi ya da tam canda; altin oyuncuda kaldi.
+        if (!tower || tower.hp < tower.maxHp) client.send("body:task-failed", serverTextMessage("body.repairFailed"));
+      }
+    } else if (task.kind === "skill") {
+      const slot = task.skillSlot ?? 0;
+      // Komut aninda kurulan bekleme yalnizca bir kilit (yeniden komut ve
+      // arayuz). Tutan beceri beklemeyi varista bastan kuruyor (`useSkill`):
+      // uzun bir kuyruktan sonra bile beceri bekleme suresiz kalmiyor.
+      this.setSkillCooldown(player, slot, 0);
+      this.useSkill(client, task.message as UseSkillMessage);
+      succeeded = this.getSkillCooldown(player, slot) > 0;
+    } else if (task.kind === "ultimate") {
+      // Yolda dolan sarj kaybolmuyor; ulti tutarsa ona donuyor.
+      const transitCharge = player.ultimateCharge;
+      player.ultimateCharge = 100;
+      this.useUltimate(client, task.message as UseUltimateMessage);
+      succeeded = player.ultimateCharge < 100;
+      if (succeeded) player.ultimateCharge = transitCharge;
+    }
+
+    if (tracked && succeeded) this.reportBodyTutorialProgress(client, tracked, towerIdsBefore);
+    return true;
+  }
+
+  /** Duvar cizgisinin tek parcasi; son parcada ozet yollaniyor. */
+  private arriveWallSegment(body: OperatorBodyModel, task: OperatorBodyTask, client: Client, player: Player) {
+    const segments = task.segments ?? [];
+    const index = task.segmentIndex ?? 0;
+    const stats = task.wallStats!;
+    if (index === 0 && this.tutorialMode) task.towerIdsBefore = new Set(this.towers.keys());
+    const segment = segments[index];
+    if (segment) {
+      player.gold += segment.cost;
+      task.reservedGold = Math.max(0, task.reservedGold - segment.cost);
+      const result = this.placeTower(client, { definitionId: WALL_TOWER_ID, x: segment.x, y: segment.y }, { quiet: true, setupSession: task.setupSession, gate: segment.gate === true });
+      if (result === "placed") {
+        stats.placed += 1;
+        (task.wallPlaced ??= []).push({ x: segment.x, y: segment.y });
+      } else {
+        // Kapi parcasi varista kurulamadi (kenar bu arada doldu): is bitince kapi en yakin parcaya.
+        if (segment.gate) task.wallGateLost = { x: segment.x, y: segment.y };
+        if (result === "gold") stats.skippedGold += 1;
+        else if (result === "zone") stats.skippedZone += 1;
+        else stats.skippedBlocked += 1;
+      }
+    }
+    task.segmentIndex = index + 1;
+    if (task.segmentIndex < segments.length) return false;
+    if (task.wallGateLost) this.moveWallGateToNearest(client.sessionId, task.wallGateLost, task.wallPlaced ?? []);
+    this.sendWallLineResult(client, stats);
+    if (task.towerIdsBefore && stats.placed > 0) this.reportBodyTutorialProgress(client, "build", task.towerIdsBefore);
+    return true;
+  }
+
+  /** "Tumunu Onar" duraginin yapisi hala onarilabilir mi (sahibinin, ayakta, hasarli). */
+  private isRepairStopValid(body: OperatorBodyModel, segment: OperatorBodyWallSegment) {
+    const tower = segment.towerId ? this.towers.get(segment.towerId) : undefined;
+    return Boolean(tower && tower.ownerId === body.ownerId && tower.hp > 0 && tower.hp < tower.maxHp);
+  }
+
+  /** Gecersizlesen duraklari atla; her birinin ayrilan payi oyuncuya geri. */
+  private skipInvalidRepairStops(body: OperatorBodyModel, task: OperatorBodyTask) {
+    const segments = task.segments ?? [];
+    const player = this.state.players.get(body.ownerId);
+    let index = task.segmentIndex ?? 0;
+    while (index < segments.length && !this.isRepairStopValid(body, segments[index])) {
+      if (player) player.gold += segments[index].cost;
+      task.reservedGold = Math.max(0, task.reservedGold - segments[index].cost);
+      segments[index].cost = 0;
+      index += 1;
+    }
+    task.segmentIndex = index;
+  }
+
+  /**
+   * "Tumunu Onar"in tek duragi: ayrilan pay geri, tekli onarimin isleyicisi
+   * (gercek bedeli kendisi aliyor), sonuncusunda tek ozet.
+   */
+  private arriveRepairStop(body: OperatorBodyModel, task: OperatorBodyTask, client: Client, player: Player) {
+    const segments = task.segments ?? [];
+    this.skipInvalidRepairStops(body, task);
+    const index = task.segmentIndex ?? 0;
+    const stats = task.repairStats ?? (task.repairStats = { count: 0, cost: 0, towerIds: [] });
+    const segment = segments[index];
+    if (segment) {
+      player.gold += segment.cost;
+      task.reservedGold = Math.max(0, task.reservedGold - segment.cost);
+      segment.cost = 0;
+      const cost = this.repairStructure(client, { towerId: segment.towerId }, { quiet: true });
+      if (cost > 0) {
+        stats.count += 1;
+        stats.cost += cost;
+        stats.towerIds.push(segment.towerId!);
+      }
+      task.segmentIndex = index + 1;
+      this.skipInvalidRepairStops(body, task);
+    }
+    if ((task.segmentIndex ?? 0) < segments.length) return false;
+    this.finishRepairAllTask(client, task);
+    return true;
+  }
+
+  /** Rota bitti: tek ozet; hic onarim olmadiysa not. */
+  private finishRepairAllTask(client: Client, task: OperatorBodyTask) {
+    const stats = task.repairStats ?? { count: 0, cost: 0, towerIds: [] };
+    if (stats.count > 0) {
+      this.sendRepairAllResult(client, stats);
+      if (this.tutorialMode && task.tutorial) this.reportBodyTutorialProgress(client, task.tutorial);
+    } else {
+      client.send("body:task-failed", serverTextMessage("body.repairFailed"));
+    }
+  }
+
+  /**
+   * Ogretici: bedenin yaptigi is adimi geciriyor (komut degil). Basari
+   * gorevin kendi sonucundan; `build`de bu varista kurulan yapilarin tanimlari.
+   */
+  private reportBodyTutorialProgress(client: Client, action: TutorialActionId, towerIdsBefore?: ReadonlySet<string>) {
+    const progress: TutorialProgressMessage = { action };
+    if (action === "build") {
+      const definitionIds = Array.from(this.towers.values())
+        .filter((tower) => tower.ownerId === client.sessionId && !towerIdsBefore?.has(tower.id))
+        .map((tower) => tower.definition.id);
+      if (definitionIds.length === 0) return;
+      progress.definitionIds = definitionIds;
+    }
+    client.send("tutorial:progress", progress);
+  }
+
+  /** Iade: gorev yapilmadan dustu (beden dustu, mac bitti, oyuncu ayrildi). */
+  private refundOperatorBodyTask(body: OperatorBodyModel, task: OperatorBodyTask) {
+    const player = this.state.players.get(body.ownerId);
+    if (!player) return;
+    player.gold += task.reservedGold;
+    task.reservedGold = 0;
+    if (task.kind === "skill" && task.skillSlot !== undefined) this.setSkillCooldown(player, task.skillSlot, 0);
+    if (task.kind === "ultimate") player.ultimateCharge = 100;
+  }
+
+  private clearOperatorBodyTasks(body: OperatorBodyModel) {
+    for (const task of body.tasks) this.refundOperatorBodyTask(body, task);
+    body.tasks = [];
+  }
+
+  /**
+   * Bedenlerin tick'i: hasar ve onarim (oyun saati), ucus (duvar saati:
+   * oyun hizi carpani bedeni yavaslatmiyor), varista is, bosta park.
+   */
+  private updateOperatorBodies(realSeconds: number, gameSeconds: number) {
+    if (this.matchResult) return;
+    for (const sessionId of this.state.players.keys()) this.getOperatorBody(sessionId);
+    if (this.operatorBodies.size === 0) return;
+    const now = this.runtime.now();
+    for (const body of this.operatorBodies.values()) {
+      if (body.dead) continue;
+      if (this.damageOperatorBody(body, gameSeconds, now)) continue;
+      if (this.matchResult) return;
+      if (now < body.workUntil) {
+        body.state = "w";
+        continue;
+      }
+      body.workX = undefined;
+      body.workY = undefined;
+      this.advanceOperatorBody(body, realSeconds, now);
+    }
+  }
+
+  private advanceOperatorBody(body: OperatorBodyModel, realSeconds: number, now: number) {
+    const task = body.tasks[0];
+    if (!task) {
+      this.idleOperatorBody(body, realSeconds, now);
+      return;
+    }
+    const target = this.getOperatorBodyTaskTarget(body, task);
+    if (!target) {
+      // Hedef kalmadi (Execute'un dusmani oldu ya da kacti): isleyici
+      // bugunku kuralla reddediyor, bekleme suresi geri geliyor.
+      this.arriveOperatorBodyTask(body, task);
+      body.tasks.shift();
+      return;
+    }
+    const step = stepOperatorBody(body, target, realSeconds, this.getMapWorldScale());
+    body.x = step.x;
+    body.y = step.y;
+    body.state = "m";
+    if (!step.arrived) return;
+    const done = this.arriveOperatorBodyTask(body, task);
+    body.workX = target.workX;
+    body.workY = target.workY;
+    body.state = "w";
+    body.workUntil = now + ((task.kind === "wall" || task.kind === "repairAll") && !done ? OPERATOR_BODY_WALL_PIECE_MS : OPERATOR_BODY_WORK_MS);
+    if (done) {
+      body.tasks.shift();
+      // Park yeri son isin yakininda, isin bitiminde yeniden seciliyor.
+      body.restAnchorX = target.workX;
+      body.restAnchorY = target.workY;
+      body.restX = undefined;
+      body.restY = undefined;
+      body.restCheckAt = 0;
+    }
+  }
+
+  /** Bosta: son isin yakininda, dusman seridinden uzak bir yerde suzuluyor. */
+  private idleOperatorBody(body: OperatorBodyModel, realSeconds: number, now: number) {
+    if (body.restX === undefined || body.restY === undefined || now >= body.restCheckAt) {
+      body.restCheckAt = now + OPERATOR_BODY_REST_CHECK_MS;
+      const gridSize = getMapGridSize(this.activeMap);
+      if (body.restX === undefined || body.restY === undefined || isOperatorBodyThreatened(body, this.getBodyThreats(), gridSize)) {
+        const rest = this.findOperatorBodyRest({ x: body.restAnchorX ?? body.x, y: body.restAnchorY ?? body.y }, body);
+        body.restX = rest.x;
+        body.restY = rest.y;
+      }
+    }
+    const step = stepOperatorBody(body, { x: body.restX!, y: body.restY! }, realSeconds, this.getMapWorldScale(), OPERATOR_BODY_IDLE_SPEED_RATIO);
+    body.x = step.x;
+    body.y = step.y;
+    body.state = step.arrived ? "i" : "m";
+  }
+
+  /** Bedene vurabilecek dusmanlar: takimin tarafina gecmis olanlar haric. */
+  private getBodyThreats() {
+    const now = this.runtime.now();
+    return Array.from(this.enemies.values()).filter((enemy) => enemy.hp > 0 && !enemy.untargetable
+      && enemy.dominatedUntil <= now && enemy.melisUndeadUntil <= now && enemy.melisWhisperTurnedUntil <= now);
+  }
+
+  /** Dusman seridi (yol, dogum, nexus kareleri); harita degisince yeniden. */
+  private bodyLaneCache?: { map: EditableMapData; cells: Set<string> };
+
+  private findOperatorBodyRest(near: { x: number; y: number }, self?: OperatorBodyModel) {
+    if (this.bodyLaneCache?.map !== this.activeMap) {
+      const cells = new Set<string>();
+      for (const kind of ["road", "spawn", "nexus"] as const) {
+        for (const point of getMapPoints(this.activeMap, kind)) cells.add(`${point.col}:${point.row}`);
+      }
+      this.bodyLaneCache = { map: this.activeMap, cells };
+    }
+    const structureCells = new Set<string>();
+    for (const tower of this.towers.values()) {
+      if (tower.hp <= 0) continue;
+      for (const cell of this.getTowerFootprintCells(tower.x, tower.y, tower.definition.id, tower.orientation)) structureCells.add(`${cell.col}:${cell.row}`);
+    }
+    return findOperatorBodyRestSpot({
+      near,
+      cols: this.activeMap.cols,
+      rows: this.activeMap.rows,
+      cellCenter: (col, row) => gridToWorld(col, row, this.activeMap),
+      toCell: (x, y) => worldToGrid(x, y, this.activeMap),
+      gridSize: getMapGridSize(this.activeMap),
+      laneCells: this.bodyLaneCache.cells,
+      structureCells,
+      enemies: this.getBodyThreats(),
+      avoid: Array.from(this.operatorBodies.values(), (other) => other === self ? undefined : { x: other.restX ?? other.x, y: other.restY ?? other.y })
+        .filter((point): point is { x: number; y: number } => point !== undefined)
+    });
+  }
+
+  /**
+   * Temastaki dusmanlar bedene isciye vurdugu gibi vuruyor (saldiri gucu
+   * kadar saniyede). `true` donerse beden bu tick dustu.
+   */
+  private damageOperatorBody(body: OperatorBodyModel, gameSeconds: number, now: number) {
+    const player = this.state.players.get(body.ownerId);
+    // Yaratici: hasar yok. Kopan oyuncunun bedeni de hasar almiyor.
+    const immune = this.creativeMode || !player || player.connected !== true;
+    let damagePerSecond = 0;
+    if (!immune && gameSeconds > 0) {
+      const radius = this.scaleWorldDistance(OPERATOR_BODY_CONTACT_RADIUS);
+      for (const enemy of this.enemySpatialGrid.queryCircle(body.x, body.y, radius)) {
+        // Izgara tick basinda kuruldu: bu tick olen ya da kacan dusman sayilmiyor.
+        // Yer altindaki / fazdaki dusman da vurmuyor (`getBodyThreats` ve Execute ile ayni kural).
+        if (enemy.hp <= 0 || this.enemies.get(enemy.id) !== enemy || enemy.untargetable) continue;
+        if (enemy.dominatedUntil > now || enemy.melisUndeadUntil > now || enemy.melisWhisperTurnedUntil > now) continue;
+        damagePerSecond += Math.max(0, enemy.attack);
+      }
+    }
+    if (damagePerSecond > 0) {
+      body.lastDamageAt = now;
+      // Ogreticide beden 1 canin altina inmiyor (nexus tabani gibi).
+      body.hp = Math.max(this.tutorialMode ? 1 : 0, body.hp - damagePerSecond * gameSeconds);
+      // Kendini koruma: isteyken dusuk cana inen beden butun gorevleri
+      // birakip (bedel iade) guvenli bir yere cekiliyor. Ogreticide beden zaten olmuyor.
+      if (body.hp > 0 && !this.tutorialMode && body.tasks.length > 0 && body.hp < body.maxHp * OPERATOR_BODY_LOW_HP_RATIO) {
+        this.retreatOperatorBody(body);
+      }
+    } else if (body.hp < body.maxHp && now - body.lastDamageAt >= OPERATOR_BODY_REGEN_DELAY_MS) {
+      body.hp = Math.min(body.maxHp, body.hp + body.maxHp * OPERATOR_BODY_REGEN_RATIO * gameSeconds);
+    }
+    if (body.hp > 0) return false;
+    body.dead = true;
+    body.state = "d";
+    this.clearOperatorBodyTasks(body);
+    this.finishMatch("defeat", { bodyOwnerId: body.ownerId });
+    return true;
+  }
+
+  /**
+   * Geri cekilme: kuyruk iade edilip bosaltiliyor, beden tehditten uzak bir
+   * park yerine kaciyor; sahibine not. Yarim kalan duvar cizgisinin ozeti de
+   * gidiyor (kalan parcalar atlanmis sayiliyor).
+   */
+  private retreatOperatorBody(body: OperatorBodyModel) {
+    const client = this.getBodyClient(body.ownerId);
+    for (const task of body.tasks) {
+      if (task.kind === "wall" && task.wallStats && task.wallStats.placed > 0) {
+        task.wallStats.skippedBlocked += Math.max(0, (task.segments?.length ?? 0) - (task.segmentIndex ?? 0));
+        this.sendWallLineResult(client, task.wallStats);
+      }
+      // Yarida kalan "Tumunu Onar": yapilan onarimlarin ozeti; kalan pay iade.
+      if (task.kind === "repairAll" && task.repairStats && task.repairStats.count > 0) this.sendRepairAllResult(client, task.repairStats);
+    }
+    this.clearOperatorBodyTasks(body);
+    body.workUntil = 0;
+    body.workX = undefined;
+    body.workY = undefined;
+    body.restAnchorX = body.x;
+    body.restAnchorY = body.y;
+    body.restX = undefined;
+    body.restY = undefined;
+    body.restCheckAt = 0;
+    client.send("body:task-failed", serverTextMessage("body.retreated"));
+  }
+
+  /** Oyuncu koptu ya da ayrildi: kuyruk iade, beden bosta (hasar almiyor). */
+  private releaseOperatorBodyFor(sessionId: string) {
+    const body = this.operatorBodies.get(sessionId);
+    if (!body) return;
+    this.clearOperatorBodyTasks(body);
+    body.workUntil = 0;
+    body.restAnchorX = body.x;
+    body.restAnchorY = body.y;
+    body.restX = undefined;
+    body.restY = undefined;
+  }
+
+  /** Dalga temizlendi: bedenler tam cana. */
+  private healOperatorBodies() {
+    for (const body of this.operatorBodies.values()) {
+      if (!body.dead) body.hp = body.maxHp;
+    }
+  }
+
+  /**
+   * Bedenin butun kuyrugunu aninda bitirir: her gorevin hedefine isinlanip
+   * varis isini yapar. Yalnizca bot simulatoru icin (tools/sim): adim
+   * araliginda ucus suresi onemsiz, botun karari ise sonucu hemen gormeli.
+   */
+  settleOperatorBody(sessionId: string) {
+    const body = this.operatorBodies.get(sessionId);
+    if (!body || body.dead) return;
+    let guard = 0;
+    while (body.tasks.length > 0 && guard < 64) {
+      guard += 1;
+      const task = body.tasks[0];
+      const target = this.getOperatorBodyTaskTarget(body, task);
+      if (target) {
+        body.x = target.x;
+        body.y = target.y;
+      }
+      if (this.arriveOperatorBodyTask(body, task) || !target) body.tasks.shift();
+      if (this.matchResult) break;
+    }
+    body.workUntil = 0;
+    body.restX = undefined;
+    body.restY = undefined;
+    body.restAnchorX = body.x;
+    body.restAnchorY = body.y;
+  }
+
+  /** Mac bitti: yolda bekleyen her bedel iade, kuyruklar bos. */
+  private releaseOperatorBodies() {
+    for (const body of this.operatorBodies.values()) this.clearOperatorBodyTasks(body);
+  }
+
+  private getOperatorBodiesWire(): OperatorBodySnapshot[] {
+    const bodies: OperatorBodySnapshot[] = [];
+    const invulnerable = this.creativeMode || this.tutorialMode;
+    for (const body of this.operatorBodies.values()) {
+      const record: OperatorBodySnapshot = {
+        id: body.ownerId,
+        c: body.characterId,
+        x: roundNetworkNumber(body.x),
+        y: roundNetworkNumber(body.y),
+        hp: Math.ceil(body.hp),
+        mhp: Math.round(body.maxHp),
+        s: body.dead ? "d" : body.state
+      };
+      if (body.state === "w" && body.workX !== undefined && body.workY !== undefined) {
+        record.wx = roundNetworkNumber(body.workX);
+        record.wy = roundNetworkNumber(body.workY);
+      }
+      if (body.tasks.length > 0) {
+        const queue: number[] = [];
+        for (const task of body.tasks.slice(0, OPERATOR_BODY_WIRE_QUEUE_MAX)) {
+          if (task.kind !== "place") continue;
+          queue.push(roundNetworkNumber(task.x), roundNetworkNumber(task.y));
+        }
+        if (queue.length > 0) record.q = queue;
+      }
+      if (invulnerable) record.inv = 1;
+      bodies.push(record);
+    }
+    return bodies;
+  }
+
+  /** Oturum el degistirdi: beden yeni oturuma gecti. */
+  private transferOperatorBody(previousSessionId: string, nextSessionId: string) {
+    const body = this.operatorBodies.get(previousSessionId);
+    if (!body) return;
+    this.operatorBodies.delete(previousSessionId);
+    body.ownerId = nextSessionId;
+    this.operatorBodies.set(nextSessionId, body);
+  }
+
+  /** `wall:line`in kenarlari: capa, cizgi ve parca merkezleri (`placeWallLine` ile ortak). */
+  private resolveWallLine(player: Player, message: WallLineMessage) {
+    if (!this.gameStarted) return undefined;
+    if (message.definitionId !== undefined && typeof message.definitionId !== "string") return undefined;
+    const definitionId = message.definitionId ?? WALL_TOWER_ID;
+    if (![message.x1, message.y1, message.x2, message.y2].every(isFiniteNumber)) return undefined;
+    const definition = this.findTowerDefinition(player.characterId, definitionId);
+    // Yalnizca tek cizgilik duvar; Abarti iki cizgi kaplar ve dayanak ister.
+    if (!definition || definition.id !== WALL_TOWER_ID) return undefined;
+
+    const gridSize = getMapGridSize(this.activeMap);
+    const origin = getMapOrigin(this.activeMap);
+    const board = { cols: this.activeMap.cols, rows: this.activeMap.rows };
+    const anchorOrientation = this.getEdgeOrientationAt(message.x1!, message.y1!);
+    const [anchorSegment] = this.getAbartiEdgeSegments(message.x1!, message.y1!, anchorOrientation, 1);
+    if (!anchorSegment) return undefined;
+    const anchor = getWallSegmentCenter(anchorSegment, { gridSize, origin });
+    const line = getWallLine({
+      anchor,
+      finger: { x: message.x2!, y: message.y2! },
+      gridSize,
+      origin,
+      board,
+      maxPieces: WALL_LINE_SERVER_MAX_PIECES,
+      axis: message.axis === "horizontal" || message.axis === "vertical" ? message.axis : undefined
+    });
+    return { definition, points: line.segments.map((segment) => getWallSegmentCenter(segment, { gridSize, origin })) };
+  }
+
+  /**
+   * `wall:rect`in kenarlari: iki tamsayi izgara kosesi, dolasin ilk ekseni ve
+   * kapi parcasi. Cevre `getWallRectSegments` ile (istemcinin onizlemesiyle
+   * ayni fonksiyon); tahta disi kose, sifir genislik ya da sinirdan uzun
+   * cevre reddediliyor. Kapi sirasi bozuksa cerceve kapisiz.
+   */
+  private resolveWallRect(player: Player, message: WallRectMessage): WallPieces | undefined {
+    if (!this.gameStarted) return undefined;
+    if (message.definitionId !== undefined && typeof message.definitionId !== "string") return undefined;
+    const definitionId = message.definitionId ?? WALL_TOWER_ID;
+    const corners = [message.c1, message.r1, message.c2, message.r2];
+    if (!corners.every((value) => Number.isInteger(value))) return undefined;
+    const definition = this.findTowerDefinition(player.characterId, definitionId);
+    if (!definition || definition.id !== WALL_TOWER_ID) return undefined;
+
+    const board = { cols: this.activeMap.cols, rows: this.activeMap.rows };
+    const firstAxis = message.axis === "vertical" ? "vertical" : "horizontal";
+    const segments = getWallRectSegments({ col: message.c1!, row: message.r1! }, { col: message.c2!, row: message.r2! }, firstAxis, board);
+    if (segments.length === 0 || segments.length > WALL_RECT_SERVER_MAX_PIECES) return undefined;
+    const gate = message.gate;
+    const gateIndex = Number.isInteger(gate) && gate! >= 0 && gate! < segments.length ? gate! : -1;
+    const gridSize = getMapGridSize(this.activeMap);
+    const origin = getMapOrigin(this.activeMap);
+    return {
+      definition,
+      points: segments.map((segment, index) => ({ ...getWallSegmentCenter(segment, { gridSize, origin }), ...(index === gateIndex ? { gate: true } : {}) }))
+    };
+  }
+
+  /** Duvar cizgisinin ozeti; hicbir parca kurulamadiysa red notu da. */
+  private sendWallLineResult(client: Client, stats: { requested: number; placed: number; skippedZone: number; skippedBlocked: number; skippedGold: number }) {
+    const { requested, placed, skippedZone, skippedBlocked, skippedGold } = stats;
+    const skipped = skippedZone + skippedBlocked + skippedGold;
+    if (placed === 0) {
+      const key = skippedGold > 0 && skippedGold >= skippedZone + skippedBlocked
+        ? "placement.lineNoGold"
+        : skippedZone > 0 && skippedBlocked === 0 ? "placement.forbiddenZone" : "placement.lineNothing";
+      client.send("placement:rejected", serverTextMessage(key));
+    }
+    client.send("wall:line-result", { requested, placed, skipped, skippedZone, skippedBlocked, skippedGold });
   }
 
   private updateProviderCapacity(tower: TowerModel) {
@@ -11436,7 +18469,7 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
     if (!tower.definition.resourceProvider && !isRepairDepotDefinition(tower.definition)) return;
-    const capacity = getResourceProviderCapacity(tower.level);
+    const capacity = this.getStorageCapacity(tower);
     tower.maxEnergy = capacity;
     tower.energy = Math.min(tower.energy, capacity);
     if (tower.repairParts !== undefined) tower.repairParts = Math.min(tower.repairParts, capacity);
@@ -11460,19 +18493,25 @@ export class MatchRoom extends Room<MatchState> {
 
     const player = this.state.players.get(client.sessionId);
     const tower = this.towers.get(message.towerId);
-    if (!player || !tower || tower.ownerId !== client.sessionId || tower.level >= getTowerMaxLevel(tower.definition)) {
+    // Yikilan yapi gelistirilmiyor: tick sonunda kalkiyor.
+    if (!player || !tower || tower.ownerId !== client.sessionId || tower.hp <= 0 || tower.level >= getTowerMaxLevel(tower.definition)) {
       return;
     }
 
-    const cost = getTowerLevelExpCost(tower.definition.cost, tower.level);
-    const goldCost = getTowerLevelGoldCost(tower.definition.cost, tower.level);
+    const cost = getTowerLevelExpCost(tower.definition.cost, tower.level, tower.definition.id);
+    const goldCost = getTowerLevelGoldCost(tower.definition.cost, tower.level, tower.definition.id);
     if (player.experience < cost || player.gold < goldCost) {
       return;
     }
 
-    player.experience = Math.max(0, player.experience - cost);
+    // Usta-Cirak: tecrube bedelinin bir payi geri donuyor. Satis tecrube
+    // iade etmedigi icin (geri almada da) bir pompa kurmuyor.
+    const refund = cost * Math.min(1, Math.max(0, getModifierAdd(player.runModifiers ?? [], "upgradeExperienceRefund")));
+    player.experience = Math.max(0, player.experience - cost + refund);
     player.gold -= goldCost;
     player.goldSpent += goldCost;
+    // Ayni hazirlikta geri alinirsa iade edilecek gelistirme altini.
+    tower.upgradeGold = (tower.upgradeGold ?? 0) + goldCost;
     tower.level += 1;
     this.updateProviderCapacity(tower);
     // Terfi Ikramiyesi: yalnizca kule kontenjani tutan hasar kulesinin
@@ -11507,7 +18546,9 @@ export class MatchRoom extends Room<MatchState> {
 
     const player = this.state.players.get(client.sessionId);
     const tower = this.towers.get(message.towerId);
-    if (!player || !tower || tower.ownerId !== client.sessionId) {
+    // Yikilan yapi satilmiyor: para etmiyor, tick sonunda haritadan kalkiyor
+    // (tick disinda yikilan yapi bir sonraki tick'e kadar bekliyor).
+    if (!player || !tower || tower.ownerId !== client.sessionId || tower.hp <= 0) {
       return;
     }
 
@@ -11618,16 +18659,20 @@ export class MatchRoom extends Room<MatchState> {
       }
       for (const itemId of tower.equippedShopItemIds) {
         const item = getShopItem(itemId);
-        if (item) towerModifiers.push(...item.effects);
+        if (item) towerModifiers.push(...getShopItemTowerEffects(item, tower.definition));
       }
       tower.runModifiers = towerModifiers;
 
       // Hasar orani korunuyor: yarim canla duran bir kule kart eklenince tam
       // cana donmemeli.
       const damageRatio = tower.maxHp > 0 ? Math.min(1, tower.hp / tower.maxHp) : 1;
+      const healthModifiers = [...this.getStructureHealthModifiers(player, tower.definition), ...towerModifiers];
       tower.maxHp = TOWER_BASE_HP
         * getStructureHealthMultiplier(tower.definition, tower.level)
-        * getModifierMultiplier([...this.getStructureHealthModifiers(player, tower.definition), ...towerModifiers], "towerHealth");
+        * getModifierMultiplier(healthModifiers, "towerHealth")
+        * getVeteranHealthMultiplier(getModifierAdd(healthModifiers, "veteranHealth"), tower.veteranWaves ?? 0)
+        // Genis Govde'nin iki kat cani secimden geliyor, kart listesinden degil.
+        * (hasUcubePerk(tower, "range-hull") ? 2 : 1);
       tower.hp = tower.maxHp * damageRatio;
     }
 
@@ -11771,7 +18816,7 @@ export class MatchRoom extends Room<MatchState> {
       if (equipped >= 0) return;
       const check = canEquipShopItem(item, tower.definition, tower.equippedShopItemIds);
       if (!check.ok) {
-        client.send("inventory:equip-rejected", { itemId: item.id, towerId: tower.id, reason: check.reason });
+        client.send("inventory:equip-rejected", getEquipRejectedPayload(item.id, tower.id, check));
         return;
       }
       tower.equippedShopItemIds.push(item.id);
@@ -11797,6 +18842,8 @@ export class MatchRoom extends Room<MatchState> {
     if (!this.getCreativePlayer(client)) return;
     // NaN dalga her tick NaN canli, olumsuz bir dusman doguruyordu.
     const wave = Math.max(1, Math.min(FINAL_WAVE, Math.round(isFiniteNumber(message.wave) ? message.wave : this.wave)));
+    // Plan acik kenarlarla kurulsun (karsi atak): us yoksa once us.
+    this.ensurePlayerBase(client.sessionId);
     this.wave = wave;
     this.waveSpawned = 0;
     this.planWaveSpawns(wave);
@@ -11814,7 +18861,15 @@ export class MatchRoom extends Room<MatchState> {
   private creativeSpawnEnemies(client: Client, message: CreativeSpawnMessage) {
     if (!this.getCreativePlayer(client)) return;
     const count = Math.max(1, Math.min(CREATIVE_MAX_SPAWN_BURST, Math.round(isFiniteNumber(message.count) ? message.count : 1)));
+    // Dusman ussuz gelmesin (eski kurala dusmesin): kurmadiysa sunucu kuruyor;
+    // us duzeni simdi basladiysa dalganin plani acik kenarlarla yeniden.
+    // Dusman sahaya cikti: us artik tasinmiyor (istemci de oyle goruyor).
+    const wasBaseMode = this.isBaseMode();
+    this.ensurePlayerBase(client.sessionId);
+    if (!wasBaseMode && this.isBaseMode()) this.planWaveSpawns(this.wave);
+    if (this.isBaseMode()) this.basesLocked = true;
     this.setupPhase = false;
+    this.dropQueuedStructureRepairs();
     this.setupReadyPlayerIds.clear();
     this.waveClearedAt = 0;
     this.waveTarget = Math.max(this.waveTarget, this.waveSpawned + count);
@@ -11835,7 +18890,7 @@ export class MatchRoom extends Room<MatchState> {
     if (message.mode === "standby") {
       if (!this.acceptsTowerOperation(tower)) return;
       tower.standby = !tower.standby;
-      tower.wakeReadyAt = tower.standby ? 0 : Date.now() + 3500;
+      tower.wakeReadyAt = tower.standby ? 0 : this.runtime.now() + 3500;
       return;
     }
 
@@ -11872,27 +18927,6 @@ export class MatchRoom extends Room<MatchState> {
       }
     }
     this.refreshServerLinkIndex();
-  }
-
-  private refactorTower(client: Client, message: UseSkillMessage) {
-    if (!message.towerId || !isFiniteNumber(message.x) || !isFiniteNumber(message.y)) {
-      return false;
-    }
-
-    const tower = this.towers.get(message.towerId);
-    const { x, y } = this.snapToTowerGrid(message.x, message.y, tower?.definition.id, tower?.orientation);
-    if (!tower || tower.ownerId !== client.sessionId || !this.canPlaceTower(x, y, tower.definition.id, tower.orientation, tower.id)) {
-      return false;
-    }
-
-    tower.x = x;
-    tower.y = y;
-    // Yapi yer degistirdi: hucre indeksi eski karede hayalet bir engel
-    // birakiyordu ve dusmanlar yeni karedeki kuleyi gormuyordu.
-    this.markNavigationDirty();
-    tower.cooldownMs = Math.min(tower.cooldownMs, 150);
-    this.broadcastTowerSpawn(tower);
-    return true;
   }
 
   private linkServerTower(client: Client, message: LinkServerMessage) {
@@ -11942,7 +18976,7 @@ export class MatchRoom extends Room<MatchState> {
     if (!recipient) {
       return;
     }
-    const now = Date.now();
+    const now = this.runtime.now();
     const key = `${serverTower.id}>${targetTower.id}`;
     const last = this.serverLinkNoticeAt.get(key);
     if (last !== undefined && now - last < SERVER_LINK_NOTICE_COOLDOWN_MS) {
@@ -12022,7 +19056,8 @@ export class MatchRoom extends Room<MatchState> {
     } else if (characterId === "mage") {
       this.damageAllEnemies(50, 0, ownerId);
     } else if (characterId === "healer") {
-      this.teamHealth = Math.min(MAX_TEAM_HEALTH, this.teamHealth + 14);
+      const pool = this.getHealthPoolFor(ownerId);
+      if (pool) pool.hp = Math.min(pool.maxHp, pool.hp + 14);
       this.slowAllEnemies(1300);
     } else if (characterId === "tank") {
       this.damageAllEnemies(28, 2100, ownerId);
@@ -12034,7 +19069,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private useAtakanSkill(client: Client, slot: number, message: UseSkillMessage) {
-    const now = Date.now();
+    const now = this.runtime.now();
 
     if (slot === 0) {
       if (!isFiniteNumber(message.x) || !isFiniteNumber(message.y)) {
@@ -12047,8 +19082,8 @@ export class MatchRoom extends Room<MatchState> {
       return true;
     }
 
-    if (slot === 1) {
-      return this.refactorTower(client, message);
+    if (slot === ATAKAN_SHIELD_SLOT) {
+      return this.castMetalShield(client, message, now);
     }
 
     if (slot === ATAKAN_EXECUTE_SLOT) {
@@ -12101,17 +19136,19 @@ export class MatchRoom extends Room<MatchState> {
     // Kulelerin hedef kurali (`canTowerTargetEnemy`): hukmedilen, olumsuz ve
     // cevrilmis dusman takimin tarafinda, ona dokunulmuyor. Ucan dusman serbest.
     if (enemy.dominatedUntil > now || enemy.melisUndeadUntil > now || enemy.melisWhisperTurnedUntil > now) return "invalid";
+    // Yer altindaki kazici ve fazdaki 4. boyut hedeflenemiyor (infaz da).
+    if (enemy.untargetable) return "invalid";
     return undefined;
   }
 
   /** Beceri reddi yalnizca atana: istemci gerekceyi yazip hedefleme kipini kapatiyor. */
-  private rejectSkill(client: Pick<Client, "send">, slot: number, reason: ExecuteRejectReason) {
+  private rejectSkill(client: Pick<Client, "send">, slot: number, reason: ExecuteRejectReason | MetalShieldRejectReason) {
     const payload: SkillRejectedMessage = { slot, reason };
     client.send("skill:rejected", payload);
   }
 
   private useZeynepCommand(player: Player, slot: number, message: UseSkillMessage, ownerId = "") {
-    const now = Date.now();
+    const now = this.runtime.now();
     const commandType = getZeynepCommandType(slot);
     const isFinisher = player.authorityChain >= 2;
     const tier = getRequestedZeynepCommandTier(message.commandTier);
@@ -12169,13 +19206,13 @@ export class MatchRoom extends Room<MatchState> {
 
     const radius = this.scaleWorldDistance(MELIS_BULLY_RADIUS);
     const target = Array.from(this.enemies.values())
-      .filter((enemy) => enemy.type === "brute" && enemy.dominatedUntil <= Date.now() && distanceSq(enemy.x, enemy.y, message.x!, message.y!) <= radius * radius)
-      .sort((a, b) => b.maxHp - a.maxHp || b.pathDistance - a.pathDistance)[0];
+      .filter((enemy) => enemy.type === "brute" && enemy.dominatedUntil <= this.runtime.now() && distanceSq(enemy.x, enemy.y, message.x!, message.y!) <= radius * radius)
+      .sort((a, b) => b.maxHp - a.maxHp || this.getEnemyProgress(b) - this.getEnemyProgress(a))[0];
     if (!target) {
       return false;
     }
 
-    target.dominatedUntil = Date.now() + scaleGameDuration(MELIS_BULLY_DURATION_MS);
+    target.dominatedUntil = this.runtime.now() + scaleGameDuration(MELIS_BULLY_DURATION_MS);
     target.dominatedOwnerId = ownerId;
     target.fearUntil = 0;
     target.slowUntil = 0;
@@ -12212,7 +19249,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private useMelisFocus(ownerId: string) {
-    const now = Date.now();
+    const now = this.runtime.now();
     const until = now + scaleGameDuration(MELIS_FOCUS_DURATION_MS);
     let lockedCount = 0;
 
@@ -12282,7 +19319,8 @@ export class MatchRoom extends Room<MatchState> {
       if (player) {
         player.gold += 20;
       }
-      this.teamHealth = Math.min(MAX_TEAM_HEALTH, this.teamHealth + 25);
+      const pool = this.getHealthPoolFor(ownerId);
+      if (pool) pool.hp = Math.min(pool.maxHp, pool.hp + 25);
       this.slowAllEnemies(1600);
     } else if (characterId === "tank") {
       this.damageAllEnemies(45, 3200, ownerId);
@@ -12334,13 +19372,14 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     if (player.characterId === "healer") {
-      const healthBefore = this.teamHealth;
-      this.teamHealth = Math.min(MAX_TEAM_HEALTH, this.teamHealth + 28);
+      const pool = this.getHealthPoolFor(client.sessionId);
+      const healthBefore = pool?.hp ?? 0;
+      if (pool) pool.hp = Math.min(pool.maxHp, pool.hp + 28);
       // Tavanda kirpilan can karneye yazilmiyor: usse donmeyen can soylenmemeli.
-      report.heal = this.teamHealth - healthBefore;
+      report.heal = (pool?.hp ?? 0) - healthBefore;
       for (const enemy of this.enemies.values()) {
         const duration = applyStatusResistance(1800, enemy.statusResistances.slow);
-        this.extendFlatSlow(enemy, Date.now() + scaleGameDuration(duration), Date.now());
+        this.extendFlatSlow(enemy, this.runtime.now() + scaleGameDuration(duration), this.runtime.now(), "ultimate:healer");
         report.hits += 1;
       }
       this.finishUltimateReport(report);
@@ -12362,7 +19401,7 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     if (player.characterId === "archer") {
-      const until = Date.now() + scaleGameDuration(MELIS_GOTHIC_NIGHTMARE_MS);
+      const until = this.runtime.now() + scaleGameDuration(MELIS_GOTHIC_NIGHTMARE_MS);
       this.melisGothicNightmareUntil = Math.max(this.melisGothicNightmareUntil, until);
       this.melisGothicNightmareOwnerUntil.set(client.sessionId, Math.max(this.melisGothicNightmareOwnerUntil.get(client.sessionId) ?? 0, until));
       for (const tower of this.towers.values()) {
@@ -12455,9 +19494,10 @@ export class MatchRoom extends Room<MatchState> {
     if (this.openUltimateReports.length === 0) {
       return;
     }
-    const now = Date.now();
+    const now = this.runtime.now();
     for (const report of [...this.openUltimateReports]) {
-      const dronesDone = report.droneIds !== undefined && ![...report.droneIds].some((id) => this.drones.has(id));
+      // Sirasi gelmemis drone'u olan karne bekliyor: son drone cikip dusmeden gitmiyor.
+      const dronesDone = report.droneIds !== undefined && !report.pendingDrones && ![...report.droneIds].some((id) => this.drones.has(id));
       const timeUp = report.until !== undefined && now >= report.until;
       if (dronesDone || timeUp) {
         this.finishUltimateReport(report);
@@ -12536,24 +19576,31 @@ export class MatchRoom extends Room<MatchState> {
     const right = left + gridSize;
     const damage = this.getZeynepColumnUltimateDamage(ownerId);
 
-    const now = Date.now();
+    const now = this.runtime.now();
     const reachable: number[] = [];
+    const halfWidths: number[] = [];
     // Nisan: secilen sutunda atis anindaki vurulabilir dusman, en iyi sutunla
     // ayni kural. Isabetle kiyaslamak zincir olumlerde (Melis lanet patlamasi
     // sutundaki komsuyu sirasi gelmeden olduruyor) mukemmel nisani
     // imkansiz kiliyordu; olen komsuyu isabet saymak da sayiyi sisirirdi.
+    // Sutun cizilen bir isin: govdesi sutuna degen vuruluyor (govdenin x
+    // boyunca araligi: cokgenin en soldaki ve en sagdaki noktasi), en iyi
+    // sutun da ayni kuralla (aralik orta nokta ve yari genislik olarak).
     let aimed = 0;
     for (const enemy of this.enemies.values()) {
       if (!this.isEnemyDominatedAgainst(enemy, "ultimate", now)) {
-        reachable.push(enemy.x);
-        if (enemy.x >= left && enemy.x < right) aimed += 1;
+        const low = getBodyProjectionMin(enemy.body, 1, 0);
+        const high = getBodyProjectionMax(enemy.body, 1, 0);
+        reachable.push((low + high) / 2);
+        halfWidths.push((high - low) / 2);
+        if (high >= left && low < right) aimed += 1;
       }
     }
-    report.best = getBestUltimateColumnHits(reachable, origin.x, gridSize, this.activeMap.cols);
+    report.best = getBestUltimateColumnHits(reachable, origin.x, gridSize, this.activeMap.cols, halfWidths);
     report.aim = aimed;
 
     for (const enemy of this.enemies.values()) {
-      if (enemy.x < left || enemy.x >= right) {
+      if (getBodyProjectionMax(enemy.body, 1, 0) < left || getBodyProjectionMin(enemy.body, 1, 0) >= right) {
         continue;
       }
       this.strikeForUltimate(report, enemy, damage, ZEYNEP_COLUMN_ULTIMATE_SLOW_MS, "ultimate", ownerId);
@@ -12581,54 +19628,125 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   /**
-   * Atakan ultisi: her Atakan kulesinden bir drone.
+   * Atakan ultisi: her Atakan kulesinden bir drone, kule sirasiyla birer birer.
+   *
+   * Ilk drone atis aninda, gerisi `ATAKAN_ULTIMATE_DRONE_LAUNCH_GAP_MS` arayla
+   * cikiyor (`launchPendingAtakanDrones`): ayni anda cikan drone'lar bedenin
+   * icinde ust uste biniyor ve tek drone gibi gorunuyordu. Her drone'un
+   * hedefi, cikis noktasi ve omru kendi cikisindan; hasari atistaki ulti
+   * gucuyle. Kulelerin yorgunlugu atis aninda, eskisi gibi.
    *
    * Drone'lar zamanla sonuclaniyor; atis hicbir seyi beklemiyor. Karne bu
-   * atisin drone'larini tutuyor ve sonuncusu dusunce (vurdu, hedefsiz kaldi ya
-   * da suresi bitti) raporlaniyor. Hic drone cikmadiysa hemen.
+   * atisin drone'larini tutuyor ve sonuncusu cikip dusunce (vurdu, hedefsiz
+   * kaldi ya da suresi bitti) raporlaniyor. Hic drone cikmayacaksa hemen.
    */
   private useAtakanUltimate(client: Client, mode: "attack" | "repair", report: UltimateReport) {
     const ownTowers = Array.from(this.towers.values()).filter((tower) => tower.ownerId === client.sessionId && tower.characterId === "warrior");
     const repairNexus = mode === "repair";
     const droneDamage = this.getAtakanDroneDamage(client.sessionId);
 
-    const droneIds = new Set<string>();
-    for (const tower of ownTowers) {
-      const droneId = this.spawnAtakanDrone(tower, repairNexus, droneDamage);
-      if (droneId) {
-        droneIds.add(droneId);
-      }
+    if (repairNexus) {
+      report.heal = 0;
     }
+    const droneIds = new Set<string>();
+    report.droneIds = droneIds;
+    let pendingDrones = 0;
+    ownTowers.forEach((tower, index) => {
+      const launch: PendingAtakanDrone = {
+        towerId: tower.id,
+        repairNexus,
+        damage: droneDamage,
+        delayMs: index * ATAKAN_ULTIMATE_DRONE_LAUNCH_GAP_MS,
+        report
+      };
+      if (index === 0) {
+        this.launchAtakanDrone(launch);
+      } else {
+        this.pendingAtakanDrones.push(launch);
+        pendingDrones += 1;
+      }
+    });
+    report.pendingDrones = pendingDrones;
 
-    const now = Date.now();
+    const now = this.runtime.now();
     for (const tower of ownTowers) {
       tower.offlineUntil = Math.max(tower.offlineUntil, now + ATAKAN_ULTIMATE_EXHAUSTION_MS);
     }
 
-    if (repairNexus) {
-      report.heal = 0;
-    }
-    if (droneIds.size === 0) {
+    if (droneIds.size === 0 && pendingDrones === 0) {
       this.finishUltimateReport(report);
       return;
     }
-    report.droneIds = droneIds;
     this.openUltimateReports.push(report);
   }
 
-  private spawnAtakanDrone(tower: TowerModel, repairNexus: boolean, damage: number) {
-    const target = repairNexus ? undefined : this.findNearestEnemy(tower.x, tower.y);
+  /**
+   * Sirasi gelen drone'u cikarir; cikan drone karnesine yaziliyor.
+   *
+   * Kule sirasini beklerken satildi ya da yikildiysa drone'u da yok: yikilan
+   * yapi haritadan kalkiyor (enkaz yok, 2026-12-08), satilan gibi.
+   *
+   * Drone AttackLord'un bedeninden cikip sahaya yayiliyor, hedefini yine
+   * kendi kulesinin yakinindan seciyor; beden cikis aninda dustuyse ya da
+   * yoksa kuleden. Beden ve sahip kuleden okunuyor: yeniden baglanan
+   * oyuncunun kulesi ve bedeni yeni oturuma geciyor (`transferPlayerSession`).
+   */
+  private launchAtakanDrone(launch: PendingAtakanDrone) {
+    const tower = this.towers.get(launch.towerId);
+    if (!tower) return;
+    const body = this.operatorBodies.get(tower.ownerId);
+    const origin = body && !body.dead ? { x: body.x, y: body.y } : undefined;
+    const droneId = this.spawnAtakanDrone(tower, launch.repairNexus, launch.damage, origin);
+    if (droneId) launch.report.droneIds?.add(droneId);
+  }
+
+  /**
+   * Siradaki ulti drone'larinin sayaci; `updateDrones` drone omruyle ayni oyun
+   * suresiyle (`deltaTime`) cagiriyor. Vakti gelenler atis ve kule sirasiyla
+   * cikiyor; hedef yoksa saldiri drone'u atistaki gibi atlaniyor.
+   */
+  private launchPendingAtakanDrones(deltaTime: number) {
+    const waiting: PendingAtakanDrone[] = [];
+    // Ulti basina tikte en fazla bir drone: takilan bir tikte (GC, agir dalga)
+    // sirasi gelmis birkac drone ayni noktadan birlikte cikip yine tek drone
+    // gibi gorunurdu. Kalan bir sonraki tike kayiyor.
+    const launchedThisTick = new Set<UltimateReport>();
+    for (const launch of this.pendingAtakanDrones) {
+      launch.delayMs -= deltaTime;
+      if (launch.delayMs > 0 || launchedThisTick.has(launch.report)) {
+        waiting.push(launch);
+        continue;
+      }
+      launchedThisTick.add(launch.report);
+      launch.report.pendingDrones = Math.max(0, (launch.report.pendingDrones ?? 0) - 1);
+      this.launchAtakanDrone(launch);
+    }
+    this.pendingAtakanDrones = waiting;
+  }
+
+  /** Mac bitti: sirasi gelmemis drone'lar cikmiyor; havadakiler eskisi gibi suruyor. */
+  private cancelPendingAtakanDrones() {
+    for (const launch of this.pendingAtakanDrones) {
+      launch.report.pendingDrones = Math.max(0, (launch.report.pendingDrones ?? 0) - 1);
+    }
+    this.pendingAtakanDrones = [];
+  }
+
+  private spawnAtakanDrone(tower: TowerModel, repairNexus: boolean, damage: number, origin?: { x: number; y: number }) {
+    const target = repairNexus ? undefined : this.findDroneEnemy(origin?.x ?? tower.x, origin?.y ?? tower.y);
     if (!repairNexus && !target) {
       return undefined;
     }
 
-    const nexus = this.activePaths[0]?.points.at(-1);
+    const nexus = repairNexus && this.isBaseMode() ? this.getHomePoint(tower.ownerId) : this.activePaths[0]?.points.at(-1);
     const bounds = this.getActiveWorldBounds();
     const targetX = repairNexus ? nexus?.x ?? bounds.left + bounds.width / 2 : target?.x ?? tower.x;
     const targetY = repairNexus ? nexus?.y ?? bounds.bottom - getMapGridSize(this.activeMap) / 2 : target?.y ?? tower.y;
     const speed = this.scaleWorldSpeed(repairNexus ? ATAKAN_DRONE_REPAIR_SPEED : ATAKAN_DRONE_ATTACK_SPEED);
-    const dx = targetX - tower.x;
-    const dy = targetY - tower.y;
+    const startX = origin?.x ?? tower.x;
+    const startY = origin?.y ?? tower.y;
+    const dx = targetX - startX;
+    const dy = targetY - startY;
     const length = Math.max(1, Math.hypot(dx, dy));
 
     const id = `d${this.nextDroneId++}`;
@@ -12637,8 +19755,8 @@ export class MatchRoom extends Room<MatchState> {
       ownerId: tower.ownerId,
       targetId: target?.id,
       mode: repairNexus ? "repair" : "attack",
-      x: tower.x,
-      y: tower.y,
+      x: startX,
+      y: startY,
       vx: (dx / length) * speed,
       vy: (dy / length) * speed,
       damage,
@@ -12682,9 +19800,18 @@ export class MatchRoom extends Room<MatchState> {
     client.send("ultimate:upgraded", { level: player.ultimatePower, cost });
   }
 
-  private findNearestEnemy(x: number, y: number) {
+  private findDroneEnemy(x: number, y: number, current?: DroneModel) {
+    const assigned = new Map<string, number>();
+    for (const drone of this.drones.values()) {
+      if (drone === current || drone.mode !== "attack" || drone.ttlMs <= 0 || !drone.targetId) continue;
+      assigned.set(drone.targetId, (assigned.get(drone.targetId) ?? 0) + 1);
+    }
+    // Once en az dronun gittigi hedef; esitlikte mevcut hedefi koru, sonra mesafe.
     return Array.from(this.enemies.values())
-      .sort((a, b) => distanceSq(x, y, a.x, a.y) - distanceSq(x, y, b.x, b.y))[0];
+      .filter((enemy) => enemy.hp > 0 && !enemy.untargetable)
+      .sort((a, b) => (assigned.get(a.id) ?? 0) - (assigned.get(b.id) ?? 0)
+        || Number(b.id === current?.targetId) - Number(a.id === current?.targetId)
+        || distanceSq(x, y, a.x, a.y) - distanceSq(x, y, b.x, b.y))[0];
   }
 
   /**
@@ -12696,16 +19823,99 @@ export class MatchRoom extends Room<MatchState> {
    * zeynep-7 orada eleniyor, burada ayrica ad yazmaya gerek yok.
    */
   private refreshZeynepFormations() {
-    const groups = resolveZeynepFormations(this.towers.values(), getMapGridSize(this.activeMap));
-    for (const group of groups) {
+    // Gruplar ve metinleri yerlesim hafizasindan: imza her cagrida birebir
+    // karsilastiriliyor (tik basina iki cagri), seviye ve tanim da imzada.
+    // Metin grubun kendisine bagli, uyeye degil; grup basina bir kez. Yazma
+    // her cagrida eskisi gibi, ayni sirayla.
+    const memo = this.getLayoutMemo();
+    const tickCache = this.tickLayoutCache;
+    if (tickCache) tickCache.layoutMemo ??= memo;
+    const formations = memo.formations ??= resolveZeynepFormations(this.towers.values(), getMapGridSize(this.activeMap)).map((group) => ({
+      members: group.members,
+      size: group.size,
+      level: group.level,
+      reason: group.valid
+        ? `Dizilim ${group.size}: en düşük seviye ${group.level} (${group.members.filter((entry) => entry.level === group.level).map((entry) => entry.definition.name).join(", ")})`
+        : `Dizilim yok: ${group.members.length} bağlı kule; geçerli ikili veya üçlü yerleşim gerekiyor`
+    }));
+    for (const group of formations) {
       for (const member of group.members) {
         member.zeynepFormationSize = group.size;
         member.zeynepFormationLevel = group.level;
-        member.formationReason = group.valid
-          ? `Dizilim ${group.size}: en düşük seviye ${group.level} (${group.members.filter((entry) => entry.level === group.level).map((entry) => entry.definition.name).join(", ")})`
-          : `Dizilim yok: ${group.members.length} bağlı kule; geçerli ikili veya üçlü yerleşim gerekiyor`;
+        member.formationReason = group.reason;
       }
     }
+  }
+
+  /**
+   * Gecerli yerlesim hafizasi: imza tutmuyorsa yenisi kuruluyor (sonuclar
+   * bos). Her cagri imzayi bastan karsilastiriyor.
+   */
+  private getLayoutMemo(): LayoutMemo {
+    const memo = this.layoutMemo;
+    if (memo && this.layoutMemoMatches(memo)) return memo;
+    const map = this.activeMap;
+    const fresh: LayoutMemo = {
+      towers: [],
+      ids: [],
+      xs: [],
+      ys: [],
+      definitions: [],
+      characterIds: [],
+      levels: [],
+      mapScale: map.scale,
+      mapCols: map.cols,
+      mapRows: map.rows,
+      isolated: new Map(),
+      synthesisGroups: new Map()
+    };
+    for (const tower of this.towers.values()) {
+      fresh.towers.push(tower);
+      fresh.ids.push(tower.id);
+      fresh.xs.push(tower.x);
+      fresh.ys.push(tower.y);
+      fresh.definitions.push(tower.definition);
+      fresh.characterIds.push(tower.characterId);
+      fresh.levels.push(tower.level);
+    }
+    this.layoutMemo = fresh;
+    return fresh;
+  }
+
+  private layoutMemoMatches(memo: LayoutMemo) {
+    const map = this.activeMap;
+    if (memo.mapScale !== map.scale || memo.mapCols !== map.cols || memo.mapRows !== map.rows) return false;
+    if (memo.towers.length !== this.towers.size) return false;
+    let index = 0;
+    for (const tower of this.towers.values()) {
+      if (memo.towers[index] !== tower
+        || memo.ids[index] !== tower.id
+        || memo.xs[index] !== tower.x
+        || memo.ys[index] !== tower.y
+        || memo.definitions[index] !== tower.definition
+        || memo.characterIds[index] !== tower.characterId
+        || memo.levels[index] !== tower.level) {
+        return false;
+      }
+      index += 1;
+    }
+    return true;
+  }
+
+  /**
+   * Tik ici onbellegin kacirdigi soru icin hafiza. Imza bu onbellek icin bir
+   * kez, ilk soruda karsilastiriliyor: tik ici onbellek zaten yerlesimin
+   * kendi omru boyunca (tik basindan ya da `markNavigationDirty`den bir
+   * sonrakine) degismedigine dayaniyor; kule yalnizca `markNavigationDirty`
+   * ile eklenip kaldiriliyor, konum, kimlik, tanim ve karakter hic
+   * yazilmiyor, seviye yalnizca mesajla (tik disinda) degisiyor. Tik disinda
+   * ve sahada olmayan kule modelinde (onizleme kopyasi) hafiza yok, eskisi
+   * gibi hesaplaniyor: o modelin kendi konumu imzada degil.
+   */
+  private getTickLayoutMemo(tower: TowerModel) {
+    const cache = this.tickLayoutCache;
+    if (!cache || this.towers.get(tower.id) !== tower) return undefined;
+    return cache.layoutMemo ??= this.getLayoutMemo();
   }
 
   private canPlaceTower(x: number, y: number, definitionId = "", orientation: TowerOrientation = "horizontal", ignoreTowerId = "") {
@@ -12716,6 +19926,14 @@ export class MatchRoom extends Room<MatchState> {
 
     const footprint = this.getTowerFootprintCells(x, y, definitionId, orientation);
     if (footprint.length === 0) {
+      return false;
+    }
+    // Kurulum yasak bolge: ayak izinin tek karesi bile bolgedeyse ret.
+    if (isFootprintInBuildZone(this.getBuildZoneLookup(), footprint)) {
+      return false;
+    }
+    // Ussun ustune yapi kurulmuyor; dusen ussun kalintisi da yer kapliyor.
+    if (this.bases.size > 0 && footprint.some((cell) => this.isCellInAnyBase(cell.col, cell.row))) {
       return false;
     }
     const otherTowers = Array.from(this.towers.values()).filter((tower) => tower.id !== ignoreTowerId);
@@ -12808,6 +20026,25 @@ export class MatchRoom extends Room<MatchState> {
     if (!edgeValidation.valid || !segments.every((segment) => this.isValidAbartiEdgeSegment(segment, definitionId))) {
       return false;
     }
+    // Abarti bir kulenin yanina (ya da insa alaninin kenarina) dayanir; duvar
+    // dusmanin zemininde serbest. Kural paylasilan pakette, istemci onizlemesi de
+    // ayni fonksiyonu soruyor.
+    if (definitionId !== WALL_TOWER_ID && !isAbartiEdgeAnchored(
+      segments,
+      { cols: this.activeMap.cols, rows: this.activeMap.rows },
+      (col, row) => this.isTowerTile(col, row),
+      (col, row) => {
+        const standing = this.getTowerCellIndex().get(`${col}:${row}`);
+        return Boolean(standing && standing.hp > 0 && standing.id !== ignoreTowerId);
+      }
+    )) {
+      return false;
+    }
+    // Kurulum yasak bolge: bolge karesine degen kenara duvar da Abarti da yok.
+    const zones = this.getBuildZoneLookup();
+    if (segments.some((segment) => isEdgeTouchingBuildZone(zones, segment))) {
+      return false;
+    }
     return true;
   }
 
@@ -12848,25 +20085,16 @@ export class MatchRoom extends Room<MatchState> {
 
 
   /**
-   * Kenar segmenti gecerli mi.
+   * Kenar segmenti tahtanin icinde mi.
    *
-   * Abarti dost atislarini degistirdigi icin insa alaninin kenarina oturmak
-   * zorunda: en az bir yani `tower` karesi olmali. Duvarin isi ise dusmani
-   * yonlendirmek, yani onun dogal yeri dusmanin yurudugu zemin. Ayni sarti ona
-   * uygulamak, hic `tower` karesi olmayan arena haritasinda duvari tumden
-   * kurulamaz yapiyordu -- oyuncunun gordugu "her yer kirmizi" buydu.
+   * Abarti'nin dayanak sarti burada degil, butun yapi icin bir kez
+   * (`isAbartiEdgeAnchored`): segment basina `tower` karesi istemek acik
+   * arenada Abarti'yi tumden kurulamaz yapiyordu (494 kenarin 0'i), tipki
+   * duvarin bir donem "her yer kirmizi" olmasi gibi. Duvarin dayanak sarti yok:
+   * isi dusmani yonlendirmek, dogal yeri dusmanin yurudugu zemin.
    */
-  private isValidAbartiEdgeSegment(segment: { orientation: TowerOrientation; col: number; row: number }, definitionId = "zeynep-8") {
-    if (!isEdgeSegmentInsideBoard(segment, { cols: this.activeMap.cols, rows: this.activeMap.rows })) {
-      return false;
-    }
-    if (definitionId === WALL_TOWER_ID) {
-      return true;
-    }
-
-    return segment.orientation === "vertical"
-      ? this.isTowerTile(segment.col - 1, segment.row) || this.isTowerTile(segment.col, segment.row)
-      : this.isTowerTile(segment.col, segment.row - 1) || this.isTowerTile(segment.col, segment.row);
+  private isValidAbartiEdgeSegment(segment: { orientation: TowerOrientation; col: number; row: number }, _definitionId = "zeynep-8") {
+    return isEdgeSegmentInsideBoard(segment, { cols: this.activeMap.cols, rows: this.activeMap.rows });
   }
 
   private isTowerTile(col: number, row: number) {
@@ -12874,7 +20102,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private findTowerTarget(tower: TowerModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     if (tower.definition.id === "zeynep-3") {
       const composition = this.getZeynepSynthesisComposition(tower);
       if (!composition.mode) {
@@ -12887,7 +20115,8 @@ export class MatchRoom extends Room<MatchState> {
       const targetIsValid = Boolean(
         lockedTarget &&
         this.canTowerTargetEnemy(tower, lockedTarget) &&
-        distanceSq(tower.x, tower.y, lockedTarget.x, lockedTarget.y) <= this.getTowerRange(tower) ** 2
+        distanceSq(tower.x, tower.y, lockedTarget.x, lockedTarget.y) <= this.getTowerRange(tower) ** 2 &&
+        !this.isEnemyBehindAegis(tower, lockedTarget)
       );
       if (shouldRetainAimTargetLock({
         now,
@@ -12907,15 +20136,15 @@ export class MatchRoom extends Room<MatchState> {
     const isGuidedHit = this.projectileGuidanceUntil > now && (tower.definition.hitType === "projectile" || tower.definition.hitType === "impact");
     if (isGuidedHit) {
       const guidedTarget = Array.from(this.enemies.values())
-        .filter((enemy) => this.canTowerTargetEnemy(tower, enemy) && this.isEnemyInProjectileGuidance(enemy, now))
-        .sort((a, b) => b.pathDistance - a.pathDistance)[0];
+        .filter((enemy) => this.canTowerTargetEnemy(tower, enemy) && this.isEnemyInProjectileGuidance(enemy, now) && !this.isEnemyBehindAegis(tower, enemy))
+        .sort((a, b) => this.getEnemyProgress(b) - this.getEnemyProgress(a))[0];
       if (guidedTarget) {
         return guidedTarget;
       }
     }
 
     const melisFocusTarget = this.getMelisFocusSkillTarget(tower, now);
-    if (melisFocusTarget) {
+    if (melisFocusTarget && !this.isEnemyBehindAegis(tower, melisFocusTarget)) {
       return melisFocusTarget;
     }
 
@@ -12932,11 +20161,20 @@ export class MatchRoom extends Room<MatchState> {
       }
     }
 
-    const range = isGuidedHit ? Number.POSITIVE_INFINITY : this.getTowerRange(tower);
+    // Sahada dusman yokken menzil hicbir yere varmiyor: aday listesi bos
+    // (sorgu `this.enemies`e bakiyor) ve secim menzili yalnizca aday basina
+    // okuyor. Menzil hesabi yalnizca okuyor ve tik ici onbellek dolduruyor;
+    // atlandiginda o onbelleklerin hepsi ya zaten dolu ya da zamana bagli
+    // degil (`canSkipIdleTowerRange`). Uzun hazirlik fazlarinda kule basina
+    // tikte bir menzil hesabi demekti.
+    const idleBoard = !isGuidedHit && this.enemies.size === 0 && this.canSkipIdleTowerRange(tower);
+    const range = isGuidedHit ? Number.POSITIVE_INFINITY : idleBoard ? 0 : this.getTowerRange(tower);
     this.perfCounters.targetSearches += 1;
-    const candidates = Number.isFinite(range)
-      ? this.getEnemiesNear(tower.x, tower.y, range)
-      : Array.from(this.enemies.values());
+    const candidates = idleBoard
+      ? []
+      : Number.isFinite(range)
+        ? this.getEnemiesNear(tower.x, tower.y, range)
+        : Array.from(this.enemies.values());
     this.perfCounters.targetChecks += candidates.length;
     const preferredTargetIds = tower.definition.id === "archer-1" && tower.melisEvolutionLevel >= 1
       ? this.getMelisUnderworldLinkedEnemyIds(tower.ownerId)
@@ -12962,13 +20200,63 @@ export class MatchRoom extends Room<MatchState> {
     return selected;
   }
 
+  /**
+   * Bos sahada `findTowerTarget` menzili atlayabilir mi.
+   *
+   * Menzil hesabi (`getTowerRange`) kuleyi yazmiyor ve zar cekmiyor; tek izi
+   * doldurdugu tik ici onbellekler. Bunlarin bir kismi ilk okundugu anin
+   * durumunu tasiyor ve tikin geri kalaninda (anlik goruntu dahil) o hal
+   * okunuyor; hesabi atlamak ilk okumayi sonraya kaydirip baska bir hal
+   * yazdirabilirdi. Atlama yalnizca boyle bir ilk okumanin olmayacagi
+   * durumda:
+   *
+   * - aura kaynaklari (enerji, tazeleme, devre hali) bu tik zaten okundu;
+   *   kulenin aura carpani o kaynaklardan hesaplaniyor, ne zaman okunsa ayni;
+   * - arsiv etkisi bu kule icin zaten okundu (soguma adimi her kulede okur)
+   *   ya da sahada arsiv yok (etki o zaman zamandan bagimsiz);
+   * - Siper Gozcusu'nun duvar sayimi (duvarlarin cani) ya hic okunmayacak ya
+   *   da bu tik zaten okundu;
+   * - cevrim yok (cevrimli liste kosullu paylari kendisi okuyor).
+   *
+   * Geri kalan girdiler (yalnizlik, sentez grubu, kart ve esya cozumu,
+   * modifier listesi) yerlesime ya da sahiplige bagli, tik icinde
+   * okunma anindan bagimsiz. Saray Arsivi'nin menzili hic onbellege dokunmuyor.
+   */
+  private canSkipIdleTowerRange(tower: TowerModel) {
+    const cache = this.tickLayoutCache;
+    if (!cache?.auraSources) return false;
+    // Arsiv yoksa etkisi zamandan bagimsiz (`getZeynepPalaceEffectsFor`).
+    if (!cache.palaceEffects?.has(tower) && this.getZeynepPalaces().length > 0) return false;
+    if (this.getTowerGrantState(tower).conversions.length > 0) return false;
+    // Cevrim yokken menzilin okudugu liste bu; duvar payi orada `> 0` ise sayiliyor.
+    if (getModifierAdd(this.getTowerStaticRunModifiers(tower), "wallRange") > 0 && !cache.walls?.has(tower)) return false;
+    return true;
+  }
+
   private selectEnemyTarget(
     tower: TowerModel,
     enemies: EnemyModel[],
     mode: TowerTargetingMode,
-    options: { range: number; now: number; lockedTargetId?: string; retainLockOutsideRange?: boolean; preferredTargetIds?: string[]; random?: () => number; strength?: (enemy: EnemyModel) => number; useTypePriority?: boolean }
+    options: {
+      range: number;
+      now: number;
+      lockedTargetId?: string;
+      retainLockOutsideRange?: boolean;
+      preferredTargetIds?: string[];
+      random?: () => number;
+      strength?: (enemy: EnemyModel) => number;
+      useTypePriority?: boolean;
+      /**
+       * Menzilin merkezi kulenin kendisi degilse (Sunucu aktarimi: ortagin
+       * govde merkezi ve ortagin en kisa menzili). Uzaklik, menzil ve siper
+       * oradan; hedefleme kipi ve hava kurali kulenin.
+       */
+      origin?: { x: number; y: number; minimumRange: number };
+    }
   ) {
     const byId = new Map(enemies.map((enemy) => [enemy.id, enemy]));
+    const originX = options.origin?.x ?? tower.x;
+    const originY = options.origin?.y ?? tower.y;
     const selected = selectTowerTarget({
       mode,
       canHitAir: this.canTowerHitAir(tower),
@@ -12976,25 +20264,28 @@ export class MatchRoom extends Room<MatchState> {
       lockedTargetId: options.lockedTargetId,
       retainLockOutsideRange: options.retainLockOutsideRange,
       preferredTargetIds: options.preferredTargetIds,
-      random: options.random
+      random: options.random ?? this.runtime.random
     }, enemies.map((enemy) => ({
       id: enemy.id,
-      progress: enemy.pathDistance,
+      progress: this.getEnemyProgress(enemy),
       health: enemy.hp + enemy.shield,
       strength: options.strength?.(enemy) ?? enemy.maxHp + enemy.maxShield,
-      distance: Math.hypot(enemy.x - tower.x, enemy.y - tower.y),
+      distance: Math.hypot(enemy.x - originX, enemy.y - originY),
       markScore: this.getTrackingStackCount(enemy, options.now),
       priorityScore: options.useTypePriority === false ? 0 : enemy.type === "brute" ? 1 : 0,
-      inRange: distanceSq(tower.x, tower.y, enemy.x, enemy.y) <= options.range * options.range
-        && distanceSq(tower.x, tower.y, enemy.x, enemy.y) >= this.getTowerMinimumRange(tower) ** 2,
-      eligible: this.canTowerTargetEnemy(tower, enemy),
+      inRange: distanceSq(originX, originY, enemy.x, enemy.y) <= options.range * options.range
+        && distanceSq(originX, originY, enemy.x, enemy.y) >= (options.origin ? options.origin.minimumRange : this.getTowerMinimumRange(tower)) ** 2,
+      // Siper dalgasi: atis hatti siperi kesen dusman secilemiyor.
+      eligible: this.canTowerTargetEnemy(tower, enemy) && !this.isEnemyBehindAegis(tower, enemy, originX, originY),
       movementKind: enemy.movementKind
     })));
     return selected ? byId.get(selected.id) : undefined;
   }
 
   private canTowerTargetEnemy(tower: TowerModel, enemy: EnemyModel) {
-    const now = Date.now();
+    // Yer altindaki kazici ve fazdaki 4. boyut: hic bir kule secemiyor.
+    if (enemy.untargetable) return false;
+    const now = this.runtime.now();
     if (enemy.dominatedUntil > now || enemy.melisUndeadUntil > now || enemy.melisWhisperTurnedUntil > now) {
       return false;
     }
@@ -13036,10 +20327,125 @@ export class MatchRoom extends Room<MatchState> {
     return false;
   }
 
+  /**
+   * Yeni govde nesnesi bu haritanin olceginde (dogumda); sorgu payini da
+   * yukseltiyor. Yon dondurulmemis doku (+y) ve henuz olculmedi (son konum
+   * `NaN`): dusmani ilk tasiyan snapshot yalnizca konumunu yaziyor, istemcinin
+   * izi onu ilk gordugu snapshot'ta oldugu gibi (yayinlar arasinda doganda
+   * da: dogum yeri telde hic yok).
+   */
+  private createEnemyBodyFor(view: EnemyBodyView, x: number, y: number) {
+    const body = createEnemyBody(view, getMapGridSize(this.activeMap), x, y);
+    body.fromX = Number.NaN;
+    body.fromY = Number.NaN;
+    if (body.reach > this.enemyBodyReachMax) this.enemyBodyReachMax = body.reach;
+    return body;
+  }
+
+  /**
+   * Dusmanin govdesi kendi alanlarindan: ruh cekici buyudugunde ayni nesneye
+   * yeniden olculuyor (nesne degismiyor, yonu korunuyor); elle kurulan (test)
+   * dusmanda ilk izgarada kuruluyor.
+   */
+  private assignEnemyBody(enemy: EnemyModel) {
+    const view: EnemyBodyView = { race: enemy.race, type: enemy.type, special: enemy.special?.kind, champion: Boolean(enemy.champion), movementKind: enemy.movementKind, ds: enemy.raceTrait?.stacks };
+    const body = enemy.body;
+    if (body === undefined) {
+      const created = this.createEnemyBodyFor(view, enemy.x, enemy.y);
+      enemy.body = created;
+      return created;
+    }
+    const reach = writeEnemyBodyShape(body, view, getMapGridSize(this.activeMap));
+    if (reach > this.enemyBodyReachMax) this.enemyBodyReachMax = reach;
+    return body;
+  }
+
+  /**
+   * Kaydin konumu govdeye: tik icinde yer degistiren dusman (yurume, itme,
+   * sicrama, geri cekilme) ayni tikin sonraki vurus hesaplarinda yeni yerinde.
+   * Yon burada degismiyor (snapshot yayininda, `noteSnapshotHeadings`).
+   */
+  private syncEnemyBody(enemy: EnemyModel) {
+    const body = enemy.body ?? this.assignEnemyBody(enemy);
+    body.x = enemy.x;
+    body.y = enemy.y;
+    return body;
+  }
+
+  /**
+   * Tikin dusman izgarasi ve govdelerin konumu, tek dongude. Yon burada
+   * degismiyor: snapshot yayininda (`noteSnapshotHeadings`), iki yayin
+   * arasinda sabit. Kaydin konumu bir kez okunuyor (kayit cok bicimli: her
+   * okuma pahali); govde nesnesine yazma tek bicimli, tahsis yok. Saha bossa
+   * sorgu payi sifirdan (bkz. `enemyBodyReachMax`).
+   */
+  private rebuildEnemyGrid() {
+    if (this.enemies.size === 0) this.enemyBodyReachMax = 0;
+    const grid = this.enemySpatialGrid;
+    grid.clear();
+    for (const enemy of this.enemies.values()) {
+      const body = enemy.body ?? this.assignEnemyBody(enemy);
+      const x = enemy.x;
+      const y = enemy.y;
+      body.x = x;
+      body.y = y;
+      grid.insertAt(enemy, x, y);
+    }
+  }
+
+  /**
+   * Govdelerin yonu, giden snapshot'in tel konumlariyla: istemcinin izinin
+   * (`EnemyHeadingTracker`) bire bir ayni guncellemesi. Konum telde oldugu
+   * gibi 0,1'e yuvarli (`roundNetworkNumber`), esik ardisik iki yayinin
+   * `serverTime` farkindan (`getSnapshotHeadingMinStep`); bos tahtanin
+   * tekrarlanan karesi yayinlanmadigi icin onda yon de olculmuyor, fark bir
+   * sonraki giden kareye kadar buyuyor (istemcide de oyle). Yon bir
+   * yayindan otekine butun hareketten (yurume, itme, geri yurume, sicrama):
+   * istemci dokuyu ayni konum degisimiyle ceviriyor. Telde ilk kez gorulen
+   * dusman (`createEnemyBodyFor`: son konum `NaN`) yalnizca konumunu
+   * yaziyor. Yayin basina dusman basina iki yuvarlama ve yuruyende bir
+   * karekok; eskiden her tik gercek konumla ayni is.
+   */
+  private noteSnapshotHeadings(serverTime: number) {
+    const minStep = getSnapshotHeadingMinStep(serverTime, this.lastHeadingSnapshotTime);
+    this.lastHeadingSnapshotTime = serverTime;
+    for (const enemy of this.enemies.values()) {
+      const body = enemy.body ?? this.assignEnemyBody(enemy);
+      updateBodyHeading(body, roundNetworkNumber(enemy.x), roundNetworkNumber(enemy.y), minStep);
+    }
+  }
+
+  /**
+   * Alan hasarinin hedefleri: gorunen govdesi halkaya degen dusmanlar
+   * (sahibin karari, 2026-10; merkezi halkanin disinda kalsa da). Sorgu
+   * merkezden yaricap + sahadaki en uzak govde payi; hedeflenebilirlik ve
+   * govde sinamasi sorgunun kendi dizisinde tek geciste (ikinci dizi yok).
+   *
+   * Olay basina bedel: izgara sorgusu, aday basina bir harita okumasi ve bir
+   * govde sinamasi (cokgenin kenari kadar), sonra cagiranin her kurbana
+   * `damageEnemy`si (hasar, durum, kulenin hasar penceresi:
+   * `pruneTowerDamageWindow` amorti sabit). Govdesi degen kural merkezi
+   * icerdekinden fazla kurban buluyor (olculdu: ~%38); bedel kurban sayisiyla
+   * dogrusal, kurban basina geometri eskisinden ucuz.
+   */
+  private getEnemiesTouchingRing(x: number, y: number, radius: number) {
+    const candidates = this.enemySpatialGrid.queryCircle(x, y, radius + this.enemyBodyReachMax);
+    let count = 0;
+    for (let index = 0; index < candidates.length; index += 1) {
+      const enemy = candidates[index];
+      // Hedeflenemeyen (yer alti, faz) ve izgarada kalmis olu kayit aday degil.
+      if (this.enemies.get(enemy.id) !== enemy || enemy.untargetable) continue;
+      if (isPointInBody(enemy.body, x, y, radius)) candidates[count++] = enemy;
+    }
+    candidates.length = count;
+    return candidates;
+  }
+
   private getEnemiesNear(x: number, y: number, radius: number) {
     return this.enemySpatialGrid
       .queryCircle(x, y, radius)
-      .filter((enemy) => this.enemies.get(enemy.id) === enemy);
+      // Hedeflenemeyen (yer alti, faz) alan vuruslarinin adayi da degil.
+      .filter((enemy) => this.enemies.get(enemy.id) === enemy && !enemy.untargetable);
   }
 
   private getMelisFocusSkillTarget(tower: TowerModel, now: number) {
@@ -13048,6 +20454,8 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     const target = this.enemies.get(tower.melisFocusTargetId);
+    // Faz ya da yer alti gecici: odak dusmuyor, o arada kule baskasina bakiyor.
+    if (target?.untargetable) return undefined;
     if (!target || !this.canTowerTargetEnemy(tower, target)) {
       tower.melisFocusTargetId = "";
       return undefined;
@@ -13093,11 +20501,11 @@ export class MatchRoom extends Room<MatchState> {
    * oysa her vurusa +%20 ekliyordu. Dusmana bagli olanlar (hava, kalkan, tur,
    * yavaslatilmis hedef) kosullu oldugu icin `damageEnemy` icinde kaliyor.
    */
-  private getTowerHitDamageAdd(tower: TowerModel, now = Date.now()) {
+  private getTowerHitDamageAdd(tower: TowerModel, now = this.runtime.now()) {
     let add = 0;
     if ((tower.ammoPayloadShots ?? 0) > 0 && (tower.ammoPayloadUntil ?? 0) > now) add += 0.25;
     add += this.getWorkerBoostDamageAdd(tower, now);
-    if (this.towerHasUnlock(tower, "bloodBank")) add += 0.2;
+    if (this.towerHasUnlock(tower, "bloodBank") && !this.isBloodBankIdle(tower)) add += 0.2;
     // Rolanti odulu: kolu asagida tutmak da bir karar olsun. Kolun ust
     // yarisi zaten atis hizi veriyor; alt yarinin tek karsiligi dusuk isi
     // ve enerjiydi, yani secim degil fedakarlikti.
@@ -13124,6 +20532,14 @@ export class MatchRoom extends Room<MatchState> {
     if (this.towerHasUnlock(tower, "logistics:selfSufficient") && !tower.ammoLogisticsEnabled) {
       add += SELF_SUFFICIENT_DAMAGE;
     }
+    // Rejeneratif Fren: frenin kestigi atis hizinin bir payi hasara donuyor.
+    // Fren yoksa (soguk namlu, Termal Kutle, Asiri Hiz) ek yok.
+    const modifiers = this.getTowerRunModifiers(tower);
+    const brakeDamage = getModifierAdd(modifiers, "brakeDamage");
+    if (brakeDamage > 0) add += getBrakeDamageAdd(this.getTowerHeatFireRateMultiplier(tower), brakeDamage);
+    // Isi Donusturucu: son atisin urettigi isinin her derecesi.
+    const heatToDamage = getModifierAdd(modifiers, "heatToDamage");
+    if (heatToDamage > 0) add += heatToDamage * Math.max(0, tower.lastShotHeat ?? 0);
     return add;
   }
 
@@ -13141,14 +20557,24 @@ export class MatchRoom extends Room<MatchState> {
       return false;
     }
 
-    if (this.isEnemyDominatedAgainst(enemy, sourceDefinitionId, Date.now())) {
+    // Yer altindaki kazici ve fazdaki 4. boyut hic hasar almiyor: alan
+    // vuruslari, durum tikleri ve infaz dahil.
+    if (enemy.untargetable) {
+      return false;
+    }
+
+    if (this.isEnemyDominatedAgainst(enemy, sourceDefinitionId, this.runtime.now())) {
       return false;
     }
 
     this.perfCounters.damageEvents += 1;
     this.landedHitCount += 1;
-    const now = Date.now();
-    if (sourceTowerId && hitType) this.applyWorkerHitBoosts(sourceTowerId, enemy, now);
+    const now = this.runtime.now();
+    // Efsanevi etkinin kendi hasari (`legendary:*` kaynagi): temas saymiyor,
+    // kritik atmiyor, sicramiyor, durum ve isci vurus etkisi tasimiyor.
+    // Bayrak degil kaynak: oldurdugu dusmanin olum etkilerine sizmiyor.
+    const legendarySecondary = sourceDefinitionId.startsWith(LEGENDARY_SOURCE_PREFIX);
+    if (sourceTowerId && hitType && !legendarySecondary) this.applyWorkerHitBoosts(sourceTowerId, enemy, now);
     if (this.isEnemyInProjectileGuidance(enemy, now)) {
       this.setEnemyMark(enemy, "guidance", PROJECTILE_GUIDANCE_DAMAGE_MULTIPLIER - 1, now + 100);
     }
@@ -13182,16 +20608,13 @@ export class MatchRoom extends Room<MatchState> {
     if (enemy.type === "runner") shopDamageAdd += getModifierAdd(damageModifiers, "damageVsRunner");
     if (enemy.type === "shooter") shopDamageAdd += getModifierAdd(damageModifiers, "damageVsShooter");
     if (enemy.type === "siege") shopDamageAdd += getModifierAdd(damageModifiers, "damageVsSiege");
+    // Hafif Taret Kabugu ve Atalet Dengeleyici: kosucu ve ucan hedef.
+    if (isFastEnemy(enemy)) shopDamageAdd += getModifierAdd(damageModifiers, "damageVsFast");
+    // Kriyojen Hat: o kulenin yavaslattigi dusman herkesten fazla hasar
+    // aliyor; durum tikleri dahil (yanma ve kanama da vurus sayiliyor).
+    if ((enemy.slowVulnerableUntil ?? 0) > now) shopDamageAdd += enemy.slowVulnerableAdd ?? 0;
     if (this.towerHasUnlock(damageSourceTower, "status:chill") && getTowerStatusOutcomes(enemy.statusEffects, now).speedMultiplier < 1) shopDamageAdd += 0.2;
     if (damageSourceTower) shopDamageAdd += this.getTowerHitDamageAdd(damageSourceTower, now);
-    // Sunucu bilgisi: bagli kulenin bu ture karsi oransal artisi. Suru ve
-    // Kusatma'da hasarin kendisi, Atici'da yalnizca kalkana giden hasar.
-    const knowledgeEffect = SERVER_KNOWLEDGE_EFFECTS[enemy.type];
-    const knowledgeBonus = damageSourceTower && (knowledgeEffect === "damage" || knowledgeEffect === "shieldDamage")
-      ? this.getTowerServerKnowledgeBonus(damageSourceTower, enemy.type)
-      : 0;
-    const knowledgeDamage = knowledgeEffect === "damage" ? 1 + knowledgeBonus : 1;
-    const shieldDamageMultiplier = knowledgeEffect === "shieldDamage" ? 1 + knowledgeBonus : 1;
     const critical = damageSourceTower ? this.getTowerEngine(damageSourceTower)?.critical : undefined;
     // Soguk Celik: kule sogukken nisan alma sansi artar. Kizgin Namlu ile
     // kasten ters yonde calisir; ikisini birden almak kendi kendini bozar.
@@ -13204,7 +20627,9 @@ export class MatchRoom extends Room<MatchState> {
     const conditionalCritChance = conditionalCritical && isStatusEffectActive(enemy.statusEffects[conditionalCritical.type], now)
       ? conditionalCritical.chance
       : 0;
-    const canCrit = Boolean(damageSourceTower && !sourceDefinitionId.startsWith("status:"));
+    // Sicrama ve patlama vuruslari (Ek Bicak Yuvasi, Infilak Basligi) kritik
+    // gelmiyor: kritik zaten ana vurusta atildi.
+    const canCrit = Boolean(damageSourceTower && !sourceDefinitionId.startsWith("status:")) && !this.hitSplashActive && !legendarySecondary;
     // Kirilgan Buz: donmus hedefe nisan almak kolay.
     //
     // Yalnizca gercekten donmus olana bakiyor -- sersemleme, korku ve
@@ -13234,8 +20659,29 @@ export class MatchRoom extends Room<MatchState> {
       ? Math.max(0, (critical?.damageMultiplier ?? TOWER_BASE_CRITICAL_DAMAGE_MULTIPLIER) - 1 + getModifierAdd(damageModifiers, "critDamage"))
       : 0;
     const critAdd = critChance > 0 && this.towerCriticalRandom() < critChance ? critDamageAdd : 0;
+    // Kritik Tahliye: kritik vurus, onu getiren atisin isisini geri atiyor.
+    // Atis basina bir kez: alan mermisi bes dusmana kritik vursa da tek atis.
+    if (critAdd > 0 && damageSourceTower && !damageSourceTower.lastShotVented) {
+      const vent = getModifierAdd(damageModifiers, "critVent");
+      if (vent > 0) this.ventTowerShotHeat(damageSourceTower, vent);
+    }
+    // Dogrudan vurus: kulenin kendi vurusu ve vurusunun alani. Sicrama, durum
+    // tiki, yapay oldurme ve efsanevi etkilerin kendi hasari degil. Rolanti
+    // Sogutmasi ve efsanevi temas saati yalnizca bunu sayiyor.
+    const directHit = Boolean(damageSourceTower) && damage > 0 && !this.hitSplashActive && !legendarySecondary
+      && !sourceDefinitionId.startsWith("status:") && !isSyntheticKillSource(sourceDefinitionId);
+    if (directHit) {
+      // Pusu Nobeti: pusudan (bir suredir vurmamis) sonraki ilk vurus pencereyi
+      // aciyor; ayni atisin alanindaki obur vuruslar pencereyi uzatmiyor.
+      if (getModifierAdd(damageModifiers, "ambushRange") > 0
+        && now - (damageSourceTower!.lastHitAt ?? Number.NEGATIVE_INFINITY) >= scaleGameDuration(AMBUSH_RANGE_IDLE_MS)) {
+        damageSourceTower!.ambushRangeUntil = now + scaleGameDuration(AMBUSH_RANGE_HOLD_MS);
+      }
+      damageSourceTower!.lastHitAt = now;
+    }
+    const legendaryHit = directHit && Boolean(this.getTowerGrantState(damageSourceTower!).legendaryChances);
     const result = calculateDamageTaken(
-      { amount: damage * markMultiplier * knowledgeDamage * Math.max(0, 1 + shopDamageAdd + critAdd), damageType, hitType },
+      { amount: damage * markMultiplier * Math.max(0, 1 + shopDamageAdd + critAdd), damageType, hitType },
       {
         armor: enemy.armor,
         shield: enemy.shield,
@@ -13244,8 +20690,7 @@ export class MatchRoom extends Room<MatchState> {
       },
       {
         resistancePierce: getModifierAdd(damageModifiers, "resistancePierce"),
-        weaknessBonus: getModifierAdd(damageModifiers, "weaknessBonus"),
-        shieldDamageMultiplier
+        weaknessBonus: getModifierAdd(damageModifiers, "weaknessBonus")
       }
     );
     // Same hit, resistance, shield and critical roll, with only the tracking mark removed.
@@ -13254,9 +20699,9 @@ export class MatchRoom extends Room<MatchState> {
       ? this.towers.get(enemy.trackingSourceTowerId) : undefined;
     if (assistTower && !this.setupPhase) {
       const withoutMark = calculateDamageTaken(
-        { amount: damage * knowledgeDamage * Math.max(0, 1 + shopDamageAdd + critAdd), damageType, hitType },
+        { amount: damage * Math.max(0, 1 + shopDamageAdd + critAdd), damageType, hitType },
         { armor: enemy.armor, shield: enemy.shield, damageResistances: enemy.damageResistances, hitTypeResistances: enemy.hitTypeResistances },
-        { resistancePierce: getModifierAdd(damageModifiers, "resistancePierce"), weaknessBonus: getModifierAdd(damageModifiers, "weaknessBonus"), shieldDamageMultiplier }
+        { resistancePierce: getModifierAdd(damageModifiers, "resistancePierce"), weaknessBonus: getModifierAdd(damageModifiers, "weaknessBonus") }
       );
       const actual = result.shieldDamage + Math.min(enemy.hp, result.hpDamage + (result.remainingShield <= 0 ? enemy.maxHp * maxHealthDamageRatio : 0));
       const baseline = withoutMark.shieldDamage + Math.min(enemy.hp, withoutMark.hpDamage + (withoutMark.remainingShield <= 0 ? enemy.maxHp * maxHealthDamageRatio : 0));
@@ -13276,12 +20721,20 @@ export class MatchRoom extends Room<MatchState> {
       ? 0
       : Math.min(enemy.maxHp, Math.max(0, hpDamage - Math.max(0, enemy.hp)));
     enemy.hp -= hpDamage;
+    // Taslasma: her dogrudan vurus golemin zirhina +1 (kalici, tavanli). Bu
+    // vurus eski zirhla hesaplandi; artis bir sonrakine. Durum tikleri sayilmiyor.
+    if (enemy.golemStacks !== undefined && damage > 0 && enemy.golemStacks < GOLEM_PETRIFY.maxStacks && countsAsGolemPetrifyHit(sourceDefinitionId)) {
+      enemy.golemStacks = addGolemPetrifyStack(enemy.golemStacks);
+      enemy.armor += GOLEM_PETRIFY.armorPerHit;
+    }
     this.recordTowerDamage(sourceTowerId, dealtAmount, now);
     // Savas Tazminati: kulenin bu dalga verdigi hasar; dalga sonunda okunup
     // sifirlaniyor. Cani zaten bitmis hedefe vurus eksi sayilmasin.
     if (damageSourceTower && dealtAmount > 0) damageSourceTower.waveDamageDealt = (damageSourceTower.waveDamageDealt ?? 0) + dealtAmount;
     // Yanik ve kanama tikleri kulenin carpanlarini tasimiyor; pay yalnizca vuruslarda.
     if (!sourceDefinitionId.startsWith("status:")) this.recordSynergyShare(sourceTowerId, dealtAmount);
+    // Kronal iz ve hasar bagi her kaynaktan alinan hasari okuyor.
+    if (enemy.legendary && dealtAmount > 0) this.noteLegendaryDamageTaken(enemy, dealtAmount, now, sourceDefinitionId);
     // Oyuncunun kosu hasari yalnizca kuleler degil: yetenek ve ulti de onun.
     if (damagePlayer) this.runLedger.recordPlayerDamage(damagePlayer.slot ?? 0, dealtAmount);
     // Yapay oldurmede (infaz) hasar isaretten gelmiyor: isaretli hedefte bile
@@ -13313,8 +20766,11 @@ export class MatchRoom extends Room<MatchState> {
       ? this.resolveEnemyKillAssists(enemy, sourceOwnerId, sourceTowerId, sourceDefinitionId, now)
       : undefined;
     const markSourceTower = sourceTowerId ? this.towers.get(sourceTowerId) : undefined;
+    // Takip isareti de bir durum etkisi: sure esyalari (Uzun Fitil, Kalici
+    // Iz, Agir Metabolizma) onu da uzatiyor.
+    const markDurationMultiplier = markSourceTower ? this.getTowerGrantState(markSourceTower).statusDurationMultiplier : 1;
     if (sourceDefinitionId === "warrior-1") {
-      const duration = applyStatusResistance(TRACKING_MARK_DURATION_MS, enemy.statusResistances.tracking);
+      const duration = applyStatusResistance(TRACKING_MARK_DURATION_MS * markDurationMultiplier, enemy.statusResistances.tracking);
       this.applyTrackingStacks(enemy, now + scaleGameDuration(duration), this.getTrackingStackLimit(sourceTowerLevel));
       enemy.trackingSourceTowerId = sourceTowerId;
     }
@@ -13322,6 +20778,7 @@ export class MatchRoom extends Room<MatchState> {
     if (mark) {
       // Kaynak yalnizca co-op asisti icin yaziliyor; isaretin gucunu degistirmiyor.
       this.applyEnemyStatusEffect(enemy, { type: "mark", magnitude: mark.damageMultiplier, durationMs: mark.durationMs, stacking: "refresh" }, now, {
+        durationMs: mark.durationMs * markDurationMultiplier,
         sourceTowerId: markSourceTower?.id,
         sourceOwnerId: markSourceTower?.ownerId
       });
@@ -13344,23 +20801,35 @@ export class MatchRoom extends Room<MatchState> {
         durationMs: slowMs * getModifierMultiplier(modifiers, "statusDuration"),
         magnitude: 0.52 * getModifierMultiplier(modifiers, "statusMagnitude"),
         slowFraction,
+        // Etki: kule tanimi (satilmis kulenin mermisi de kendi taniminda),
+        // kulesiz kaynak kendi adiyla (`skill`, `ultimate`).
+        slowKind: sourceTower
+          ? this.getTowerSlowKind(sourceTower.id)
+          : sourceTowerId ? `tower:${sourceDefinitionId}` : sourceDefinitionId || FLAT_SLOW_KIND,
         // Kaynak co-op asisti ve yavaslatma kaydinin anahtari icin.
         sourceTowerId: sourceTower?.id,
         sourceOwnerId: sourceOwnerId || sourceTower?.ownerId
       });
     }
 
-    if (enemy.hp > 0 && sourceTowerId && !sourceDefinitionId.startsWith("status:")) {
+    if (enemy.hp > 0 && sourceTowerId && !sourceDefinitionId.startsWith("status:") && !legendarySecondary) {
       const sourceTower = this.towers.get(sourceTowerId);
       if (sourceTower) {
         for (const definition of this.getTowerEngine(sourceTower)?.statusEffects ?? []) {
           if (definition.type === "burn" || definition.type === "bleed" || definition.type === "chill" || definition.type === "convert") {
-            this.applyConfiguredTowerStatus(sourceTower, enemy, definition.type, now, { sourceOwnerId: sourceOwnerId || sourceTower.ownerId });
+            this.applyConfiguredTowerStatus(sourceTower, enemy, definition.type, now, { sourceOwnerId: sourceOwnerId || sourceTower.ownerId }, definition);
           }
         }
       }
       if (sourceTower && this.towerHasUnlock(sourceTower, "status:burn") && damageType === "fire") {
-        this.applyEnemyStatusEffect(enemy, { type: "burn", magnitude: 0.015, durationMs: 4000, stacking: "refresh" }, now, { sourceTowerId, sourceOwnerId });
+        // Termal Funye yanmasi da kulenin durum etkisi carpanlarini aliyor.
+        const grant = this.getTowerGrantState(sourceTower);
+        this.applyEnemyStatusEffect(enemy, { type: "burn", magnitude: THERMAL_FUSE_BURN_RATIO, durationMs: THERMAL_FUSE_BURN_MS, stacking: "refresh" }, now, {
+          durationMs: THERMAL_FUSE_BURN_MS * grant.statusDurationMultiplier,
+          magnitude: THERMAL_FUSE_BURN_RATIO * grant.statusMagnitudeMultiplier,
+          sourceTowerId,
+          sourceOwnerId
+        });
       }
       // Vurus yapan kule icin burasi: patlamanin ve delmenin degdigi her
       // dusman ayri ayri buradan geciyor, yani kart "vuruslarin ve varsa
@@ -13370,12 +20839,29 @@ export class MatchRoom extends Room<MatchState> {
       }
     }
 
+    // Dehset Zirhi: zarin doldurdugu vurus korkutuyor (alanindaki her dusman dahil).
+    if (directHit) this.applyArmorFearHit(damageSourceTower!, enemy, now);
+
+    // Ek Bicak Yuvasi ve Infilak Basligi: vurus komsulara sicriyor. Sicrama
+    // kendisi yeniden sicramiyor ve kritik atmiyor (`hitSplashActive`).
+    if (damageSourceTower && damage > 0 && !this.hitSplashActive && !legendarySecondary && !sourceDefinitionId.startsWith("status:") && !isSyntheticKillSource(sourceDefinitionId)) {
+      this.applyTowerHitSplashes(damageSourceTower, enemy, damage, critAdd, { sourceDefinitionId, sourceOwnerId, damageType, sourceTowerLevel, hitType });
+    }
+
     if (this.openUltimateReports.length > 0) {
       this.tallyTimedUltimateHit(enemy, sourceDefinitionId, damageSourceTower, enemy.hp <= 0, now);
     }
 
     if (enemy.hp > 0) {
-      return false;
+      if (!legendaryHit) return false;
+      this.resolveLegendaryHit(damageSourceTower!, enemy, false, now, sourceOwnerId, damageType, hitType);
+      // Etki (infaz, parcalanma zinciri) hedefi bu vurusta oldurmus olabilir.
+      return !this.enemies.has(enemy.id);
+    }
+    // Ic ice bir vurus (hasar bagi, parcalanma) dusmani bu cagri bitmeden
+    // oldurmus olabilir: oldurme bir kez sayiliyor.
+    if (!this.enemies.has(enemy.id)) {
+      return true;
     }
 
     if (sourceDefinitionId !== "archer-4-underworld-execute") {
@@ -13383,6 +20869,9 @@ export class MatchRoom extends Room<MatchState> {
     }
     this.triggerMelisCurseDeathBurst(enemy, now);
     this.finishEnemyKill(enemy, { sourceOwnerId, sourceTowerId, sourceDefinitionId, now, killAssists, critKill: critAdd > 0, overkill });
+    // Oldurucu vurus da temas: araligindaki zar tutmussa hedefin yerinden
+    // zincir ve patlama cikabiliyor (canli hedef isteyenler bekliyor).
+    if (legendaryHit) this.resolveLegendaryHit(damageSourceTower!, enemy, true, now, sourceOwnerId, damageType, hitType);
     return true;
   }
 
@@ -13406,13 +20895,26 @@ export class MatchRoom extends Room<MatchState> {
     overkill?: number;
   }) {
     const { sourceOwnerId, sourceTowerId, sourceDefinitionId, now, killAssists } = context;
+    // Olum etkileri (patlama, parcalanma) durumu degistirmeden once okunuyor.
+    const ultimateKill = this.isUltimateKill(enemy, sourceDefinitionId);
     const damagePlayer = this.state.players.get(sourceOwnerId);
     // Sampiyon yerine gectigi dogumlar kadar oldurme sayiliyor: seri, kule
     // yiginlari ve ulti sarji (dalganin toplami ayni kalsin). Oldurme sayaci,
     // defter ve mermi dusurme sansi dusman basina.
     const killUnits = enemy.champion?.replaced ?? enemy.special?.budget?.replaced ?? 1;
     this.enemies.delete(enemy.id);
+    // Ruh cekici: yakinda olen dusmus yakindaki cekicilere yigin veriyor.
+    if (enemy.race === "fallen") this.feedSoulDrawers(enemy, now);
+    if (enemy.special?.harvest) {
+      for (const [nodeId, amount] of Object.entries(enemy.special.harvest.cargo)) {
+        this.resourceNodeRemaining.set(nodeId, this.getNodeRemaining(nodeId) + amount);
+      }
+      enemy.special.harvest.cargo = {};
+      enemy.special.harvest.total = 0;
+    }
     this.detonateBomber(enemy, true);
+    // Olum Parcalanmasi: catlakliyken olen ya da sarapnelin oldurdugu dusman.
+    if (enemy.legendary || sourceDefinitionId === LEGENDARY_SHATTER_SOURCE) this.tryLegendaryShatter(enemy, sourceDefinitionId, sourceTowerId, sourceOwnerId, now);
     this.applyMelisFocusLastHitBuff(sourceTowerId, now);
     let ownerGold = this.awardEnemyGold(enemy, sourceOwnerId);
     // Kritik oldurme primi oldurme olayinin "+N"ine de giriyor: oyuncu
@@ -13436,8 +20938,10 @@ export class MatchRoom extends Room<MatchState> {
     if (sourceOwnerId) ownerGold += this.awardPlayerKillBountyGold(sourceOwnerId, enemy, sourceDefinitionId);
     this.awardEnemyExperience(enemy, sourceTowerId ? this.towers.get(sourceTowerId) : undefined);
     this.kills += 1;
-    if (killerTower) killerTower.killCount = (killerTower.killCount ?? 0) + 1;
-    this.recordServerKnowledge(killerTower, enemy);
+    if (killerTower) {
+      killerTower.killCount = (killerTower.killCount ?? 0) + 1;
+      this.recordTowerKillRange(killerTower);
+    }
     this.runLedger.recordKill(damagePlayer ? damagePlayer.slot ?? 0 : undefined);
     // Supurmenin kendi oldurmesi: suren supurmede o kulenin vurusu (durum tiki degil).
     const sweepRun = sourceTowerId && !sourceDefinitionId.startsWith("status:") ? this.debugSweepRuns.get(sourceTowerId) : undefined;
@@ -13458,7 +20962,7 @@ export class MatchRoom extends Room<MatchState> {
     if (sourceTower) {
       for (let unit = 0; unit < killUnits; unit += 1) this.applyTowerStacksForTrigger(sourceTower, "kill", now, enemy.id);
       if (this.towerHasUnlock(sourceTower, "stack:kill")) sourceTower.shopKillStacks = Math.min(15, sourceTower.shopKillStacks + killUnits);
-      if (this.towerHasUnlock(sourceTower, "ammoDrop") && Math.random() < 0.2) sourceTower.ammo = Math.min(sourceTower.maxAmmo, sourceTower.ammo + 4);
+      if (this.towerHasUnlock(sourceTower, "ammoDrop") && this.runtime.random() < 0.2) sourceTower.ammo = Math.min(sourceTower.maxAmmo, sourceTower.ammo + 4);
       if (this.towerHasUnlock(sourceTower, "aim:killSnap")) sourceTower.killSnapUntil = now + KILL_SNAP_DURATION_MS;
       if (this.towerHasUnlock(sourceTower, "heat:killVent")) {
         // Oldurme isiyi atar. Kilitli bir kule de yanik hasariyla oldurebilir,
@@ -13467,6 +20971,10 @@ export class MatchRoom extends Room<MatchState> {
         if (sourceTower.heatLocked && sourceTower.temperature <= this.getTowerHeatReleaseThreshold(sourceTower)) {
           sourceTower.heatLocked = false;
         }
+      }
+      // Kriyo Sok Kartusu: oldurme kisa bir soguma penceresi aciyor.
+      if (getModifierAdd(this.getTowerRunModifiers(sourceTower), "killCooling") > 0) {
+        sourceTower.killCoolingUntil = now + scaleGameDuration(KILL_COOLING_DURATION_MS);
       }
     }
     if (sourceOwnerId) {
@@ -13479,10 +20987,32 @@ export class MatchRoom extends Room<MatchState> {
       for (const assist of assists) this.runLedger.recordAssist(assist.slot, assist.kind);
       this.addKillEvent(sourceOwnerId, enemy.id, ownerGold, assists, killUnits);
     }
-    for (const player of this.state.players.values()) {
-      player.ultimateCharge = Math.min(100, player.ultimateCharge + this.getUltimateChargeGain(player, 7 * killUnits));
+    // Ulti kendi oldurdugu ile dolmuyor (sahibinin karari): ultinin oldurmesi
+    // ne atana ne takim arkadasina sarj veriyor. Oldurmenin geri kalani
+    // (altin, XP, seri, asist, defter) aynen; zamanla dolum da suruyor.
+    if (!ultimateKill) {
+      for (const player of this.state.players.values()) {
+        player.ultimateCharge = Math.min(100, player.ultimateCharge + this.getUltimateChargeGain(player, 7 * killUnits));
+      }
     }
     if (enemy.champion) this.announceChampionDown(enemy, now);
+  }
+
+  /**
+   * Oldurucu hasar bir ultiden mi: ultinin kendi vurusu
+   * (`isUltimateDamageSource`) ya da ultinin uyguladigi durumun tiki
+   * (Sempati kanamasi; kaynagi durum kaydinda).
+   *
+   * Ultinin guclendirdigi (Gotik Kabus) ya da yavaslattigi dusmani bir kulenin
+   * oldurmesi ultinin degil. Ultinin oldurdugu dusmanin olum zinciri de degil:
+   * lanet patlamasi, parcalanma, hasar bagi ve kronal iz kendi kaynaklariyla
+   * oldurup sarj veriyor (`strikeForUltimate` karnesi de onlari saymiyor).
+   */
+  private isUltimateKill(enemy: EnemyModel, sourceDefinitionId: string) {
+    if (isUltimateDamageSource(sourceDefinitionId)) return true;
+    if (!sourceDefinitionId.startsWith("status:")) return false;
+    const state = enemy.statusEffects[sourceDefinitionId.slice("status:".length) as TowerStatusEffectType];
+    return isUltimateDamageSource(state?.originSourceId);
   }
 
   /**
@@ -13518,7 +21048,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private damageEnemyFromTower(tower: TowerModel, enemy: EnemyModel, damage: number, slowMs: number) {
-    const damageType = this.isMelisGothicNightmareActiveForTower(tower, Date.now())
+    const damageType = this.isMelisGothicNightmareActiveForTower(tower, this.runtime.now())
       ? "true"
       : tower.definition.damageType ?? "physical";
     return this.damageEnemy(enemy, damage, slowMs, tower.definition.id, tower.ownerId, damageType, 0, tower.level, tower.id, tower.definition.hitType);
@@ -13528,7 +21058,7 @@ export class MatchRoom extends Room<MatchState> {
     return this.damageEnemy(enemy, damage, slowMs, tower.definition.id, tower.ownerId, damageType, maxHealthDamageRatio ?? 0, tower.level, tower.id, tower.definition.hitType);
   }
 
-  private recordTowerDamage(towerId: string, amount: number, now = Date.now()) {
+  private recordTowerDamage(towerId: string, amount: number, now = this.runtime.now()) {
     if (!towerId || amount <= 0) {
       return;
     }
@@ -13700,7 +21230,7 @@ export class MatchRoom extends Room<MatchState> {
     const mode = tower.definition.engine?.targetingByState?.[state] ?? tower.definition.engine?.targeting ?? "strongest";
     return this.selectEnemyTarget(tower, Array.from(this.enemies.values()), mode, {
       range: Number.POSITIVE_INFINITY,
-      now: Date.now(),
+      now: this.runtime.now(),
       strength: getEnemyHealthRatio,
       useTypePriority: false
     });
@@ -13708,18 +21238,14 @@ export class MatchRoom extends Room<MatchState> {
 
   private triggerMelisBrokenMirrorDeathBurst(tower: TowerModel, x: number, y: number, storedDamage: number) {
     const radius = this.scaleWorldDistance(MELIS_BROKEN_MIRROR_DEATH_BURST_RADIUS);
-    const radiusSq = radius * radius;
     const burstDamage = storedDamage * MELIS_BROKEN_MIRROR_DEATH_BURST_RATIO;
-    for (const enemy of this.getEnemiesNear(x, y, radius)) {
-      if (distanceSq(x, y, enemy.x, enemy.y) > radiusSq) {
-        continue;
-      }
+    for (const enemy of this.getEnemiesTouchingRing(x, y, radius)) {
       this.damageEnemy(enemy, burstDamage, 0, "archer-5-mirror-burst", tower.ownerId, "psychic", 0, tower.level, tower.id, "impact");
     }
   }
 
   private applyMelisBrokenMirrorEvolutionHaste(tower: TowerModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     const until = now + scaleGameDuration(MELIS_BROKEN_MIRROR_EVOLUTION_HASTE_MS);
     for (const candidate of this.towers.values()) {
       if (candidate.ownerId !== tower.ownerId || candidate.characterId !== "archer" || candidate.definition.hitType === "focus") {
@@ -13738,20 +21264,40 @@ export class MatchRoom extends Room<MatchState> {
     return MELIS_BROKEN_MIRROR_BASE_STORE_RATIO + (tower.melisEvolutionLevel >= 1 ? MELIS_BROKEN_MIRROR_EVOLUTION_STORE_BONUS : 0);
   }
 
-  private getTowerCurrentDps(tower: TowerModel, now = Date.now()) {
+  private getTowerCurrentDps(tower: TowerModel, now = this.runtime.now()) {
     this.pruneTowerDamageWindow(tower, now);
-    const damage = tower.damageWindow.reduce((total, sample) => total + sample.amount, 0);
+    // Toplam bastan sona, eski `reduce` ile ayni sirada: sonuc bire bir ayni.
+    const window = tower.damageWindow;
+    let damage = 0;
+    for (let index = tower.damageWindowHead; index < window.length; index += 1) damage += window[index].amount;
     return damage / (TOWER_DPS_WINDOW_MS / 1000);
   }
 
-  private pruneTowerDamageWindow(tower: TowerModel, now = Date.now()) {
+  /**
+   * Pencereden (`TOWER_DPS_WINDOW_MS`) dusen kayitlar: bas indeksi ilerliyor,
+   * dizi kaydirilmiyor. Eskiden her dusen kayit bir `shift`ti (dizinin boyu
+   * kadar is): alan halkasinin her kurbani `recordTowerDamage` ile buraya
+   * geliyor, kalabalik halkada kurban basina dizinin boyu odeniyordu. Simdi
+   * olay basina sabit is (amorti): dusen kayit bir kez geciliyor; olu bas
+   * dizinin yarisini asinca bir `splice` ile atiliyor, hepsi dustuyse dizi
+   * bosaltiliyor.
+   */
+  private pruneTowerDamageWindow(tower: TowerModel, now = this.runtime.now()) {
+    const window = tower.damageWindow;
     const keepAfter = now - TOWER_DPS_WINDOW_MS;
-    while (tower.damageWindow.length > 0 && tower.damageWindow[0].dealtAt < keepAfter) {
-      tower.damageWindow.shift();
+    let head = tower.damageWindowHead;
+    while (head < window.length && window[head].dealtAt < keepAfter) head += 1;
+    if (head === window.length) {
+      window.length = 0;
+      head = 0;
+    } else if (head >= 32 && head * 2 >= window.length) {
+      window.splice(0, head);
+      head = 0;
     }
+    tower.damageWindowHead = head;
   }
 
-  private isEnemyInProjectileGuidance(enemy: EnemyModel, now = Date.now()) {
+  private isEnemyInProjectileGuidance(enemy: EnemyModel, now = this.runtime.now()) {
     const radius = this.scaleWorldDistance(PROJECTILE_GUIDANCE_RADIUS);
     return this.projectileGuidanceUntil > now && distanceSq(enemy.x, enemy.y, this.projectileGuidanceX, this.projectileGuidanceY) <= radius * radius;
   }
@@ -13762,7 +21308,7 @@ export class MatchRoom extends Room<MatchState> {
     player.reputation = Math.min(ZEYNEP_MAX_REPUTATION, player.reputation + gain);
   }
 
-  private getTrackingStackCount(enemy: EnemyModel, now = Date.now()) {
+  private getTrackingStackCount(enemy: EnemyModel, now = this.runtime.now()) {
     return enemy.trackingStackUntil.filter((until) => until > now).length;
   }
 
@@ -13770,7 +21316,7 @@ export class MatchRoom extends Room<MatchState> {
     for (let index = 0; index < stackLimit; index += 1) {
       enemy.trackingStackUntil[index] = Math.max(enemy.trackingStackUntil[index], expiresAt);
     }
-    this.setEnemyMark(enemy, "tracking", stackLimit * 0.2, expiresAt);
+    this.setEnemyMark(enemy, "tracking", stackLimit * TRACKING_MARK_DAMAGE_PER_STACK, expiresAt);
   }
 
   /**
@@ -13784,7 +21330,7 @@ export class MatchRoom extends Room<MatchState> {
     enemy.trackingStackUntil.forEach((until, index) => {
       if (until > now) enemy.trackingStackUntil[index] = Math.max(until, expiresAt);
     });
-    this.setEnemyMark(enemy, "tracking", count * 0.2, expiresAt);
+    this.setEnemyMark(enemy, "tracking", count * TRACKING_MARK_DAMAGE_PER_STACK, expiresAt);
   }
 
   private setEnemyMark(enemy: EnemyModel, id: string, add: number, until: number) {
@@ -13877,7 +21423,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private addKillEvent(ownerId: string, enemyId: string, ownerGold = 0, assists: readonly KillAssist[] = [], kills = 1) {
-    const now = Date.now();
+    const now = this.runtime.now();
     const streakRule = this.recordPlayerKillStreak(ownerId, now, kills);
     if (streakRule) this.runLedger.recordStreak(this.getPlayerSlot(ownerId), streakRule.tier, this.wave);
     const id = `k${this.nextKillEventId++}`;
@@ -13906,9 +21452,24 @@ export class MatchRoom extends Room<MatchState> {
 
   /** `kills`: bu andaki oldurme sayisi; sampiyon yerine gectigi dogumlar kadar sayiyor. */
   private recordPlayerKillStreak(ownerId: string, serverTime: number, kills = 1) {
-    const killTimes = [...(this.playerKillStreakTimes.get(ownerId) ?? []), ...Array.from({ length: Math.max(1, Math.floor(kills)) }, () => serverTime)]
-      .filter((time) => serverTime - time <= Math.max(...KILL_STREAK_RULES.map((rule) => rule.windowMs)));
-    this.playerKillStreakTimes.set(ownerId, killTimes);
+    // Pencere 29 sn'ye uzadi: yogun dalgada oyuncu basina yuzlerce zaman
+    // tutuluyor. Her oldurmede kopyalayip suzmek yerine dizi yerinde
+    // buyuyor ve bastan budaniyor (zamanlar artan sirada geliyor).
+    let killTimes = this.playerKillStreakTimes.get(ownerId);
+    if (!killTimes) {
+      killTimes = [];
+      this.playerKillStreakTimes.set(ownerId, killTimes);
+    }
+    for (let count = Math.max(1, Math.floor(kills)); count > 0; count -= 1) {
+      killTimes.push(serverTime);
+    }
+    const firstLive = killTimes.findIndex((time) => serverTime - time <= KILL_STREAK_MAX_WINDOW_MS);
+    if (firstLive > 0) {
+      killTimes.splice(0, firstLive);
+    }
+    if (killTimes.length < KILL_STREAK_MIN_KILLS) {
+      return undefined;
+    }
 
     const rule = this.getTriggeredKillStreakRule(ownerId, serverTime, killTimes);
     if (!rule) {
@@ -13925,8 +21486,14 @@ export class MatchRoom extends Room<MatchState> {
       }
     }
 
-    this.awardMelisSpectrum(ownerId, getMelisApprovalGain(rule.tier));
-    this.applyKillStreakBuff(ownerId, rule, serverTime);
+    const approval = getKillStreakMelisApproval(rule.tier);
+    if (approval > 0) {
+      this.awardMelisSpectrum(ownerId, approval);
+    }
+    // NOT BAD yalnizca anons: kuleye buff, sure uzatmasi ve korku yok.
+    if (killStreakRuleGrantsBuff(rule)) {
+      this.applyKillStreakBuff(ownerId, rule, serverTime);
+    }
     return rule;
   }
 
@@ -13938,7 +21505,7 @@ export class MatchRoom extends Room<MatchState> {
         return false;
       }
 
-      return killTimes.filter((time) => serverTime - time <= rule.windowMs).length >= rule.kills;
+      return countRecentKillTimes(killTimes, serverTime, rule.windowMs) >= rule.kills;
     });
   }
 
@@ -14019,11 +21586,13 @@ export class MatchRoom extends Room<MatchState> {
         continue;
       }
 
-      if (tower.streakDamageUntil <= serverTime || rule.damageMultiplier >= tower.streakDamageMultiplier) {
-        tower.streakDamageUntil = buffUntil;
-        tower.streakDamageMultiplier = rule.damageMultiplier;
-      } else {
-        tower.streakDamageUntil = Math.max(tower.streakDamageUntil, buffUntil);
+      if (rule.damageMultiplier > 1) {
+        if (tower.streakDamageUntil <= serverTime || rule.damageMultiplier >= tower.streakDamageMultiplier) {
+          tower.streakDamageUntil = buffUntil;
+          tower.streakDamageMultiplier = rule.damageMultiplier;
+        } else {
+          tower.streakDamageUntil = Math.max(tower.streakDamageUntil, buffUntil);
+        }
       }
       if (rule.hasteMultiplier > 1 && tower.definition.hitType !== "focus") {
         if (tower.streakHasteUntil <= serverTime || rule.hasteMultiplier >= tower.streakHasteMultiplier) {
@@ -14055,8 +21624,8 @@ export class MatchRoom extends Room<MatchState> {
     const shownAmount = Math.max(1, Math.floor(amount));
     const event: DamageEventModel = {
       id,
-      x: enemy.x + (Math.random() - 0.5) * 14,
-      y: enemy.y - 16 + (Math.random() - 0.5) * 8,
+      x: enemy.x + (this.runtime.random() - 0.5) * 14,
+      y: enemy.y - 16 + (this.runtime.random() - 0.5) * 8,
       amount: shownAmount,
       ttlMs: 900
     };
@@ -14105,7 +21674,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private damageFrontEnemies(count: number, damage: number, slowMs: number, ownerId = "") {
-    for (const enemy of Array.from(this.enemies.values()).sort((a, b) => b.pathDistance - a.pathDistance).slice(0, count)) {
+    for (const enemy of Array.from(this.enemies.values()).sort((a, b) => this.getEnemyProgress(b) - this.getEnemyProgress(a)).slice(0, count)) {
       this.damageEnemy(enemy, damage, slowMs, "skill", ownerId);
     }
   }
@@ -14118,14 +21687,14 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private slowAllEnemies(slowMs: number) {
-    const now = Date.now();
+    const now = this.runtime.now();
     for (const enemy of this.enemies.values()) {
-      this.applyEnemyStatusEffect(enemy, { type: "slow", magnitude: 0.52, durationMs: slowMs, stacking: "refresh" }, now);
+      this.applyEnemyStatusEffect(enemy, { type: "slow", magnitude: 0.52, durationMs: slowMs, stacking: "refresh" }, now, { slowKind: "skill:healer" });
     }
   }
 
   private fireMelisCurse(tower: TowerModel, target: EnemyModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     const radius = this.getMelisCurseAreaRadius(tower);
     const burstDamage = this.getTowerDamage(tower);
     const expiresAt = now + scaleGameDuration(this.getMelisCurseDurationMs(tower));
@@ -14138,7 +21707,7 @@ export class MatchRoom extends Room<MatchState> {
       aimY: target.y,
       radius,
       canHitAir: this.canTowerHitAir(tower)
-    }, Array.from(this.enemies.values()), false);
+    }, Array.from(this.enemies.values()));
     for (const enemy of targets) {
       this.perfCounters.aoeChecks += 1;
       this.applyMelisCurseLoad(enemy, tower.ownerId, tower.id, tower.melisEvolutionLevel, burstDamage, expiresAt);
@@ -14160,7 +21729,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private applyMelisCurseLoad(enemy: EnemyModel, ownerId: string, towerId: string, evolutionLevel: number, burstDamage: number, expiresAt: number) {
-    const now = Date.now();
+    const now = this.runtime.now();
     const tower = this.towers.get(towerId);
     if (tower) this.applyConfiguredTowerStatus(tower, enemy, "curse", now, { durationMs: Math.max(0, expiresAt - now) });
     const stackDefinition = tower?.definition.engine?.stacks?.find((stack) => stack.id === "curse-pool");
@@ -14196,10 +21765,10 @@ export class MatchRoom extends Room<MatchState> {
     enemy.melisCurseEvolutionLevel = 0;
     delete enemy.stackStates["curse-pool"];
     const radius = this.scaleWorldDistance(MELIS_CURSE_DEATH_BURST_RADIUS);
-    const radiusSq = radius * radius;
 
     for (const target of Array.from(this.enemies.values())) {
-      if (target.id === enemy.id || distanceSq(enemy.x, enemy.y, target.x, target.y) > radiusSq) {
+      // Alan hasari: govdesi patlama halkasina degen.
+      if (target.id === enemy.id || !isPointInBody(target.body, enemy.x, enemy.y, radius)) {
         continue;
       }
 
@@ -14237,14 +21806,14 @@ export class MatchRoom extends Room<MatchState> {
       radius,
       burstDamage: Math.max(1, burstDamage),
       evolutionLevel,
-      expiresAt: Date.now() + scaleGameDuration(MELIS_CURSE_POOL_DURATION_MS),
+      expiresAt: this.runtime.now() + scaleGameDuration(MELIS_CURSE_POOL_DURATION_MS),
       affectedEnemyIds: new Set<string>(),
       lastAppliedAtByEnemyId: new Map<string, number>()
     });
   }
 
   private updateMelisCursePools() {
-    const now = Date.now();
+    const now = this.runtime.now();
     for (const [id, pool] of Array.from(this.melisCursePools.entries())) {
       if (pool.expiresAt <= now) {
         this.melisCursePools.delete(id);
@@ -14252,10 +21821,10 @@ export class MatchRoom extends Room<MatchState> {
         continue;
       }
 
-      const radiusSq = pool.radius * pool.radius;
       for (const enemy of Array.from(this.enemies.values())) {
         this.perfCounters.aoeChecks += 1;
-        if (distanceSq(pool.x, pool.y, enemy.x, enemy.y) > radiusSq) {
+        // Bolge govdeye degiyorsa (lanet patlamasiyla ayni kural).
+        if (!isPointInBody(enemy.body, pool.x, pool.y, pool.radius)) {
           continue;
         }
 
@@ -14324,7 +21893,8 @@ export class MatchRoom extends Room<MatchState> {
 
     enemy.melisDoubtStacks = Math.min(3, enemy.melisDoubtStacks + 1);
     enemy.melisDoubtUntil = Math.max(enemy.melisDoubtUntil, now + scaleGameDuration(this.getMelisDoubtDurationMs(tower)));
-    this.applyConfiguredTowerStatus(tower, enemy, "slow", now, { durationMs: this.getMelisDoubtDurationMs(tower) });
+    // Suphenin vurus yavaslatmasi ve yigin yavaslatmasi ayni etki: carpilmiyor.
+    this.applyConfiguredTowerStatus(tower, enemy, "slow", now, { durationMs: this.getMelisDoubtDurationMs(tower), slowKind: MELIS_DOUBT_SLOW_KIND });
     const doubtStackDefinition = tower.definition.engine?.stacks?.find((stack) => stack.id === "doubt");
     if (doubtStackDefinition) {
       const state = this.applyEngineStack(enemy.stackStates, doubtStackDefinition, { trigger: "hit", now, maxCount: 3 });
@@ -14457,11 +22027,11 @@ export class MatchRoom extends Room<MatchState> {
         enemy.melisWhisperTurnedUntil <= now &&
         distanceSq(source.x, source.y, enemy.x, enemy.y) <= rangeSq
       ))
-      .sort((a, b) => b.pathDistance - a.pathDistance)[0];
+      .sort((a, b) => this.getEnemyProgress(b) - this.getEnemyProgress(a))[0];
   }
 
   private getBlockingMelisWhisperTurned(enemy: EnemyModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     const radius = this.scaleWorldDistance(MELIS_WHISPER_TURN_BLOCK_RADIUS);
     const radiusSq = radius * radius;
     return this.getEnemiesNear(enemy.x, enemy.y, radius).find((candidate) => (
@@ -14500,7 +22070,7 @@ export class MatchRoom extends Room<MatchState> {
     }
     const ownerId = this.state.players.has(enemy.melisWhisperTurnedOwnerId) ? enemy.melisWhisperTurnedOwnerId : "";
     const towerId = this.towers.has(enemy.melisWhisperTurnedSourceTowerId) ? enemy.melisWhisperTurnedSourceTowerId : "";
-    this.finishEnemyKill(enemy, { sourceOwnerId: ownerId, sourceTowerId: towerId, sourceDefinitionId: "archer-6-whisper-turned", now: Date.now() });
+    this.finishEnemyKill(enemy, { sourceOwnerId: ownerId, sourceTowerId: towerId, sourceDefinitionId: "archer-6-whisper-turned", now: this.runtime.now() });
   }
 
   private explodeMelisWhisperTurnedEnemy(enemy: EnemyModel) {
@@ -14510,13 +22080,11 @@ export class MatchRoom extends Room<MatchState> {
 
     const damage = Math.max(1, enemy.hp);
     const radius = this.scaleWorldDistance(MELIS_WHISPER_TURN_EXPLOSION_RADIUS);
-    const radiusSq = radius * radius;
-    for (const target of this.getEnemiesNear(enemy.x, enemy.y, radius)) {
+    for (const target of this.getEnemiesTouchingRing(enemy.x, enemy.y, radius)) {
       if (
         target.id === enemy.id ||
-        target.melisUndeadUntil > Date.now() ||
-        target.melisWhisperTurnedUntil > Date.now() ||
-        distanceSq(enemy.x, enemy.y, target.x, target.y) > radiusSq
+        target.melisUndeadUntil > this.runtime.now() ||
+        target.melisWhisperTurnedUntil > this.runtime.now()
       ) {
         continue;
       }
@@ -14603,7 +22171,7 @@ export class MatchRoom extends Room<MatchState> {
       const slowAmount = 0.1 * distanceMultiplier;
       const resistance = enemy.statusResistances.slow ?? 0;
       const resistedMultiplier = 1 - slowAmount * Math.max(0, 1 - resistance);
-      enemy.auraSlowMultiplier = Math.min(enemy.auraSlowMultiplier, resistedMultiplier);
+      this.applyEnemyAuraSlow(enemy, this.getTowerSlowKind(tower.id), resistedMultiplier);
       return;
     }
 
@@ -14616,11 +22184,12 @@ export class MatchRoom extends Room<MatchState> {
     const radius = this.scaleWorldDistance(MELIS_UNDERWORLD_CHAIN_RADIUS);
     for (const enemy of Array.from(this.enemies.values())) {
       this.perfCounters.aoeChecks += 1;
-      if (enemy.id === linkedEnemy.id || enemy.melisUndeadUntil > Date.now() || enemy.dominatedUntil > Date.now() || enemy.melisWhisperTurnedUntil > Date.now()) {
+      if (enemy.id === linkedEnemy.id || enemy.melisUndeadUntil > this.runtime.now() || enemy.dominatedUntil > this.runtime.now() || enemy.melisWhisperTurnedUntil > this.runtime.now()) {
         continue;
       }
 
-      if (distanceToSegment(enemy.x, enemy.y, tower.x, tower.y, linkedEnemy.x, linkedEnemy.y) <= radius + getEnemyCollisionRadius(enemy)) {
+      // Bagin bandi gorunen govdeye degiyor mu.
+      if (isBandTouchingBody(enemy.body, tower.x, tower.y, linkedEnemy.x, linkedEnemy.y, radius)) {
         this.damageEnemy(enemy, this.getMelisUnderworldChainDamage(tower), 0, "archer-4-underworld-link", tower.ownerId, "psychic", 0, tower.level, tower.id, "focus");
       }
     }
@@ -14699,10 +22268,49 @@ export class MatchRoom extends Room<MatchState> {
     }
   }
 
+  /**
+   * Us duzeninde dirilen ordunun yolu: ussun dibinden en yakin acik kenara
+   * duz cizgi. Yol kenardan (0) usse (sonu) dogru tanimli; dirilen sondan
+   * geriye yuruyor, eski kuraldaki gibi.
+   */
+  private getMelisUndeadBasePath(ownerId: string): RuntimePath | undefined {
+    const base = this.getLivingBase(ownerId) ?? this.getLivingBases()[0];
+    if (!base) return undefined;
+    const gridSize = getMapGridSize(this.activeMap);
+    const centre = this.getBaseCenterWorld(base);
+    const bounds = this.getActiveWorldBounds();
+    const half = gridSize / 2;
+    const exits: Record<ArenaEdge, { x: number; y: number }> = {
+      0: { x: centre.x, y: bounds.top + half },
+      1: { x: bounds.right - half, y: centre.y },
+      2: { x: centre.x, y: bounds.bottom - half },
+      3: { x: bounds.left + half, y: centre.y }
+    };
+    let edge: ArenaEdge | undefined;
+    let best = Number.POSITIVE_INFINITY;
+    for (const candidate of this.getCurrentWaveEdges()) {
+      const point = exits[candidate];
+      const distance = Math.hypot(point.x - centre.x, point.y - centre.y);
+      if (distance < best) {
+        best = distance;
+        edge = candidate;
+      }
+    }
+    if (edge === undefined) return undefined;
+    const to = exits[edge];
+    const length = Math.hypot(to.x - centre.x, to.y - centre.y);
+    if (length < gridSize * 2) return undefined;
+    // Ussun dibinden (bir buvuk hucre disaridan) basliyor.
+    const start = { x: centre.x + (to.x - centre.x) / length * gridSize * 1.5, y: centre.y + (to.y - centre.y) / length * gridSize * 1.5 };
+    const segment = { from: to, to: start, length: Math.hypot(start.x - to.x, start.y - to.y) };
+    return { points: [to, start], segments: [segment], totalLength: segment.length };
+  }
+
   private spawnMelisUndeadShooter(tower: TowerModel, pathId: number, now: number) {
     const definition = getEnemyCombatDefinition("shooter");
     const race: EnemyRace = "fallen";
-    const path = this.activePaths[pathId] ?? this.activePaths[0];
+    const basePath = this.isBaseMode() ? this.getMelisUndeadBasePath(tower.ownerId) : undefined;
+    const path = basePath ?? this.activePaths[pathId] ?? this.activePaths[0];
     const pathDistance = Math.max(0, (path?.totalLength ?? totalPathLength) - 1);
     const point = getPointAlongRuntimePath(path, pathDistance);
     const waveScale = getWaveHpMultiplier(this.wave);
@@ -14721,6 +22329,8 @@ export class MatchRoom extends Room<MatchState> {
       shield: 0,
       maxShield: 0,
       movementKind: "ground",
+      // Dusmus irkin nisanci govdesi, yonu dondurulmemis doku.
+      body: this.createEnemyBodyFor({ race, type: "shooter", movementKind: "ground" }, point.x, point.y),
       damageResistances: getEnemyDamageResistances(definition, race),
       hitTypeResistances: { ...definition.hitTypeResistances },
       statusResistances: { ...definition.statusResistances },
@@ -14770,6 +22380,7 @@ export class MatchRoom extends Room<MatchState> {
       activeMarkId: "",
       activeMarkAdd: 0,
       activeMarkUntil: 0,
+      ...(basePath ? { melisUndeadPath: basePath } : {}),
       pathId
     });
     this.broadcastEnemySpawn(this.enemies.get(id)!);
@@ -14811,9 +22422,10 @@ export class MatchRoom extends Room<MatchState> {
       this.enemies.delete(enemy.id);
       return;
     }
-    const point = getPointAlongRuntimePath(this.activePaths[enemy.pathId] ?? this.activePaths[0], enemy.pathDistance);
+    const point = getPointAlongRuntimePath(enemy.melisUndeadPath ?? this.activePaths[enemy.pathId] ?? this.activePaths[0], enemy.pathDistance);
     enemy.x = point.x;
     enemy.y = point.y;
+    this.syncEnemyBody(enemy);
   }
 
   private findMelisUndeadTarget(source: EnemyModel, now: number) {
@@ -14821,11 +22433,11 @@ export class MatchRoom extends Room<MatchState> {
     const rangeSq = range * range;
     return this.getEnemiesNear(source.x, source.y, range)
       .filter((enemy) => enemy.id !== source.id && enemy.melisUndeadUntil <= now && enemy.dominatedUntil <= now && enemy.melisWhisperTurnedUntil <= now && distanceSq(source.x, source.y, enemy.x, enemy.y) <= rangeSq)
-      .sort((a, b) => a.pathDistance - b.pathDistance)[0];
+      .sort((a, b) => this.getEnemyProgress(a) - this.getEnemyProgress(b))[0];
   }
 
   private getBlockingMelisUndead(enemy: EnemyModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     const radius = this.scaleWorldDistance(MELIS_UNDERWORLD_UNDEAD_BLOCK_RADIUS);
     const radiusSq = radius * radius;
     return this.getEnemiesNear(enemy.x, enemy.y, radius).find((candidate) => (
@@ -14883,7 +22495,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private triggerMelisRageWave(tower: TowerModel, areaDamageMultiplier = 0) {
-    const now = Date.now();
+    const now = this.runtime.now();
     const radius = this.getTowerRange(tower);
     const targets = this.selectEnemiesForAttackShape({
       shape: tower.definition.engine?.attack.shape ?? "circle",
@@ -14893,7 +22505,7 @@ export class MatchRoom extends Room<MatchState> {
       aimY: tower.y,
       radius,
       canHitAir: this.canTowerHitAir(tower)
-    }, Array.from(this.enemies.values()), false);
+    }, Array.from(this.enemies.values()));
     for (const enemy of targets) {
       const rangeExitDamage = areaDamageMultiplier > 0 ? this.getTowerDamage(tower) * areaDamageMultiplier : 0;
       const shieldDamage = tower.melisEvolutionLevel >= 2 && enemy.shield > 0 ? this.getTowerDamage(tower) * 2 : 0;
@@ -14977,7 +22589,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private getSnapshot(): WireGameSnapshot {
-    const now = Date.now();
+    const now = this.runtime.now();
     const worldBounds = this.getActiveWorldBounds();
     const projectileMargin = this.scaleWorldDistance(80);
     this.refreshZeynepFormations();
@@ -15004,13 +22616,33 @@ export class MatchRoom extends Room<MatchState> {
       teamResources.ammunition[tower.ammoType] += tower.ammo;
       teamResources.maxAmmunition[tower.ammoType] += tower.maxAmmo;
     }
-    const waveAirMode = getWaveAirMode(this.wave);
+    const normalAirMode = getWaveAirMode(this.wave);
+    const waveAirMode = normalAirMode === "all" && getHarvesterRaidCount(this.wave) > 0 ? "mixed" : normalAirMode;
+    // Us duzeninde takimin cani uslerin toplami (eski istemcinin HUD'u bunu
+    // okuyor); her ussun kendi cani `bases`ta. Acik kenarlar kurulumda
+    // siradaki, dalgada suregiden dalganin; arena kurulur kurulmaz telde:
+    // oyuncu ussunu secerken ilk dalganin kenarini goruyor.
+    const teamHealth = this.getTeamHealthTotals();
+    const waveEdges = this.arenaBuilt || this.isBaseMode() ? this.getCurrentWaveEdges() : undefined;
+    const newWaveEdges = waveEdges ? getNewWaveEdges(this.wavePatternSeed ?? 0, this.stage, this.wave) : [];
     // Hava uyarisi yalnizca kurulumda: oyuncunun kule kurup esya takarak
     // cevap verebildigi tek an o. Kurulumda `this.wave` siradaki dalga.
     const checkAirDefense = this.setupPhase && waveAirMode !== "none";
     return {
       serverTime: now,
       hostId: this.hostSessionId,
+      // Kayitlar iki parca (oyuncu, dusman, kule, isci): yayilim (`...`) ilk
+      // parcanin sonunda, kalan alanlar ikinci parcada `Object.assign` ile.
+      // Literalde yayilimdan sonra gelen her alan V8'de yavas yoldan (alan
+      // basina calisma zamani cagrisi) tanimlaniyordu; snapshot bunu her
+      // karede her kayit icin yapiyordu (2026-10 profili: isci kaydini
+      // kurmanin cogu, kule kaydininkinin kabaca ucte biri; snapshot
+      // bolumu bununla ~%10 kisaldi). Sonuc birebir ayni: ifadeler ayni sirada
+      // hesaplaniyor (once ilk parca, sonra ikincisi) ve `Object.assign`
+      // yeni anahtari sona ekliyor, var olani yerinde yaziyor -- literal gibi.
+      // Undefined degerli anahtarlar da kopyalaniyor, yani anahtar kumesi ayni.
+      // Oyuncu kaydi (en fazla dort) duz literal kaliyor: kazanci onemsiz,
+      // ikiye bolunmus hali V8'de sozluk kipine dusuyordu.
       players: Array.from(this.state.players.entries()).map(([id, player]) => ({
         id,
         name: player.name,
@@ -15059,7 +22691,7 @@ export class MatchRoom extends Room<MatchState> {
           : this.getWorkerHireCostMultiplier(player),
         noAirDefense: checkAirDefense && !this.playerHasAirDefense(id) ? true : undefined
       })),
-      enemies: Array.from(this.enemies.values()).map((enemy) => stripWireDefaults({
+      enemies: Array.from(this.enemies.values()).map((enemy) => stripWireDefaults(Object.assign({
         id: enemy.id,
         x: roundNetworkNumber(enemy.x),
         y: roundNetworkNumber(enemy.y),
@@ -15072,7 +22704,8 @@ export class MatchRoom extends Room<MatchState> {
         // Isareti koyan kule (Atakan imzasi `k`): istemci nisangahi kulenin
         // kademesinde ve sahibinin alfasinda ciziyor. Yalnizca isaret varken;
         // delta yuzunden yalnizca isaretleyen kule degisince telde.
-        ...this.getTrackingSourceWire(enemy, now),
+        ...this.getTrackingSourceWire(enemy, now)
+      }, {
         isFeared: enemy.fearUntil > now,
         isArmorBroken: enemy.armorBrokenUntil > now,
         isDominated: enemy.dominatedUntil > now,
@@ -15086,9 +22719,12 @@ export class MatchRoom extends Room<MatchState> {
         isUnderworldLinked: underworldLinkedEnemyIds.has(enemy.id),
         isUndead: enemy.melisUndeadUntil > now,
         // Yalnizca emerken: anahtar normal dusmanda hic yazilmiyor.
-        ...(enemy.special?.drainId ? { drain: enemy.special.drainId } : {})
-      })),
-      towers: Array.from(this.towers.values()).map((tower) => stripWireDefaults({
+        ...(enemy.special?.drainId ? { drain: enemy.special.drainId } : {}),
+        ...(enemy.special?.harvest ? { cargo: Math.round(enemy.special.harvest.total), escaping: enemy.special.harvest.returning } : {}),
+        // Irk mekanikleri: yalnizca dolu alanlar (ozelliksiz dusmanda hic anahtar yok).
+        ...this.getRaceTraitWire(enemy, now)
+      }))),
+      towers: Array.from(this.towers.values()).map((tower) => stripWireDefaults(Object.assign({
         id: tower.id,
         facing: towerAims(tower.definition.id) ? Math.round(tower.facing * 1000) / 1000 : undefined,
         level: tower.level,
@@ -15097,6 +22733,8 @@ export class MatchRoom extends Room<MatchState> {
         auraActive: tower.auraActive,
         repairCostMultiplier: this.getTowerRepairCostMultiplier(tower),
         sellRefundMultiplier: this.getTowerSellRefundMultiplier(tower),
+        // Geri alim dugmesi bu altini da iade edilecek sayiya katiyor.
+        upgradeGold: tower.upgradeGold ? tower.upgradeGold : undefined,
         effectIntervalMs: usesEffectInterval(tower.definition)
           ? Math.round(this.getTowerEffectInterval(tower))
           : undefined,
@@ -15104,7 +22742,8 @@ export class MatchRoom extends Room<MatchState> {
         minimumRange: roundNetworkNumber(this.getTowerMinimumRange(tower)),
         hp: Math.round(tower.hp),
         maxHp: Math.round(tower.maxHp),
-        armor: tower.armor,
+        // Percinli Kaplama dahil: panelin "Zirh" satiri savasin dustugu sayi.
+        armor: this.getTowerArmor(tower),
         disabled: tower.hp <= 0,
         ammo: Math.floor(tower.ammo),
         maxAmmo: tower.maxAmmo,
@@ -15162,8 +22801,9 @@ export class MatchRoom extends Room<MatchState> {
         melisUnderworldPullCount: tower.definition.id === "archer-4" ? tower.melisUnderworldPullCount : undefined,
         ucubePerks: tower.definition.id === "warrior-6" ? [...tower.ucubePerks] : undefined,
         ucubePendingLevel: tower.definition.id === "warrior-6" && tower.ucubePendingLevel > 0 ? tower.ucubePendingLevel : undefined,
-        ...this.getAtakanStackWire(tower),
-        serverKnowledge: tower.definition.id === "warrior-2" ? this.getServerKnowledgeWire(tower) : undefined,
+        ...this.getAtakanStackWire(tower)
+      }, {
+        // Ikinci parca: bkz. `players` ustundeki not.
         linkedTowerIds: [...tower.linkedTowerIds],
         zeynepFormationSize: tower.zeynepFormationSize > 0 ? tower.zeynepFormationSize : undefined,
         zeynepFormationLevel: tower.zeynepFormationLevel > 0 ? tower.zeynepFormationLevel : undefined
@@ -15175,7 +22815,7 @@ export class MatchRoom extends Room<MatchState> {
         // kart sokuldugunde delta istemciye `null` gonderebiliyor.
         ,targetedCardIds: [...tower.targetedCardIds]
         ,unlockBits: this.getTowerUnlockBits(tower)
-      })),
+      }))),
       projectiles: Array.from(this.projectiles.values())
         .filter((projectile) => !usesLinearBallistics(projectile.hitType)
           && projectile.x >= worldBounds.left - projectileMargin && projectile.x <= worldBounds.right + projectileMargin
@@ -15192,10 +22832,11 @@ export class MatchRoom extends Room<MatchState> {
         vy: roundNetworkNumber(projectile.vy),
         tier: this.getProjectileTier(projectile)
       })),
-      drones: Array.from(this.drones.values()).map((drone) => ({
+      drones: Array.from(this.drones.values()).map((drone) => Object.assign({
         id: drone.id,
         mode: drone.mode === "ammoCollector" ? "crystalCollector" : drone.mode === "ammoTransport" ? "energyTransport" : drone.mode,
-        ...this.getWorkerAssignmentSnapshot(drone),
+        ...this.getWorkerAssignmentSnapshot(drone)
+      }, {
         cargoResource: drone.cargoResource,
         x: roundNetworkNumber(drone.x),
         y: roundNetworkNumber(drone.y),
@@ -15234,7 +22875,9 @@ export class MatchRoom extends Room<MatchState> {
           // ayri yerde hesaplanan deger, hicbir isin kulesinde ekrana ulasmadi.
           tier: beam.tier,
           // Ayna isininin sekme koseleri: yalnizca sekme gorunurken, yoksa anahtar yok.
-          ...(beam.b ? { b: beam.b } : {})
+          ...(beam.b ? { b: beam.b } : {}),
+          // Sunucu'nun aktardigi isin: yalnizca aktarimda, yoksa anahtar yok.
+          ...(beam.relay ? { relay: beam.relay } : {})
         })),
       damageEvents: Array.from(this.damageEvents.values()).map(toDamageEventWire),
       killEvents: Array.from(this.killEvents.values()).map(toKillEventWire),
@@ -15247,13 +22890,23 @@ export class MatchRoom extends Room<MatchState> {
       // Yalnizca yaratici odada: `undefined` degerli anahtar msgpack'te yine
       // yaziliyor ve her snapshotta her istemciye ~12 bayt demek.
       ...(this.creativeMode ? { creative: true as const } : {}),
+      ...(this.tutorialMode ? { tutorial: true as const } : {}),
       stage: this.stage,
       // Yalnizca serit varken: 1. asamada ve seritsiz dalgada anahtar yok.
-      ...(this.counterSurge ? { surges: [this.getCounterSurgeWire(now)!] } : {}),
+      // Her karede tam (en fazla iki kayit): yeni katilan ilk karede goruyor.
+      ...(this.counterSurges.length > 0 ? { surges: this.counterSurges.map((surge) => this.getCounterSurgeWire(surge, now)) } : {}),
+      // Yalnizca kalkan varken (3 sn): her karede tam, yeni katilan da ilk karede goruyor.
+      ...(this.metalShields.length > 0 ? { shields: this.getMetalShieldsWire(now) } : {}),
+      // Meka kalkanlari da oyle: yalnizca varken, her karede tam (ucan ve inmis).
+      ...(this.mekaShields.length > 0 ? { mshields: this.getMekaShieldsWire(now) } : {}),
+      // Operator bedenleri: yalnizca varken, her karede tam (en fazla dort).
+      ...(this.operatorBodies.size > 0 ? { bodies: this.getOperatorBodiesWire() } : {}),
+      // Usler: yalnizca us duzeninde; her karede tam (en fazla dort kayit).
+      ...(this.bases.size > 0 ? { bases: this.getBasesWire() } : {}),
       setupReadyPlayerIds: Array.from(this.setupReadyPlayerIds),
       team: {
-        health: this.teamHealth,
-        maxHealth: MAX_TEAM_HEALTH,
+        health: teamHealth.health,
+        maxHealth: teamHealth.maxHealth,
         energy: Math.floor(teamResources.energy),
         maxEnergy: teamResources.maxEnergy,
         ammunition: {
@@ -15266,9 +22919,13 @@ export class MatchRoom extends Room<MatchState> {
         wave: this.wave,
         // Takim kaydi her karede tam gidiyor; ucansiz dalgada alanin yoklugu
         // bir sonraki karede eski degeri kendiliginden siliyor.
-        waveEnemyCount: this.waveTarget,
+        waveEnemyCount: this.waveTarget + getHarvesterRaidCount(this.wave),
         waveAirMode: waveAirMode === "none" ? undefined : waveAirMode,
-        enemiesLeft: Math.max(0, this.waveTarget - this.waveSpawned) + this.enemies.size,
+        // Ongoru kutusunun patern satiri ("Sürü", "Zırhlı kol").
+        wavePattern: this.getActiveWavePattern()?.pattern,
+        ...(waveEdges ? { edges: waveEdges } : {}),
+        ...(newWaveEdges.length > 0 ? { newEdges: newWaveEdges } : {}),
+        enemiesLeft: Math.max(0, this.waveTarget - this.waveSpawned) + this.enemies.size + (this.waveSpawned <= 1 ? getHarvesterRaidCount(this.wave) : 0),
         kills: this.kills
       }
     };
@@ -15313,7 +22970,29 @@ export class MatchRoom extends Room<MatchState> {
     return Math.max(1, this.findTowerDefinitionById(definitionId)?.engine?.placement?.footprintSpan ?? 1);
   }
 
+  /**
+   * Kulenin aura carpanlari. Menzil hesabi bunu tik icinde kule basina defalarca
+   * soruyor (hedef arama, isi, panel) ve her soru butun kuleleri tarayip aura
+   * kaynaklarini bastan kuruyordu: kule sayisinin karesi. Kaynaklar ve sonuc
+   * tik basina bir kez (2026-10 uretim profili: tik suresinin ~%17'si).
+   */
   private getTowerAuraModifiers(target: TowerModel) {
+    const cache = this.tickLayoutCache;
+    const cached = cache?.auraModifiers?.get(target);
+    if (cached) return cached;
+    const sources = this.getTowerAuraSources();
+    // Kulelere isleyen aura yoksa (maclarin cogu) her kulenin sonucu bos:
+    // kaynak listesi bu tik icin sabitlendi, kule basina nesne kurup yazmaya
+    // gerek yok. Okuyanlar yalnizca `applyTowerAuraModifier`le okuyor.
+    if (sources.length === 0) return NO_TOWER_AURA_MODIFIERS;
+    const result = evaluateTowerAuras(sources, { x: target.x, y: target.y, kind: "tower", ownerId: target.ownerId });
+    if (cache) (cache.auraModifiers ??= new Map()).set(target, result);
+    return result;
+  }
+
+  private getTowerAuraSources() {
+    const cache = this.tickLayoutCache;
+    if (cache?.auraSources) return cache.auraSources;
     const sources: TowerAuraSource[] = [];
     for (const source of this.towers.values()) {
       // Kulelere isleyen aurasi olmayan kaynak hicbir sey eklemez; aktif aura
@@ -15346,7 +23025,8 @@ export class MatchRoom extends Room<MatchState> {
         }
       }
     }
-    return evaluateTowerAuras(sources, { x: target.x, y: target.y, kind: "tower", ownerId: target.ownerId });
+    if (cache) cache.auraSources = sources;
+    return sources;
   }
 
   private getActiveTowerAuras(tower: TowerModel) {
@@ -15369,7 +23049,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private isTowerAuraPowered(tower: TowerModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     const periodicAura = isPeriodicTowerAura(tower.definition);
     const refreshActive = !periodicAura || tower.auraExpiresAt >= now;
     const energyStateActive = periodicAura || getTowerEnergyState(tower.energy, tower.energyDepletedAt, now) !== "offline";
@@ -15379,30 +23059,47 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private getTowerRange(tower: TowerModel) {
-    return this.getServerSharedStat(tower, this.getTowerOwnRange(tower), "range");
+    return this.getTowerOwnRange(tower);
   }
 
-  /** Kulenin kendi menzili; Sunucu paylasimi `getTowerRange`de. */
-  private getTowerOwnRange(tower: TowerModel) {
-    const applyRangeAura = (range: number) => applyTowerAuraModifier(range, this.getTowerAuraModifiers(tower), "range")
-      * getModifierMultiplier(this.getTowerRunModifiers(tower), "range")
+  /**
+   * Kulenin menzili (`getTowerRange` bunu okuyor; Sunucu bagi menzil
+   * paylastirmiyor, ortagin alani aktarimda ayrica: `findServerRelayTarget`).
+   *
+   * Menzil turu: Teleskopik Namlu'nun duz karesi (`rangeFlat`) karakter
+   * carpanlarindan sonra, yuzdelerden once ekleniyor -- taban menzilin
+   * parcasi gibi; menzili sifir yapiya ve haritayi kaplayan menzile
+   * eklenmiyor. Kosullu paylar (`getTowerConditionalRangeAdd`) kart ve
+   * esyalarin `range` payiyla ayni toplamsal havuzda. `includeFlat` yalnizca
+   * panelin dokumu icin (duz karenin carpan karsiligi). `ignoreOverdrive`
+   * Debug Lazer'in asiri yukleme disindaki menzili (Sunucu aktariminin alani).
+   */
+  private getTowerOwnRange(tower: TowerModel, includeFlat = true, ignoreOverdrive = false) {
+    // Saray Arsivi: menzil aura yaricapi; kart, esya ve seviye islemiyor.
+    if (tower.definition.id === ZEYNEP_PALACE_ID) return this.scaleWorldDistance(ZEYNEP_PALACE_AURA_RADIUS);
+    const modifiers = this.getTowerRunModifiers(tower);
+    const flat = includeFlat ? this.getTowerFlatRange(modifiers) : 0;
+    const applyRangeAura = (range: number, withFlat = true) => applyTowerAuraModifier(withFlat && range > 0 ? range + flat : range, this.getTowerAuraModifiers(tower), "range")
+      * Math.max(0, 1 + getModifierAdd(modifiers, "range") + this.getTowerConditionalRangeAdd(tower, modifiers) + this.getTowerHealthRangeAdd(tower, modifiers))
       * (1 + (this.getWorkerBoost(tower, "range")?.value ?? 0))
-      * (this.towerHasUnlock(tower, "isolationBonus") && this.isTowerIsolated(tower) ? 1.15 : 1);
+      * (this.towerHasUnlock(tower, "isolationBonus") && this.isTowerIsolated(tower) ? 1.3 : 1);
     if (tower.definition.id === "warrior-2") {
       const bounds = this.getActiveWorldBounds();
-      return applyRangeAura(Math.hypot(bounds.width, bounds.height));
+      return applyRangeAura(Math.hypot(bounds.width, bounds.height), false);
     }
 
-    const now = Date.now();
+    const now = this.runtime.now();
     const passiveMultiplier = this.getAtakanPassiveMultiplier(tower);
     const zeynepRangeMultiplier = this.zeynepRangeUntil > now ? this.zeynepRangeMultiplier : 1;
     if (hasUcubePerk(tower, "range-hull")) {
-      return applyRangeAura(this.scaleWorldDistance((tower.definition.range * 2 + (tower.level - 1) * 11) * passiveMultiplier * zeynepRangeMultiplier * GLOBAL_TOWER_RANGE_MULTIPLIER));
+      // "Menzil iki katina cikar": seviyenin menzili, ikiye. Eskiden yalnizca
+      // taban ikiye katlaniyordu (seviye buyumesi tek): 8. seviyede x1,6, 10.da x1,54.
+      return applyRangeAura(this.scaleWorldDistance((tower.definition.range + (tower.level - 1) * getTowerRangePerLevel(tower.definition)) * UCUBE_HULL_RANGE_MULTIPLIER * passiveMultiplier * zeynepRangeMultiplier * GLOBAL_TOWER_RANGE_MULTIPLIER));
     }
 
-    if (tower.definition.id === "warrior-5" && tower.debugOverdriveUntil > now) {
+    if (!ignoreOverdrive && tower.definition.id === "warrior-5" && tower.debugOverdriveUntil > now) {
       const bounds = this.getActiveWorldBounds();
-      return applyRangeAura(Math.hypot(bounds.width, bounds.height));
+      return applyRangeAura(Math.hypot(bounds.width, bounds.height), false);
     }
 
     if (tower.definition.id === "zeynep-2") {
@@ -15413,16 +23110,139 @@ export class MatchRoom extends Room<MatchState> {
       const composition = this.getZeynepSynthesisComposition(tower);
       if (composition.mode) {
         const baseRange = this.getZeynepSynthesisBaseRange(composition);
-        return applyRangeAura(this.scaleWorldDistance((baseRange + (tower.level - 1) * 11) * passiveMultiplier * zeynepRangeMultiplier * GLOBAL_TOWER_RANGE_MULTIPLIER));
+        return applyRangeAura(this.scaleWorldDistance((baseRange + (tower.level - 1) * getTowerRangePerLevel(tower.definition)) * passiveMultiplier * zeynepRangeMultiplier * GLOBAL_TOWER_RANGE_MULTIPLIER));
       }
     }
 
-    const scaledRange = this.scaleWorldDistance((tower.definition.range + (tower.level - 1) * 11) * passiveMultiplier * zeynepRangeMultiplier * this.getMelisEvolutionRangeMultiplier(tower) * GLOBAL_TOWER_RANGE_MULTIPLIER);
+    const scaledRange = this.scaleWorldDistance((tower.definition.range + (tower.level - 1) * getTowerRangePerLevel(tower.definition)) * passiveMultiplier * zeynepRangeMultiplier * this.getMelisEvolutionRangeMultiplier(tower) * GLOBAL_TOWER_RANGE_MULTIPLIER);
     if (tower.definition.engine?.attack.rangeStartsAtFootprint) {
       const footprintRadius = this.scaleWorldDistance(TOWER_GRID_SIZE * getTowerGridSpan(tower.definition.id) / 2);
       return footprintRadius + applyRangeAura(scaledRange);
     }
     return applyRangeAura(scaledRange);
+  }
+
+  /**
+   * Kutle Telemetresi (`healthRange`): azami can tabanini (seviyeli yapi cani;
+   * kart, esya ve buyume oncesi) her %100 astiginda menzile pay. Kart ve
+   * esyalarin `range` payiyla ayni toplamsal havuzda ama kosullu tavana
+   * girmiyor: menzili can yatirimi sinirliyor.
+   */
+  private getTowerHealthRangeAdd(tower: TowerModel, modifiers: readonly Modifier[]) {
+    const perHundred = getModifierAdd(modifiers, "healthRange");
+    if (!(perHundred > 0)) return 0;
+    return getHealthRangeAdd(perHundred, tower.maxHp, TOWER_BASE_HP * getStructureHealthMultiplier(tower.definition, tower.level));
+  }
+
+  /** Teleskopik Namlu (`rangeFlat`): kare cinsinden duz menzil, dunya biriminde. */
+  private getTowerFlatRange(modifiers: readonly Modifier[]) {
+    const tiles = getModifierAdd(modifiers, "rangeFlat");
+    return tiles > 0 ? this.scaleWorldDistance(tiles * TOWER_GRID_SIZE) : 0;
+  }
+
+  /**
+   * Menzil turunun kosullu paylari; kart ve esyalarin `range` payiyla ayni
+   * toplamsal havuza giriyor, toplam tavani `RANGE_CONDITIONAL_CAP`.
+   *
+   * - Kenetlenme: ayni hedefe ilk atistan beri gecen oyun suresi; son atistan
+   *   beri `FOCUS_RANGE_GRACE_MS` gectiyse ya da hedef olduyse sifir.
+   * - Termal Mercek: namlunun sicakligi.
+   * - Siper Gozcusu: kulenin kenarindaki duvarlar.
+   * - Atis Haritasi: bu dalgadaki oldurmeler.
+   * - Gozcu Diregi: bitisikteki direkler.
+   * - Av Kayit Defteri: Atis Haritasi'nin sayaci, uzun tavan (ikisi ayni
+   *   kuleye takilmiyor; olsaydi paylar ayri tavanlariyla toplanirdi).
+   * - Pusu Nobeti: hasar kulesi bir suredir vurmuyor ya da pusudan sonraki
+   *   ilk vurusun penceresi suruyor.
+   * - Saray Arsivi: 2. seviyeden itibaren alanindaki sahibin kulesine pay.
+   *
+   * Hicbiri menzili okumuyor: menzil hesabinin icinden cagriliyor.
+   */
+  private getTowerConditionalRangeAdd(tower: TowerModel, modifiers: readonly Modifier[]) {
+    let focus = 0;
+    let heat = 0;
+    let wall = 0;
+    let kill = 0;
+    let killLong = 0;
+    let ambush = 0;
+    for (const modifier of modifiers) {
+      if (modifier.stat === "focusRange") focus += modifier.add;
+      else if (modifier.stat === "heatRange") heat += modifier.add;
+      else if (modifier.stat === "wallRange") wall += modifier.add;
+      else if (modifier.stat === "killRange") kill += modifier.add;
+      else if (modifier.stat === "killRangeLong") killLong += modifier.add;
+      else if (modifier.stat === "ambushRange") ambush += modifier.add;
+    }
+    let add = this.getNeighborRangeAdd(tower);
+    if (ambush > 0 && towerDealsDamage(tower.definition)) {
+      const now = this.runtime.now();
+      const idle = now - (tower.lastHitAt ?? Number.NEGATIVE_INFINITY) >= scaleGameDuration(AMBUSH_RANGE_IDLE_MS);
+      if (idle || (tower.ambushRangeUntil ?? 0) > now) add += ambush;
+    }
+    if (killLong > 0 && tower.killRangeWave === this.wave) add += getKillRangeAdd(killLong, tower.killRangeKills ?? 0, KILL_RANGE_LONG_MAX_KILLS);
+    if (focus > 0 && tower.focusRangeTargetId && tower.focusRangeSince !== undefined) {
+      const now = this.runtime.now();
+      const target = this.enemies.get(tower.focusRangeTargetId);
+      if (target && target.hp > 0 && now - (tower.focusRangeLastShotAt ?? 0) <= scaleGameDuration(FOCUS_RANGE_GRACE_MS)) {
+        add += getFocusRangeAdd(focus, (now - tower.focusRangeSince) * GAME_SPEED_MULTIPLIER);
+      }
+    }
+    if (heat > 0) add += getHeatRangeAdd(tower.temperature, heat);
+    if (wall > 0) add += getWallRangeAdd(wall, this.countTowerEdgeWalls(tower));
+    if (kill > 0 && tower.killRangeWave === this.wave) add += getKillRangeAdd(kill, tower.killRangeKills ?? 0);
+    // Saray Arsivi (2. seviye): alandaki kulenin menzili, ayni tavanin altinda.
+    add += this.getZeynepPalaceEffectsFor(tower).range;
+    return Math.min(RANGE_CONDITIONAL_CAP, add);
+  }
+
+  /**
+   * Siper Gozcusu: kulenin kapladigi karelerin dis kenarlarina orulmus ayakta
+   * duvar sayisi (kimin duvari oldugu fark etmiyor). Yerlesime bagli; tik ici
+   * yerlesim onbellegiyle tik basina kule basina bir kez.
+   */
+  private countTowerEdgeWalls(tower: TowerModel) {
+    const cache = this.tickLayoutCache;
+    const cached = cache?.walls?.get(tower);
+    if (cached !== undefined) return cached;
+    const cells = this.getTowerFootprintCells(tower.x, tower.y, tower.definition.id, tower.orientation);
+    const own = new Set(cells.map((cell) => `${cell.col}:${cell.row}`));
+    const walls = new Set<string>();
+    for (const cell of cells) {
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const next = { col: cell.col + dc, row: cell.row + dr };
+        if (own.has(`${next.col}:${next.row}`)) continue;
+        const structure = this.getEdgeStructure(cell, next);
+        if (structure && structure.hp > 0 && isWallDefinition(structure.definition)) walls.add(structure.id);
+      }
+    }
+    if (cache) (cache.walls ??= new Map()).set(tower, walls.size);
+    return walls.size;
+  }
+
+  /**
+   * Kenetlenme: atis oncesi, kulenin art arda ates ettigi hedef. Hedef
+   * degisince ya da son atistan beri `FOCUS_RANGE_GRACE_MS` gectiyse saat
+   * yeniden basliyor. Karti olmayan kulede hicbir sey yazilmiyor.
+   */
+  private updateTowerFocusRange(tower: TowerModel, targetId: string, now: number) {
+    if (!(getModifierAdd(this.getTowerRunModifiers(tower), "focusRange") > 0)) return;
+    const lapsed = now - (tower.focusRangeLastShotAt ?? 0) > scaleGameDuration(FOCUS_RANGE_GRACE_MS);
+    if (tower.focusRangeTargetId !== targetId || tower.focusRangeSince === undefined || lapsed) {
+      tower.focusRangeTargetId = targetId;
+      tower.focusRangeSince = now;
+    }
+    tower.focusRangeLastShotAt = now;
+  }
+
+  /** Atis Haritasi / Av Kayit Defteri: olduren kulenin bu dalgadaki oldurmesi; yeni dalgada sayac sifirdan. */
+  private recordTowerKillRange(tower: TowerModel) {
+    const modifiers = this.getTowerRunModifiers(tower);
+    if (!(getModifierAdd(modifiers, "killRange") > 0) && !(getModifierAdd(modifiers, "killRangeLong") > 0)) return;
+    if (tower.killRangeWave !== this.wave) {
+      tower.killRangeWave = this.wave;
+      tower.killRangeKills = 0;
+    }
+    tower.killRangeKills = (tower.killRangeKills ?? 0) + 1;
   }
 
   private getTowerMinimumRange(tower: TowerModel) {
@@ -15465,13 +23285,59 @@ export class MatchRoom extends Room<MatchState> {
     // Kart/esya ve yigin hiz bonuslari ayni toplamsal havuzdur. Karaktere
     // ozel atis dallarindan sonra uygulanir; hicbir dal bonusu atlayamaz.
     const stackSpeedAdd = 1 / this.getEngineStackStatMultiplier(tower, "fireRate") - 1;
-    return interval / Math.max(0.01, 1 + getModifierAdd(this.getTowerRunModifiers(tower), "fireRate") + stackSpeedAdd)
+    const modifiers = this.getTowerRunModifiers(tower);
+    return interval / Math.max(0.01, 1 + getModifierAdd(modifiers, "fireRate") + stackSpeedAdd + this.getTowerConditionalFireRateAdd(tower, modifiers))
       * this.getAmmoAssaultIntervalMultiplier(tower);
+  }
+
+  /**
+   * Kosullu atis hizi paylari; ayni toplamsal havuza giriyor. Isil Esik
+   * Rolesi (soguk namlu), Takip Ritmi (ayni hedefe art arda), Asiri Hiz
+   * (frenin yerine sicaklikla artan), Soguk Salvo ve Yeniden Atesleme
+   * Bobini'nin haklari. `modifiers` disaridan: cevrim cozumlemesi de bunu
+   * okuyor (`getTowerConditionalStatAdd`) ve `getTowerRunModifiers`i burada
+   * cagirmak kendi kendini cagirmak olurdu.
+   */
+  private getTowerConditionalFireRateAdd(tower: TowerModel, modifiers: readonly Modifier[]) {
+    let add = 0;
+    const cold = getModifierAdd(modifiers, "coldFireRate");
+    if (cold !== 0 && tower.temperature < TOWER_HEAT_BRAKE_TEMPERATURE) add += cold;
+    const rhythm = getModifierAdd(modifiers, "trackRhythm");
+    if (rhythm !== 0 && (tower.rhythmStacks ?? 0) > 0) add += rhythm * (tower.rhythmStacks ?? 0);
+    const overclock = getModifierAdd(modifiers, "overclock");
+    if (overclock > 0) add += getOverclockFireRateAdd(tower.temperature, TOWER_HEAT_BRAKE_TEMPERATURE, overclock);
+    if ((tower.coldSalvoShots ?? 0) > 0) add += COLD_SALVO_FIRE_RATE;
+    else if ((tower.restartShots ?? 0) > 0) add += RESTART_FIRE_RATE;
+    // Av Ritmi: hedefin cani yarinin altinda. Kalabalik Besleyici: menzildeki
+    // dusman sayisi (tavanli); sorgu yalnizca esyasi olan kulede.
+    const wounded = getModifierAdd(modifiers, "woundedFireRate");
+    if (wounded !== 0) {
+      const target = this.getTowerCurrentTarget(tower);
+      if (target && target.hp > 0 && target.hp < target.maxHp * WOUNDED_FIRE_RATE_HP_RATIO) add += wounded;
+    }
+    const crowd = getModifierAdd(modifiers, "crowdFireRate");
+    if (crowd !== 0) add += crowd * this.countTowerCrowd(tower);
+    return add;
+  }
+
+  /**
+   * Takip Ritmi: atis oncesi, ayni hedefe art arda atis yigini. Her
+   * sonraki atis bir yigin (tavan `TRACK_RHYTHM_MAX_STACKS`); hedef degisince
+   * yigin yariya iner. Bu atisin isisi ve sonraki araligi yigini okuyor.
+   */
+  private updateTowerRhythm(tower: TowerModel, targetId: string) {
+    if (!(getModifierAdd(this.getTowerRunModifiers(tower), "trackRhythm") > 0)) return;
+    if (tower.rhythmTargetId === targetId) {
+      tower.rhythmStacks = Math.min(TRACK_RHYTHM_MAX_STACKS, (tower.rhythmStacks ?? 0) + 1);
+    } else {
+      tower.rhythmTargetId = targetId;
+      tower.rhythmStacks = Math.floor((tower.rhythmStacks ?? 0) / 2);
+    }
   }
 
   /** Saldiri Kervani ve isci agacinin atis hizi etkisi (Hizli/Serit Besleme). */
   private getAmmoAssaultIntervalMultiplier(tower: TowerModel) {
-    const assault = (tower.ammoAssaultUntil ?? 0) > Date.now() ? 0.65 : 1;
+    const assault = (tower.ammoAssaultUntil ?? 0) > this.runtime.now() ? 0.65 : 1;
     return assault / (1 + (this.getWorkerBoost(tower, "fireRate")?.value ?? 0));
   }
 
@@ -15494,15 +23360,14 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private getTowerRawFireInterval(tower: TowerModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     const stackMultiplier = this.getEngineStackStatMultiplier(tower, "fireIntervalReduction", now);
     const zeynepHasteMultiplier = this.zeynepHasteUntil > now ? 1 / this.zeynepHasteMultiplier : 1;
     const streakHasteMultiplier = this.getTowerStreakFireIntervalMultiplier(tower, now);
     const zeynepFormationMultiplier = getZeynepFormationFireIntervalMultiplier(tower);
-    // Atis araligi carpanin **tersi**: menzil ve hasar 1,5 kat buyurken
-    // aralik 1,5 kat kisaliyor. Ayri bir sayi olsaydi pasifin uc ekseni
-    // birbirinden habersiz kayardi -- bir donem tam bu olmustu (1,12 ve 0,9).
-    const passiveMultiplier = this.getAtakanPassiveMultiplier(tower) > 1 ? 1 / ATAKAN_ISOLATION_MULTIPLIER : 1;
+    // Yalnizligin atis hizi ekseni: aralik bu carpana boluniyor. Bugun 1
+    // (pasif yalnizca hasar ve menzil veriyor), yani aralik degismiyor.
+    const passiveMultiplier = this.getAtakanPassiveMultiplier(tower) > 1 ? 1 / ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER : 1;
     const melisNightmareHasteMultiplier = this.isMelisGothicNightmareActiveForTower(tower, now) ? 1 / MELIS_GOTHIC_NIGHTMARE_HASTE_MULTIPLIER : 1;
     const melisFocusKillHasteMultiplier = tower.characterId === "archer" && tower.melisFocusKillHasteUntil > now ? 1 / MELIS_FOCUS_KILL_HASTE_MULTIPLIER : 1;
 
@@ -15547,7 +23412,7 @@ export class MatchRoom extends Room<MatchState> {
     return Math.max(minimumInterval, tower.definition.fireIntervalMs * levelMultiplier * stackMultiplier * zeynepHasteMultiplier * zeynepFormationMultiplier * streakHasteMultiplier * passiveMultiplier * melisNightmareHasteMultiplier * melisFocusKillHasteMultiplier);
   }
 
-  private isMelisGothicNightmareActiveForTower(tower: TowerModel, now = Date.now()) {
+  private isMelisGothicNightmareActiveForTower(tower: TowerModel, now = this.runtime.now()) {
     return tower.characterId === "archer" && (this.melisGothicNightmareOwnerUntil.get(tower.ownerId) ?? 0) > now;
   }
 
@@ -15557,7 +23422,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private getTowerDamageBreakdown(tower: TowerModel, debugOverdrive = false): ModifierBreakdown {
-    const now = Date.now();
+    const now = this.runtime.now();
     let breakdown: ModifierBreakdown = {
       base: calculateTowerScaledBaseDamage(tower.definition, tower.level),
       mods: []
@@ -15684,7 +23549,7 @@ export class MatchRoom extends Room<MatchState> {
    * namlunun `accuracyVsAir` payi (Irtifa Olcer); mermi hizina komsusuz
    * kulenin `projectileSpeedIsolated` payi (Sessiz Mevzi).
    */
-  private getTowerConditionalStatAdd(tower: TowerModel, stat: ModifierStat, modifiers: readonly Modifier[], now = Date.now()) {
+  private getTowerConditionalStatAdd(tower: TowerModel, stat: ModifierStat, modifiers: readonly Modifier[], now = this.runtime.now()) {
     if (stat === "turnRate") {
       let add = 0;
       if ((tower.killSnapUntil ?? 0) > now && this.towerHasUnlock(tower, "aim:killSnap")) add += KILL_SNAP_TURN_RATE;
@@ -15701,6 +23566,12 @@ export class MatchRoom extends Room<MatchState> {
       const isolated = getModifierAdd(modifiers, "projectileSpeedIsolated");
       return isolated !== 0 && this.isTowerIsolated(tower) ? isolated : 0;
     }
+    // Atis hizinin kosullu paylari (Isil Esik Rolesi, Takip Ritmi, Asiri Hiz,
+    // salvolar): panel ve Termodinamik Denge'nin cevrimi ayni sayiyi gorsun.
+    if (stat === "fireRate") return this.getTowerConditionalFireRateAdd(tower, modifiers);
+    // Menzil turunun kosullu paylari (Kenetlenme, Termal Mercek, Siper
+    // Gozcusu, Atis Haritasi, Gozcu Diregi): panel ve cevrimler ayni sayiyi gorsun.
+    if (stat === "range") return this.getTowerConditionalRangeAdd(tower, modifiers);
     return 0;
   }
 
@@ -15731,6 +23602,21 @@ export class MatchRoom extends Room<MatchState> {
    * geldigi icin orada tam listeyi okumak kendi kendini cagirmak olurdu.
    */
   private getTowerStaticRunModifiers(tower: TowerModel): FrozenRunModifiers {
+    // Tik icinde girdilerin hicbiri degismiyor: listeleri yalnizca kart secimi,
+    // esya alimi/takilmasi ve yaratici kip yaziyor, sahipligi ve oyuncu
+    // listesini katilma/ayrilma -- bunlarin hicbiri tik icinden (beden
+    // gorevleri dahil) cagrilmiyor; tanim hic yazilmiyor. Liste yazicilari
+    // `invalidateTowerGrants` ile bu hafizayi da siliyor. Ilk dogrulamadan sonra tik boyunca ayni liste (dogrulama da
+    // ayni nesneyi dondururdu). Kule basina tikte onlarca cagri.
+    const tickCache = this.tickLayoutCache;
+    const memo = tickCache?.staticModifiers?.get(tower);
+    if (memo) return memo;
+    const resolved = this.resolveTowerStaticRunModifiers(tower);
+    if (tickCache) (tickCache.staticModifiers ??= new Map()).set(tower, resolved);
+    return resolved;
+  }
+
+  private resolveTowerStaticRunModifiers(tower: TowerModel): FrozenRunModifiers {
     const playerModifiers = this.state.players.get(tower.ownerId)?.runModifiers ?? EMPTY_RUN_MODIFIERS;
     // Gec oyunda en sicak nokta buydu: kule basina tick'te onlarca cagri, her
     // biri liste kurup her modifier icin katalogda dogrusal arama yapiyordu.
@@ -15787,6 +23673,10 @@ export class MatchRoom extends Room<MatchState> {
 
   private invalidateTowerGrants() {
     this.grantGeneration += 1;
+    // Tik ici modifier hafizasi da (`getTowerStaticRunModifiers`): bugun bu
+    // yazicilarin hicbiri tik icinden cagrilmiyor, ama cagrilirsa tikin geri
+    // kalani eski listeyi okumasin.
+    if (this.tickLayoutCache) this.tickLayoutCache.staticModifiers = undefined;
   }
 
   /**
@@ -15809,6 +23699,12 @@ export class MatchRoom extends Room<MatchState> {
       if (!item) return;
       if (item.grants) grants.push(item.grants);
       for (const unlock of item.unlocks ?? []) unlocks.add(unlock);
+      // Cevrim esyalari (Erim Pompasi, Kinetik Uzatici, Tork Radyatoru): kartlarin
+      // cevrimiyle ayni yol; kaynak esyanin kendisi, panel adini oradan yaziyor.
+      (item.conversions ?? []).forEach((conversion, index) => {
+        const source = index === 0 ? `shop:${item.id}` : `shop:${item.id}:${index}`;
+        conversions.set(source, { ...conversion, source });
+      });
     };
     const takeCard = (card: CardDefinition | undefined) => {
       if (!card) return;
@@ -15843,7 +23739,10 @@ export class MatchRoom extends Room<MatchState> {
     // hedefi bu dort stattan biri degil (katalog testi).
     const goldModifiers = this.getTowerStaticRunModifiers(tower);
     const engine = resolveTowerEngine(tower.definition.engine, grants);
+    // Efsanevi ihtimaller de cevrimsiz listeden: hicbir cevrimin hedefi degiller.
+    const legendaryChances = LEGENDARY_EFFECTS.map((kind) => clampLegendaryChance(getModifierAdd(goldModifiers, LEGENDARY_CHANCE_STATS[kind])));
     return {
+      legendaryChances: legendaryChances.some((chance) => chance > 0) ? legendaryChances : undefined,
       generation: this.grantGeneration,
       engine,
       hasTowerAura: (engine?.auras ?? []).some((aura) => aura.affects === "towers"),
@@ -15999,11 +23898,9 @@ export class MatchRoom extends Room<MatchState> {
 
   private getImpactFireRateDamageCompensation(tower: TowerModel) {
     const stackMultiplier = tower.definition.id === "warrior-6" ? this.getEngineStackMultiplier(tower, "ucube-fire-rate", getUcubeStackIntervalMultiplier(tower.focusStacks)) : 1;
-    const zeynepHasteMultiplier = this.zeynepHasteUntil > Date.now() ? 1 / this.zeynepHasteMultiplier : 1;
-    // Atis araligi carpanin **tersi**: menzil ve hasar 1,5 kat buyurken
-    // aralik 1,5 kat kisaliyor. Ayri bir sayi olsaydi pasifin uc ekseni
-    // birbirinden habersiz kayardi -- bir donem tam bu olmustu (1,12 ve 0,9).
-    const passiveMultiplier = this.getAtakanPassiveMultiplier(tower) > 1 ? 1 / ATAKAN_ISOLATION_MULTIPLIER : 1;
+    const zeynepHasteMultiplier = this.zeynepHasteUntil > this.runtime.now() ? 1 / this.zeynepHasteMultiplier : 1;
+    // Yalnizligin atis hizi ekseni (bugun 1); `getTowerRawFireInterval` ile ayni.
+    const passiveMultiplier = this.getAtakanPassiveMultiplier(tower) > 1 ? 1 / ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER : 1;
     const previousLevelMultiplier = getTowerLevelIntervalMultiplier(tower.definition.id, tower.level);
     const previousInterval = Math.max(80, tower.definition.fireIntervalMs * previousLevelMultiplier * stackMultiplier * zeynepHasteMultiplier * passiveMultiplier);
     const currentInterval = Math.max(80, tower.definition.fireIntervalMs * stackMultiplier * zeynepHasteMultiplier * passiveMultiplier);
@@ -16038,8 +23935,8 @@ export class MatchRoom extends Room<MatchState> {
 
   /**
    * Sunucu baglarinin dizini: kule -> onu baglayan Sunucular. Her tikte ve
-   * bag degisince yeniden kuruluyor; menzil ve soguma sorgusu (karede
-   * defalarca) butun kuleleri taramasin.
+   * bag degisince yeniden kuruluyor; aktarim sorgusu (bagli kule basina tikte
+   * bir) butun kuleleri taramasin.
    */
   private refreshServerLinkIndex() {
     this.serverLinkIndex.clear();
@@ -16053,73 +23950,136 @@ export class MatchRoom extends Room<MatchState> {
     }
   }
 
-  /** Bag calisiyor mu: yikik, satilmis ya da devre disi Sunucu bag tasimiyor. */
+  /**
+   * Sunucu aktarabilir mi: yikik, satilmis, devre disi (Tukenmis), beklemede,
+   * uyanan ya da kolu kapali Sunucu aktarmiyor. Enerjisi atis basina ayrica
+   * soruluyor (`findServerRelayTarget`, `updateTowers`).
+   */
   private isServerLinkActive(serverTower: TowerModel, now: number) {
-    return serverTower.hp > 0 && serverTower.offlineUntil <= now && this.towers.get(serverTower.id) === serverTower;
+    return serverTower.hp > 0 && serverTower.offlineUntil <= now && !serverTower.standby
+      && serverTower.wakeReadyAt <= now && serverTower.performance > 0
+      && this.towers.get(serverTower.id) === serverTower;
   }
 
   /**
-   * Sunucu'ya bagli iki kule menzili ve sogumayi paylasiyor: hangisininki
-   * buyukse oteki de ona erisiyor. Ortagin kendi degeri okunuyor (paylasilmis
-   * degil), yani paylasim zincirlenmiyor ve kendi kendini besleyemiyor.
+   * Yuk Dengeleme (`server-relay`): kendi menzilinde hedef bulamayan bagli
+   * kulenin ortaginin alanindan sectigi hedef.
+   *
+   * Ortaklar kuleyi baglayan calisan Sunucularin obur ucu. Ayni ortaga birden
+   * cok Sunucu gidiyorsa en yuksek seviyelisi (esitlikte once gelen); enerjisi
+   * bu atisa yetmeyen Sunucu aday degil. Ortaklar Sunucu seviyesine gore
+   * deneniyor. Hedef ortagin konumundan ve ortagin menzilinde, atan kulenin
+   * hedefleme kipiyle ve atan kulenin hedefleyebildigi dusmanlar arasindan
+   * (Debug Lazer havayi vuramaz; siperin ardi ortagin yerinden bakiliyor).
+   *
+   * Hedef namlunun kilidi gibi tutuluyor (`serverRelayLock`): gecerli kaldikca
+   * ve kule ona henuz atmadiysa ya da kilit suresi dolmadiysa ayni hedef.
+   * Aktaramayan kule, bos saha ya da aday yoksa kilit siliniyor.
    */
-  private getServerSharedStat(tower: TowerModel, own: number, stat: "range" | "cooling", sustained?: boolean) {
+  private findServerRelayTarget(tower: TowerModel, now: number): ServerRelayShot | undefined {
     const servers = this.serverLinkIndex.get(tower.id);
-    if (!servers) return own;
-    const now = Date.now();
-    let best = own;
-    for (const serverTower of servers) {
-      if (!this.isServerLinkActive(serverTower, now)) continue;
-      for (const partnerId of serverTower.linkedTowerIds) {
+    if (!servers || this.enemies.size === 0 || !canTowerRelayThroughServer(tower.definition)) {
+      // Kosulsuz yazim butun kulelerin kaydina alan ekliyordu (her bos kule, her tik).
+      if (tower.serverRelayLock) tower.serverRelayLock = undefined;
+      return undefined;
+    }
+    const cost = getServerRelayShotEnergy(this.getTowerFireInterval(tower));
+    const routes: Array<{ partner: TowerModel; server: TowerModel }> = [];
+    for (const server of servers) {
+      if (!this.isServerLinkActive(server, now) || this.getTowerAvailableEnergy(server, now) < cost) continue;
+      for (const partnerId of server.linkedTowerIds) {
         if (partnerId === tower.id) continue;
         const partner = this.towers.get(partnerId);
-        if (!partner || partner.hp <= 0) continue;
-        best = Math.max(best, stat === "range" ? this.getTowerOwnRange(partner) : this.getTowerOwnCoolingPerSecond(partner, { sustained }));
+        if (!partner || partner.hp <= 0 || !canTowerHostServerRelay(partner.definition)) continue;
+        const route = routes.find((entry) => entry.partner === partner);
+        if (!route) routes.push({ partner, server });
+        else if (server.level > route.server.level) route.server = server;
       }
     }
-    return best;
+    if (routes.length === 0) {
+      tower.serverRelayLock = undefined;
+      return undefined;
+    }
+    // Kararli siralama: ayni seviyede baglarin sirasi.
+    routes.sort((a, b) => b.server.level - a.server.level);
+    const lock = tower.serverRelayLock;
+    if (lock) {
+      const route = routes.find((entry) => entry.partner.id === lock.partnerId);
+      const locked = route ? this.enemies.get(lock.targetId) : undefined;
+      if (route && locked && shouldRetainAimTargetLock({
+        now,
+        lockUntil: lock.until,
+        hasFired: lock.fired,
+        targetIsValid: this.isServerRelayTargetValid(tower, route.partner, locked)
+      })) {
+        return {
+          target: locked,
+          partner: route.partner,
+          server: route.server,
+          fraction: getServerRelayDamageFraction(route.server.level),
+          range: this.getServerRelayRange(route.partner),
+          minimumRange: this.getTowerMinimumRange(route.partner)
+        };
+      }
+      tower.serverRelayLock = undefined;
+    }
+    for (const route of routes) {
+      const range = this.getServerRelayRange(route.partner);
+      const minimumRange = this.getTowerMinimumRange(route.partner);
+      const target = this.selectEnemyTarget(tower, this.getEnemiesNear(route.partner.x, route.partner.y, range), tower.targetingMode, {
+        range,
+        now,
+        origin: { x: route.partner.x, y: route.partner.y, minimumRange }
+      });
+      if (!target) continue;
+      tower.serverRelayLock = {
+        targetId: target.id,
+        partnerId: route.partner.id,
+        until: now + FOCUS_AIM_TARGET_LOCK_MS + Math.max(0, getModifierAdd(this.getTowerRunModifiers(tower), "targetLockMs")),
+        fired: false
+      };
+      return { target, partner: route.partner, server: route.server, fraction: getServerRelayDamageFraction(route.server.level), range, minimumRange };
+    }
+    return undefined;
   }
 
   /**
-   * Kulenin bu ture karsi Sunucu bilgisinden aldigi oransal artis (0..1).
-   * Kuleyi birden cok Sunucu bagliyorsa en bilgilisi sayiliyor; toplanmiyor.
+   * Bu vurus kulenin aktarilan atisindan mi: atisin ciktigi yer ve alan
+   * (`applyProjectileHit`, `fireDebugLaser` vurus boyunca yaziyor). Mesafeye
+   * bakan paylar (Lazer Telemetre, Uzak Menzil) bunu okuyor; aktarilan vurus
+   * atan kulenin menzilinin hep disinda.
    */
-  private getTowerServerKnowledgeBonus(tower: TowerModel | undefined, enemyType: EnemyType) {
-    const servers = tower ? this.serverLinkIndex.get(tower.id) : undefined;
-    if (!servers) return 0;
-    const now = Date.now();
-    let best = 0;
-    for (const serverTower of servers) {
-      if (!this.isServerLinkActive(serverTower, now)) continue;
-      const kills = serverTower.serverKnowledge[enemyType] ?? 0;
-      if (kills > 0) best = Math.max(best, getServerKnowledgeBonus(kills, serverTower.level));
-    }
-    return best;
+  private getActiveRelayOrigin(tower: TowerModel) {
+    const active = this.activeRelayShot;
+    return active && active.towerId === tower.id ? active : undefined;
   }
 
-  /** Bagli kulenin son vurusu: kuleyi baglayan her calisan Sunucu'ya o turden bir bilgi. */
-  private recordServerKnowledge(killerTower: TowerModel | undefined, enemy: EnemyModel) {
-    const servers = killerTower ? this.serverLinkIndex.get(killerTower.id) : undefined;
-    if (!servers) return;
-    const now = Date.now();
-    for (const serverTower of servers) {
-      if (!this.isServerLinkActive(serverTower, now)) continue;
-      serverTower.serverKnowledge[enemy.type] = (serverTower.serverKnowledge[enemy.type] ?? 0) + 1;
-    }
+  /**
+   * Ortagin aktarim alani: kendi menzili. Asiri yuklemedeki Debug Lazer'in
+   * menzili haritayi kapliyor; alan onun normal menzili, yoksa bagli kule
+   * haritanin her yerine ates ederdi.
+   */
+  private getServerRelayRange(partner: TowerModel) {
+    return this.getTowerOwnRange(partner, true, true);
   }
 
-  /** Bilginin teli: yalnizca sifir olmayan turler; hic yoksa alan yok. */
-  private getServerKnowledgeWire(tower: TowerModel): ServerKnowledge | undefined {
-    let wire: ServerKnowledge | undefined;
-    for (const type in tower.serverKnowledge) {
-      const kills = tower.serverKnowledge[type as EnemyType] ?? 0;
-      if (kills > 0) (wire ??= {})[type as EnemyType] = kills;
-    }
-    return wire;
+  /** Kule su an ortaginin alanina ates ediyor mu: kilitli aktarim hedefi yasiyor (`updateTowers` her tik yaziyor). */
+  private hasServerRelayTarget(tower: TowerModel) {
+    const lock = tower.serverRelayLock;
+    return Boolean(lock && this.enemies.has(lock.targetId));
+  }
+
+  /** Kilitli aktarim hedefi hala gecerli mi: ortagin alaninda, atanin hedefleyebildigi, siperin onunde. */
+  private isServerRelayTargetValid(tower: TowerModel, partner: TowerModel, enemy: EnemyModel) {
+    if (!this.canTowerTargetEnemy(tower, enemy) || this.isEnemyBehindAegis(tower, enemy, partner.x, partner.y)) return false;
+    const range = this.getServerRelayRange(partner);
+    const minimum = this.getTowerMinimumRange(partner);
+    const distance = distanceSq(partner.x, partner.y, enemy.x, enemy.y);
+    return distance <= range * range && distance >= minimum * minimum;
   }
 
   private getTowerStatus(tower: TowerModel) {
-    const now = Date.now();
+    const now = this.runtime.now();
     if (tower.hp <= 0) {
       return "Devre Disi";
     }
@@ -16160,7 +24120,8 @@ export class MatchRoom extends Room<MatchState> {
     if (!tower.definition.resourceProvider && tower.heatLocked) {
       return "Asiri Sicak";
     }
-    if (tower.ammo < this.getTowerAmmoCost(tower)) {
+    // Hic ates etmeyen yapinin (Sunucu) mermi deposu yok: eksigi de yok.
+    if (!towerNeverAttacks(tower.definition) && tower.ammo < this.getTowerAmmoCost(tower)) {
       return "Muhimmat Yok";
     }
     const minimumEnergy = tower.definition.engine?.attack.executor === "orbit" ? Number.EPSILON : this.getTowerEnergyCost(tower);
@@ -16358,7 +24319,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private getMelisFocusProjectileSpeedMultiplier(tower: TowerModel) {
-    return tower.characterId === "archer" && tower.melisFocusUntil > Date.now()
+    return tower.characterId === "archer" && tower.melisFocusUntil > this.runtime.now()
       ? MELIS_FOCUS_PROJECTILE_SPEED_MULTIPLIER
       : 1;
   }
@@ -16369,7 +24330,7 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     const target = this.enemies.get(tower.focusTargetId);
-    if (!target || target.melisDoubtUntil <= Date.now()) {
+    if (!target || target.melisDoubtUntil <= this.runtime.now()) {
       return 1;
     }
 
@@ -16409,14 +24370,14 @@ export class MatchRoom extends Room<MatchState> {
     if (definition) {
       let state: TowerStackRuntimeState | undefined = tower.stackStates[definition.id];
       while ((state?.count ?? 0) < desiredStacks) {
-        state = this.applyEngineStack(tower.stackStates, definition, { trigger: "activeSecond", now: Date.now(), maxCount: stackLimit });
+        state = this.applyEngineStack(tower.stackStates, definition, { trigger: "activeSecond", now: this.runtime.now(), maxCount: stackLimit });
       }
       tower.focusStacks = state?.count ?? 0;
     } else {
       tower.focusStacks = desiredStacks;
     }
 
-    if (!hasUcubePerk(tower, "endurance") && tower.activeMs >= 20000) {
+    if (!hasUcubePerk(tower, "endurance") && tower.activeMs >= getUcubeForcedShutdownMs(tower)) {
       tower.overheatMs = 10000;
       tower.activeMs = 0;
       tower.focusStacks = 0;
@@ -16436,8 +24397,14 @@ export class MatchRoom extends Room<MatchState> {
     const cache = this.tickLayoutCache?.isolated;
     const cached = cache?.get(tower);
     if (cached !== undefined) return cached;
-    // Kural paylasilan pakette: istemci yerlestirme onizlemesi ayni soruyu soruyor.
-    const isolated = isStructureIsolated(tower, this.towers.values(), this.activeMap);
+    // Tikler arasi yerlesim hafizasi: imza tutuyorsa cevap ayni.
+    const memo = this.getTickLayoutMemo(tower);
+    let isolated = memo?.isolated.get(tower);
+    if (isolated === undefined) {
+      // Kural paylasilan pakette: istemci yerlestirme onizlemesi ayni soruyu soruyor.
+      isolated = isStructureIsolated(tower, this.towers.values(), this.activeMap);
+      memo?.isolated.set(tower, isolated);
+    }
     cache?.set(tower, isolated);
     return isolated;
   }
@@ -16468,14 +24435,25 @@ export class MatchRoom extends Room<MatchState> {
     // Yavaslatma aurasi kritik gelmiyor (Buz Kirigi): aura her 220 ms'de bir
     // tazeleniyor ve her tikte zar atsaydik yavaslatma tikten tike titrerdi.
     // Izolasyon'da kart vurus yavaslatmasindan isliyor; aura sabit egride.
+    //
+    // Durum etkisi gucu aurada da kesri carpiyor. Auranin suresi yok; sure
+    // esyalari ona dusman auradan ciktiktan sonra kalan bir iz olarak
+    // isliyor (`getAuraSlowLingerMs`): ayni etki anahtariyla bir taban kaydi,
+    // dusman aurada kaldikca her karede yenileniyor.
     const range = this.getTowerRange(tower);
     const affected = new Set<string>();
+    const now = this.runtime.now();
+    const lingerMs = getAuraSlowLingerMs(this.getTowerGrantState(tower).statusDurationMultiplier);
+    const slowKind = this.getTowerSlowKind(tower.id);
+    // Kriyojen Hat ve Lanet Fitili aura yavaslatmasina da biniyor.
+    const riderModifiers = this.getTowerRunModifiers(tower);
+    const riders = getModifierAdd(riderModifiers, "slowVulnerability") > 0 || getModifierAdd(riderModifiers, "slowBleed") > 0;
     for (const definition of activeAuras) {
       if (definition.affects !== "enemies" || definition.stat !== "slow") continue;
       const runtimeDefinition: TowerAuraDefinition = {
         ...definition,
         radius: range,
-        multiplier: getTowerAuraLevelMultiplier(definition, tower.level)
+        multiplier: this.getTowerAuraSlowSpeedMultiplier(tower, definition)
       };
       for (const enemy of this.enemies.values()) {
         this.perfCounters.aoeChecks += 1;
@@ -16489,8 +24467,15 @@ export class MatchRoom extends Room<MatchState> {
         if (modifier !== undefined) {
           const resistance = enemy.statusResistances.slow ?? 0;
           const resistedMultiplier = 1 - (1 - modifier) * Math.max(0, 1 - resistance);
-          enemy.auraSlowMultiplier = Math.min(enemy.auraSlowMultiplier, resistedMultiplier);
+          // Aura kulesinin vurus yavaslatmasiyla ayni etki (Izolasyon'un
+          // aurasi ve vurusu ayni egride): ikisi carpilmiyor, guclusu sayiliyor.
+          this.applyEnemyAuraSlow(enemy, slowKind, resistedMultiplier);
           if (resistedMultiplier < 1) affected.add(enemy.id);
+          if (riders && resistedMultiplier < 1) this.applyTowerSlowRiders(enemy, tower, now, AURA_SLOW_RIDER_MS);
+          if (lingerMs > 0 && resistedMultiplier < 1) {
+            const until = now + scaleGameDuration(applyStatusResistance(lingerMs, enemy.statusResistances.slow));
+            this.addEnemySlowFloor(enemy, resistedMultiplier, until, tower.id, now, `${tower.id}:aura`, tower.ownerId, slowKind);
+          }
         }
       }
     }
@@ -16595,7 +24580,554 @@ export class MatchRoom extends Room<MatchState> {
       chance += getAccuracyCritChance(accuracy);
     }
     if (this.towerHasUnlock(tower, "crit:isolated") && this.isTowerIsolated(tower)) chance += ISOLATED_CRIT_CHANCE;
+    // Lazer Telemetre: menzilin dis yarisindaki hedef. Konumu olmayan
+    // sorgu (panel, yavaslatma zari) saymiyor; panelde kosul listesinde.
+    if (hitEnemy && Number.isFinite(hitEnemy.x) && Number.isFinite(hitEnemy.y)) {
+      const far = getModifierAdd(this.getTowerRunModifiers(tower), "farCritChance");
+      if (far > 0) {
+        // Aktarilan vurus: ortagin alaninin dis yarisi, ortagin yerinden.
+        const relayOrigin = this.getActiveRelayOrigin(tower);
+        const threshold = (relayOrigin ? relayOrigin.range : this.getTowerRange(tower)) * FAR_CRIT_RANGE_FRACTION;
+        if (distanceSq(relayOrigin?.x ?? tower.x, relayOrigin?.y ?? tower.y, hitEnemy.x, hitEnemy.y) > threshold * threshold) chance += far;
+      }
+    }
     return chance;
+  }
+
+  /**
+   * Vurusun komsulara sicramasi.
+   *
+   * - Ek Bicak Yuvasi (`hitSplash`): her vurusun payi en yakin bir komsuya.
+   * - Infilak Basligi (`critSplash`): kritik vurusun payi cevredeki herkese.
+   *
+   * Pay ana vurusun ham hasarindan (kritik dahil, zirh ve direnc oncesi);
+   * komsunun kendi zirhi ve direnci sicramada ayrica isliyor. Sicrama
+   * yeniden sicramiyor ve kritik atmiyor.
+   */
+  private applyTowerHitSplashes(tower: TowerModel, enemy: EnemyModel, damage: number, critAdd: number, hit: { sourceDefinitionId: string; sourceOwnerId: string; damageType: DamageType; sourceTowerLevel: number; hitType?: HitType }) {
+    const modifiers = this.getTowerRunModifiers(tower);
+    const hitSplash = getModifierAdd(modifiers, "hitSplash");
+    const critSplash = critAdd > 0 ? getModifierAdd(modifiers, "critSplash") : 0;
+    if (!(hitSplash > 0) && !(critSplash > 0)) return;
+    const cell = getMapGridSize(this.activeMap);
+    this.hitSplashActive = true;
+    try {
+      if (hitSplash > 0) {
+        const radius = cell * HIT_SPLASH_RADIUS_CELLS;
+        let nearest: EnemyModel | undefined;
+        let best = Number.POSITIVE_INFINITY;
+        // Sicrama halkasina govdesi degenlerin merkezce en yakini.
+        for (const other of this.getEnemiesTouchingRing(enemy.x, enemy.y, radius)) {
+          if (other === enemy || other.hp <= 0 || other.untargetable) continue;
+          const distance = distanceSq(enemy.x, enemy.y, other.x, other.y);
+          if (distance <= best) { best = distance; nearest = other; }
+        }
+        if (nearest) this.damageEnemy(nearest, damage * hitSplash, 0, hit.sourceDefinitionId, hit.sourceOwnerId, hit.damageType, 0, hit.sourceTowerLevel, tower.id, hit.hitType);
+      }
+      if (critSplash > 0) {
+        const radius = cell * CRIT_SPLASH_RADIUS_CELLS;
+        const amount = damage * (1 + critAdd) * critSplash;
+        for (const other of this.getEnemiesTouchingRing(enemy.x, enemy.y, radius)) {
+          if (other === enemy || other.hp <= 0) continue;
+          this.damageEnemy(other, amount, 0, hit.sourceDefinitionId, hit.sourceOwnerId, hit.damageType, 0, hit.sourceTowerLevel, tower.id, hit.hitType);
+        }
+      }
+    } finally {
+      this.hitSplashActive = false;
+    }
+  }
+
+  /**
+   * Efsanevi vurus (`legendary` modulu): kule ile dusmanin temas saatini bu
+   * vurusla ilerletir ve kurulu haklari bu vurusta uygular.
+   *
+   * Temas: kulenin bu dusmana iki dogrudan vurusu arasindaki sure, kulenin
+   * isisiz etki araliginin 1,5 katini (en az 1,5 oyun sn) gecmiyorsa temas
+   * sayiliyor; geciyorsa temas kopmus, saat sifirdan. Ilk vurus saati
+   * baslatiyor. Saatin her tam oyun saniyesinde etki basina zar atiliyor;
+   * aradaki zar bu vurusta -- zarin tuttugu andan sonraki ilk vurusta --
+   * uygulaniyor. Canli hedef isteyen etki (dondurma, infaz, catlak, iz, bag,
+   * cekim) oldurucu vurusta uygulanmiyor; uygulanamayan hak bekliyor.
+   */
+  private resolveLegendaryHit(tower: TowerModel, enemy: EnemyModel, killed: boolean, now: number, sourceOwnerId: string, damageType: DamageType, hitType: HitType | undefined) {
+    const chances = this.getTowerGrantState(tower).legendaryChances;
+    if (!chances) return;
+    const state = enemy.legendary ??= {};
+    const pairs = state.pairs ??= new Map<string, LegendaryPairState>();
+    const pair = pairs.get(tower.id);
+    if (!pair) {
+      if (!killed) pairs.set(tower.id, createLegendaryPairState(now));
+      return;
+    }
+    const elapsed = Math.max(0, now - pair.lastAt) * GAME_SPEED_MULTIPLIER;
+    pair.lastAt = now;
+    advanceLegendaryEngagement(pair, elapsed, getEngageGapAllowanceMs(this.getTowerLegendaryRhythm(tower).intervalMs), chances, this.legendaryRandom);
+    if (killed) pairs.delete(tower.id);
+    if (!pair.armed.some((count) => count > 0)) return;
+    const readyAt = tower.legendaryReadyAt ??= LEGENDARY_EFFECTS.map(() => 0);
+    // Vurus bilgisi yalnizca kurulu bir hak varken: vurus basina tahsis yok.
+    const hit: LegendaryHitContext = { sourceOwnerId, damageType, hitType };
+    for (const index of LEGENDARY_APPLY_ORDER) {
+      if (!(pair.armed[index] > 0) || (readyAt[index] ?? 0) > now) continue;
+      if (!this.applyLegendaryEffect(LEGENDARY_EFFECTS[index], tower, enemy, killed, now, hit)) continue;
+      pair.armed[index] -= 1;
+      readyAt[index] = now + scaleGameDuration(LEGENDARY_TOWER_TRIGGER_GAP_MS);
+    }
+  }
+
+  /**
+   * Kule saniyesi: kulenin taban vurus hasarinin saniyelik karsiligi. Hasar
+   * veren efsanevi etkilerin olcusu: yavas ve buyuk vuran kule ayni
+   * ihtimalle daha buyuk patlama almasin.
+   */
+  private getTowerLegendaryPower(tower: TowerModel) {
+    return this.getTowerLegendaryRhythm(tower).power;
+  }
+
+  /**
+   * Kulenin efsanevi ritmi: isinin izin verdigi surekli tetik hizi (panelin
+   * "surekli" sayisi; isi baglamayan kulede tanimli hiz) ve ondan kule saniyesi
+   * ve tetik araligi. Anlik isi freni degil surekli hiz: olcumde kuleler
+   * isiyla sinirli (saniyede ~0,3-0,5 tetik) ve tanimli hizla olculen kule
+   * saniyesi gercek hasarin birkac kati cikiyordu; anlik frenle olculse ayni
+   * kule sicakken ve sogukken farkli patlama alirdi. Temasin kopma payi da bu
+   * araliktan: frende yavaslayan kule hedefle temasini kaybetmiyor. Kule
+   * basina kisa sure (ve kart/esya degisene kadar) onbellekte.
+   */
+  private getTowerLegendaryRhythm(tower: TowerModel) {
+    const now = this.runtime.now();
+    const cached = tower.legendaryRhythm;
+    if (cached && cached.generation === this.grantGeneration && now >= cached.at && now - cached.at < LEGENDARY_RHYTHM_CACHE_MS) return cached;
+    const nominal = 1000 / Math.max(1, this.getTowerEffectInterval(tower, false));
+    const sustained = this.getTowerHeatBudget(tower)?.sustained;
+    const rate = Math.max(0.05, sustained !== undefined ? Math.min(nominal, sustained) : nominal);
+    const rhythm = {
+      at: now,
+      generation: this.grantGeneration,
+      intervalMs: 1000 / rate,
+      power: this.getTowerDamage(tower) * this.getTowerShotsPerTrigger(tower) * rate
+    };
+    tower.legendaryRhythm = rhythm;
+    return rhythm;
+  }
+
+  /** Kurulu hakki uygular; uygulanamadiysa (kosul yok, hedef yok) false ve hak bekler. */
+  private applyLegendaryEffect(kind: LegendaryEffect, tower: TowerModel, enemy: EnemyModel, killed: boolean, now: number, hit: LegendaryHitContext) {
+    const alive = !killed && enemy.hp > 0 && this.enemies.get(enemy.id) === enemy;
+    switch (kind) {
+      case "chain": return this.applyLegendaryChain(tower, enemy, hit);
+      case "blast": return this.applyLegendaryBlast(tower, enemy, hit);
+      case "freeze": return alive && this.applyLegendaryFreeze(tower, enemy, now);
+      case "execute": return alive && this.applyLegendaryExecute(tower, enemy, hit);
+      case "shatter": return alive && this.applyLegendaryFracture(tower, enemy, now, hit);
+      case "chrono": return alive && this.applyLegendaryChrono(tower, enemy, now, hit);
+      case "link": return alive && this.applyLegendaryLink(tower, enemy, now, hit);
+      case "gravity": return alive && this.applyLegendaryGravity(tower, enemy, now);
+    }
+  }
+
+  /** Istemci olayi tik sonuna; tik basina tavanli (gorsel, oyun kurali degil). */
+  private broadcastLegendaryProc(message: LegendaryProcMessage) {
+    if (this.pendingLegendaryProcs.length < LEGENDARY_PROCS_PER_TICK) this.pendingLegendaryProcs.push(message);
+  }
+
+  /** Tikin efsanevi olaylari tek yayinda (`legendary:procs`, dizi). */
+  private flushLegendaryProcs() {
+    if (this.pendingLegendaryProcs.length === 0) return;
+    this.broadcast("legendary:procs", this.pendingLegendaryProcs.splice(0));
+  }
+
+  /** Zincirleme Simsek: hedeften en yakina, oradan bir sonrakine; her halka kule saniyesi kadar. */
+  private applyLegendaryChain(tower: TowerModel, enemy: EnemyModel, hit: LegendaryHitContext) {
+    const range = getMapGridSize(this.activeMap) * CHAIN_RANGE_CELLS;
+    const visited = new Set<string>([enemy.id]);
+    const targets: EnemyModel[] = [];
+    const points = [roundNetworkNumber(enemy.x), roundNetworkNumber(enemy.y)];
+    let fromX = enemy.x;
+    let fromY = enemy.y;
+    for (let jump = 0; jump < CHAIN_JUMPS; jump += 1) {
+      let next: EnemyModel | undefined;
+      let best = range * range;
+      for (const other of this.getEnemiesNear(fromX, fromY, range)) {
+        if (visited.has(other.id) || other.hp <= 0 || !this.canTowerTargetEnemy(tower, other)) continue;
+        const distance = distanceSq(fromX, fromY, other.x, other.y);
+        if (distance <= best) {
+          best = distance;
+          next = other;
+        }
+      }
+      if (!next) break;
+      visited.add(next.id);
+      targets.push(next);
+      points.push(roundNetworkNumber(next.x), roundNetworkNumber(next.y));
+      fromX = next.x;
+      fromY = next.y;
+    }
+    if (targets.length === 0) return false;
+    const damage = this.getTowerLegendaryPower(tower) * CHAIN_DAMAGE_SECONDS;
+    this.broadcastLegendaryProc({ k: "chain", x: points[0], y: points[1], t: tower.id, p: points });
+    for (const target of targets) {
+      this.damageEnemy(target, damage, 0, LEGENDARY_SOURCE_IDS.chain, hit.sourceOwnerId || tower.ownerId, hit.damageType, 0, tower.level, tower.id, hit.hitType);
+    }
+    return true;
+  }
+
+  /** Vurusta Patlama: hedefin cevresi (hedef dahil), kule saniyesinin kati. */
+  private applyLegendaryBlast(tower: TowerModel, enemy: EnemyModel, hit: LegendaryHitContext) {
+    const radius = getMapGridSize(this.activeMap) * BLAST_RADIUS_CELLS;
+    const x = enemy.x;
+    const y = enemy.y;
+    const victims = this.getEnemiesTouchingRing(x, y, radius)
+      .filter((other) => other.hp > 0 && this.canTowerTargetEnemy(tower, other));
+    const damage = this.getTowerLegendaryPower(tower) * BLAST_DAMAGE_SECONDS;
+    this.broadcastLegendaryProc({ k: "blast", x: roundNetworkNumber(x), y: roundNetworkNumber(y), t: tower.id, r: Math.round(radius) });
+    for (const victim of victims) {
+      this.damageEnemy(victim, damage, 0, LEGENDARY_SOURCE_IDS.blast, hit.sourceOwnerId || tower.ownerId, hit.damageType, 0, tower.level, tower.id, hit.hitType);
+    }
+    return true;
+  }
+
+  /**
+   * Dondurma: cok kisa, sampiyonda daha kisa. Donmus ya da bagisik (yakin
+   * zamanda bu etkiyle donmus) dusman donmuyor; hak bekliyor.
+   */
+  private applyLegendaryFreeze(tower: TowerModel, enemy: EnemyModel, now: number) {
+    const state = enemy.legendary ??= {};
+    if ((state.freezeImmuneUntil ?? 0) > now || isStatusEffectActive(enemy.statusEffects.freeze, now)) return false;
+    const durationMs = getLegendaryFreezeMs(Boolean(enemy.champion));
+    this.applyEnemyStatusEffect(enemy, { type: "freeze", magnitude: 1, durationMs, stacking: "refresh" }, now, {
+      durationMs,
+      sourceTowerId: tower.id,
+      sourceOwnerId: tower.ownerId
+    });
+    state.freezeImmuneUntil = now + scaleGameDuration(durationMs + FREEZE_IMMUNITY_MS);
+    this.broadcastLegendaryProc({ k: "freeze", x: roundNetworkNumber(enemy.x), y: roundNetworkNumber(enemy.y), e: enemy.id, ms: durationMs });
+    return true;
+  }
+
+  /** Infaz: cani esigin altindaysa bitir; ustundeyse hak bekliyor. */
+  private applyLegendaryExecute(tower: TowerModel, enemy: EnemyModel, hit: LegendaryHitContext) {
+    // Atakan'in infazindaki bagisiklik (brute, sampiyon, avci) burada da:
+    // bagisik dusman bu etkiyle hic infaz edilmiyor; hak bekliyor.
+    if (isExecuteImmune({ type: enemy.type, champion: enemy.champion, special: enemy.special?.kind })) return false;
+    if (enemy.hp > enemy.maxHp * getExecuteThreshold(Boolean(enemy.champion))) return false;
+    this.broadcastLegendaryProc({ k: "execute", x: roundNetworkNumber(enemy.x), y: roundNetworkNumber(enemy.y), e: enemy.id, t: tower.id });
+    this.damageEnemy(enemy, enemy.hp + enemy.shield * 2 + enemy.maxHp + 1, 0, LEGENDARY_SOURCE_IDS.execute, hit.sourceOwnerId || tower.ownerId, "true", 0, tower.level, tower.id);
+    return true;
+  }
+
+  /** Olum Parcalanmasi, ilk evre: hedefe catlak. Yeniden vurus catlagi tazeliyor. */
+  private applyLegendaryFracture(tower: TowerModel, enemy: EnemyModel, now: number, hit: LegendaryHitContext) {
+    const state = enemy.legendary ??= {};
+    state.fractureUntil = now + scaleGameDuration(SHATTER_FRACTURE_MS);
+    state.fractureTowerId = tower.id;
+    state.fractureOwnerId = hit.sourceOwnerId || tower.ownerId;
+    this.broadcastLegendaryProc({ k: "shatter", x: roundNetworkNumber(enemy.x), y: roundNetworkNumber(enemy.y), e: enemy.id, ms: SHATTER_FRACTURE_MS });
+    return true;
+  }
+
+  /**
+   * Olum Parcalanmasi, ikinci evre (`finishEnemyKill`): catlakliyken olen
+   * dusman (halka 0) ya da sarapnelin oldurdugu dusman (bir sonraki halka,
+   * en fazla `SHATTER_MAX_DEPTH`) cevresine sarapnel sacar.
+   */
+  private tryLegendaryShatter(enemy: EnemyModel, sourceDefinitionId: string, sourceTowerId: string, sourceOwnerId: string, now: number) {
+    const state = enemy.legendary;
+    const fractured = (state?.fractureUntil ?? 0) > now;
+    const chained = sourceDefinitionId === LEGENDARY_SHATTER_SOURCE && this.legendaryShatterDepth >= 0 && this.legendaryShatterDepth < SHATTER_MAX_DEPTH;
+    if (!fractured && !chained) return;
+    const depth = fractured ? 0 : this.legendaryShatterDepth + 1;
+    const towerId = (fractured ? state?.fractureTowerId : undefined) ?? sourceTowerId;
+    const ownerId = (fractured ? state?.fractureOwnerId : undefined) ?? sourceOwnerId;
+    if (state) state.fractureUntil = 0;
+    const tower = towerId ? this.towers.get(towerId) : undefined;
+    const radius = getMapGridSize(this.activeMap) * SHATTER_RADIUS_CELLS;
+    const x = enemy.x;
+    const y = enemy.y;
+    const victims = this.getEnemiesTouchingRing(x, y, radius).filter((other) => other !== enemy && other.hp > 0
+      && (tower ? this.canTowerTargetEnemy(tower, other) : !this.isEnemyOnTeamSide(other, now)));
+    const damage = getShatterDamage(enemy.maxHp, Boolean(enemy.champion), depth);
+    this.broadcastLegendaryProc({ k: "shatter", f: 1, x: roundNetworkNumber(x), y: roundNetworkNumber(y), r: Math.round(radius) });
+    if (!(damage > 0)) return;
+    const previousDepth = this.legendaryShatterDepth;
+    this.legendaryShatterDepth = depth;
+    try {
+      for (const victim of victims) {
+        this.damageEnemy(victim, damage, 0, LEGENDARY_SHATTER_SOURCE, ownerId, "physical", 0, tower?.level ?? 1, tower ? towerId : "", "impact");
+      }
+    } finally {
+      this.legendaryShatterDepth = previousDepth;
+    }
+  }
+
+  /** Takimin tarafindaki dusman (hukmedilmis, olumsuz, cevrilmis): efsanevi hasar ona gitmiyor. */
+  private isEnemyOnTeamSide(enemy: EnemyModel, now: number) {
+    return enemy.dominatedUntil > now || enemy.melisUndeadUntil > now || enemy.melisWhisperTurnedUntil > now;
+  }
+
+  /** Kronal Iz: iz suren dusmana yeni iz konmuyor; hak bekliyor. */
+  private applyLegendaryChrono(tower: TowerModel, enemy: EnemyModel, now: number, hit: LegendaryHitContext) {
+    const state = enemy.legendary ??= {};
+    if ((state.chronoUntil ?? 0) > now) return false;
+    state.chronoUntil = now + scaleGameDuration(CHRONO_SCAR_MS);
+    state.chronoStored = 0;
+    state.chronoTowerId = tower.id;
+    state.chronoOwnerId = hit.sourceOwnerId || tower.ownerId;
+    this.legendaryTimedEnemyIds.add(enemy.id);
+    this.broadcastLegendaryProc({ k: "chrono", x: roundNetworkNumber(enemy.x), y: roundNetworkNumber(enemy.y), e: enemy.id, ms: CHRONO_SCAR_MS });
+    return true;
+  }
+
+  /** Hasar Bagi: en yakin bagsiz dusmana; ikisi de bagli. Ortak yoksa hak bekliyor. */
+  private applyLegendaryLink(tower: TowerModel, enemy: EnemyModel, now: number, hit: LegendaryHitContext) {
+    const state = enemy.legendary ??= {};
+    if ((state.linkUntil ?? 0) > now) return false;
+    const range = getMapGridSize(this.activeMap) * LINK_RANGE_CELLS;
+    let partner: EnemyModel | undefined;
+    let best = range * range;
+    for (const other of this.getEnemiesNear(enemy.x, enemy.y, range)) {
+      if (other === enemy || other.hp <= 0 || (other.legendary?.linkUntil ?? 0) > now || !this.canTowerTargetEnemy(tower, other)) continue;
+      const distance = distanceSq(enemy.x, enemy.y, other.x, other.y);
+      if (distance <= best) {
+        best = distance;
+        partner = other;
+      }
+    }
+    if (!partner) return false;
+    const until = now + scaleGameDuration(LINK_DURATION_MS);
+    const ownerId = hit.sourceOwnerId || tower.ownerId;
+    for (const [self, other] of [[enemy, partner], [partner, enemy]] as const) {
+      const linked = self.legendary ??= {};
+      linked.linkUntil = until;
+      linked.linkPartnerId = other.id;
+      linked.linkTowerId = tower.id;
+      linked.linkOwnerId = ownerId;
+      this.legendaryTimedEnemyIds.add(self.id);
+    }
+    this.broadcastLegendaryProc({
+      k: "link", x: roundNetworkNumber(enemy.x), y: roundNetworkNumber(enemy.y), e: enemy.id, e2: partner.id,
+      ms: LINK_DURATION_MS, p: [roundNetworkNumber(partner.x), roundNetworkNumber(partner.y)]
+    });
+    return true;
+  }
+
+  /** Kutle Cekim Capasi: hedef bir sure cekim noktasi (`updateLegendaryEffects` cekiyor). */
+  private applyLegendaryGravity(tower: TowerModel, enemy: EnemyModel, now: number) {
+    const state = enemy.legendary ??= {};
+    if ((state.gravityUntil ?? 0) > now) return false;
+    state.gravityUntil = now + scaleGameDuration(GRAVITY_DURATION_MS);
+    state.gravityTowerId = tower.id;
+    this.legendaryTimedEnemyIds.add(enemy.id);
+    this.broadcastLegendaryProc({
+      k: "gravity", x: roundNetworkNumber(enemy.x), y: roundNetworkNumber(enemy.y), e: enemy.id, t: tower.id,
+      ms: GRAVITY_DURATION_MS, r: Math.round(getMapGridSize(this.activeMap) * GRAVITY_RADIUS_CELLS)
+    });
+    return true;
+  }
+
+  /**
+   * Kronal iz ve hasar bagi dusmanin aldigi her hasari okuyor (`damageEnemy`).
+   * Bag hasari ortaga "gercek" hasar olarak gidiyor (zirh ve direnc zaten
+   * ilk vurusta islendi) ve kulesiz: kulenin vurus paylari ikinci kez
+   * binmesin. Aktarilan hasar geri aktarilmiyor.
+   */
+  private noteLegendaryDamageTaken(enemy: EnemyModel, dealtAmount: number, now: number, sourceDefinitionId: string) {
+    const state = enemy.legendary;
+    if (!state) return;
+    if ((state.chronoUntil ?? 0) > now) state.chronoStored = (state.chronoStored ?? 0) + dealtAmount;
+    // Bagdan gelen hasar geri aktarilmiyor (sonsuz dongu yok).
+    if ((state.linkUntil ?? 0) <= now || !state.linkPartnerId || sourceDefinitionId === LEGENDARY_SOURCE_IDS.link) return;
+    const partner = this.enemies.get(state.linkPartnerId);
+    if (!partner || partner.hp <= 0) return;
+    const share = dealtAmount * LINK_SHARE;
+    if (!(share > 0)) return;
+    this.damageEnemy(partner, share, 0, LEGENDARY_SOURCE_IDS.link, state.linkOwnerId ?? "", "true");
+  }
+
+  /**
+   * Sureli efsanevi etkiler, dusmanlar yurudukten sonra tik basina bir kez:
+   * biten kronal izin geri odemesi, biten ya da ortagi olen bag ve suren
+   * cekim. Yalnizca kaydi olan dusmanlar geziliyor.
+   */
+  private updateLegendaryEffects(seconds: number, now: number) {
+    for (const id of this.legendaryTimedEnemyIds) {
+      const enemy = this.enemies.get(id);
+      const state = enemy?.legendary;
+      if (!enemy || !state) {
+        this.legendaryTimedEnemyIds.delete(id);
+        continue;
+      }
+      if (state.chronoUntil && state.chronoUntil <= now) this.settleLegendaryChrono(enemy, state);
+      if (state.linkUntil && (state.linkUntil <= now || !state.linkPartnerId || !this.enemies.has(state.linkPartnerId))) {
+        state.linkUntil = 0;
+        state.linkPartnerId = undefined;
+      }
+      if (state.gravityUntil) {
+        if (state.gravityUntil <= now || enemy.hp <= 0 || !this.enemies.has(enemy.id)) state.gravityUntil = 0;
+        else this.pullTowardLegendaryAnchor(enemy, seconds, now);
+      }
+      if (!state.chronoUntil && !state.linkUntil && !state.gravityUntil) this.legendaryTimedEnemyIds.delete(id);
+    }
+  }
+
+  /** Kronal izin geri odemesi: izde biriken hasarin payi, bir kez, gercek hasar. */
+  private settleLegendaryChrono(enemy: EnemyModel, state: EnemyLegendaryState) {
+    const amount = (state.chronoStored ?? 0) * CHRONO_PAYBACK_RATIO;
+    state.chronoUntil = 0;
+    state.chronoStored = 0;
+    if (!(amount > 0) || enemy.hp <= 0) return;
+    this.broadcastLegendaryProc({ k: "chrono", f: 1, x: roundNetworkNumber(enemy.x), y: roundNetworkNumber(enemy.y), e: enemy.id, a: Math.round(amount) });
+    this.damageEnemy(enemy, amount, 0, LEGENDARY_SOURCE_IDS.chrono, state.chronoOwnerId ?? "", "true");
+  }
+
+  /**
+   * Capanin cekimi. Yapiya kilitli, sampiyon, ozel ve takimin tarafindaki
+   * dusman cekilmiyor; capaya `GRAVITY_HOLD_CELLS` kadar yaklasan da.
+   */
+  private pullTowardLegendaryAnchor(anchor: EnemyModel, seconds: number, now: number) {
+    const cell = getMapGridSize(this.activeMap);
+    const radius = cell * GRAVITY_RADIUS_CELLS;
+    const hold = cell * GRAVITY_HOLD_CELLS;
+    const step = cell * GRAVITY_PULL_CELLS_PER_SECOND * Math.max(0, seconds);
+    if (!(step > 0)) return;
+    for (const other of this.getEnemiesNear(anchor.x, anchor.y, radius)) {
+      if (other === anchor || other.hp <= 0 || other.champion || other.special || other.structureTargetId || this.isEnemyOnTeamSide(other, now)) continue;
+      const dx = anchor.x - other.x;
+      const dy = anchor.y - other.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance <= hold || distance > radius) continue;
+      const move = Math.min(step, distance - hold);
+      if (this.displaceEnemyPathSafe(other, dx / distance * move, dy / distance * move)) {
+        (other.legendary ??= {}).pulledUntil = now + scaleGameDuration(GRAVITY_PULL_HOLD_MS);
+      }
+    }
+  }
+
+  /**
+   * Dusmani yuruyus modelini bozmadan kaydirir.
+   *
+   * Ucan dusman serbest (akis alani yok). Kara dusmani hucre hucre yuruyor ve
+   * kor gezinmesi hucre basina karar veriyor: kayma ayni hucrede kaliyorsa
+   * serbest; yurunebilir bir dik komsuya gecerse (yapi, harita siniri, Metal
+   * Kalkan ve cikmaz sokak `isEnemyStepOpen`) gezinme yeni hucreden bastan
+   * basliyor; capraz ya da kapali komsuya dusecekse dusman kendi hucresinin
+   * icinde kaliyor. Izgaranin disindaki (dogum) dusman kaydirilmiyor, hedefi
+   * izgaranin disina dusen kayma (`worldToGrid` kenara kirptigi icin ayni
+   * hucre gorunurdu) yapilmiyor ve kara dusmaninin kaymasi bir Metal Kalkan'i
+   * kesiyorsa hic yapilmiyor (kalkanin icinden cekilmez).
+   */
+  private displaceEnemyPathSafe(enemy: EnemyModel, dx: number, dy: number) {
+    let nextX = enemy.x + dx;
+    let nextY = enemy.y + dy;
+    if (!this.isInsideMapGrid(nextX, nextY)) return false;
+    if (enemy.movementKind === "air") {
+      enemy.x = nextX;
+      enemy.y = nextY;
+      this.syncEnemyBody(enemy);
+      return true;
+    }
+    if (!this.isInsideMapGrid(enemy.x, enemy.y)) return false;
+    const cell = getMapGridSize(this.activeMap);
+    const from = worldToGrid(enemy.x, enemy.y, this.activeMap);
+    const center = gridToWorld(from.col, from.row, this.activeMap);
+    const to = worldToGrid(nextX, nextY, this.activeMap);
+    let changedCell = false;
+    if (to.col !== from.col || to.row !== from.row) {
+      if (Math.abs(to.col - from.col) + Math.abs(to.row - from.row) === 1 && this.isEnemyStepOpen(enemy, from, to.col, to.row)) {
+        changedCell = true;
+      } else {
+        // Capraz ya da kapali komsu: kendi hucresinin icinde kal.
+        const inset = cell / 2 - 0.5;
+        nextX = this.clamp(nextX, center.x - inset, center.x + inset);
+        nextY = this.clamp(nextY, center.y - inset, center.y + inset);
+      }
+    }
+    if (this.metalShields.length > 0 && this.isShieldBlockingSegment(enemy.x, enemy.y, nextX, nextY)) return false;
+    enemy.x = nextX;
+    enemy.y = nextY;
+    this.syncEnemyBody(enemy);
+    if (changedCell) this.resetEnemyNavigation(enemy);
+    return true;
+  }
+
+  /** Nokta haritanin izgarasinin icinde mi (kirpmasiz; `worldToGrid` kenara kirpiyor). */
+  private isInsideMapGrid(x: number, y: number) {
+    const origin = getMapOrigin(this.activeMap);
+    const size = getMapGridSize(this.activeMap);
+    return x >= origin.x && y >= origin.y
+      && x < origin.x + this.activeMap.cols * size && y < origin.y + this.activeMap.rows * size;
+  }
+
+  /** Kritik Tahliye: son atisin isisinin payi geri atiliyor; kilit esigi yeniden soruluyor. */
+  private ventTowerShotHeat(tower: TowerModel, ratio: number) {
+    tower.lastShotVented = true;
+    tower.temperature = Math.max(0, tower.temperature - Math.max(0, ratio) * Math.max(0, tower.lastShotHeat ?? 0));
+    if (tower.heatLocked && tower.temperature <= this.getTowerHeatReleaseThreshold(tower)) tower.heatLocked = false;
+  }
+
+  /** Kulenin su anki hedefi: namlunun dondugu, yoksa secim kilidi ya da odak. */
+  private getTowerCurrentTarget(tower: TowerModel) {
+    const id = tower.turnTargetId || tower.aimTargetId || tower.focusTargetId;
+    return id ? this.enemies.get(id) : undefined;
+  }
+
+  /**
+   * Kalabalik Besleyici (`crowdFireRate`): menzildeki dusman sayisi, tavanli.
+   * Hedeflenemeyen ve kulenin vuramayacagi (hava) dusman sayilmiyor.
+   */
+  private countTowerCrowd(tower: TowerModel) {
+    const range = this.getTowerRange(tower);
+    let count = 0;
+    for (const enemy of this.enemySpatialGrid.queryCircle(tower.x, tower.y, range)) {
+      if (this.enemies.get(enemy.id) !== enemy || enemy.hp <= 0 || !this.canTowerTargetEnemy(tower, enemy)) continue;
+      if (distanceSq(tower.x, tower.y, enemy.x, enemy.y) > range * range) continue;
+      count += 1;
+      if (count >= CROWD_FIRE_RATE_MAX_ENEMIES) break;
+    }
+    return count;
+  }
+
+  /**
+   * Kule panelinin efsanevi satiri: `[lg:<etki>, saniyelik ihtimal, sure
+   * (oyun ms, yoksa 0), buyukluk]`. Buyukluk zincirde halka basina, patlamada
+   * toplam hasar (kule saniyesinden), obur etkilerde sabit pay ya da yaricap.
+   */
+  private getLegendaryPanelEffect(kind: LegendaryEffect, chance: number, power: number): TowerEffectWire {
+    const c = roundTowerStat(chance);
+    switch (kind) {
+      case "chain": return ["lg:chain", c, 0, roundTowerStat(power * CHAIN_DAMAGE_SECONDS)];
+      case "blast": return ["lg:blast", c, 0, roundTowerStat(power * BLAST_DAMAGE_SECONDS)];
+      case "freeze": return ["lg:freeze", c, FREEZE_DURATION_MS];
+      case "execute": return ["lg:execute", c, 0, EXECUTE_THRESHOLD];
+      case "shatter": return ["lg:shatter", c, SHATTER_FRACTURE_MS, SHATTER_MAX_HP_RATIO];
+      case "chrono": return ["lg:chrono", c, CHRONO_SCAR_MS, CHRONO_PAYBACK_RATIO];
+      case "link": return ["lg:link", c, LINK_DURATION_MS, LINK_SHARE];
+      case "gravity": return ["lg:gravity", c, GRAVITY_DURATION_MS, GRAVITY_RADIUS_CELLS];
+    }
+  }
+
+  /**
+   * Kontrol kulesinin yavaslatmasina binen esyalar: Kriyojen Hat
+   * (`slowVulnerability`) ve Lanet Fitili (`slowBleed`). Vurus
+   * yavaslatmasi da aura da buradan geciyor; `gameDurationMs` yavaslatmanin
+   * oyun suresi (kanama o kadar suruyor).
+   */
+  private applyTowerSlowRiders(enemy: EnemyModel, tower: TowerModel | undefined, now: number, gameDurationMs: number) {
+    if (!tower || !(gameDurationMs > 0)) return;
+    const modifiers = this.getTowerRunModifiers(tower);
+    const vulnerability = getModifierAdd(modifiers, "slowVulnerability");
+    if (vulnerability > 0) {
+      const active = (enemy.slowVulnerableUntil ?? 0) > now;
+      enemy.slowVulnerableAdd = active ? Math.max(enemy.slowVulnerableAdd ?? 0, vulnerability) : vulnerability;
+      enemy.slowVulnerableUntil = Math.max(enemy.slowVulnerableUntil ?? 0, now + scaleGameDuration(gameDurationMs));
+    }
+    const bleed = getModifierAdd(modifiers, "slowBleed");
+    if (bleed > 0) {
+      this.applyEnemyStatusEffect(enemy, { type: "bleed", magnitude: bleed, durationMs: gameDurationMs, stacking: "refresh" }, now, {
+        sourceTowerId: tower.id,
+        sourceOwnerId: tower.ownerId
+      });
+    }
   }
 
   /**
@@ -16681,7 +25213,12 @@ export class MatchRoom extends Room<MatchState> {
     const aura = this.getActiveTowerAuras(tower)
       .find((definition) => definition.affects === "enemies" && definition.stat === "slow");
     if (!aura) return undefined;
-    return Math.round(getTowerAuraLevelMultiplier(aura, tower.level) * 1000) / 1000;
+    return Math.round(this.getTowerAuraSlowSpeedMultiplier(tower, aura) * 1000) / 1000;
+  }
+
+  /** Yavaslatma aurasinin hiz carpani: seviye egrisi, durum etkisi gucuyle olceklenmis kesir. */
+  private getTowerAuraSlowSpeedMultiplier(tower: TowerModel, aura: TowerAuraDefinition) {
+    return 1 - this.scaleTowerSlowFraction(tower, 1 - getTowerAuraLevelMultiplier(aura, tower.level));
   }
 
   /**
@@ -16696,10 +25233,12 @@ export class MatchRoom extends Room<MatchState> {
     const definition = this.getTowerEngine(tower)?.statusEffects?.find((effect) => effect.type === "slow");
     if (!definition) return undefined;
     const durationMs = Math.round(definition.durationMs * this.getTowerGrantState(tower).statusDurationMultiplier);
+    // Durum etkisi gucu kesri carpiyor (`rollTowerSlowFraction` ile ayni).
+    const speed = (fraction: number) => Math.round((1 - this.scaleTowerSlowFraction(tower, fraction)) * 1000) / 1000;
     if (definition.scaling === "distance") {
-      return { speedMultiplier: KIN_SLOW_NEAR_MULTIPLIER, farSpeedMultiplier: KIN_SLOW_FAR_MULTIPLIER, durationMs };
+      return { speedMultiplier: speed(1 - KIN_SLOW_NEAR_MULTIPLIER), farSpeedMultiplier: speed(1 - KIN_SLOW_FAR_MULTIPLIER), durationMs };
     }
-    return { speedMultiplier: Math.round((1 - getStatusSlowFraction(definition, tower.level)) * 1000) / 1000, durationMs };
+    return { speedMultiplier: speed(getStatusSlowFraction(definition, tower.level)), durationMs };
   }
 
   private addEffectStat(key: string, amount: number) {
@@ -16736,11 +25275,36 @@ export class MatchRoom extends Room<MatchState> {
   private resetAuraSlows() {
     for (const enemy of this.enemies.values()) {
       enemy.auraSlowMultiplier = 1;
+      enemy.auraSlowKinds = undefined;
     }
   }
 
+  /**
+   * Bu tikin bir aura yavaslatmasini etkisine yazar: ayni etki en guclusune
+   * iner, `auraSlowMultiplier` aura etkilerinin carpimla birlesimi.
+   */
+  private applyEnemyAuraSlow(enemy: EnemyModel, kind: string, multiplier: number) {
+    if (!(multiplier < 1)) return;
+    const kinds = enemy.auraSlowKinds ?? (enemy.auraSlowKinds = {});
+    kinds[kind] = Math.min(kinds[kind] ?? 1, Math.max(0, multiplier));
+    enemy.auraSlowMultiplier = combineSlowKinds(Object.values(kinds));
+  }
+
+  /**
+   * Aura yavaslatmalarini hareketin etki haritasina yazar. Etkisiz tek sayi
+   * (elle yazilmis `auraSlowMultiplier`) tek bir aura etkisi sayiliyor.
+   */
+  private collectEnemyAuraSlowKinds(enemy: EnemyModel, kinds: Map<string, number>) {
+    const auraKinds = enemy.auraSlowKinds;
+    if (auraKinds) {
+      for (const kind in auraKinds) noteSlowKind(kinds, kind, auraKinds[kind]);
+      return;
+    }
+    noteSlowKind(kinds, AURA_SLOW_KIND, enemy.auraSlowMultiplier);
+  }
+
   private startSympathy(ownerId?: string) {
-    this.sympathyUntil = Date.now() + scaleGameDuration(SYMPATHY_DURATION_MS);
+    this.sympathyUntil = this.runtime.now() + scaleGameDuration(SYMPATHY_DURATION_MS);
     this.sympathyBeamTier = ownerId ? this.getUltimateBeamTier(ownerId) : undefined;
     this.sympathyBledEnemyIds.clear();
     this.sympathyLinks = [];
@@ -16756,7 +25320,7 @@ export class MatchRoom extends Room<MatchState> {
    * ayrica bir sure takibi gerekmez.
    */
   private updateSympathy() {
-    const now = Date.now();
+    const now = this.runtime.now();
     if (this.sympathyUntil <= now) {
       if (this.sympathyLinks.length > 0) {
         this.sympathyLinks = [];
@@ -16797,7 +25361,7 @@ export class MatchRoom extends Room<MatchState> {
         1 - SYMPATHY_SLOW_MULTIPLIER,
         enemy.statusResistances.slow
       );
-      enemy.auraSlowMultiplier = Math.min(enemy.auraSlowMultiplier, resistedMultiplier);
+      this.applyEnemyAuraSlow(enemy, SYMPATHY_SLOW_KIND, resistedMultiplier);
 
       if (this.sympathyBledEnemyIds.has(enemy.id)) continue;
       this.sympathyBledEnemyIds.add(enemy.id);
@@ -16805,6 +25369,7 @@ export class MatchRoom extends Room<MatchState> {
         report.markedIds.add(enemy.id);
         report.hits += 1;
       }
+      // Kanama ultinin: tikinin oldurmesi ulti sarji vermiyor (`isUltimateKill`).
       this.applyEnemyStatusEffect(
         enemy,
         {
@@ -16813,13 +25378,14 @@ export class MatchRoom extends Room<MatchState> {
           durationMs: SYMPATHY_BLEED_DURATION_MS,
           stacking: "refresh"
         },
-        now
+        now,
+        { originSourceId: SYMPATHY_SOURCE_ID }
       );
     }
   }
 
   private advanceWaveGrowth() {
-    const now = Date.now();
+    const now = this.runtime.now();
     this.crystalTrapKeys.clear();
     for (const [key, until] of this.crystalTrapUntil) if (until <= now) this.crystalTrapUntil.delete(key);
     for (const tower of this.towers.values()) {
@@ -16829,6 +25395,8 @@ export class MatchRoom extends Room<MatchState> {
       }
       tower.shopKillStacks = 0;
       if (this.towerHasUnlock(tower, "stack:wave")) tower.shopWaveStacks += 1;
+      this.growVeteranHealth(tower);
+      this.growVeteranArmor(tower);
       for (const definition of this.getTowerEngine(tower)?.stacks ?? []) {
         this.resetEngineStack(tower.stackStates, definition, "waveEnd");
       }
@@ -16865,7 +25433,7 @@ export class MatchRoom extends Room<MatchState> {
     }
     if (tower.focusTargetId === target.id) {
       const state = definition
-        ? this.applyEngineStack(tower.stackStates, definition, { trigger: "sameTarget", now: Date.now(), targetId: target.id })
+        ? this.applyEngineStack(tower.stackStates, definition, { trigger: "sameTarget", now: this.runtime.now(), targetId: target.id })
         : undefined;
       tower.focusStacks = state?.count ?? Math.min(10, tower.focusStacks + 1);
     } else {
@@ -16882,7 +25450,7 @@ export class MatchRoom extends Room<MatchState> {
     if (!tower) {
       return;
     }
-    this.applyGrantedStacks(tower, "hit", Date.now(), target.id);
+    this.applyGrantedStacks(tower, "hit", this.runtime.now(), target.id);
 
     if (!this.enemies.has(target.id)) {
       this.runTowerTriggers(tower, "kill", { target });
@@ -16895,7 +25463,7 @@ export class MatchRoom extends Room<MatchState> {
       if (tower.focusTargetId === target.id && tower.focusStacks >= 2 && this.enemies.has(target.id)) {
         if (tower.level >= 3) {
           const duration = applyStatusResistance(getObsessionFearDurationMs(tower.level), target.statusResistances.fear);
-          target.fearUntil = Math.max(target.fearUntil, Date.now() + scaleGameDuration(duration));
+          target.fearUntil = Math.max(target.fearUntil, this.runtime.now() + scaleGameDuration(duration));
         }
       }
       return;
@@ -16934,8 +25502,69 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     if (hasUcubePerk(tower, "pushback") && this.enemies.has(target.id)) {
-      target.pathDistance = Math.max(0, target.pathDistance - this.scaleWorldDistance(18));
+      this.pushUcubeTarget(tower, target);
     }
+  }
+
+  /**
+   * Geri Itme: vurulan dusman geldigi yone `UCUBE_PUSHBACK_DISTANCE` geri.
+   *
+   * Eskiden yalnizca `pathDistance` azaliyordu. Yer dusmanlari akis alaniyla
+   * yuruyor ve konumlari o sayactan okunmuyor: sayac yalnizca bir ilerleme
+   * olcusu. Dusman yerinde kaliyor, menzilde bir an bile fazla durmuyordu;
+   * ozellik yalnizca "ilk" hedef sirasini bozuyordu.
+   *
+   * Yon dusmanin son yuruyus hizinin tersi; yurumuyorsa (yapiya vuruyor,
+   * donmus) kuleden disa. Hedef kare yapiya, harita disina ya da Metal
+   * Kalkan'in obur yanina dusuyorsa yarim mesafe deneniyor, o da olmuyorsa
+   * itme yok: dusman duvarin icine sokulmuyor.
+   */
+  private pushUcubeTarget(tower: TowerModel, target: EnemyModel) {
+    let dx = -(target.moveVx ?? 0);
+    let dy = -(target.moveVy ?? 0);
+    if (Math.hypot(dx, dy) < 0.001) {
+      dx = target.x - tower.x;
+      dy = target.y - tower.y;
+    }
+    const length = Math.hypot(dx, dy);
+    if (length < 0.001) return;
+    const distance = this.scaleWorldDistance(UCUBE_PUSHBACK_DISTANCE);
+    const share = this.tryDisplaceEnemy(target, (dx / length) * distance, (dy / length) * distance);
+    if (share > 0) target.pathDistance = Math.max(0, target.pathDistance - distance * share);
+  }
+
+  /**
+   * Dusmani (dx, dy) kadar guvenle iter; uygulanan payi doner (1, 0,5 ya da 0).
+   *
+   * Hedef nokta harita disina, yer dusmani icin bir yapinin karesine ya da
+   * Metal Kalkan'in obur yanina dusuyorsa yarim mesafe deneniyor; o da
+   * olmuyorsa itme yok. Ucube'nin Geri Itme'si ve Kin dalgasi paylasiyor.
+   */
+  private tryDisplaceEnemy(enemy: EnemyModel, dx: number, dy: number) {
+    const bounds = this.getActiveWorldBounds();
+    const from = worldToGrid(enemy.x, enemy.y, this.activeMap);
+    for (const share of [1, 0.5]) {
+      const x = enemy.x + dx * share;
+      const y = enemy.y + dy * share;
+      if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue;
+      if (enemy.movementKind !== "air") {
+        const to = worldToGrid(x, y, this.activeMap);
+        if ((to.col !== from.col || to.row !== from.row) && !this.isStructurePassable(from, to.col, to.row)) continue;
+        if (this.metalShields.length > 0 && this.isShieldBlockingSegment(enemy.x, enemy.y, x, y)) continue;
+      }
+      const previousX = enemy.x;
+      const previousY = enemy.y;
+      enemy.x = x;
+      enemy.y = y;
+      // Tik icinde itildi (izgara tikin basinda kuruldu): ayni tikin sonraki
+      // mermileri onu yeni yerinde bulsun (govde ve izgara). Sorgulara itme
+      // payi gerekmiyor; ust uste birkac itme (Cifte Namlu, birkac Ucube) de
+      // karsilaniyor. Hucre degismediyse izgaraya dokunulmuyor.
+      this.syncEnemyBody(enemy);
+      this.enemySpatialGrid.relocate(enemy, previousX, previousY);
+      return share;
+    }
+    return 0;
   }
 
   private prepareOnurGamblerShot(tower: TowerModel) {
@@ -16943,7 +25572,7 @@ export class MatchRoom extends Room<MatchState> {
       tower.lastLuckMultiplier = 1;
       return;
     }
-    const now = Date.now();
+    const now = this.runtime.now();
     const windowWasOpen = tower.luckyWindowUntil > now;
     const result = resolveOnurGamblerShot(
       { misfortune: tower.misfortune, luckyWindowUntil: tower.luckyWindowUntil },
@@ -16994,13 +25623,6 @@ export class MatchRoom extends Room<MatchState> {
       if (tower && tower.definition.id === "warrior-5" && tower.debugOverdriveUntil > now) {
         continue;
       }
-      // Dogal sonuna varmis ama kapanis vurusu henuz yapilmamis supurme: kule
-      // dongusu kapanisin oldurmelerini sayip kaydi kendisi kapatiyor. Kule o
-      // donguye varamazsa (askida, yikik) pencere dolunca burada kapanir.
-      if (tower && tower.definition.id === "warrior-5" && tower.debugSweepStartedAt > 0
-        && now - tower.debugOverdriveUntil <= DEBUG_LASER_CLOSING_PASS_WINDOW_MS) {
-        continue;
-      }
       this.finishDebugSweepRun(towerId);
     }
   }
@@ -17025,7 +25647,7 @@ export class MatchRoom extends Room<MatchState> {
    * testlerde de calisiyor.
    */
   private sendComboStamp(kind: ComboStampKind, tower: TowerModel, options: { kills?: number; ownerOnly?: boolean } = {}) {
-    if (!this.comboStampThrottle.admit(kind, tower.ownerId, Date.now())) {
+    if (!this.comboStampThrottle.admit(kind, tower.ownerId, this.runtime.now())) {
       return false;
     }
     const message: ComboStampMessage = { kind, ownerId: tower.ownerId, towerId: tower.id, x: Math.round(tower.x), y: Math.round(tower.y) };
@@ -17100,6 +25722,92 @@ export class MatchRoom extends Room<MatchState> {
     return Math.min(max, Math.max(min, value));
   }
 
+  /**
+   * Kaydedicinin saniyelik olcusu: varlik sayilari ve evre. Yalnizca boyut
+   * okuyor; dusman turleri icin dusmanlar bir kez geziliyor (saniyede bir).
+   */
+  getDebugCounts(): DebugRoomCounts {
+    const enemyKinds: Record<string, number> = {};
+    let air = 0;
+    let champions = 0;
+    let specials = 0;
+    for (const enemy of this.enemies.values()) {
+      enemyKinds[enemy.type] = (enemyKinds[enemy.type] ?? 0) + 1;
+      if (enemy.movementKind === "air") air += 1;
+      if (enemy.champion) champions += 1;
+      if (enemy.special) specials += 1;
+    }
+    let structures = 0;
+    for (const tower of this.towers.values()) if (!occupiesTowerSlot(tower.definition)) structures += 1;
+    return {
+      wave: this.wave,
+      phase: !this.gameStarted ? "lobby" : this.matchResult ? "over" : this.setupPhase ? "setup" : this.waveClearedAt !== 0 ? "cleared" : "combat",
+      players: this.state.players.size,
+      clients: this.clients.length,
+      enemies: this.enemies.size,
+      enemyKinds,
+      air,
+      champions,
+      specials,
+      towers: this.towers.size - structures,
+      structures,
+      projectiles: this.projectiles.size,
+      beams: this.beams.size,
+      drones: this.drones.size,
+      bodies: this.operatorBodies.size,
+      damageEvents: this.damageEvents.size,
+      killEvents: this.killEvents.size,
+      zones: this.zeynepRays.size + this.kinWaves.size + this.burnZones.size + this.melisCursePools.size,
+      shields: this.metalShields.length + this.mekaShields.length,
+      surges: this.counterSurges.length,
+      teamHealth: this.getTeamHealthTotals().health,
+      kills: this.kills
+    };
+  }
+
+  /** Kaydin basligi ve ozeti: asama, kip, operatorler, sonuc. */
+  getDebugInfo(): DebugRoomInfo {
+    return {
+      runId: this.runId,
+      stage: this.stage,
+      mapScale: this.mapScale,
+      mode: this.creativeMode ? "creative" : this.tutorialMode ? "tutorial" : this.soloRoom ? "solo" : "coop",
+      operators: Array.from(this.state.players.values()).map((player) => player.characterId),
+      wave: this.wave,
+      gameStarted: this.gameStarted,
+      result: this.matchResult ?? ""
+    };
+  }
+
+  /**
+   * Belirlenimcilik parmak izi: oyun durumunun tam duyarlikli ozeti.
+   * Yeniden oynatma ayni tick'te ayni izi uretmeli (`tools/debug`). Adlar
+   * yok (kayitta takma ad); sayilar yuvarlanmiyor.
+   */
+  getDebugFingerprint(): string {
+    const parts: string[] = [`r=${this.matchResult ?? ""};w=${this.wave};h=${this.teamHealth};k=${this.kills};s=${this.setupPhase ? 1 : 0};c=${this.waveClearedAt}`];
+    for (const [ownerId, base] of this.bases) {
+      parts.push(`b${ownerId}:${base.col},${base.row}:${base.hp}:${base.destroyed ? 1 : 0}`);
+    }
+    for (const [id, player] of this.state.players) {
+      parts.push(`p${id}:${player.characterId}:${player.gold}:${player.goldSpent}:${player.experience}:${player.ownedCardIds.join(",")}:${player.ownedShopItemIds.join(",")}`);
+    }
+    for (const tower of this.towers.values()) {
+      parts.push(`t${tower.id}:${tower.definition.id}:${tower.level}:${tower.x},${tower.y}:${tower.hp}:${tower.ammo}:${tower.energy}:${tower.damageDealt}`);
+    }
+    for (const enemy of this.enemies.values()) {
+      parts.push(`e${enemy.id}:${enemy.type}:${enemy.hp}:${enemy.shield}:${enemy.x},${enemy.y}`);
+    }
+    for (const drone of this.drones.values()) {
+      parts.push(`d${drone.id}:${drone.x},${drone.y}:${drone.cargo ?? 0}`);
+    }
+    for (const body of this.operatorBodies.values()) {
+      parts.push(`b${body.ownerId}:${body.x},${body.y}:${body.hp}`);
+    }
+    parts.push(`n${this.projectiles.size}:${this.beams.size}:${this.damageEvents.size}`);
+    return parts.join("|");
+  }
+
   private createPerfCounters(): ServerPerfCounters {
     return {
       targetSearches: 0,
@@ -17110,10 +25818,32 @@ export class MatchRoom extends Room<MatchState> {
     };
   }
 
+  /**
+   * Tick ozetini pencereye ekler.
+   *
+   * Ortalamalar (on uc ayri `reduce`, altmis kare uzerinden) artik burada
+   * degil, yayinda kuruluyor (`getLatestPerfSnapshot`): ozeti okuyan tek yer
+   * saniyede bir giden `perf:snapshot`. Pencere ve yayin hizi bu an
+   * sabitleniyor, yani yayinda kurulan ozet her tick kurulanin birebir aynisi.
+   */
   private recordPerfFrame(frame: ServerPerfFrame) {
     this.perfFrames.push(frame);
-    this.perfFrames = this.perfFrames.slice(-60);
+    // `slice(-60)` ile ayni pencere, her tick yeni dizi kurmadan.
+    if (this.perfFrames.length > 60) this.perfFrames.shift();
+    this.perfSummarySnapshotHz = this.getSnapshotBroadcastHz();
+    this.perfSummaryStale = true;
+  }
 
+  /** Son `recordPerfFrame` anindaki pencerenin ozeti (gerekirse simdi kuruluyor). */
+  private getLatestPerfSnapshot() {
+    if (this.perfSummaryStale) {
+      this.perfSummaryStale = false;
+      this.buildPerfSummary();
+    }
+    return this.latestPerfSnapshot;
+  }
+
+  private buildPerfSummary() {
     const sampleCount = Math.max(1, this.perfFrames.length);
     const average = (key: keyof ServerPerfFrame) => this.perfFrames.reduce((total, sample) => total + sample[key], 0) / sampleCount;
     const averageSentSnapshot = (key: "snapshotMs" | "snapshotBytes") => {
@@ -17127,7 +25857,7 @@ export class MatchRoom extends Room<MatchState> {
       tickMs: roundMetric(average("tickMs")),
       tickMaxMs: roundMetric(maxTickMs),
       snapshotBytes: Math.round(averageSentSnapshot("snapshotBytes")),
-      snapshotHz: roundMetric(this.getSnapshotBroadcastHz()),
+      snapshotHz: roundMetric(this.perfSummarySnapshotHz),
       sections: {
         spawnMs: roundMetric(average("spawnMs")),
         towersMs: roundMetric(average("towersMs")),
@@ -17319,6 +26049,21 @@ function getUcubeStackLimit(tower: TowerModel) {
   return hasUcubePerk(tower, "stacks-20") ? 20 : hasUcubePerk(tower, "stacks-15") ? 15 : UCUBE_DEFAULT_STACK_LIMIT;
 }
 
+/**
+ * Zorunlu kapanmanin geldigi aktif sure (ms).
+ *
+ * Yigin her aktif saniye bir artiyor ve kapanma eskiden hep 20. saniyedeydi:
+ * Derin Sarj'in 20 yigin tavani tam kapanma anina denk geliyor, 20. yigin hic
+ * kullanilamiyordu. Kapanma artik tavana ulastiktan en az
+ * `UCUBE_FULL_STACK_HOLD_MS` sonra: 10 ve 15 tavaninda yine 20 sn, 20
+ * tavaninda 25 sn (Genis Sarj ile ayni, tavanda 5 sn).
+ */
+const UCUBE_FORCED_SHUTDOWN_MS = 20000;
+const UCUBE_FULL_STACK_HOLD_MS = 5000;
+function getUcubeForcedShutdownMs(tower: TowerModel) {
+  return Math.max(UCUBE_FORCED_SHUTDOWN_MS, getUcubeStackLimit(tower) * 1000 + UCUBE_FULL_STACK_HOLD_MS);
+}
+
 function getUcubeStackIntervalMultiplier(stacks: number) {
   return 1 - stacks * UCUBE_STACK_INTERVAL_REDUCTION;
 }
@@ -17380,6 +26125,10 @@ function toLegacyWireFrame(delta: WireGameSnapshot, full: WireGameSnapshot): Wir
  */
 function toHiredWorkerWire(worker: HiredWorker): HiredWorker {
   const copy = { ...worker };
+  // Tek tip isci rolsuz. Eski istemci (itch'teki eski paket) rolsuz kaydi
+  // "uzmanlik bekliyor" sayip ikinci bir isci aldiriyordu; ona bir rol
+  // gorunuyor. Yeni istemci bu alani okumuyor.
+  if (copy.role === undefined) copy.role = "energyTransport";
   if (Array.isArray(copy.skillIds)) copy.skillIds = [...copy.skillIds];
   return copy;
 }
@@ -17477,11 +26226,23 @@ function getEnemyHealthRatio(enemy: EnemyModel) {
   return (Math.max(0, enemy.hp) + Math.max(0, enemy.shield)) / Math.max(1, enemy.maxHp + enemy.maxShield);
 }
 
-function getMelisApprovalGain(tier: KillStreakTier) {
-  if (tier === "legendary") return 4;
-  if (tier === "rampage") return 3;
-  if (tier === "unstoppable") return 2;
-  return 1;
+/**
+ * Artan sirali oldurme zamanlarindan son `windowMs` icindekilerin sayisi.
+ * Ikili arama: 29 sn pencerede yogun dalgada yuzlerce zaman olabiliyor,
+ * kademe basina O(log n).
+ */
+function countRecentKillTimes(killTimes: readonly number[], serverTime: number, windowMs: number) {
+  let low = 0;
+  let high = killTimes.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (serverTime - killTimes[middle] <= windowMs) {
+      high = middle;
+    } else {
+      low = middle + 1;
+    }
+  }
+  return killTimes.length - low;
 }
 
 /** Karakterden bagimsiz; imza cagri yerlerini bozmamak icin duruyor. */
@@ -17490,9 +26251,67 @@ function getMelisApprovalGain(tier: KillStreakTier) {
  * saymiyor. Oluler Bagi'nin infazi hedefi yapay bir hasarla (can + kalkan +
  * azami can + 1) olduruyor; AttackLord'un Execute becerisi de oyle.
  */
-const SYNTHETIC_KILL_SOURCES: ReadonlySet<string> = new Set(["archer-4-underworld-execute", ATAKAN_EXECUTE_SOURCE_ID]);
+/**
+ * Efsanevi etkilerin hasar kaynaklari. `legendary:` on eki `damageEnemy`ye
+ * bunun efsanevi etkinin kendi hasari oldugunu soyluyor (temas, kritik,
+ * sicrama, durum ve isci vurus etkisi yok); parcalanma zinciri de kimlige bakiyor.
+ */
+const LEGENDARY_SOURCE_IDS: Record<LegendaryEffect, string> = {
+  chain: "legendary:chain",
+  blast: "legendary:blast",
+  freeze: "legendary:freeze",
+  execute: "legendary:execute",
+  shatter: "legendary:shatter",
+  chrono: "legendary:chrono",
+  link: "legendary:link",
+  gravity: "legendary:gravity"
+};
+const LEGENDARY_SHATTER_SOURCE = LEGENDARY_SOURCE_IDS.shatter;
+const LEGENDARY_SOURCE_PREFIX = "legendary:";
+/** Tik basina istemciye giden efsanevi olay tavani (yalnizca gorsel). */
+const LEGENDARY_PROCS_PER_TICK = 48;
+/**
+ * Ayni vurusta birden cok hak kuruluysa uygulanma sirasi: hedefi isaretleyenler
+ * once (catlak, iz, bag, cekim, dondurma), alana vuranlar sonra (zincir ve
+ * patlama catlagi gorur), infaz en son (hedefi bitirince obur haklar beklerdi).
+ */
+const LEGENDARY_APPLY_ORDER: readonly number[] = (["shatter", "chrono", "link", "gravity", "freeze", "chain", "blast", "execute"] as const)
+  .map((kind) => LEGENDARY_EFFECTS.indexOf(kind));
+/** Efsanevi ritmin (surekli tetik hizi, kule saniyesi) onbellek suresi, duvar saati ms. */
+const LEGENDARY_RHYTHM_CACHE_MS = 250;
+/** Capanin cektigi dusman bu kadar (oyun ms) takilma bekcisinde beklemede sayiliyor. */
+const GRAVITY_PULL_HOLD_MS = 250;
+const SYNTHETIC_KILL_SOURCES: ReadonlySet<string> = new Set(["archer-4-underworld-execute", ATAKAN_EXECUTE_SOURCE_ID, LEGENDARY_SOURCE_IDS.execute]);
 function isSyntheticKillSource(sourceDefinitionId: string) {
   return SYNTHETIC_KILL_SOURCES.has(sourceDefinitionId);
+}
+
+/**
+ * Ultilerin hasar kaynaklari. Bunlarin oldurmesi kimseye ulti sarji vermiyor
+ * (sahibinin karari: ulti kendi oldurdugu ile dolmasin; bkz. `isUltimateKill`).
+ *
+ * Her karakterin ultisi ve hasar yolu (`useUltimate`):
+ * - `ultimate` (`strikeForUltimate` varsayilani): Zeynep sutunu, Mage
+ *   meteoru, Tank kilit alani ve tanimsiz karakterin duz vurusu. Kulesiz
+ *   vurus: durum, isaret, sicrama ve efsanevi tetik tasimiyor, yalnizca
+ *   yavaslatma (o da hasar vermiyor).
+ * - `warrior-ultimate-drone`: AttackLord'un saldiri drone'u. Tamir drone'u
+ *   hasar vermiyor.
+ * - `ultimate:sympathy`: Onur Sempati'sinin kanamasi. Hasari `status:bleed`
+ *   tiki; ultiden geldigi durum kaydinin `originSourceId`sinde.
+ * Hasarsiz ultiler: Healer can dalgasi (`ultimate:healer` yavaslatmasi) ve
+ * Melis Gotik Kabus (kendi kulelerini guclendiriyor; oldurme kulenin, sarj
+ * veriyor -- guclendirilen ya da yavaslatilan dusmani kule oldurdugunde
+ * oldurme ultinin degil).
+ *
+ * Yeni bir ulti kaynagi `ultimate:<ad>` adiyla taniniyor; baska adla
+ * eklenirse bu listeye yazilmali. tests/ultimate-own-kill-charge.test.mjs
+ * her karakterin ultisini surup kulesiz hasarin kaynagini buradan soruyor.
+ */
+const ULTIMATE_DAMAGE_SOURCE_IDS: ReadonlySet<string> = new Set(["ultimate", ATAKAN_ULTIMATE_DRONE_SOURCE_ID]);
+const ULTIMATE_SOURCE_PREFIX = "ultimate:";
+export function isUltimateDamageSource(sourceId: string | undefined) {
+  return sourceId !== undefined && (ULTIMATE_DAMAGE_SOURCE_IDS.has(sourceId) || sourceId.startsWith(ULTIMATE_SOURCE_PREFIX));
 }
 
 export function getPlayerStartGold(_characterId: CharacterId) {
@@ -17544,6 +26363,107 @@ export function stripWireDefaults<T extends Record<string, unknown>>(entity: T):
     trimmed[key] = value;
   }
   return trimmed as T;
+}
+
+/**
+ * JSON metninin karsilastirma agaci: `JSON.parse` sonucunun nesneleri anahtar
+ * ve deger dizisine acilmis hali. Dizi dizi, ilkel deger kendisi kaliyor.
+ *
+ * Agac yalnizca kendi metninden kuruluyor ve disari verilmiyor; icindeki hicbir
+ * nesne canli durumla ya da bir snapshotla paylasilmiyor.
+ */
+class JsonObjectNode {
+  constructor(readonly keys: string[], readonly values: JsonTreeNode[]) {}
+}
+export type JsonTreeNode = null | boolean | number | string | JsonTreeNode[] | JsonObjectNode;
+
+/** `JSON.parse` ciktisindan agac (baska bir girdi icin degil). */
+export function compileJsonTree(parsed: unknown): JsonTreeNode {
+  if (parsed === null || typeof parsed !== "object") return parsed as JsonTreeNode;
+  if (Array.isArray(parsed)) return parsed.map(compileJsonTree);
+  const record = parsed as Record<string, unknown>;
+  const keys = Object.keys(record);
+  return new JsonObjectNode(keys, keys.map((key) => compileJsonTree(record[key])));
+}
+
+/** `matchJsonTree` sonucu: metinler ayni, farkli, ya da bu yoldan bilinemez. */
+export const JSON_TREE_DIFFERENT = 0;
+export const JSON_TREE_SAME = 1;
+export const JSON_TREE_UNKNOWN = 2;
+type JsonTreeMatch = typeof JSON_TREE_DIFFERENT | typeof JSON_TREE_SAME | typeof JSON_TREE_UNKNOWN;
+
+/** Uye olarak kesin yaziliyor mu: `JSON.stringify` bunu atlamaz ve hata vermeden yazar. */
+function isCertainJsonMember(value: unknown) {
+  const type = typeof value;
+  if (type === "number" || type === "string" || type === "boolean" || value === null) return true;
+  return type === "object" && typeof (value as { toJSON?: unknown }).toJSON !== "function";
+}
+
+/**
+ * `JSON.stringify(value) === JSON.stringify(agacin kaynagi)` sorusunun metin
+ * kurmadan cevabi. `SAME` ve `DIFFERENT` kesin; `UNKNOWN` donerse cagiran
+ * metne dusmeli.
+ *
+ * Kurallar JSON'un kendisinden: nesnede `undefined` uye yazilmiyor, dizide
+ * `undefined` ve sonlu olmayan sayi `null` yaziliyor, `-0` ile `0` ayni metin,
+ * anahtar sirasi metnin parcasi. Yalnizca duz nesne (`Object.prototype` ya da
+ * `null` atali) ve duz dizi aciliyor; `toJSON`, baska atali nesne (tarih,
+ * Map, sarmalayici sayi...), fonksiyon, sembol ve BigInt `UNKNOWN`. Agacin
+ * dugumleri disari verilmedigi icin `===` esitligi yalnizca ilkel degerde
+ * olabiliyor; o yuzden kisa yol guvenli. En ustteki `value` `undefined`
+ * olmamali: `undefined` burada yalnizca dizi elemani (`null` yazilan) sayiliyor.
+ */
+export function matchJsonTree(value: unknown, node: JsonTreeNode): JsonTreeMatch {
+  if (value === null || typeof value !== "object") {
+    const type = typeof value;
+    if (type === "function" || type === "symbol" || type === "bigint") return JSON_TREE_UNKNOWN;
+    // Kalanlar null, undefined (yalnizca dizi elemani olarak buraya geliyor), sayi, metin, bayrak.
+    if (node === null) {
+      return value === null || value === undefined || (type === "number" && !Number.isFinite(value as number))
+        ? JSON_TREE_SAME
+        : JSON_TREE_DIFFERENT;
+    }
+    return value === node ? JSON_TREE_SAME : JSON_TREE_DIFFERENT;
+  }
+  if (typeof (value as { toJSON?: unknown }).toJSON === "function") return JSON_TREE_UNKNOWN;
+  if (Array.isArray(value)) {
+    if (Object.getPrototypeOf(value) !== Array.prototype) return JSON_TREE_UNKNOWN;
+    if (!Array.isArray(node)) return JSON_TREE_DIFFERENT;
+    const length = value.length;
+    if (length !== node.length) return JSON_TREE_DIFFERENT;
+    for (let index = 0; index < length; index += 1) {
+      const item: unknown = value[index];
+      const expected = node[index];
+      if (item === expected) continue;
+      const result = matchJsonTree(item, expected);
+      if (result !== JSON_TREE_SAME) return result;
+    }
+    return JSON_TREE_SAME;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return JSON_TREE_UNKNOWN;
+  if (!(node instanceof JsonObjectNode)) return JSON_TREE_DIFFERENT;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record);
+  const nodeKeys = node.keys;
+  const nodeValues = node.values;
+  let matched = 0;
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index];
+    const field = record[key];
+    // Nesnede `undefined` uye metne hic girmiyor.
+    if (field === undefined) continue;
+    if (matched === nodeKeys.length || key !== nodeKeys[matched]) {
+      // Fazla ya da baska sirada bir uye: kesin yaziliyorsa metinler farkli.
+      return isCertainJsonMember(field) ? JSON_TREE_DIFFERENT : JSON_TREE_UNKNOWN;
+    }
+    const expected = nodeValues[matched];
+    matched += 1;
+    if (field === expected) continue;
+    const result = matchJsonTree(field, expected);
+    if (result !== JSON_TREE_SAME) return result;
+  }
+  return matched === nodeKeys.length ? JSON_TREE_SAME : JSON_TREE_DIFFERENT;
 }
 
 export function roundNetworkNumber(value: number) {
@@ -17616,61 +26536,6 @@ function degreesToRadians(degrees: number) {
   return (degrees * Math.PI) / 180;
 }
 
-function getSignedShortestAngleDelta(angleA: number, angleB: number) {
-  return Math.atan2(Math.sin(angleB - angleA), Math.cos(angleB - angleA));
-}
-
-/**
- * Zincir boyunca donen kirisin su anki acisi.
- *
- * Aci listesi ugrak sirasi: birinciye nisan alinir, oradan ikinciye, ikinciden
- * ucuncuye donulur. Donus acisal hizla sinirli oldugu icin iki saniyede zincirin
- * ancak bir kismi kat edilebilir; kalan sure bittiginde kiris nerede kaldiysa
- * orada durur.
- *
- * Liste bossa -- supurme sirasinda butun dusmanlar oldu ya da baslarken hic yoktu
- * -- kule kendi nisan acisini korur. Bir seye nisan almak, hicbir seye nisan
- * almaktan daha iyi.
- */
-function getDebugLaserChainSweepAngle(angles: readonly number[], elapsedSeconds: number, fallbackAngle: number) {
-  if (angles.length === 0) {
-    return fallbackAngle;
-  }
-  return getAngleAlongRoute(angles, DEBUG_LASER_MAX_SWEEP_RADIANS_PER_SECOND * Math.max(0, elapsedSeconds));
-}
-
-/**
- * Ugrak acilarindan gecen rotada, basindan `distance` radyan sonraki aci.
- * Ugraklar arasi en kisa yoldan; rota bitince son ugrakta kaliyor.
- */
-function getAngleAlongRoute(angles: readonly number[], distance: number) {
-  let remainingAngle = Math.max(0, distance);
-  let currentAngle = angles[0];
-
-  for (let index = 1; index < angles.length; index += 1) {
-    const angleDelta = getSignedShortestAngleDelta(currentAngle, angles[index]);
-    const angleStep = Math.abs(angleDelta);
-
-    if (remainingAngle <= angleStep) {
-      return currentAngle + Math.sign(angleDelta) * remainingAngle;
-    }
-
-    remainingAngle -= angleStep;
-    currentAngle += angleDelta;
-  }
-
-  return currentAngle;
-}
-
-/** Rotanin toplam acisi: ugraklar arasi en kisa donuslerin toplami. */
-function getAngularRouteLength(angles: readonly number[]) {
-  let length = 0;
-  for (let index = 1; index < angles.length; index += 1) {
-    length += Math.abs(getSignedShortestAngleDelta(angles[index - 1], angles[index]));
-  }
-  return length;
-}
-
 function distanceSq(ax: number, ay: number, bx: number, by: number) {
   const dx = ax - bx;
   const dy = ay - by;
@@ -17692,16 +26557,6 @@ function getProjectionOnAngle(px: number, py: number, originX: number, originY: 
   const dx = px - originX;
   const dy = py - originY;
   return dx * Math.cos(angle) + dy * Math.sin(angle);
-}
-
-function getPerpendicularDistanceOnAngle(px: number, py: number, originX: number, originY: number, angle: number) {
-  const dx = px - originX;
-  const dy = py - originY;
-  return dx * -Math.sin(angle) + dy * Math.cos(angle);
-}
-
-function normalizeAngle(angle: number) {
-  return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
 function segmentIntersectsRect(
@@ -17749,62 +26604,6 @@ function pointOnSegment(px: number, py: number, ax: number, ay: number, bx: numb
     px <= Math.max(ax, bx) + 0.000001 &&
     py >= Math.min(ay, by) - 0.000001 &&
     py <= Math.max(ay, by) + 0.000001;
-}
-
-function didProjectileHitTarget(projectile: ProjectileModel, target: EnemyModel, previousX: number, previousY: number) {
-  const hitRadius = getEnemyCollisionRadius(target);
-  const segmentDistanceSq = distanceToSegmentSq(target.x, target.y, previousX, previousY, projectile.x, projectile.y);
-  if (segmentDistanceSq <= hitRadius * hitRadius) {
-    return true;
-  }
-
-  const previousDistanceSq = distanceSq(previousX, previousY, target.x, target.y);
-  const currentDistanceSq = distanceSq(projectile.x, projectile.y, target.x, target.y);
-  const traveledSq = distanceSq(previousX, previousY, projectile.x, projectile.y);
-
-  return currentDistanceSq > previousDistanceSq && previousDistanceSq <= traveledSq + hitRadius * hitRadius;
-}
-
-
-function getEnemyCollisionRadius(enemy: EnemyModel) {
-  return getEnemyTypeCollisionRadius(enemy.type);
-}
-
-function didDebugLaserSweepHitEnemy(
-  tower: TowerModel,
-  enemy: EnemyModel,
-  previousAngle: number,
-  currentAngle: number,
-  endX: number,
-  endY: number,
-  beamRadius: number
-) {
-  const hitRadius = beamRadius + getEnemyCollisionRadius(enemy);
-  if (distanceToSegmentSq(enemy.x, enemy.y, tower.x, tower.y, endX, endY) <= hitRadius * hitRadius) {
-    return true;
-  }
-
-  const dx = enemy.x - tower.x;
-  const dy = enemy.y - tower.y;
-  const distance = Math.hypot(dx, dy);
-  if (distance <= 1) {
-    return true;
-  }
-
-  const sweptAngle = getSignedShortestAngleDelta(previousAngle, currentAngle);
-  if (Math.abs(sweptAngle) <= 0.0001) {
-    return false;
-  }
-
-  const enemyAngle = Math.atan2(dy, dx);
-  const enemyFromPrevious = getSignedShortestAngleDelta(previousAngle, enemyAngle);
-  const angleTolerance = Math.min(0.42, Math.asin(Math.min(0.98, hitRadius / distance)));
-
-  if (sweptAngle > 0) {
-    return enemyFromPrevious >= -angleTolerance && enemyFromPrevious <= sweptAngle + angleTolerance;
-  }
-
-  return enemyFromPrevious <= angleTolerance && enemyFromPrevious >= sweptAngle - angleTolerance;
 }
 
 type WorldBounds = ReturnType<typeof getMapWorldBounds>;
@@ -17941,17 +26740,6 @@ function getRayDirectionToWorldEdge(x1: number, y1: number, nx: number, ny: numb
     x: x1 + nx * distance,
     y: y1 + ny * distance
   };
-}
-
-function distanceToSegmentSq(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const lengthSq = dx * dx + dy * dy;
-  const t = lengthSq === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSq));
-  const x = ax + t * dx;
-  const y = ay + t * dy;
-
-  return distanceSq(px, py, x, y);
 }
 
 function distanceToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number) {

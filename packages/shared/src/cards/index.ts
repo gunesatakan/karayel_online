@@ -5,6 +5,12 @@ import type { Modifier, ModifierStat, StatConversion } from "../modifiers/index.
 import { isMarkOnlyChoice } from "../marks/index.js";
 import { towerAims, towerFiresAlongFacing } from "../aiming/index.js";
 import { towerFiresProjectiles, towerNeverAttacks } from "../ballistics/index.js";
+import {
+  BLAST_DAMAGE_SECONDS, BLAST_RADIUS_CELLS, CHAIN_DAMAGE_SECONDS, CHAIN_JUMPS, CHRONO_PAYBACK_RATIO, CHRONO_SCAR_MS,
+  EXECUTE_THRESHOLD, FREEZE_CHAMPION_DURATION_MS, FREEZE_DURATION_MS, FREEZE_IMMUNITY_MS,
+  GRAVITY_DURATION_MS, GRAVITY_RADIUS_CELLS, LEGENDARY_CARD_CHANCE, LEGENDARY_CHANCE_STATS, LEGENDARY_EFFECTS, LINK_DURATION_MS, LINK_SHARE,
+  SHATTER_CHAMPION_MAX_HP_RATIO, SHATTER_FRACTURE_MS, SHATTER_MAX_HP_RATIO, type LegendaryEffect
+} from "../legendary/index.js";
 
 export type CardScope =
   | { kind: "global" }
@@ -207,10 +213,7 @@ export const ISOLATED_CRIT_CHANCE = 0.15;
  * `crit:fromAccuracy`: isabet bonusunun her birimi bu kadar kritik sansi
  * verir, yani her %10 isabet +%3 kritik.
  *
- * Bonus ates konisindeki gibi [0, 1] araligina kirpiliyor: koni 1.0`da
- * doyuyor, cevrim de orada doyuyor. Boylece tavanin ustune yigilan isabet
- * kritik olarak da bosa gidiyor ve "isabeti sonsuza kadar yigma" yolu
- * acilmiyor. Tavan bu yuzden +%30.
+ * Ates konisi doyduktan sonra da isabet bonusu kritige donusmeye devam eder.
  */
 export const ACCURACY_CRIT_RATIO = 0.3;
 /** `aim:killSnap`: oldurmeden sonra donus hizina eklenen pay ve suresi. */
@@ -231,26 +234,31 @@ export const FAST_TARGET_TURN_RATE = 1;
 export const COLD_ACCURACY_TEMPERATURE = 40;
 export const COLD_ACCURACY_BONUS = 0.5;
 /**
- * `goldInterest` (Faiz Hesabi): dalga sonunda oyuncunun altininin bu payi,
- * en fazla `GOLD_INTEREST_CAP`. Tavan faizi duz bir prime ceviriyor:
- * biriktirdikce kendini buyuten dongu tavanda duruyor.
+ * `goldInterest` (Faiz Hesabi): dalga sonunda oyuncunun altininin bu payi.
+ * Tavan yok: `GOLD_INTEREST_CAP` eski tavanin sabiti, sunucu onu okumuyor
+ * (dalga basina altin tavanlarini sahibi kaldirdi).
  */
 export const GOLD_INTEREST_RATE = 0.16;
 export const GOLD_INTEREST_CAP = 120;
-/** `gold:cleanWave`: sizintisiz biten dalganin sonunda oyuncuya odenen altin. */
+/**
+ * `gold:cleanWave`: sizintisiz biten dalganin sonunda Temiz Sicil kartinin
+ * odedigi altin. Ayni kilidi veren Sigorta Policesi esyasinin tutari ayri
+ * (`INSURANCE_CLEAN_WAVE_GOLD`, shop modulu); ikisi birden varsa kartinki.
+ */
 export const CLEAN_WAVE_GOLD = 360;
 /**
- * `gold:critKill`: kritik vurusla gelen her oldurmenin altini ve oyuncu
- * basina dalga tavani. Tavan kart ve esya icin ortak: ikisi ayni kilidi
- * veriyor, ikisini birden almak tavani iki katina cikarmiyor.
+ * `gold:critKill`: kritik vurusla gelen her oldurmenin altini. Kart ve esya
+ * ayni kilidi veriyor; ikisini birden almak primi iki katina cikarmiyor.
+ * `CRIT_KILL_GOLD_WAVE_CAP` eski dalga tavaninin sabiti; sunucu okumuyor.
  */
 export const CRIT_KILL_GOLD = 24;
 export const CRIT_KILL_GOLD_WAVE_CAP = 90;
 
 /**
- * Altin primlerinin dalga tavanlari (statlar `modifiers` modulunde). Tavan
- * oyuncunun ya da kulenin o dalgada o primden kazanabilecegi en fazla
- * altin; oldurme ve hasarla buyuyen her prim burada duruyor.
+ * Altin primlerinin eski dalga tavanlari (statlar `modifiers` modulunde).
+ * Sunucu bu `*_WAVE_CAP` sabitlerinin hicbirini okumuyor: dalga basina altin
+ * tavanini sahibi kaldirdi, primler tavansiz. Sabitler yalnizca gecmis ve
+ * olasi bir geri donus icin duruyor; yeni kod bunlara dayanmamali.
  */
 export const CHAMPION_GOLD_WAVE_CAP = 150;
 export const AIR_KILL_GOLD_WAVE_CAP = 80;
@@ -262,7 +270,7 @@ export const MULTI_KILL_GOLD_COUNT = 3;
 export const MULTI_KILL_GOLD_WINDOW_MS = 2000;
 export const MULTI_KILL_GOLD_WAVE_CAP = 75;
 export const OVERKILL_GOLD_WAVE_CAP = 50;
-/** Ikinci tur altin primlerinin dalga tavanlari; kartlarinki oyuncu, esyalarinki kule basina. */
+/** Ikinci tur altin primlerinin eski dalga tavanlari; yukaridakiler gibi sunucu okumuyor. */
 export const GARRISON_GOLD_WAVE_CAP = 40;
 export const UPGRADE_GOLD_WAVE_CAP = 40;
 export const HEAVY_KILL_GOLD_WAVE_CAP = 60;
@@ -299,7 +307,7 @@ export const LONG_RANGE_KILL_GOLD_WAVE_CAP = 48;
 
 /** Isabet bonusundan gelen kritik sansi; negatif bonus hicbir sey vermez. */
 export function getAccuracyCritChance(accuracyBonus: number) {
-  return Math.max(0, Math.min(1, accuracyBonus)) * ACCURACY_CRIT_RATIO;
+  return Math.max(0, accuracyBonus) * ACCURACY_CRIT_RATIO;
 }
 
 /**
@@ -312,14 +320,24 @@ export function getAccuracyCritChance(accuracyBonus: number) {
  * tasimayan bir cevrim karti eklenirse yatirimsiz kurulusta da
  * (`isConversionCardReady`). Her biri tek kopya.
  */
-export type CardRarity = "common" | "uncommon" | "rare" | "epic";
+/*
+ * `legendary`: efsanevi vurus etkileri (`legendary` modulu). Epigin ustunde
+ * ve cok seyrek: agirlik nadirin kucuk bir payi. Ucuncu bir kurulus
+ * eksenini degil, kulelerin vurusunun kendisini degistiriyorlar; oyuncu bir
+ * kosuda birini ya gorur ya gormez.
+ */
+export type CardRarity = "common" | "uncommon" | "rare" | "epic" | "legendary";
 
 export const CARD_RARITY_WEIGHT: Record<CardRarity, number> = {
   common: 6,
   uncommon: 3,
   rare: 1,
-  epic: 1
+  epic: 1,
+  legendary: 0.3
 };
+
+/** Nadirliklerin sirasi, en sikindan en seyregine (arayuz ve testler). */
+export const CARD_RARITY_ORDER: readonly CardRarity[] = ["common", "uncommon", "rare", "epic", "legendary"];
 
 export type CardDefinition = {
   id: string;
@@ -361,6 +379,64 @@ export function getCardRarity(card: CardDefinition): CardRarity {
 const effect = (source: string, stat: Modifier["stat"], add: number, scope: Modifier["scope"] = "player"): Modifier => ({ source: `card:${source}`, scope, stat, add });
 
 /**
+ * Efsanevi kartlar. Metindeki sayilar sabitlerden yaziliyor: denge ayari
+ * metni geride birakmasin.
+ */
+function legendaryCards(): CardDefinition[] {
+  const chance = `%${Math.round(LEGENDARY_CARD_CHANCE * 100)}`;
+  const lead = `Hasar veren kuleler bir düşmanla temasta geçen her saniye ${chance} ihtimalle`;
+  const card = (id: string, name: string, tail: string, stat: ModifierStat): CardDefinition => ({
+    id, name, description: `${lead} ${tail}`, axes: ["dps"], scope: { kind: "tagged", combat: true }, stackable: false, rarity: "legendary",
+    effects: [effect(id, stat, LEGENDARY_CARD_CHANCE)]
+  });
+  return LEGENDARY_EFFECTS.map((kind) => {
+    const [id, name] = LEGENDARY_CARD_NAMES[kind];
+    return card(id, name, describeLegendaryEffect(kind), LEGENDARY_CHANCE_STATS[kind]);
+  });
+}
+
+/** Efsanevi kartlarin kimligi ve adi, etki sirasiyla. */
+export const LEGENDARY_CARD_NAMES: Record<LegendaryEffect, [id: string, name: string]> = {
+  chain: ["zincirleme-simsek", "Zincirleme Şimşek"],
+  blast: ["vurusta-patlama", "Vuruşta Patlama"],
+  freeze: ["dondurucu-darbe", "Dondurucu Darbe"],
+  execute: ["infaz-protokolu", "İnfaz Protokolü"],
+  shatter: ["olum-parcalanmasi", "Ölüm Parçalanması"],
+  chrono: ["kronal-iz", "Kronal İz"],
+  link: ["hasar-bagi", "Hasar Bağı"],
+  gravity: ["kutle-cekim-capasi", "Kütle Çekim Çapası"]
+};
+
+const trNumber = (value: number) => String(Math.round(value * 100) / 100).replace(".", ",");
+const trPercent = (ratio: number) => `%${trNumber(ratio * 100)}`;
+const trSeconds = (ms: number) => `${trNumber(ms / 1000)} saniye`;
+
+/**
+ * Etkinin "ne yaptigi" yarisi; kart ve esya ayni cumleyi kullaniyor, ikisinin
+ * farki yalnizca ihtimal ve kapsam. Sayilar `legendary` sabitlerinden.
+ */
+export function describeLegendaryEffect(kind: LegendaryEffect) {
+  switch (kind) {
+    case "chain":
+      return `sıradaki vuruş yakındaki ${CHAIN_JUMPS} düşmana zincirleme sıçrar; her sıçrama kulenin ${trNumber(CHAIN_DAMAGE_SECONDS)} saniyelik hasarı kadar vurur.`;
+    case "blast":
+      return `sıradaki vuruş hedefin çevresinde patlar: ${trNumber(BLAST_RADIUS_CELLS)} kare içindeki düşmanlar kulenin ${trNumber(BLAST_DAMAGE_SECONDS)} saniyelik hasarını alır.`;
+    case "freeze":
+      return `sıradaki vuruş hedefi ${trSeconds(FREEZE_DURATION_MS)} dondurur (şampiyonu ${trSeconds(FREEZE_CHAMPION_DURATION_MS)}); aynı düşman ${trSeconds(FREEZE_IMMUNITY_MS)} bu etkiyle yeniden donmaz.`;
+    case "execute":
+      return `hedefi infaza işaretler: canı ${trPercent(EXECUTE_THRESHOLD)} eşiğinin altına indiği ilk vuruşta düşman bitirilir (brute, şampiyon ve avcı infaz edilmez).`;
+    case "shatter":
+      return `sıradaki vuruş hedefi ${trSeconds(SHATTER_FRACTURE_MS)} çatlatır: bu sürede ölürse çevresine azami canının ${trPercent(SHATTER_MAX_HP_RATIO)} oranında şarapnel saçar (şampiyonda ${trPercent(SHATTER_CHAMPION_MAX_HP_RATIO)}); şarapnelin öldürdüğü düşman da parçalanır.`;
+    case "chrono":
+      return `sıradaki vuruş hedefe ${trSeconds(CHRONO_SCAR_MS)} süren bir kronal iz bırakır: iz bitince düşman bu sürede aldığı bütün hasarın ${trPercent(CHRONO_PAYBACK_RATIO)} kadarını bir kez daha alır.`;
+    case "link":
+      return `sıradaki vuruş hedefi en yakın düşmana ${trSeconds(LINK_DURATION_MS)} bağlar: ikisinden birinin aldığı hasarın ${trPercent(LINK_SHARE)} kadarı ötekine de geçer.`;
+    case "gravity":
+      return `sıradaki vuruş hedefi ${trSeconds(GRAVITY_DURATION_MS)} bir çekim noktasına çevirir: ${trNumber(GRAVITY_RADIUS_CELLS)} kare içindeki düşmanlar ona doğru çekilir (şampiyonlar hariç).`;
+  }
+}
+
+/**
  * Katalog iki yariya ayrilir ve oran kasitlidir.
  *
  * Ust yari sayilari buyuten "temel" kartlardir; bir kurulusu tasirlar ama yon
@@ -374,7 +450,7 @@ export const cardCatalog: CardDefinition[] = [
   // --- Temel kartlar ---
   // Sayilari buyuturler. Bilerek az ve birbirinden ayrik tutuldular: ayni stata
   // dokunan iki kart varsa oyuncu ikisini de gorunce hicbir sey secmemis olur.
-  { id: "namlu-asinmasi", name: "Namlu Aşınması", description: "Hasar +%25, ısı +%20.", axes: ["dps"], scope: { kind: "global" }, stackable: true, rarity: "common", effects: [effect("namlu-asinmasi", "damage", 0.25), effect("namlu-asinmasi", "heat", 0.2)] },
+  { id: "namlu-asinmasi", name: "Namlu Aşınması", description: "Hasar +%25, ısı +%10.", axes: ["dps"], scope: { kind: "global" }, stackable: true, rarity: "common", effects: [effect("namlu-asinmasi", "damage", 0.25), effect("namlu-asinmasi", "heat", 0.1)] },
   { id: "kalibre-artisi", name: "Kalibre Artışı", description: "Bir kulenin hasarı +%40, atış hızı -%15.", axes: ["dps"], scope: { kind: "targeted" }, stackable: true, rarity: "common", effects: [effect("kalibre-artisi", "damage", 0.4, "tower"), effect("kalibre-artisi", "fireRate", -0.15, "tower")] },
   { id: "seri-atis", name: "Seri Atış", description: "Bir kulenin atış hızı +%20, yakıt tüketimi +%35.", axes: ["dps"], scope: { kind: "targeted" }, stackable: true, rarity: "common", effects: [effect("seri-atis", "fireRate", 0.2, "tower"), effect("seri-atis", "shotFuelCost", 0.35, "tower")] },
   // Ana etkisi soguma olan kartlar "dps" de tasiyor: 50 derecenin ustunde isi
@@ -428,7 +504,7 @@ export const cardCatalog: CardDefinition[] = [
   { id: "nisan-takimi", name: "Nişan Takımı", description: "Tüm kulelerin isabeti +%15, dönüş hızı +%20, mermi hızı +%25.", axes: ["dps"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("nisan-takimi", "accuracy", 0.15), effect("nisan-takimi", "turnRate", 0.2), effect("nisan-takimi", "projectileSpeed", 0.25)] },
   { id: "verimli-namlu", name: "Verimli Yakıt", description: "Tüm kulelerin atış yakıtı tüketimi -%30.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("verimli-namlu", "shotFuelCost", -0.3)] },
   { id: "uyku-modu", name: "Uyku Modu", description: "Kulelerin çalışma enerjisi tüketimi -%40.", axes: ["economy"], scope: { kind: "global" }, stackable: false, effects: [effect("uyku-modu", "operatingEnergyCost", -0.4)] },
-  { id: "ganimet-payi", name: "Ganimet Payı", description: "Düşman altını +%120.", axes: ["economy"], scope: { kind: "global" }, stackable: true, maxStacks: 3, effects: [effect("ganimet-payi", "goldGain", 1.2)] },
+  { id: "ganimet-payi", name: "Ganimet Payı", description: "Düşman altını +%60.", axes: ["economy"], scope: { kind: "global" }, stackable: true, maxStacks: 3, effects: [effect("ganimet-payi", "goldGain", 0.6)] },
   { id: "vardiya-duzeni", name: "Vardiya Düzeni", description: "Tüm işçilerin toplama hızı +%25.", axes: ["economy"], scope: { kind: "global" }, stackable: true, maxStacks: 3, rarity: "common", effects: [effect("vardiya-duzeni", "workerGatherSpeed", 0.25)] },
   { id: "celik-burun", name: "Çelik Burun", description: "Tüm işçilerin yürüme hızı +%20.", axes: ["economy"], scope: { kind: "global" }, stackable: true, maxStacks: 3, rarity: "common", effects: [effect("celik-burun", "workerSpeed", 0.2)] },
   { id: "lojistik-doktrini", name: "Lojistik Doktrini", description: "Tüm işçilerin toplama hızı +%30, yürüme hızı +%30.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("lojistik-doktrini", "workerGatherSpeed", 0.3), effect("lojistik-doktrini", "workerSpeed", 0.3)] },
@@ -441,18 +517,18 @@ export const cardCatalog: CardDefinition[] = [
   { id: "zirh-kirma", name: "Zırh Kırma", description: "Büyütme kuleleri vuruşta 3 zırh azaltır.", axes: ["amplify"], scope: { kind: "tagged", axes: ["amplify"] }, stackable: false, effects: [effect("zirh-kirma", "armorBreak", 3)] },
   { id: "takinti", name: "Takıntı", description: "Bir kule hedefini 3 saniye daha uzun korur ama menzili -%12 olur.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, effects: [effect("takinti", "targetLockMs", 3000, "tower"), effect("takinti", "range", -0.12, "tower")] },
   { id: "son-atis", name: "Son Atış", description: "Mühimmatı biten kulenin son atışı 3x hasar verir.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, rarity: "rare", effects: [effect("son-atis", "ammoEmptyDamage", 2, "tower")] },
-  { id: "kanli-kazanc", name: "Kanlı Kazanç", description: "Düşman altını +%280 ama tüm kulelerin canı -%20.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("kanli-kazanc", "goldGain", 2.8), effect("kanli-kazanc", "towerHealth", -0.2)] },
+  { id: "kanli-kazanc", name: "Kanlı Kazanç", description: "Düşman altını +%140 ama tüm kulelerin canı -%20.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("kanli-kazanc", "goldGain", 1.4), effect("kanli-kazanc", "towerHealth", -0.2)] },
   { id: "ek-yuva-plani", name: "Ek Yuva Planı", description: "Kule kapasitesi +1.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("ek-yuva-plani", "towerCapacity", 1)] },
 
   // --- Kimlik kartlari ---
   // Dar kapsamli ama guclu: dogru kuleyi kurmus oyuncuyu odullendirirler.
   { id: "hat-kalibresi", name: "Hat Kalibresi", description: "Hat saldıran kulelerin hasarı +%50.", axes: ["dps"], scope: { kind: "tagged", shapes: ["line"] }, stackable: false, rarity: "rare", effects: [effect("hat-kalibresi", "damage", 0.5)] },
-  { id: "isin-odagi", name: "Işın Odağı", description: "Işın kulelerinin hasarı +%50, soğuması -%20.", axes: ["dps"], scope: { kind: "tagged", shapes: ["beam"] }, stackable: false, rarity: "rare", effects: [effect("isin-odagi", "damage", 0.5), effect("isin-odagi", "cooling", -0.2)] },
+  { id: "isin-odagi", name: "Işın Odağı", description: "Işın kulelerinin hasarı +%50, soğuması -%10.", axes: ["dps"], scope: { kind: "tagged", shapes: ["beam"] }, stackable: false, rarity: "rare", effects: [effect("isin-odagi", "damage", 0.5), effect("isin-odagi", "cooling", -0.1)] },
   { id: "yanici-karisim", name: "Yanıcı Karışım", description: "Ateş kulelerinin hasarı +%45.", axes: ["dps"], scope: { kind: "tagged", damageTypes: ["fire"] }, stackable: false, effects: [effect("yanici-karisim", "damage", 0.45)] },
   { id: "iletken-cekirdek", name: "İletken Çekirdek", description: "Elektrik kulelerinin hasarı +%45.", axes: ["dps"], scope: { kind: "tagged", damageTypes: ["electric"] }, stackable: false, effects: [effect("iletken-cekirdek", "damage", 0.45)] },
   { id: "prizma-kesiti", name: "Prizma Kesiti", description: "Işık kulelerinin hasarı +%45.", axes: ["dps"], scope: { kind: "tagged", damageTypes: ["light"] }, stackable: false, effects: [effect("prizma-kesiti", "damage", 0.45)] },
   { id: "zihin-baskisi", name: "Zihin Baskısı", description: "Psişik kulelerin durum etkisi süresi +%50.", axes: ["cc"], scope: { kind: "tagged", damageTypes: ["psychic"] }, stackable: false, effects: [effect("zihin-baskisi", "statusDuration", 0.5)] },
-  { id: "kristal-ekonomisi", name: "Kristal Ekonomisi", description: "Güç kristali yakan kulelerin atış enerjisi -%60.", axes: ["economy"], scope: { kind: "tagged", ammoTypes: ["powerCrystal"] }, stackable: false, rarity: "rare", effects: [effect("kristal-ekonomisi", "energyCost", -0.6)] },
+  { id: "kristal-ekonomisi", name: "Kristal Ekonomisi", description: "Güç çekirdeği yakan kulelerin atış enerjisi -%60.", axes: ["economy"], scope: { kind: "tagged", ammoTypes: ["powerCrystal"] }, stackable: false, rarity: "rare", effects: [effect("kristal-ekonomisi", "energyCost", -0.6)] },
   { id: "kursun-fabrikasi", name: "Kurşun Fabrikası", description: "Kurşun kullanan kulelerin mühimmat tüketimi -%50.", axes: ["economy"], scope: { kind: "tagged", ammoTypes: ["bullet"] }, stackable: false, rarity: "rare", effects: [effect("kursun-fabrikasi", "ammoCost", -0.5)] },
   { id: "agir-carpma", name: "Ağır Çarpma", description: "Çarpma kulelerinin hasarı +%40, dönüş hızı -%15.", axes: ["dps"], scope: { kind: "tagged", hitTypes: ["impact"] }, stackable: false, effects: [effect("agir-carpma", "damage", 0.4), effect("agir-carpma", "turnRate", -0.15)] },
 
@@ -473,7 +549,7 @@ export const cardCatalog: CardDefinition[] = [
   { id: "denge-agirligi", name: "Denge Ağırlığı", description: "Çarpma kulelerinin dönüş hızı +%70.", axes: ["dps"], scope: { kind: "tagged", hitTypes: ["impact"] }, stackable: false, rarity: "uncommon", effects: [effect("denge-agirligi", "turnRate", 0.7)] },
   { id: "serbest-yatak", name: "Serbest Yatak", description: "Bir kulenin dönüş hızı +%120, hasarı -%10.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, rarity: "rare", effects: [effect("serbest-yatak", "turnRate", 1.2, "tower"), effect("serbest-yatak", "damage", -0.1, "tower")] },
   { id: "sabit-kundak", name: "Sabit Kundak", description: "Tüm kulelerin isabeti +%15, dönüş hızı -%5.", axes: ["dps"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("sabit-kundak", "accuracy", 0.15), effect("sabit-kundak", "turnRate", -0.05)] },
-  { id: "uzun-namlu", name: "Uzun Namlu", description: "Mermi kulelerinin isabeti +%25, menzili +%10.", axes: ["dps"], scope: { kind: "tagged", hitTypes: ["projectile"] }, stackable: false, rarity: "uncommon", effects: [effect("uzun-namlu", "accuracy", 0.25), effect("uzun-namlu", "range", 0.1)] },
+  { id: "uzun-namlu", name: "Uzun Namlu", description: "Mermi kulelerinin isabeti +%25, menzili +%20.", axes: ["dps"], scope: { kind: "tagged", hitTypes: ["projectile"] }, stackable: false, rarity: "uncommon", effects: [effect("uzun-namlu", "accuracy", 0.25), effect("uzun-namlu", "range", 0.2)] },
   { id: "atis-kontrol-birimi", name: "Atış Kontrol Birimi", description: "Bir kulenin isabeti +%40, atış hızı -%10.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, rarity: "rare", effects: [effect("atis-kontrol-birimi", "accuracy", 0.4, "tower"), effect("atis-kontrol-birimi", "fireRate", -0.1, "tower")] },
 
   // --- Elle cekilen kollar ---
@@ -526,11 +602,10 @@ export const cardCatalog: CardDefinition[] = [
   { id: "karsi-batarya", name: "Karşı Batarya", description: "Nişancı ve kuşatma düşmanlarına hasar +%55 ama menzil -%10.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("karsi-batarya", "damageVsShooter", 0.55), effect("karsi-batarya", "damageVsSiege", 0.55), effect("karsi-batarya", "range", -0.1)] },
 
   // --- Dusman direnci ekseni ---
-  // Her irkin bir hasar tipine direnci, bir digerine zaafi var ve dalga
-  // ilerledikce irk degisiyor. Ama kule dizilimi dalga arasinda
-  // degistirilemedigi icin yanlis hasar tipiyle yakalanmak bir karar degil
-  // kazaydi: kurulu sistem vardi, oyuncunun ona karsi oynayabilecegi hicbir
-  // kol yoktu. Iki kart iki cevap veriyor -- biri dalgayi okumayi gereksiz
+  // Her irkin bir hasar tipine direnci, bir digerine zaafi var; irk asama
+  // boyunca sabit (`getStageRace`), mac icinde degismiyor. Yanlis hasar
+  // tipiyle kurulmus dizilim butun mac dirence carpiyordu: kurulu sistem
+  // vardi, oyuncunun ona karsi oynayabilecegi hicbir kol yoktu. Iki kart iki cevap veriyor -- biri dalgayi okumayi gereksiz
   // kiliyor, obru okumayi daha degerli yapiyor.
   { id: "evrensel-kalibrasyon", name: "Evrensel Kalibrasyon", description: "Düşman dirençlerinin %50’si yok sayılır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("evrensel-kalibrasyon", "resistancePierce", 0.5)] },
   { id: "zaaf-okumasi", name: "Zaaf Okuması", description: "Düşmanın zayıf olduğu hasar tipinden %40 daha çok yararlanılır.", axes: ["dps"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "uncommon", effects: [effect("zaaf-okumasi", "weaknessBonus", 0.4)] },
@@ -574,7 +649,7 @@ export const cardCatalog: CardDefinition[] = [
   // kapsaminin varlik sebebi de bu.
   { id: "sertlestirilmis-celik", name: "Sertleştirilmiş Çelik", description: "Fiziksel kulelerin hasarı +%45.", axes: ["dps"], scope: { kind: "tagged", damageTypes: ["physical"] }, stackable: false, effects: [effect("sertlestirilmis-celik", "damage", 0.45)] },
   { id: "hucre-cozucu", name: "Hücre Çözücü", description: "Hücresel kulelerin hasarı +%50.", axes: ["dps"], scope: { kind: "tagged", damageTypes: ["cellular"] }, stackable: false, rarity: "rare", effects: [effect("hucre-cozucu", "damage", 0.5)] },
-  { id: "bileme-tasi", name: "Bileme Taşı", description: "Kesme kulelerinin hasarı +%40, ısısı +%15.", axes: ["dps"], scope: { kind: "tagged", hitTypes: ["slash"] }, stackable: false, effects: [effect("bileme-tasi", "damage", 0.4), effect("bileme-tasi", "heat", 0.15)] },
+  { id: "bileme-tasi", name: "Bileme Taşı", description: "Kesme kulelerinin hasarı +%40, ısısı +%7.", axes: ["dps"], scope: { kind: "tagged", hitTypes: ["slash"] }, stackable: false, effects: [effect("bileme-tasi", "damage", 0.4), effect("bileme-tasi", "heat", 0.07)] },
   { id: "yuvarlak-temel", name: "Yuvarlak Temel", description: "Dairesel yapıların canı +%60.", axes: ["barricade"], scope: { kind: "tagged", shapes: ["circle"] }, stackable: false, effects: [effect("yuvarlak-temel", "towerHealth", 0.6)] },
   { id: "aura-damitimi", name: "Aura Damıtımı", description: "Aura kristali kullanan kulelerin mühimmat tüketimi -%45.", axes: ["economy"], scope: { kind: "tagged", ammoTypes: ["auraCrystal"] }, stackable: false, rarity: "rare", effects: [effect("aura-damitimi", "ammoCost", -0.45)] },
 
@@ -585,7 +660,7 @@ export const cardCatalog: CardDefinition[] = [
   // kotu bir karardir.
   { id: "kizgin-namlu", name: "Kızgın Namlu", description: "Her sıcaklık derecesi için hasar +%0,6 ama kule 80 derecede kilitlenir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["heat:runHot"] },
   { id: "soguk-celik", name: "Soğuk Çelik", description: "Sıcaklığı 20'nin altındaki kulelerin kritik şansı +%25.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["heat:coldCrit"] },
-  { id: "termal-kutle", name: "Termal Kütle", description: "50 derece üstünde atış hızı düşmez ama soğuma -%60.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("termal-kutle", "cooling", -0.6)], unlocks: ["heat:thermalMass"] },
+  { id: "termal-kutle", name: "Termal Kütle", description: "50 derece üstünde atış hızı düşmez ama soğuma -%30.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("termal-kutle", "cooling", -0.3)], unlocks: ["heat:thermalMass"] },
   { id: "asiri-isinma-patlamasi", name: "Aşırı Isınma Patlaması", description: "Kilitlenen kule çevresindeki düşmanlara 40 hasar verir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["heat:overheatBurst"] },
   { id: "yedek-hat", name: "Yedek Hat", description: "Enerjisi biten kule 4 saniye boyunca mühimmatla ateş etmeyi sürdürür.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["energy:backupLine"] },
   { id: "bosalan-sarjor", name: "Boşalan Şarjör", description: "Mühimmatı biten kule menzilindeki düşmanları 5 saniye kanatır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["ammo:emptyBleed"] },
@@ -596,7 +671,7 @@ export const cardCatalog: CardDefinition[] = [
   // ayni cumlenin uc cesitlemesi olurdu, o yuzden yalnizca ilki sayi buyutuyor.
   { id: "isi-perdesi", name: "Isı Perdesi", description: "Tüm kulelerin soğuması +%40 ama menzili -%10.", axes: ["dps", "economy"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("isi-perdesi", "cooling", 0.4), effect("isi-perdesi", "range", -0.1)] },
   { id: "radyator", name: "Radyatör", description: "Tüm kuleler ne kadar sıcaksa o kadar hızlı soğur: 50 derecede soğuma %50 artar, 100 derecede iki katına çıkar.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["heat:radiator"] },
-  { id: "soguk-dus", name: "Soğuk Duş", description: "Kilitlenen kule 30 derece yerine 60 derecede açılır ama soğuması -%15.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("soguk-dus", "cooling", -0.15)], unlocks: ["heat:quickRelease"] },
+  { id: "soguk-dus", name: "Soğuk Duş", description: "Kilitlenen kule 30 derece yerine 60 derecede açılır ama soğuması -%7.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("soguk-dus", "cooling", -0.07)], unlocks: ["heat:quickRelease"] },
 
   // --- Sogumayi baska kollara baglayanlar ---
   // Buraya kadarki isi kartlari kendi iclerinde pazarlik ediyordu: daha cok
@@ -608,13 +683,54 @@ export const cardCatalog: CardDefinition[] = [
   { id: "isi-degisimi", name: "Isı Değişimi", description: "Bitişik kuleler ısılarını paylaşır: saniyede 8 dereceye kadar sıcak olandan soğuk olana akar.", axes: ["amplify"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["heat:exchange"] },
   { id: "buz-akusu", name: "Buz Aküsü", description: "Enerjisi %70'in üzerinde olan kule +%50 hızlı soğur.", axes: ["dps", "economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["heat:chargedCooling"] },
   { id: "namlu-molasi", name: "Namlu Molası", description: "Mühimmatı biten kule 3 kat hızlı soğur.", axes: ["dps", "economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["heat:emptyVent"] },
+  // --- Isi ve atis hizi, ikinci tur ---
+  // Olcum: kuleler isiyla sinirli, surekli atis `soguma / atis isisi`. Bu
+  // kartlar isiyi bir kaynak olarak okuyor: hasara ceviriyor (Isi
+  // Donusturucu), freni hizlanmaya ceviriyor (Asiri Hiz, risk: kilit) ya da
+  // soguk namluyu bir salvo hakkina ceviriyor (Soguk Salvo). Hepsi "dps":
+  // iki oynanabilir operatorun ekseninde. Sabitler `heat-mechanics`te.
+  { id: "isi-donusturucu", name: "Isı Dönüştürücü", description: "Her atış, ürettiği ısının her derecesi için +%1,5 hasar verir: ısı hasara dönüşür. Isıyı azaltan eşyalar bu kazancı da azaltır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("isi-donusturucu", "heatToDamage", 0.015)] },
+  { id: "asiri-hiz", name: "Aşırı Hız", description: "50 derecenin üstünde ısı freni atış hızını düşürmez; tersine sıcaklıkla artırır: 100 derecede +%50. Kule yine 100 derecede kilitlenir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("asiri-hiz", "overclock", 0.5)] },
+  { id: "soguk-salvo", name: "Soğuk Salvo", description: "0 dereceye kadar soğuyan kulenin sonraki 3 atışı ısı üretmez ve iki kat hızlı gelir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("soguk-salvo", "coldSalvo", 3)] },
+  // Ucuncu tur: atis hizi, soguma ve isi baska bir seye -- hedefin canina,
+  // kulenin bos zamanina ve kritige -- baglaniyor. Hicbiri ust turlardaki
+  // bir statu buyutmuyor; sabitler `heat-mechanics`te.
+  { id: "av-ritmi", name: "Av Ritmi", description: "Tüm kuleler, canı %50'nin altına inmiş bir hedefe ateş ederken atış hızı +%40 kazanır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("av-ritmi", "woundedFireRate", 0.4)] },
+  { id: "rolanti-sogutmasi", name: "Rölanti Soğutması", description: "1 saniyedir vuruş yapmayan kulelerin soğuması +%120: dalga aralarında ve hedef beklerken namlu çabuk toparlanır.", axes: ["dps", "economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("rolanti-sogutmasi", "idleCooling", 1.2)] },
+  { id: "kritik-tahliye", name: "Kritik Tahliye", description: "Kritik vuruş yapan kule, o vuruşu getiren atışın ısısının %100'ünü geri atar.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("kritik-tahliye", "critVent", 1)] },
+  // Menzil turu: menzil duz bir yuzde degil; ayni hedefte kalma suresine,
+  // namlunun sicakligina ve kulenin kenarindaki duvarlara baglaniyor.
+  // Sabitler ve kosullu toplam tavani `range-mechanics`te.
+  { id: "kenetlenme", name: "Kenetlenme", description: "Bir kule aynı hedefe ateş ettiği her saniye +%10 menzil kazanır; en fazla +%40. Hedef değişince sıfırlanır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("kenetlenme", "focusRange", 0.1)] },
+  { id: "termal-mercek", name: "Termal Mercek", description: "Kulenin sıcaklığı 50 dereceyi aştıkça menzili artar: her 10 derece +%8, 100 derecede +%40.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("termal-mercek", "heatRange", 0.4)] },
+  { id: "siper-gozcusu", name: "Siper Gözcüsü", description: "Kenarına duvar örülmüş kuleler her duvar için +%10 menzil kazanır; en fazla 3 duvar (+%30).", axes: ["barricade", "dps"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("siper-gozcusu", "wallRange", 0.1)] },
+  // Menzil turu, ikinci kisim: herkese duz, kucuk bir menzil (katalogda tum
+  // kulelere kosulsuz menzil veren tek kart) ve Kenetlenme'nin tersi, bosta
+  // bekleyen kuleyi odullendiren pusu.
+  { id: "genis-ufuk", name: "Geniş Ufuk", description: "Tüm kulelerin menzili +%16.", axes: ["dps"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("genis-ufuk", "range", 0.16)] },
+  { id: "pusu-nobeti", name: "Pusu Nöbeti", description: "3 saniyedir vuruş yapmayan hasar kulelerinin menzili +%40; pusudan sonraki ilk vuruştan sonra 2 saniye daha sürer.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("pusu-nobeti", "ambushRange", 0.4)] },
+  // Dayaniklilik turu (`durability-mechanics`): duz "+%X can" degil. Biri
+  // canini hayatta kalinan dalgaya, biri yapinin o anki canina, biri
+  // oldurucu vurusa bagliyor. Uc karti da her yapi aliyor: duvar ve kaynak
+  // binasi da.
+  { id: "sertlesen-govde", name: "Sertleşen Gövde", description: "Dalga sonunda ayakta kalan her yapının azami canı +%8 artar; en fazla 8 dalga (+%64). Sayaç yapıya ait ve kart alındıktan sonra işler.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("sertlesen-govde", "veteranHealth", 0.08)] },
+  { id: "inatci-siper", name: "İnatçı Siper", description: "Canı %50'nin altına inmiş yapılar %40 daha az hasar alır.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("inatci-siper", "woundedDamageReduction", 0.4)] },
+  { id: "son-nefes", name: "Son Nefes", description: "Bir yapıyı yıkacak vuruş, dalga başına yapı başına bir kez, onu 1 canla bırakır; yapı ardından 3 saniye hasar almaz.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("son-nefes", "lastStand", 3)] },
+  // Zirh turu (`durability-mechanics`): kartlarda zirh yoktu (yalnizca
+  // Percinli Kaplama esyasi). Biri duz, biri canin ust bandina, biri hayatta
+  // kalinan dalgaya bagli; Dehset Zirhi tek kulenin zirhini zarla gelen
+  // korkuya ceviriyor (zirh buyudukce korku uzuyor).
+  { id: "takviye-levhasi", name: "Takviye Levhası", description: "Tüm yapıların zırhı +2: her vuruştan 2 hasar daha düşülür (vuruş en az 1).", axes: ["barricade"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("takviye-levhasi", "armorFlat", 2)] },
+  { id: "tam-govde", name: "Tam Gövde", description: "Canı %75 ve üstündeki yapıların zırhı +4; can eşiğin altına inince zırh payı kalkar, onarılınca geri gelir.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("tam-govde", "highHealthArmor", 4)] },
+  { id: "katmanli-zirh", name: "Katmanlı Zırh", description: "Dalga sonunda ayakta kalan her yapının zırhı +1 artar; en fazla 5 dalga (+5). Sayaç yapıya ait ve kart alındıktan sonra işler.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("katmanli-zirh", "veteranArmor", 1)] },
+  { id: "dehset-zirhi", name: "Dehşet Zırhı", description: "Bir kulenin zırhı +3. Kule her saniye zar atar; 6 gelirse sonraki vuruşu değdiği düşmanları zırh puanı başına 0,25 saniye korkutur (yürümez), en fazla 6 saniye.", axes: ["barricade", "cc"], scope: { kind: "targeted" }, stackable: false, rarity: "rare", effects: [effect("dehset-zirhi", "armorFlat", 3, "tower"), effect("dehset-zirhi", "armorFear", 0.25, "tower")] },
 
   // --- Motor kartlari ---
   // Kulenin motoruna dogrudan stack, durum etkisi, trigger veya saldiri
   // geometrisi ekler. Sunucuda karsilik gelen ozel bir dal yoktur.
   { id: "sabir", name: "Sabır", description: "Aynı hedefe her vuruşta hasar +%6; hedef değişince sıfırlanır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], grants: { stacks: [{ id: "card-sabir", trigger: "sameTarget", stat: "damage", perStack: 0.06, max: 10, resetOn: "targetChange" }] } },
   { id: "isinma-turu", name: "Isınma Turu", description: "Kesintisiz ateş edilen her saniye atış hızı +%3; hedefsiz kalınca sıfırlanır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], grants: { stacks: [{ id: "card-isinma-turu", trigger: "activeSecond", stat: "fireRate", perStack: 0.03, max: 10, resetOn: "noTarget" }] } },
-  { id: "zincirleme-buz", name: "Zincirleme Buz", description: "Tüm kulelerin vuruşları 2 saniye %15 yavaşlatır.", axes: ["cc"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], grants: { statusEffects: [{ type: "chill", magnitude: 0.15, durationMs: 2000, stacking: "refresh" }] } },
+  { id: "zincirleme-buz", name: "Zincirleme Buz", description: "Tüm kulelerin vuruşları 2 saniye %15 yavaşlatır.", axes: ["cc"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], grants: { statusEffects: [{ type: "chill", magnitude: 0.15, durationMs: 2000, stacking: "strongest", effectKey: "card:zincirleme-buz" }] } },
   { id: "kanatan-namlu", name: "Kanatan Namlu", description: "Tüm kulelerin vuruşları 3 saniye boyunca saniyede %1 kanatır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], grants: { statusEffects: [{ type: "bleed", magnitude: 0.01, durationMs: 3000, stacking: "refresh" }] } },
   { id: "delici-cekirdek-plani", name: "Delici Çekirdek", description: "Tek hedef ve hat saldıran kuleler 1 düşman daha deler.", axes: ["dps"], scope: { kind: "tagged", shapes: ["single", "line"] }, stackable: false, rarity: "rare", effects: [], grants: { attack: { pierceCount: 1 } } },
   { id: "ikinci-bicak", name: "İkinci Bıçak", description: "Yörünge kulelerine 1 bıçak ekler, yakıt tüketimi +%40.", axes: ["dps"], scope: { kind: "tagged", shapes: ["orbit"] }, stackable: false, rarity: "rare", effects: [effect("ikinci-bicak", "shotFuelCost", 0.4)], grants: { attack: { bladeCount: 1 } } },
@@ -640,7 +756,7 @@ export const cardCatalog: CardDefinition[] = [
   { id: "zafer-sarhoslugu", name: "Zafer Sarhoşluğu", description: "Öldürme başına +%3 hasar; dalga içi tavan %45.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["stack:kill"] },
   { id: "kidem-nisani", name: "Kıdem Nişanı", description: "Tamamlanan her dalga için kalıcı hasar +%2.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["stack:wave"] },
   { id: "suru-taktigi", name: "Sürü Taktiği", description: "Bitişik her kule çifti +%8 hasar verir; en fazla 4 çift.", axes: ["amplify"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["adjacencyBonus"] },
-  { id: "yalniz-nisanci", name: "Yalnız Nişancı", description: "Komşusuz kuleler +%25 hasar ve +%15 menzil kazanır.", axes: ["amplify"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["isolationBonus"] },
+  { id: "yalniz-nisanci", name: "Yalnız Nişancı", description: "Komşusuz kuleler +%25 hasar ve +%30 menzil kazanır.", axes: ["amplify"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["isolationBonus"] },
   { id: "yagmaci", name: "Yağmacı", description: "Düşmanlar %20 ihtimalle 4 mühimmat düşürür.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["ammoDrop"] },
   { id: "enkaz-tuzagi", name: "Enkaz Tuzağı", description: "Yıkılan kule 12 saniyelik yavaşlatıcı enkaz bırakır.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["trigger:debrisOnDeath"] },
   { id: "avci-egitimi", name: "Avcı Eğitimi", description: "En zayıf ve rastgele olmak üzere 2 hedefleme modu açar.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["targeting:weakest", "targeting:random"] },
@@ -664,12 +780,12 @@ export const cardCatalog: CardDefinition[] = [
   { id: "doner-kaide", name: "Döner Kaide", description: "Nişan alan kulelerin dönüş hızı +%45, atış hızı -%5.", axes: ["dps"], scope: { kind: "tagged", aims: true }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("doner-kaide", "turnRate", 0.45), effect("doner-kaide", "fireRate", -0.05)] },
   { id: "nisan-kertigi", name: "Nişan Kertiği", description: "Nişan alan mermi ve çarpma kulelerinin isabeti +%30, dönüş hızı -%15.", axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, stackable: false, rarity: "uncommon", effects: [effect("nisan-kertigi", "accuracy", 0.3), effect("nisan-kertigi", "turnRate", -0.15)] },
   { id: "av-refleksi", name: "Av Refleksi", description: "Nişan alan kuleler düşman öldürdükten sonra 2 saniye boyunca dönüş hızı +%150 kazanır.", axes: ["dps"], scope: { kind: "tagged", aims: true }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["aim:killSnap"] },
-  { id: "sicak-tetik", name: "Sıcak Tetik", description: "Tüm kulelerin kritik şansı +%12, ısısı +%15.", axes: ["dps"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("sicak-tetik", "critChance", 0.12), effect("sicak-tetik", "heat", 0.15)] },
+  { id: "sicak-tetik", name: "Sıcak Tetik", description: "Tüm kulelerin kritik şansı +%12, ısısı +%7.", axes: ["dps"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("sicak-tetik", "critChance", 0.12), effect("sicak-tetik", "heat", 0.07)] },
   { id: "agir-funye", name: "Ağır Fünye", description: "Tüm kulelerin kritik hasarı +%150, kritik şansı -%5.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("agir-funye", "critDamage", 1.5), effect("agir-funye", "critChance", -0.05)] },
   { id: "ince-uc", name: "İnce Uç", description: "Tek hedefe saldıran kulelerin kritik hasarı +%70.", axes: ["dps"], scope: { kind: "tagged", shapes: ["single"] }, stackable: false, rarity: "uncommon", effects: [effect("ince-uc", "critDamage", 0.7)] },
-  { id: "keskin-nisanci-durbunu", name: "Keskin Nişancı Dürbünü", description: "Bir kulenin kritik şansı +%25, menzili +%10, atış hızı -%20.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, rarity: "rare", effects: [effect("keskin-nisanci-durbunu", "critChance", 0.25, "tower"), effect("keskin-nisanci-durbunu", "range", 0.1, "tower"), effect("keskin-nisanci-durbunu", "fireRate", -0.2, "tower")] },
+  { id: "keskin-nisanci-durbunu", name: "Keskin Nişancı Dürbünü", description: "Bir kulenin kritik şansı +%25, menzili +%20, atış hızı -%20.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, rarity: "rare", effects: [effect("keskin-nisanci-durbunu", "critChance", 0.25, "tower"), effect("keskin-nisanci-durbunu", "range", 0.2, "tower"), effect("keskin-nisanci-durbunu", "fireRate", -0.2, "tower")] },
   { id: "av-izi", name: "Av İzi", description: "İşaretli düşmanlara kritik şansı +%20; kulenin kendi koyduğu takip işareti sayılmaz.", axes: ["dps", "amplify"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["crit:vsMarked"] },
-  { id: "goz-karari", name: "Göz Kararı", description: "Her kulede isabet bonusunun her %10'u kritik şansına +%3 ekler; en fazla +%30.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["crit:fromAccuracy"] },
+  { id: "goz-karari", name: "Göz Kararı", description: "Her kulede isabet bonusunun her %10'u kritik şansına +%3 ekler.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["crit:fromAccuracy"] },
   { id: "gozcu-yuvasi", name: "Gözcü Yuvası", description: "Komşusuz kulelerin kritik şansı +%15.", axes: ["amplify"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["crit:isolated"] },
 
   // --- Donus hizi, isabet ve mermi hizi, ucuncu tur ---
@@ -684,7 +800,7 @@ export const cardCatalog: CardDefinition[] = [
   { id: "ongorulu-takip", name: "Öngörülü Takip", description: "Nişan alan kuleler koşucu ve hava hedeflerine dönerken dönüş hızı +%100 kazanır.", axes: ["dps"], scope: { kind: "tagged", aims: true }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["aim:fastTargets"] },
   { id: "titresim-sonumleyici", name: "Titreşim Sönümleyici", description: "Nişan alan mermi ve çarpma kulelerinin isabeti +%25, atış hızı -%5.", axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("titresim-sonumleyici", "accuracy", 0.25), effect("titresim-sonumleyici", "fireRate", -0.05)] },
   { id: "isil-kalibrasyon", name: "Isıl Kalibrasyon", description: "Sıcaklığı 40 derecenin altındaki nişan alan mermi ve çarpma kulelerinin isabeti +%50.", axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["aim:coldAccuracy"] },
-  { id: "basincli-hazne", name: "Basınçlı Hazne", description: "Mermi atan kulelerin mermi hızı +%50, ısısı +%10.", axes: ["dps"], scope: { kind: "tagged", projectiles: true }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("basincli-hazne", "projectileSpeed", 0.5), effect("basincli-hazne", "heat", 0.1)] },
+  { id: "basincli-hazne", name: "Basınçlı Hazne", description: "Mermi atan kulelerin mermi hızı +%50, ısısı +%5.", axes: ["dps"], scope: { kind: "tagged", projectiles: true }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("basincli-hazne", "projectileSpeed", 0.5), effect("basincli-hazne", "heat", 0.05)] },
   { id: "hizlandirici-bobin", name: "Hızlandırıcı Bobin", description: "Mermi atan kulelerin mermi hızı +%100, menzili -%8.", axes: ["dps"], scope: { kind: "tagged", projectiles: true }, stackable: false, rarity: "uncommon", effects: [effect("hizlandirici-bobin", "projectileSpeed", 1), effect("hizlandirici-bobin", "range", -0.08)] },
 
   // --- Altin kazanimi ---
@@ -696,7 +812,7 @@ export const cardCatalog: CardDefinition[] = [
   // tavanli olduklari icin biriktikce kendini buyuten bir dongu kurmuyorlar.
   // Hepsi oyuncunun kendi kesesine: co-op'ta herkes kendi kartinin karsiligini
   // aliyor, takim arkadasinin payi degismiyor.
-  { id: "parali-asker", name: "Paralı Asker", description: "Düşman altını +%200 ama tecrübe kazancı -%20.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("parali-asker", "goldGain", 2), effect("parali-asker", "experienceGain", -0.2)] },
+  { id: "parali-asker", name: "Paralı Asker", description: "Düşman altını +%100 ama tecrübe kazancı -%20.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("parali-asker", "goldGain", 1), effect("parali-asker", "experienceGain", -0.2)] },
   { id: "muharebe-odenegi", name: "Muharebe Ödeneği", description: "Her dalga sonunda +160 altın.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("muharebe-odenegi", "waveIncome", 160)] },
   { id: "temiz-sicil", name: "Temiz Sicil", description: "Sızıntısız biten her dalga sonunda +360 altın.", axes: ["economy", "barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["gold:cleanWave"] },
   // Ikinci tur altin kartlari: esyalarin bakmadigi olaylar -- dalga sonunda
@@ -706,6 +822,15 @@ export const cardCatalog: CardDefinition[] = [
   { id: "terfi-ikramiyesi", name: "Terfi İkramiyesi", description: "Her kule geliştirmende +10 altın.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("terfi-ikramiyesi", "upgradeGold", 10)] },
   { id: "agir-hedef-odulu", name: "Ağır Hedef Ödülü", description: "Öldürdüğün her brute ve kuşatma düşmanı +24 altın verir.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("agir-hedef-odulu", "heavyKillGold", 24)] },
   { id: "yavas-olum-primi", name: "Yavaş Ölüm Primi", description: "Yanma ve kanamanla ölen her düşman +16 altın verir.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("yavas-olum-primi", "statusKillGold", 16)] },
+  // Tecrube kartlari: seviye ve isci agaci tecrubeyle ilerliyor, tecrube ise
+  // yalnizca oldurmeden geliyordu. Ikisi yuzeysel (duz carpan; biri altindan
+  // takasli), ucu derin (dalga sonu ayakta kule ve temiz dalga, gelistirmede
+  // geri donen pay). Altin kartlarinin aynasi; oyuncunun kendi kesesine.
+  { id: "hizli-ogrenme", name: "Hızlı Öğrenme", description: "Tecrübe kazancı +%20.", axes: ["economy"], scope: { kind: "global" }, stackable: true, maxStacks: 3, rarity: "common", effects: [effect("hizli-ogrenme", "experienceGain", 0.2)] },
+  { id: "ogrenci-bursu", name: "Öğrenci Bursu", description: "Tecrübe kazancı +%80 ama düşman altını -%15.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("ogrenci-bursu", "experienceGain", 0.8), effect("ogrenci-bursu", "goldGain", -0.15)] },
+  { id: "harp-akademisi", name: "Harp Akademisi", description: "Dalga sonunda ayakta olan her hasar veren kulen için +10 tecrübe.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("harp-akademisi", "garrisonExperience", 10)] },
+  { id: "temiz-ders", name: "Temiz Ders", description: "Sızıntısız biten her dalga sonunda +80 tecrübe.", axes: ["economy", "barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("temiz-ders", "cleanWaveExperience", 80)] },
+  { id: "tecrube-aktarimi", name: "Tecrübe Aktarımı", description: "Kule geliştirmenin tecrübe bedelinin %20'si geri döner.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("tecrube-aktarimi", "upgradeExperienceRefund", 0.2)] },
   { id: "kelle-parasi", name: "Kelle Parası", description: "Kritik vuruşla öldürülen her düşman +24 altın verir.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["gold:critKill"] },
 
   // --- Epik: cevrim kartlari ---
@@ -722,12 +847,29 @@ export const cardCatalog: CardDefinition[] = [
   // doydugu 1,0'in ustundeki isabet de bosa gitmiyor. Altin cevrimi hasar veriyor,
   // altin degil -- altini buyuten bir altin karti co-op'ta kendini besleyen
   // bir dongu olurdu. Altin kartlari ve esyalari dort katina cikinca altin
-  // cevriminin orani dortte birine indi (her %40'i +%3): hasar egrisi ayni
-  // kaldi, kartin kendi +%120'si yine +%9 veriyor, tavan +%400 altinda.
-  { id: "tork-aktarimi", name: "Tork Aktarımı", description: "Nişan alan kulelerin dönüş hızı +%50. Dönüş hızı bonusunun her %10'u atış hızına +%2 ekler; en fazla +%30.", axes: ["dps"], scope: { kind: "tagged", aims: true }, stackable: false, rarity: "epic", effects: [effect("tork-aktarimi", "turnRate", 0.5)], conversions: [{ from: "turnRate", to: "fireRate", ratio: 0.2, cap: 0.3 }] },
-  { id: "balistik-hesaplayici", name: "Balistik Hesaplayıcı", description: "Nişan alan mermi ve çarpma kulelerinin isabeti +%50. %30'u aşan isabet bonusunun her %10'u hasara +%5 ekler; en fazla +%50.", axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, stackable: false, rarity: "epic", effects: [effect("balistik-hesaplayici", "accuracy", 0.5)], conversions: [{ from: "accuracy", to: "damage", threshold: 0.3, ratio: 0.5, cap: 0.5 }] },
-  { id: "kinetik-erim", name: "Kinetik Erim", description: "Mermi atan kulelerin mermi hızı +%50. Mermi hızı bonusunun her %10'u menzile +%2 ekler; en fazla +%20.", axes: ["dps"], scope: { kind: "tagged", projectiles: true }, stackable: false, rarity: "epic", effects: [effect("kinetik-erim", "projectileSpeed", 0.5)], conversions: [{ from: "projectileSpeed", to: "range", ratio: 0.2, cap: 0.2 }] },
-  { id: "savas-hazinesi", name: "Savaş Hazinesi", description: "Düşman altını +%120. Düşman altını bonusunun her %40'ı tüm kulelerin hasarına +%3 ekler; en fazla +%30.", axes: ["economy", "dps"], scope: { kind: "global" }, stackable: false, rarity: "epic", effects: [effect("savas-hazinesi", "goldGain", 1.2)], conversions: [{ from: "goldGain", to: "damage", ratio: 0.075, cap: 0.3 }] }
+  // cevriminin orani dortte birine indi (her %40'i +%3). Sonra altin
+  // kartlari yariya indi ve oran yine ikiye katlandi (her %20'si +%3): kartin
+  // kendi +%60'i yine +%9 veriyor, tavan +%200 altinda.
+  { id: "tork-aktarimi", name: "Tork Aktarımı", description: "Nişan alan kulelerin dönüş hızı +%50. Dönüş hızı bonusunun her %10'u atış hızına +%2 ekler.", axes: ["dps"], scope: { kind: "tagged", aims: true }, stackable: false, rarity: "epic", effects: [effect("tork-aktarimi", "turnRate", 0.5)], conversions: [{ from: "turnRate", to: "fireRate", ratio: 0.2 }] },
+  { id: "balistik-hesaplayici", name: "Balistik Hesaplayıcı", description: "Nişan alan mermi ve çarpma kulelerinin isabeti +%50. %30'u aşan isabet bonusunun her %10'u hasara +%5 ekler.", axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, stackable: false, rarity: "epic", effects: [effect("balistik-hesaplayici", "accuracy", 0.5)], conversions: [{ from: "accuracy", to: "damage", threshold: 0.3, ratio: 0.5 }] },
+  { id: "kinetik-erim", name: "Kinetik Erim", description: "Mermi atan kulelerin mermi hızı +%50. Mermi hızı bonusunun her %10'u menzile +%4 ekler.", axes: ["dps"], scope: { kind: "tagged", projectiles: true }, stackable: false, rarity: "epic", effects: [effect("kinetik-erim", "projectileSpeed", 0.5)], conversions: [{ from: "projectileSpeed", to: "range", ratio: 0.4 }] },
+  // Isi dengesi: atis hizi bonusunun yarisi atis isisini indiriyor. Atis
+  // hizi isiya carpip bosa gidiyordu; bu kartla her atis hizi bonusu kendi
+  // isi butcesini de getiriyor. Cevrim (`conversions`) degil, stat
+  // (`fireRateHeatRelief`): atis hizi Tork Aktarimi'nin cevrim hedefi ve
+  // cevrimler zincirlenmiyor. Okunan kulenin gercek atis hizi bonusu (Tork
+  // dahil); atis isisi sifirin altina dusmez.
+  { id: "termodinamik-denge", name: "Termodinamik Denge", description: "Tüm kulelerin atış hızı +%15. Atış hızı bonusunun her %10'u atış başına ısıyı %5 azaltır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "epic", effects: [effect("termodinamik-denge", "fireRate", 0.15), effect("termodinamik-denge", "fireRateHeatRelief", 0.5)] },
+  { id: "savas-hazinesi", name: "Savaş Hazinesi", description: "Düşman altını +%60. Düşman altını bonusunun her %20'si tüm kulelerin hasarına +%3 ekler.", axes: ["economy", "dps"], scope: { kind: "global" }, stackable: false, rarity: "epic", effects: [effect("savas-hazinesi", "goldGain", 0.6)], conversions: [{ from: "goldGain", to: "damage", ratio: 0.15 }] },
+
+  // --- Efsanevi: vurus etkileri ---
+  //
+  // Her biri hasar veren butun kulelere bir etkinin dusuk ihtimalini veriyor
+  // (`LEGENDARY_CARD_CHANCE`, temas saniyesi basina); ayni etkinin esyasi tek
+  // kuleye iki katini. Ihtimal vurus degil sure basina: kule dusmanla
+  // temasta gecen her saniye zar atiyor, tutarsa sonraki vurus etkiyi
+  // tasiyor (`legendary` modulu). Sayilar oradaki sabitlerden.
+  ...legendaryCards()
 ];
 
 const cardsById = new Map(cardCatalog.map((card) => [card.id, card]));
@@ -768,6 +910,30 @@ function getCardTowerAreaRadius(tower: CardTowerProfile) {
  */
 export function canTowerHoldTargetedCard(tower: CardTowerProfile) {
   return tower.hitType !== "none" && !tower.resourceProvider;
+}
+
+/**
+ * Hedefli kartin vurusla calisan statlari: tasiyan kule dusmana gercekten
+ * vurmali (`towerDealsDamage`). Dehset Zirhi'nin korkusu dogrudan vurusla
+ * geliyor; Sunucu, Izolasyon, Saray Arsivi ve Abarti hic vurmuyor, kart
+ * orada yalnizca zirh verip zari bosuna doldururdu.
+ */
+const TARGETED_HIT_STATS: ReadonlySet<ModifierStat> = new Set<ModifierStat>(["armorFear"]);
+
+/** Hedefli kartin vurus isteyen bir etkisi var mi (`TARGETED_HIT_STATS`). */
+export function targetedCardNeedsHits(card: Pick<CardDefinition, "effects">) {
+  return card.effects.some((modifier) => TARGETED_HIT_STATS.has(modifier.stat));
+}
+
+/**
+ * Hedefli kart bu kuleye gidebilir mi: `canTowerHoldTargetedCard` ve vurus
+ * isteyen kartta hasar veren kule. Sunucu secimde ve onizlemede, arayuz hedef
+ * listesinde ve haritadaki halkada bunu soruyor: biri suzup obur suzmeseydi
+ * oyuncu karti secip sonra reddedilirdi.
+ */
+export function canTargetedCardGoToTower(card: Pick<CardDefinition, "effects">, tower: CardTowerProfile) {
+  if (!canTowerHoldTargetedCard(tower)) return false;
+  return !targetedCardNeedsHits(card) || towerDealsDamage(tower);
 }
 
 /**
@@ -861,7 +1027,36 @@ const MODIFIER_STAT_REACH: Record<ModifierStat, CardTowerReach> = {
   // Altin primleri kulenin yaptigi bir seyi degistirmiyor, yalnizca oyuncunun altinini.
   championGold: "none", airKillGold: "none", damageGold: "none", multiKillGold: "none", overkillGold: "none",
   garrisonGold: "none", upgradeGold: "none", heavyKillGold: "none", statusKillGold: "none",
-  hotKillGold: "none", slowedKillGold: "none", deliveryGold: "none", longRangeKillGold: "none"
+  garrisonExperience: "none", cleanWaveExperience: "none", upgradeExperienceRefund: "none", damageExperience: "none", eliteKillExperience: "none",
+  hotKillGold: "none", slowedKillGold: "none", deliveryGold: "none", longRangeKillGold: "none",
+  // Isi, atis hizi ve nisan, ikinci tur: hepsi kulenin vurusuna ya da isisine
+  // isliyor. Bitisik kulelerin sogumasi ve isi aktarimi ates etmeyen bir
+  // yapiya takilsa da komsusunda is goruyor; erisimi o yuzden yapi.
+  leadTargeting: "combat", damageVsFast: "combat", retargetDamage: "combat", critSplash: "combat",
+  farCritChance: "combat", hitSplash: "combat", slowBleed: "combat", slowVulnerability: "combat",
+  coolingFlat: "combat", brakeCooling: "combat", ventHeat: "combat", killCooling: "combat",
+  neighborCooling: "structure", heatBleed: "combat", fireRateHeatRelief: "combat",
+  coldFireRate: "combat", trackRhythm: "combat", brakeDamage: "combat", overclock: "combat",
+  coldSalvo: "combat", restartShots: "combat", heatToDamage: "combat", heatShock: "combat",
+  // Atis hizi, soguma ve isi, ucuncu tur; efsanevi vurus etkileri. Hepsi
+  // kulenin vurusuna ya da isisine isliyor.
+  woundedFireRate: "combat", idleCooling: "combat", critVent: "combat",
+  crowdFireRate: "combat", lockCooling: "combat", chilledHeatRelief: "combat",
+  chainChance: "combat", blastChance: "combat", freezeChance: "combat", executeChance: "combat",
+  shatterChance: "combat", chronoChance: "combat", linkChance: "combat", gravityChance: "combat",
+  // Menzil turu: hepsi kulenin menziline isliyor. Gozcu Diregi ates etmeyen
+  // bir yapiya takilsa da komsusunda is goruyor (Rezonans Odasi gibi).
+  focusRange: "combat", heatRange: "combat", wallRange: "combat", rangeFlat: "combat", killRange: "combat",
+  neighborRange: "structure",
+  killRangeLong: "combat", ambushRange: "combat",
+  // Dayaniklilik turu: hepsi yapinin canina ya da aldigi hasara isliyor;
+  // duvarda ve kaynak binasinda da.
+  veteranHealth: "structure", woundedDamageReduction: "structure", lastStand: "structure",
+  damageShare: "structure", idleRegen: "structure", armorFlat: "structure",
+  // Zirh turu: zirh her yapida (duvar ve kaynak binasi dahil); korkutma
+  // kulenin vurusuyla, menzil payi kulenin menziliyle geliyor.
+  highHealthArmor: "structure", veteranArmor: "structure", woundedArmor: "structure",
+  armorFear: "combat", healthRange: "combat"
 };
 
 /**
@@ -1008,17 +1203,26 @@ export function isConversionCardReady(card: CardDefinition, sources: CardDrawSou
  * esyalardan zaten gelen kart (`isCardUnlockAlreadyOwned`). Ikisi de
  * verilmezse kural uygulanmiyor (eski cagiranlar, simulator).
  */
-export function drawCards(options: { count?: number; preferredAxes: TowerAxis[]; towers: CardTowerProfile[]; ownedCardIds: string[]; marksAvailable?: boolean; sourceBonuses?: CardDrawSourceBonuses; ownedUnlocks?: CardDrawOwnedUnlocks; random?: () => number }) {
+/*
+ * `excludeCardIds` (kart yenileme): az once gosterilen kartlar once disarida
+ * kaliyor; havuz eli dolduramazsa eksik kalan yer onlardan, ayni kurallarla.
+ */
+export function drawCards(options: { count?: number; preferredAxes: TowerAxis[]; towers: CardTowerProfile[]; ownedCardIds: string[]; marksAvailable?: boolean; sourceBonuses?: CardDrawSourceBonuses; ownedUnlocks?: CardDrawOwnedUnlocks; random?: () => number; excludeCardIds?: readonly string[] }) {
   const count = options.count ?? 3;
   const random = options.random ?? Math.random;
   const ownedCounts = new Map<string, number>();
   for (const id of options.ownedCardIds) ownedCounts.set(id, (ownedCounts.get(id) ?? 0) + 1);
-  const pool = cardCatalog.filter((card) => card.stackable ? (ownedCounts.get(card.id) ?? 0) < (card.maxStacks ?? Infinity) : !ownedCounts.has(card.id));
+  const available = cardCatalog.filter((card) => card.stackable ? (ownedCounts.get(card.id) ?? 0) < (card.maxStacks ?? Infinity) : !ownedCounts.has(card.id));
+  const excluded = new Set(options.excludeCardIds ?? []);
+  const pool = excluded.size > 0 ? available.filter((card) => !excluded.has(card.id)) : available;
+  const reserve = excluded.size > 0 ? available.filter((card) => excluded.has(card.id)) : [];
   const result: CardDefinition[] = [];
-  while (result.length < count && pool.length > 0) {
+  while (result.length < count && (pool.length > 0 || reserve.length > 0)) {
+    if (pool.length === 0) pool.push(...reserve.splice(0));
     const weights = pool.map((card) => {
       const axisWeight = card.axes.some((axis) => options.preferredAxes.slice(0, 2).includes(axis)) ? 2 : 1;
       const deadWeight = (card.scope.kind === "tagged" && !options.towers.some((tower) => cardAppliesToTower(card, tower)))
+        || (card.scope.kind === "targeted" && targetedCardNeedsHits(card) && !options.towers.some((tower) => canTargetedCardGoToTower(card, tower)))
         || (options.marksAvailable === false && isMarkOnlyChoice(card))
         || (options.sourceBonuses !== undefined && !isConversionCardReady(card, options.sourceBonuses))
         || (options.ownedUnlocks !== undefined && isCardUnlockAlreadyOwned(card, options.ownedUnlocks)) ? 0.15 : 1;

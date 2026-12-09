@@ -2,6 +2,7 @@ import type { EnemyType } from "../index.js";
 import { CHAMPION_MIN_REPLACED, getWaveChampionPlan } from "../balance/champion.js";
 import { getWaveEnemyCount } from "../balance/index.js";
 import { TOWER_GRID_SIZE } from "../index.js";
+import { COUNTER_SURGE_KIND_TABLE, planCounterSurges, type PlannedCounterSurge } from "./counter-surge.js";
 
 /**
  * Ozel dusmanlar ve karsi atak: 2. asamadan itibaren normal dalganin icinde.
@@ -10,12 +11,13 @@ import { TOWER_GRID_SIZE } from "../index.js";
  * - Kule avcisi: sampiyonun 1,5 kati canli, nexusa degil en yakin kuleye/binaya yuruyor.
  * - Isitici: normal yolda yuruyor, yanindan gectigi kuleyi isitiyor.
  * - Enerji yiyici: yandan (sol/sag kenar) giriyor, enerji binasini emip yikiyor.
- * - Karsi atak: dusman degil; ust kenardan inen, gectigi yapilari yakan enerji seridi.
+ * - Karsi atak: dusman degil; ustten, yandan ya da caprazdan gecen, yapilari yakan
+ *   (ya da siperde atislari durduran) enerji seridi; cesitleri `counter-surge.ts`te.
  *
  * 1. asama hic degismiyor: oyuncu once temel dili ogreniyor. Butun sayilar
  * burada; sunucu ve testler ayni tablodan okuyor.
  */
-export type SpecialEnemyKind = "hunter" | "heater" | "eater" | "bomber";
+export type SpecialEnemyKind = "hunter" | "heater" | "eater" | "bomber" | "harvester";
 
 export const SPECIAL_ENEMY_KINDS: readonly SpecialEnemyKind[] = ["hunter", "heater", "eater", "bomber"];
 
@@ -33,6 +35,7 @@ export const SPECIAL_KIND_FIRST_WAVE: Readonly<Record<SpecialEnemyKind, Readonly
   heater: { 2: 1, 3: 1, 4: 1, 5: 1 },
   eater: { 2: 3, 3: 2, 4: 1, 5: 1 },
   hunter: { 2: 6, 3: 4, 4: 3, 5: 2 },
+  harvester: {},
   bomber: { 2: 8, 3: 6, 4: 4, 5: 3 }
 };
 
@@ -40,7 +43,14 @@ export const SPECIAL_KIND_FIRST_WAVE: Readonly<Record<SpecialEnemyKind, Readonly
  * Turun secilme agirligi. Avci sampiyon canli oldugu icin en seyrek;
  * isitici en sik (tek basina en az tehlikeli olan).
  */
-export const SPECIAL_KIND_WEIGHTS: Readonly<Record<SpecialEnemyKind, number>> = { heater: 3, eater: 2, hunter: 1, bomber: 1 };
+export const SPECIAL_KIND_WEIGHTS: Readonly<Record<SpecialEnemyKind, number>> = { heater: 3, eater: 2, hunter: 1, bomber: 1, harvester: 0 };
+
+/** Side raids are additional packs; independent of ordinary special-slot budgets. */
+export const HARVESTER_QUOTA = 20;
+export const HARVESTER_GATHER_PER_SECOND = 8;
+export function getHarvesterRaidCount(wave: number) {
+  return Number.isFinite(wave) && wave >= 3 ? Math.min(12, 3 + Math.floor(wave / 3)) : 0;
+}
 
 export const BOMBER_RADIUS_CELLS = 1.5;
 export const BOMBER_HP_MULTIPLIER = 6;
@@ -82,7 +92,7 @@ export const SPECIAL_BASE_TYPE: EnemyType = "grunt";
  * Kadans normal yapi vurusuyla ayni (`TOWER_HUNTER_ATTACK_INTERVAL_MS`).
  *
  * Uzerine butun dusman -> yapi hasarinin ortak dalga carpani biniyor
- * (`getEnemyStructureDamageMultiplier`: 1. dalga x1,25, 20. dalga x2,5).
+ * (`getEnemyStructureDamageMultiplier`: 1. dalga x1, 20. dalga x2).
  * Olcu: kule cani seviyeyle degil kart ve esyayla buyuyor (taban 100, zirh 3).
  * 10. dalgada 14 x 1,84 = 25,8 ham, 22,8 net: 100 canli kule 5 vurusta,
  * 160 canli (kartli) kule 8 vurusta devriliyor; 20. dalgada 35 ham, 32 net:
@@ -202,6 +212,7 @@ export type SpecialEnemyDurability = {
  * (`TowerHunterBudget.hpMultiple`). Karsi atak dusman degil: cani da zirhi da yok.
  */
 export function getSpecialEnemyDurability(kind: SpecialEnemyKind, championHpMultiple = 1): SpecialEnemyDurability {
+  if (kind === "harvester") return { healthMultiplier: 1, armorMultiplier: 1 };
   if (kind === "bomber") return { healthMultiplier: BOMBER_HP_MULTIPLIER, armorMultiplier: BOMBER_ARMOR_MULTIPLIER };
   if (kind === "hunter") {
     return { healthMultiplier: championHpMultiple * TOWER_HUNTER_HP_MULTIPLIER, armorMultiplier: TOWER_HUNTER_ARMOR_MULTIPLIER };
@@ -212,49 +223,17 @@ export function getSpecialEnemyDurability(kind: SpecialEnemyKind, championHpMult
 
 // --- Karsi atak --------------------------------------------------------------------
 
-/** Karsi atagin gorunebildigi ilk dalga (2. asamadan itibaren). */
-export const COUNTER_SURGE_FIRST_WAVE = 4;
-/**
- * Dalga basina olasilik, asamaya gore. Dalgada en fazla bir tane; ayni anda
- * da en fazla bir serit. Sahibinin istegiyle iki kat (once 0,2/0,28/0,37/0,45);
- * `getCounterSurgeChance` 1'de kesiyor.
+/*
+ * Karsi atagin cesit tablosu, sayisi, plani ve geometrisi
+ * `counter-surge.ts`te. Asagidaki adlar bugunku seridin (`band`) sayilari;
+ * Metal Kalkan'in azami boyu ve eski cagiranlar bunlari okuyor.
  */
-export const COUNTER_SURGE_CHANCE_BY_STAGE: Readonly<Record<number, number>> = { 2: 0.4, 3: 0.56, 4: 0.74, 5: 0.9 };
-/** Seridin genisligi, sutun. */
-export const COUNTER_SURGE_WIDTH_COLUMNS = 3;
-/** Kalkistan once ust kenardaki uyari suresi (ms). */
-export const COUNTER_SURGE_TELEGRAPH_MS = 3000;
-/** Haritayi yukaridan asagi gecme suresi (ms); harita boyundan bagimsiz. */
-export const COUNTER_SURGE_CROSS_MS = 32_000;
-/**
- * Yapinin azami canina gore hasar; zirh delinir. Yapi basina bir kez.
- *
- * Sahibinin istegiyle sabit 0,35'ten dalgayla buyuyen bir paya: seridin
- * basladigi ilk dalgada (`COUNTER_SURGE_FIRST_WAVE`) taban, her dalgada bir
- * adim, tavanda kesiliyor. 4. dalga %45, 12. dalga %65, 20. dalga %85.
- */
-export const COUNTER_SURGE_DAMAGE_RATIO_BASE = 0.45;
-export const COUNTER_SURGE_DAMAGE_RATIO_PER_WAVE = 0.025;
-export const COUNTER_SURGE_DAMAGE_RATIO_MAX = 0.9;
-/** Seridin dalganin hangi diliminde basladigi (gercek dogum sirasina gore). */
-export const COUNTER_SURGE_START_MIN_SHARE = 0.25;
-export const COUNTER_SURGE_START_SPAN_SHARE = 0.35;
-
-/**
- * Seridin basladigi dalgaya gore hasar payi. Serit bu payi kalkarken aliyor
- * ve bir sonraki dalgaya sarksa da onu koruyor (bkz. sunucuda
- * `startCounterSurge`). Ilk dalgadan once ve gecersiz girdide taban.
- */
-export function getCounterSurgeDamageRatio(wave: number) {
-  const steps = Number.isFinite(wave) ? wave - COUNTER_SURGE_FIRST_WAVE : 0;
-  const ratio = COUNTER_SURGE_DAMAGE_RATIO_BASE + COUNTER_SURGE_DAMAGE_RATIO_PER_WAVE * steps;
-  return Math.max(COUNTER_SURGE_DAMAGE_RATIO_BASE, Math.min(COUNTER_SURGE_DAMAGE_RATIO_MAX, ratio));
-}
-
-export function getCounterSurgeChance(stage: number, wave: number) {
-  if (stage < SPECIAL_ENEMIES_FIRST_STAGE || wave < COUNTER_SURGE_FIRST_WAVE) return 0;
-  return Math.min(1, COUNTER_SURGE_CHANCE_BY_STAGE[Math.min(5, Math.floor(stage))] ?? 0);
-}
+/** Bugunku seridin (`band`) genisligi, sutun. */
+export const COUNTER_SURGE_WIDTH_COLUMNS = COUNTER_SURGE_KIND_TABLE.band.widthCells;
+/** Bugunku seridin kalkistan once ust kenardaki uyari suresi (oyun ms). */
+export const COUNTER_SURGE_TELEGRAPH_MS = COUNTER_SURGE_KIND_TABLE.band.telegraphMs;
+/** Bugunku seridin haritayi gecme suresi (oyun ms); harita boyundan bagimsiz. */
+export const COUNTER_SURGE_CROSS_MS = COUNTER_SURGE_KIND_TABLE.band.crossMs;
 
 /**
  * Snapshot'taki karsi atak kaydi. Kucuk ve kisa adli: yalnizca serit varken
@@ -262,14 +241,32 @@ export function getCounterSurgeChance(stage: number, wave: number) {
  */
 export type CounterSurgeSnapshot = {
   id: number;
-  /** Seridin sol sutunu. */
+  /**
+   * Seridin indeksi: ustten gelende sol sutun, yandan gelende ust satir,
+   * caprazda ana kosegene gore kaydirma (hucre, ceyrek adimli, eksi
+   * olabilir; eski kayitta 0 = ana kosegen). Bkz. `getCounterSurgeGeometry`.
+   */
   col: number;
-  /** Genislik, sutun. */
+  /** Genislik, hucre (yola dik); kenarda kirpilan seritte gorunen genislik. */
   w: number;
+  /**
+   * Cesit kodu (`COUNTER_SURGE_KIND_CODES`); `band` (0) yazilmiyor: eski
+   * kayit bugunku serit olarak okunuyor.
+   */
+  k?: number;
+  /** Yon kodu (`COUNTER_SURGE_TRAVEL_CODES`); `down` (0) yazilmiyor. */
+  d?: number;
   /** Ilerleme 0..1. */
   p: number;
   /** Uyari evresi: serit henuz kalkmadi. */
   warn?: true;
+  /**
+   * Metal Kalkan'in yuttugu parcalar; yalnizca kesik varken telde. Duz uclu
+   * dizi `[from, to, p, ...]`: seridin genislik ekseninde dusuk kenardan
+   * hucre cinsinden aralik ve on kenarin kesildigi ilerleme (bkz.
+   * `surge-absorption.ts`, `encodeSurgeCuts`). Eski istemci alani yok sayar.
+   */
+  cut?: number[];
 };
 
 /** `surge:hit`: serit bu yapilari vurdu (tek mesaj, satir basina). */
@@ -333,8 +330,11 @@ export type WaveSpecialPlan = {
   replaced: number;
   /** Avci varsa butcesi. */
   hunter?: TowerHunterBudget;
-  /** Karsi atak: gercek dogum sirasinda bu dogumla birlikte uyari basliyor. */
-  surge?: { atSpawn: number; col: number; width: number };
+  /**
+   * Karsi ataklar (0-2): gercek dogum sirasinda her biri kendi dogumuyla
+   * birlikte uyariya basliyor (bkz. `planCounterSurges`).
+   */
+  surges?: PlannedCounterSurge[];
 };
 
 export type WaveSpecialPlanInput = {
@@ -342,12 +342,22 @@ export type WaveSpecialPlanInput = {
   wave: number;
   /** Dalganin orijinal dogum sayisi (harita olcegi ve oyuncu sayisi dahil). */
   slotCount: number;
+  /**
+   * Ozel dusman sayisinin kalabalik olcusu: dalga paterni sayiyi degistirse
+   * de (suru kalabalik, zirhli kol seyrek) ozel dusman sayisi bugunku dogum
+   * sayisindan (`getArenaWaveEnemyCount`) gelsin. Verilmezse `slotCount`.
+   */
+  crowdSlotCount?: number;
   /** Sampiyon varsa yerine gectigi dogum ve orijinal sirasi. */
   champion?: { replaced: number; slot: number };
-  /** Haritanin sutun sayisi (karsi atagin baslangic sutunu icin). */
+  /** Haritanin sutun sayisi (karsi atagin serit secimi icin). */
   cols: number;
+  /** Haritanin satir sayisi (yandan gelen serit icin); yoksa sutunun 1,5 kati. */
+  rows?: number;
   /** Tohumlu zar; plan bu sirayla tuketiyor. */
   random: () => number;
+  /** Us duzeni: dalganin acik kenarlari (karsi atak bunlardan giriyor). Yoksa eski plan. */
+  edges?: readonly import("../base/index.js").ArenaEdge[];
 };
 
 /**
@@ -372,7 +382,8 @@ export function planWaveSpecials(input: WaveSpecialPlanInput): WaveSpecialPlan |
   const kinds = getSpecialKindsForWave(stage, wave);
   const hunter = kinds.includes("hunter") ? getTowerHunterBudget(wave, slots) : undefined;
   const hunterCap = hunter ? TOWER_HUNTER_MAX_PER_WAVE[Math.min(5, stage)] ?? 1 : 0;
-  const total = getWaveSpecialEnemyCount(stage, wave, slots);
+  const crowd = Math.floor(input.crowdSlotCount ?? slots);
+  const total = getWaveSpecialEnemyCount(stage, wave, crowd >= 1 ? crowd : slots);
 
   // Tur secimi: tablodaki sayi kadar agirlikli zar. Avci sinirina gelince
   // havuzdan cikiyor.
@@ -454,15 +465,15 @@ export function planWaveSpecials(input: WaveSpecialPlanInput): WaveSpecialPlan |
   }
   spawns.sort((left, right) => left.index - right.index);
 
-  let surge: WaveSpecialPlan["surge"];
-  const chance = getCounterSurgeChance(stage, wave);
-  if (chance > 0 && random() < chance) {
-    const width = Math.max(1, Math.min(Math.floor(input.cols), COUNTER_SURGE_WIDTH_COLUMNS));
-    const atSpawn = Math.max(0, Math.min(spawnCount - 1,
-      Math.floor(spawnCount * (COUNTER_SURGE_START_MIN_SHARE + COUNTER_SURGE_START_SPAN_SHARE * random()))));
-    const col = Math.floor(random() * Math.max(1, Math.floor(input.cols) - width + 1));
-    surge = { atSpawn, col, width };
-  }
+  const surges = planCounterSurges({
+    stage,
+    wave,
+    spawnCount,
+    cols: input.cols,
+    rows: input.rows ?? Math.round(input.cols * 1.5),
+    random,
+    ...(input.edges && input.edges.length > 0 ? { edges: input.edges } : {})
+  });
 
   const usedReplaced = spawns.reduce((sum, spawn) => sum + spawn.replaced, 0);
   return {
@@ -471,7 +482,7 @@ export function planWaveSpecials(input: WaveSpecialPlanInput): WaveSpecialPlan |
     spawns,
     replaced: usedReplaced,
     ...(spawns.some((spawn) => spawn.kind === "hunter") && hunter ? { hunter } : {}),
-    ...(surge ? { surge } : {})
+    ...(surges.length > 0 ? { surges } : {})
   };
 }
 

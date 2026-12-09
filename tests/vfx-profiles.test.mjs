@@ -189,16 +189,20 @@ test("takım arkadaşının kademe 3 eklentileri soluk, kendi kulen tam", () => 
   assert.ok(alphaSum(false) < alphaSum(true), "takim arkadasinin eklentileri soluk degil");
 });
 
-test("ağır tek vuruş yalnızca kademe 3'te ve yalnızca kendi kulende sarsıyor", () => {
+test("sarsinti yalnizca kendi agir vurusunda (Obsesyon her kademede; eski agir kademe 3); Sunucu ates etmiyor; px silahin hissinden", () => {
   const shakes = [];
-  const vfx = new AttackVfx(createRecorder(), createRecorder(), createRecorder(), undefined, { lod: new VfxLod(), onHeavyImpact: () => shakes.push(1) });
-  vfx.emitImpact({ x: 0, y: 0, angle: 0, definitionId: "warrior-2", tier: 2, own: true, bornAt: 0 });
+  const vfx = new AttackVfx(createRecorder(), createRecorder(), createRecorder(), undefined, { lod: new VfxLod(), onHeavyImpact: (x, y, px) => shakes.push(px) });
   vfx.emitImpact({ x: 0, y: 0, angle: 0, definitionId: "warrior-2", tier: 3, own: false, bornAt: 0 });
   vfx.emitImpact({ x: 0, y: 0, angle: 0, definitionId: "warrior-1", tier: 3, own: true, bornAt: 0 });
-  assert.equal(shakes.length, 0);
+  vfx.emitImpact({ x: 0, y: 0, angle: 0, definitionId: "zeynep-1", tier: 3, own: true, bornAt: 0 });
+  vfx.emitImpact({ x: 0, y: 0, angle: 0, definitionId: "onur-2", tier: 2, own: true, bornAt: 0 });
+  assert.deepEqual(shakes, [], "takim arkadasi, hafif ve orta silah sarsmiyor");
   vfx.emitImpact({ x: 0, y: 0, angle: 0, definitionId: "warrior-2", tier: 3, own: true, bornAt: 0 });
+  vfx.emitImpact({ x: 0, y: 0, angle: 0, definitionId: "warrior-4", tier: 1, own: true, bornAt: 0 });
+  vfx.emitImpact({ x: 0, y: 0, angle: 0, definitionId: "warrior-4", tier: 3, own: true, bornAt: 0 });
+  vfx.emitImpact({ x: 0, y: 0, angle: 0, definitionId: "warrior-4", tier: 2, own: true, bornAt: 0 });
   vfx.emitImpact({ x: 0, y: 0, angle: 0, definitionId: "onur-2", tier: 3, own: true, bornAt: 0 });
-  assert.equal(shakes.length, 2);
+  assert.deepEqual(shakes, [1, 2, 1.5, 1.5]);
 });
 
 test("LOD önce kıvılcımı, sonra dumanı, sonra yer izini, en son iz uzunluğunu düşürüyor; renk hiç", () => {
@@ -385,10 +389,18 @@ test("Atakan çizimi: terminal yeşili aksan ve kod biti yok; kademe ağırlıkl
       const all = [...body.calls, ...glow.calls, ...events.calls];
       return {
         accent: all.some(([name, a, b]) => (name === "lineStyle" && b === ACCENT) || (name === "fillStyle" && a === ACCENT)),
-        width: Math.max(...all.filter(([name]) => name === "lineStyle").map(([, width]) => width))
+        width: Math.max(...all.filter(([name]) => name === "lineStyle").map(([, width]) => width)),
+        bodyWidth: Math.max(...body.calls.filter(([name]) => name === "lineStyle").map(([, width]) => width))
       };
     });
     for (const [index, entry] of drawn.entries()) assert.equal(entry.accent, false, `${id} kademe ${index + 1}: terminal yesili aksan`);
+    if (id === "warrior-4" || id === "warrior-6") {
+      // Sahibin istegi: Obsesyon ve Ucube mermisi seviye 5 ve 10'da buyumuyor,
+      // kademe renkte ve efektte (tests/atakan-shots.test.mjs). Govde cizgisi
+      // kademe 1'in kalinliginda kaliyor.
+      for (const entry of drawn) assert.ok(entry.bodyWidth <= drawn[0].bodyWidth * 1.2 + 1e-9, `${id} mermi kalinlasiyor: ${drawn.map((item) => item.bodyWidth.toFixed(2)).join(" / ")}`);
+      continue;
+    }
     assert.ok(drawn[0].width < drawn[1].width && drawn[1].width < drawn[2].width, `${id} cizgi agirlasmiyor: ${drawn.map((entry) => entry.width.toFixed(2)).join(" / ")}`);
   }
 });
@@ -606,7 +618,7 @@ test("İzolasyon: yalnızken kapatma alanı ve mühürlü kare, komşu varken ih
 test("güdümlü atışın namlusu: gelen snapshot'taki kendi kulesinden, yalnızca güdümlü profilde", async () => {
   const { findHomingMuzzleOrigin } = await importWebModule("apps/web/src/vfx/attack-vfx.ts");
   const shot = { id: "p1", source: "tower", definitionId: "warrior-3", x: 112, y: 100 };
-  // Yeni (gelen) snapshot: kule Refactor ile (100, 100)'e tasindi; eski yeri (300, 300).
+  // Yeni (gelen) snapshot'ta kule (100, 100)'de; eski karede (300, 300) gorunuyor.
   const fresh = [
     { id: "i1", definitionId: "warrior-3", x: 100, y: 100 },
     { id: "i2", definitionId: "warrior-3", x: 180, y: 100 },
@@ -657,8 +669,9 @@ test("İzolasyon ihlal işareti sunucunun kuralıyla aynı: kenar ve 2x2 yapı y
     { id: "iso", definitionId: "warrior-3", ...center, level: 5, auraActive: false },
     // Gercek komsu: kosegendeki kare.
     { id: "near", definitionId: "warrior-1", ...cell(6, 6), level: 1 },
-    // 2x2 yapi: merkezi kare kosesinde, bir kare otede (merkez mesafesi 1.5 kare).
-    { id: "big", definitionId: "zeynep-7", x: center.x + size * 1.5, y: center.y + size * 1.5, level: 1 },
+    // 2x2 yapi: merkezi kare kosesinde; kareleri (7..8, 6..7), arada bir bos
+    // sutun. Komsulugu kapladigi karelerden olculuyor, merkezden degil.
+    { id: "big", definitionId: "zeynep-7", x: center.x + size * 2.5, y: center.y + size * 1.5, level: 1 },
     // Kenar yapisi: dikey kenarda, bir kare otede (merkez mesafesi 1.5 kare).
     { id: "edge", definitionId: "zeynep-8", x: center.x + size * 1.5, y: center.y, level: 1 },
     // Duvar sayilmiyor.

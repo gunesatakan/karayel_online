@@ -1,6 +1,8 @@
-import { getWarehouseCapacity, RESOURCE_NAMES, RESOURCE_NAMES_EN, AMMO_RECIPES, getResourceProviderCapacity, type EconomyStock, type ResourceKind, type AmmoType } from "@karayel/shared";
+import { getTowerMaxLevel, getWarehouseCapacity, RESOURCE_NAMES, RESOURCE_NAMES_EN, AMMO_RECIPES, getResourceProviderCapacity, getRepairDepotCapacity, getAmmoFactoryProductionRate, getRepairPartRate, REPAIR_PART_ENERGY_COST, REPAIR_PART_IRON_COST, type EconomyStock, type ResourceKind, type AmmoType } from "@karayel/shared";
 import { getLocale } from "./i18n";
 import {
+  BLAST_RADIUS_CELLS,
+  CHAIN_JUMPS,
   GAME_SPEED_MULTIPLIER,
   TOWER_HEAT_BRAKE_TEMPERATURE,
   getCardDefinition,
@@ -22,7 +24,8 @@ import {
   type TowerStatValue,
   type TowerStatsWire
 } from "@karayel/shared";
-import { damageTypeCodex, hitTypeCodex } from "./codex";
+import { ammoTypeLabels, damageTypeCodex, hitTypeCodex } from "./codex";
+import { describeTowerAmmo, makeAmmoMarker, type TowerAmmoKey } from "./tower-ammo";
 import { assetUrl } from "./asset-url";
 import { lower, numberLocale, t, tMaybe, upper } from "./i18n";
 import { localizeTowerStatusText } from "./server-text";
@@ -42,7 +45,7 @@ import { getTieredTowerArtPath, getSupplyTowerArtPath } from "./tower-art";
  * oyuncunun hissettigi saniye ondan uzun. Kule Kodeksi de boyle yaziyor.
  */
 
-export type TowerSheetSectionId = "attack" | "aim" | "effects" | "resources" | "progress";
+export type TowerSheetSectionId = "relay" | "attack" | "aim" | "effects" | "resources" | "progress";
 
 /** Sahnenin metin notlari; ait olduklari bolumun altinda duruyor. */
 export type TowerSheetNote = { section: TowerSheetSectionId | "status"; text: string };
@@ -79,6 +82,23 @@ export type TowerSheetProgress = {
   refund?: { amount: number; undoable: boolean };
 };
 
+/**
+ * Sunucu'nun Yuk Dengelemesi (`server-relay`). Kesirler 0..1: 0,33 "%33".
+ */
+export type TowerSheetRelay =
+  /**
+   * Sunucu'nun kendi paneli: aktarim gucu (simdiki, sonraki seviye; 10.
+   * seviyede sonraki yok), aktarim yaparken cektigi enerji (oyun saniyesi
+   * basina) ve bag sayisi.
+   */
+  | { role: "server"; power: number; nextPower?: number; energyPerSecond: number; links: number; linkLimit: number }
+  /**
+   * Sunucu'ya bagli kulenin paneli: ortaginin alanina hangi gucle ates ettigi
+   * (en yuksek seviyeli Sunucu). `relays` yanlissa kule aktarim yapmiyor
+   * (aura, kendi dongusu); ortagi yine onun alanina ates edebiliyor.
+   */
+  | { role: "linked"; power: number; serverLevel: number; relays: boolean };
+
 export type TowerSheetInput = {
   towerId: string;
   definitionId: string;
@@ -95,6 +115,8 @@ export type TowerSheetInput = {
   live: TowerSheetLive;
   notes: TowerSheetNote[];
   progress?: TowerSheetProgress;
+  /** Yuk Dengeleme: Sunucu'nun kendisi ya da ona bagli kule. */
+  relay?: TowerSheetRelay;
 };
 
 export type TowerSheetLine = { label: string; value: string };
@@ -111,6 +133,8 @@ export type TowerSheetRow = {
   detail: TowerSheetLine[];
   /** Stat satiri: dugme, dokumu var (blok gelmeden bos). */
   expandable?: boolean;
+  /** Mühimmat turu isareti (cekmece ve cephanelikle ayni renk). */
+  ammoMarker?: TowerAmmoKey;
 };
 
 export type TowerSheetBar = {
@@ -121,6 +145,8 @@ export type TowerSheetBar = {
   ratio: number;
   /** Esik cizgisi (0..1), isi freninin basladigi yer gibi. */
   marker?: number;
+  /** Esik cizgisinin adi (ipucu); yoksa isi freni. */
+  markerLabel?: string;
   tone?: "ok" | "warn" | "hot";
   sub?: string;
 };
@@ -132,6 +158,66 @@ export type TowerSheetSection = {
   rows: TowerSheetRow[];
   bars: TowerSheetBar[];
   notes: string[];
+};
+
+/**
+ * Uretim ve depo binalarinin stoku: panelin en ustunde, buyuk sayilarla.
+ * Hammadde Deposu, cephanelik, Tamir Merkezi ve enerji binasi; oyuncu binaya
+ * dokundugu anda ne kadar tuttugunu gormeli. Eskiden ayni sayilar varsayilan
+ * kapali Kaynak bolumunde ince cubuklardi.
+ */
+export type TowerSheetStockKind = "warehouse" | "armory" | "repair" | "energy";
+
+/** Isaret: mühimmat turu (cekmeceyle ayni), hammadde, onarim parcasi. */
+export type TowerSheetStockMarker = TowerAmmoKey | ResourceKind | "parts";
+
+export type TowerSheetStockItem = {
+  key: string;
+  label: string;
+  /** Buyuk sayi ("128"). */
+  value: string;
+  /** Kapasite ("/200"); ortak kapasitede bos, grup ozetinde. */
+  max: string;
+  /** 0..1 */
+  ratio: number;
+  marker: TowerSheetStockMarker;
+  tone?: "ok" | "warn" | "hot";
+  /** Secili uretim ya da onun hammaddesi. */
+  active?: boolean;
+  sub?: string;
+};
+
+export type TowerSheetStockGroup = {
+  key: string;
+  title: string;
+  summary: string;
+  /** Izgara sutunu; sayinin genisligine gore. */
+  columns: 1 | 2 | 3 | 4;
+  items: TowerSheetStockItem[];
+};
+
+export type TowerSheetStock = { kind: TowerSheetStockKind; groups: TowerSheetStockGroup[] };
+
+/**
+ * Gelismis sekmesinin kaynak karti (isi, enerji, mühimmat): buyuk deger,
+ * cubuk ve alttaki birkac olcu ("Atış başına +10", "Soğuma 2,4/sn"). Kartin
+ * ve olculerin varligi yapiya giriyor; degerler yerinde yaziliyor.
+ */
+export type TowerSheetSpecItem = { key: string; label: string; value: string; tone?: "up" | "down" | "warn" };
+
+export type TowerSheetSpecCard = {
+  key: "heat" | "energy" | "ammo";
+  title: string;
+  value: string;
+  /** 0..1 */
+  ratio: number;
+  marker?: number;
+  markerLabel?: string;
+  tone?: "ok" | "warn" | "hot";
+  /** Mühimmat kartinda turun isareti ve adi. */
+  ammoMarker?: TowerAmmoKey;
+  caption?: string;
+  items: TowerSheetSpecItem[];
 };
 
 export type TowerSheetModel = {
@@ -150,8 +236,12 @@ export type TowerSheetModel = {
   status: string;
   /** Savunma okumasi; kendi satirinda, kesilmeden. */
   insight: string;
+  /** Uretim/depo binasinin stoku; panelin en ustunde. */
+  stock?: TowerSheetStock;
   figures: TowerSheetRow[];
   sections: TowerSheetSection[];
+  /** Gelismis sekmesi: isi, enerji ve mühimmat kartlari (savas kulesi; binada yok). */
+  specs: TowerSheetSpecCard[];
 };
 
 const PENDING = "—";
@@ -226,8 +316,8 @@ const realSeconds = (gameMs: number) => gameMs / GAME_SPEED_MULTIPLIER / 1000;
 
 // ------------------------------------------------------------------ Kaynak adlari
 
-/** Kosullu paylar (donus, isabet, mermi hizi) ayni ad altinda. */
-const CONDITIONAL_SOURCES: ReadonlySet<string> = new Set(["cond:turnRate", "cond:accuracy", "cond:projectileSpeed"]);
+/** Kosullu paylar (donus, isabet, mermi hizi, atis hizi, menzil) ayni ad altinda. */
+const CONDITIONAL_SOURCES: ReadonlySet<string> = new Set(["cond:turnRate", "cond:accuracy", "cond:projectileSpeed", "cond:fireRate", "cond:range"]);
 
 /** Dokum kaynaklarinin adi (`sheet.source.*`). */
 function sourceLabel(source: string) {
@@ -253,6 +343,26 @@ function statusLabel(kind: string) {
   return tMaybe(`sheet.status.${kind}`) ?? kind;
 }
 
+/**
+ * Efsanevi etki satiri (`lg:<etki>`): "saniyede %20 · 3 sıçrama × 85 hasar".
+ * `extra` etkiye gore: zincir sicrama basina hasar, patlama hasari, infaz
+ * esigi, parcalanma / geri odeme / bag payi, cekim yaricapi (kare). Sure
+ * gercek saniyeyle, diger etkiler gibi.
+ */
+function formatLegendaryEffect(effect: string, chance: number, durationMs: number | undefined, extra: number | undefined) {
+  const parts = [t("sheet.fx.lg.chance", { v: formatPercent(chance) })];
+  const has = extra !== undefined && Number.isFinite(extra);
+  if (effect === "chain" && has) parts.push(t("sheet.fx.lg.chain", { n: CHAIN_JUMPS, d: formatSmart(extra) }));
+  else if (effect === "blast" && has) parts.push(t("sheet.fx.lg.blast", { d: formatSmart(extra), r: formatNumber(BLAST_RADIUS_CELLS, 1) }));
+  else if (effect === "execute" && has) parts.push(t("sheet.fx.lg.execute", { v: formatPercent(extra) }));
+  else if (effect === "shatter" && has) parts.push(t("sheet.fx.lg.shatter", { v: formatPercent(extra) }));
+  else if (effect === "chrono" && has) parts.push(t("sheet.fx.lg.chrono", { v: formatPercent(extra) }));
+  else if (effect === "link" && has) parts.push(t("sheet.fx.lg.link", { v: formatPercent(extra) }));
+  else if (effect === "gravity" && has) parts.push(t("sheet.fx.lg.gravity", { r: formatNumber(extra, 1) }));
+  if (durationMs) parts.push(t("sheet.unit.seconds", { v: formatNumber(realSeconds(durationMs), 1) }));
+  return parts.join(" · ");
+}
+
 /** Hedefe bagli hasar paylarinin adi (`TowerStatsWire.dx`). */
 function targetDamageLabel(kind: string) {
   return tMaybe(`sheet.target.${kind}`) ?? kind;
@@ -262,6 +372,7 @@ function conditionLabel(condition: string) {
   if (condition === "frozen") return t("sheet.cond.frozen");
   if (condition === "marked") return t("sheet.cond.marked");
   if (condition === "air") return t("sheet.cond.air");
+  if (condition === "far") return t("sheet.cond.far");
   if (condition.startsWith("st:")) return t("sheet.cond.status", { status: statusLabel(condition.slice(3)) });
   return condition;
 }
@@ -339,7 +450,7 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
     .filter(Boolean).join(" ");
   const tier = getTowerTier(input.level);
   const ownerText = input.ownerName ? t("sheet.ownerReadOnly", { owner: input.ownerName }) : input.readOnly ? t("sheet.readOnly") : undefined;
-  const subtitle = [ownerText, t("sheet.level", { level: input.level }), t("sheet.tier", { tier: tierNames[tier - 1] }), typeText].filter(Boolean).join(" · ");
+  const subtitle = [ownerText, t("sheet.level", { level: input.level, max: getTowerMaxLevel(definition ?? { id: input.definitionId }) }), t("sheet.tier", { tier: tierNames[tier - 1] }), typeText].filter(Boolean).join(" · ");
 
   // -------------------------------------------------------------- Figurler
   const figures: TowerSheetRow[] = [];
@@ -482,6 +593,11 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
     const duration = durationMs ? ` · ${t("sheet.unit.seconds", { v: formatNumber(realSeconds(durationMs), 1) })}` : "";
     let value = "";
     let sub: string | undefined;
+    if (kind.startsWith("lg:")) {
+      // Efsanevi vurus etkisi: once saniyelik ihtimal, sonra etkinin buyuklugu.
+      effectRows.push({ key: `fx:${kind}`, label, value: formatLegendaryEffect(kind.slice(3), magnitude, durationMs, extra), sub: t("sheet.fx.lg.sub"), detail: [] });
+      continue;
+    }
     if (kind === "slow" || kind === "aslow" || kind === "coolant") {
       const far = kind === "slow" && extra !== undefined ? extra : undefined;
       value = far !== undefined && far !== magnitude
@@ -505,6 +621,18 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
       value = `${t("sheet.fx.mark", { v: formatPercent(magnitude) })}${duration}`;
     } else if (kind === "armor" || kind === "armorAura") {
       value = t("sheet.fx.armor", { v: formatSmart(magnitude) });
+    } else if (kind === "armorFear") {
+      // Dehset Zirhi: bugunku zirhla korku suresi; alt satirda zar ve zirh basina pay.
+      value = t("sheet.unit.seconds", { v: formatNumber(realSeconds(durationMs ?? 0), 1) });
+      sub = t("sheet.fx.armorFear", { v: formatNumber(realSeconds(magnitude * 1000), 2) });
+    } else if (kind.startsWith("arc:")) {
+      // Saray Arsivi: alandaki kule sayisi ve seviyenin etkileri.
+      value = kind === "arc:cover" ? t("sheet.fx.arc.cover", { n: magnitude })
+        : kind === "arc:cooling" || kind === "arc:range" ? `+${formatPercent(magnitude)}`
+        : kind === "arc:burn" ? `+${t("sheet.unit.seconds", { v: formatNumber(realSeconds(durationMs ?? 0), 1) })}`
+        : `+${formatNumber(magnitude, 0)}`;
+      effectRows.push({ key: `fx:${kind}`, label, value, detail: [] });
+      continue;
     } else {
       value = durationMs ? t("sheet.unit.seconds", { v: formatNumber(realSeconds(durationMs), 1) }) : t("sheet.fx.onHit");
     }
@@ -528,6 +656,12 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
     });
   }
 
+  // -------------------------------------------------------------- Yuk dengeleme
+  // Sunucu'nun aktarimi panelin en ustunde (kaynak bolumunden de once):
+  // Sunucu ates etmiyor, isi bu sayi. Bagli kulede de ayni yerde.
+  const relay = input.relay ? buildRelaySection(input.relay, notesFor("relay")) : undefined;
+  if (relay?.figures) figures.push(...relay.figures);
+
   // -------------------------------------------------------------- Kaynak
   const bars: TowerSheetBar[] = [];
   const resourceRows: TowerSheetRow[] = [];
@@ -541,6 +675,8 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
     const heatParts = [
       stats?.hs !== undefined ? t("sheet.heat.perShot", { v: formatSmart(stats.hs) }) : undefined,
       stats?.hc !== undefined ? t("sheet.heat.cooling", { v: formatSmart(realRate(stats.hc)) }) : undefined,
+      // Sogumanin kaynaklari (Saray Arsivi aurasi): "Saray Arşivi +%40".
+      ...(stats?.hcs ?? []).map(([source, add]) => `${sourceLabel(source)} +${formatPercent(add)}`),
       stats?.hl !== undefined && stats.hl < 100 ? t("sheet.heat.lock", { v: stats.hl }) : undefined
     ].filter(Boolean);
     bars.push({
@@ -553,24 +689,17 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
       sub: heatParts.length > 0 ? heatParts.join(" · ") : undefined
     });
   }
-  if (live.resourceProvider === "ammunition") {
+  // Uretim/depo binasinda stok, enerji ve hammadde en ustteki stok blogunda;
+  // Kaynak bolumu ayni sayilari ikinci kez yazmiyor (yalnizca govde).
+  const stock = buildStock(input, definition, stats);
+  if (!stock && live.resourceProvider === "ammunition") {
     bars.push({ key: "ammo", label: t("sheet.product"), value: `${Math.floor(live.ammo ?? 0)}/${live.maxAmmo ?? 0}`, ratio: ratioOf(live.ammo, live.maxAmmo), tone: "ok" });
     if (!live.materials) bars.push({ key: "raw", label: t("sheet.raw"), value: `${Math.floor(live.rawAmmo ?? 0)}/${live.maxRawAmmo ?? 0}`, ratio: ratioOf(live.rawAmmo, live.maxRawAmmo), tone: "ok" });
   } else if (relevance.operational && live.shotFuel !== "energy" && (live.maxAmmo ?? 0) > 0) {
     const ratio = ratioOf(live.ammo, live.maxAmmo);
     bars.push({ key: "ammo", label: t("sheet.ammo"), value: `${Math.floor(live.ammo ?? 0)}/${live.maxAmmo ?? 0}`, ratio, tone: ratio < 0.15 ? "hot" : ratio < 0.35 ? "warn" : "ok", sub: stats?.am !== undefined ? t("sheet.perShot", { v: formatSmart(stats.am) }) : undefined });
   }
-  const resourceNames = getLocale() === "tr" ? RESOURCE_NAMES : RESOURCE_NAMES_EN;
-  const capacity = input.definitionId === "warehouse-1" ? getWarehouseCapacity(input.level) : getResourceProviderCapacity(input.level);
-  for (const kind of (input.definitionId === "warehouse-1" ? ["gunpowder", "mystic", "plasma", "iron"] : live.resourceProvider === "ammunition" ? ["gunpowder", "mystic", "plasma"] : live.repairParts !== undefined ? ["iron"] : []) as ResourceKind[]) {
-    const amount = live.materials?.[kind] ?? 0;
-    bars.push({ key: `material-${kind}`, label: resourceNames[kind], value: `${Math.floor(amount)}/${capacity}`, ratio: amount / capacity });
-  }
-  for (const type of (live.ammoStock ? Object.keys(AMMO_RECIPES) : []) as AmmoType[]) {
-    resourceRows.push({ key: `stock-${type}`, label: `${resourceNames[AMMO_RECIPES[type]]} → ${getLocale() === "tr" ? "mühimmat" : "ammo"}`, value: formatNumber(live.ammoStock![type] ?? 0, 1), detail: [] });
-  }
-  if (live.repairParts !== undefined) bars.push({ key: "parts", label: getLocale() === "tr" ? "Onarım parçaları" : "Repair parts", value: `${Math.floor(live.repairParts)}/${capacity}`, ratio: live.repairParts / capacity });
-  if ((live.maxEnergy ?? 0) > 0) {
+  if (!stock && (live.maxEnergy ?? 0) > 0) {
     const ratio = ratioOf(live.energy, live.maxEnergy);
     const energyParts = [
       stats?.ec !== undefined ? t("sheet.perShot", { v: formatSmart(stats.ec) }) : undefined,
@@ -578,13 +707,93 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
     ].filter(Boolean);
     bars.push({ key: "energy", label: live.resourceProvider === "energy" ? t("sheet.energyStore") : t("sheet.energy"), value: `${input.definitionId === "repair-depot-1" ? formatNumber(live.energy ?? 0, 2) : Math.floor(live.energy ?? 0)}/${live.maxEnergy ?? 0}`, ratio, tone: ratio < 0.15 ? "hot" : ratio < 0.35 ? "warn" : "ok", sub: energyParts.length > 0 ? energyParts.join(" · ") : undefined });
   }
+  // Hangi mühimmat: sunucunun ikmal hattiyla ayni kaynaktan (`getTowerAmmoUsage`).
+  // Eski "Atis yakiti: Mühimmat" satiri turu soylemiyordu; bu satir onun yerinde.
+  // Uretim binasinda "Mühimmat türü: Kullanmaz" gurultu; urunu stokta yaziyor.
+  if (definition && !stock) {
+    const ammo = describeTowerAmmo(definition);
+    resourceRows.push({ key: "ammoType", label: t("sheet.ammoType"), value: ammo.key === "none" ? t("sheet.ammoNone") : ammo.label, ammoMarker: ammo.key, detail: [] });
+  }
   if (relevance.operational) {
-    resourceRows.push({ key: "fuel", label: t("sheet.fuel"), value: live.shotFuel === "energy" ? t("sheet.energy") : t("sheet.ammo"), detail: [] });
     if (live.performance !== undefined) resourceRows.push({ key: "perf", label: t("sheet.performance"), value: t("format.percent", { v: Math.round(live.performance * 100) }), detail: [] });
   }
+  // Gelismis sekmesinin kartlari: ayni sayilar, cubugun alt metni yerine
+  // ayri olculer. Isi: atis basina ne kadar isiniyor, saniyede ne kadar
+  // soguyor, frene kac atis kaldi, surekli atis hizi. Enerji ve mühimmat:
+  // atis basina harcama, calisma gideri, dolu deponun kac atis ettigi.
+  const specs: TowerSheetSpecCard[] = [];
+  if (!stock && relevance.operational) {
+    const temperature = Math.max(0, Math.min(100, live.temperature ?? 0));
+    const brakeAt = stats?.nb ? undefined : TOWER_HEAT_BRAKE_TEMPERATURE;
+    const perShot = stats?.hs;
+    const heatItems: TowerSheetSpecItem[] = [
+      { key: "hs", label: t("sheet.spec.perShot"), value: perShot !== undefined ? `+${formatSmart(perShot)}` : PENDING },
+      { key: "hc", label: t("sheet.spec.cooling"), value: stats?.hc !== undefined ? t("sheet.unit.perSecond", { v: formatSmart(realRate(stats.hc)) }) : PENDING },
+      {
+        key: "brake",
+        label: t("sheet.spec.toBrake"),
+        value: brakeAt === undefined
+          ? t("sheet.spec.noBrake")
+          : temperature >= brakeAt
+            ? t("sheet.spec.braking")
+            : perShot !== undefined && perShot > 0
+              ? t("sheet.spec.shots", { n: Math.max(1, Math.ceil((brakeAt - temperature) / perShot)) })
+              : PENDING,
+        tone: brakeAt !== undefined && temperature >= brakeAt ? "warn" : undefined
+      }
+    ];
+    if (stats?.su !== undefined) heatItems.push({ key: "su", label: t("sheet.spec.sustained"), value: t("sheet.unit.perSecond", { v: formatNumber(realRate(stats.su), 2) }) });
+    const coolingSources = (stats?.hcs ?? []).map(([source, add]) => `${sourceLabel(source)} +${formatPercent(add)}`);
+    specs.push({
+      key: "heat",
+      title: t("sheet.heat"),
+      value: t("format.percent", { v: Math.round(temperature) }),
+      ratio: temperature / 100,
+      marker: brakeAt !== undefined ? brakeAt / 100 : undefined,
+      markerLabel: t("sheet.heatBrakeMarker"),
+      tone: temperature >= (stats?.hl ?? 100) - 5 ? "hot" : brakeAt !== undefined && temperature > brakeAt ? "warn" : "ok",
+      caption: [
+        coolingSources.length > 0 ? coolingSources.join(" · ") : undefined,
+        stats?.hl !== undefined && stats.hl < 100 ? t("sheet.heat.lock", { v: stats.hl }) : undefined
+      ].filter(Boolean).join(" · ") || undefined,
+      items: heatItems
+    });
+  }
+  if (!stock && (live.maxEnergy ?? 0) > 0) {
+    specs.push({
+      key: "energy",
+      title: t("sheet.energy"),
+      value: `${Math.floor(live.energy ?? 0)}/${live.maxEnergy ?? 0}`,
+      ratio: ratioOf(live.energy, live.maxEnergy),
+      tone: ratioOf(live.energy, live.maxEnergy) < 0.15 ? "hot" : ratioOf(live.energy, live.maxEnergy) < 0.35 ? "warn" : "ok",
+      items: [
+        { key: "ec", label: t("sheet.spec.perShot"), value: stats?.ec !== undefined ? formatSmart(stats.ec) : stats ? t("sheet.spec.none") : PENDING },
+        { key: "oe", label: t("sheet.spec.upkeep"), value: stats?.oe !== undefined ? t("sheet.unit.perSecond", { v: formatNumber(realRate(stats.oe), 2) }) : stats ? t("sheet.spec.none") : PENDING }
+      ]
+    });
+  }
+  if (!stock && definition && relevance.operational && live.shotFuel !== "energy" && (live.maxAmmo ?? 0) > 0) {
+    const ammo = describeTowerAmmo(definition);
+    const perShotAmmo = stats?.am;
+    specs.push({
+      key: "ammo",
+      title: t("sheet.ammo"),
+      value: `${Math.floor(live.ammo ?? 0)}/${live.maxAmmo ?? 0}`,
+      ratio: ratioOf(live.ammo, live.maxAmmo),
+      tone: ratioOf(live.ammo, live.maxAmmo) < 0.15 ? "hot" : ratioOf(live.ammo, live.maxAmmo) < 0.35 ? "warn" : "ok",
+      ammoMarker: ammo.key,
+      caption: ammo.key === "none" ? t("sheet.ammoNone") : ammo.label,
+      items: [
+        { key: "am", label: t("sheet.spec.perShot"), value: perShotAmmo !== undefined ? formatSmart(perShotAmmo) : PENDING },
+        { key: "full", label: t("sheet.spec.fullStore"), value: perShotAmmo !== undefined && perShotAmmo > 0 ? t("sheet.spec.shots", { n: Math.floor((live.maxAmmo ?? 0) / perShotAmmo) }) : PENDING }
+      ]
+    });
+  }
+
   const resourceNotes = notesFor("resources");
   if (bars.length > 0 || resourceNotes.length > 0) {
-    sections.push({
+    // Ana sayilarin hemen altinda: isi, mühimmat ve enerji ayrintidan once okunuyor.
+    sections.unshift({
       id: "resources",
       title: t("sheet.section.resources"),
       summary: bars.filter((bar) => bar.key !== "hp" || bars.length === 1).slice(0, 3).map((bar) => `${lower(bar.label)} ${bar.value}`).join(" · "),
@@ -603,7 +812,9 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
       : {
         key: "next",
         label: t("sheet.next"),
-        value: `${formatXp(progress.upgradeXp)} XP${progress.upgradeGold > 0 ? ` + ${progress.upgradeGold}g` : ""}`,
+        value: progress.upgradeGold > 0
+          ? t("sheet.upgradePrice", { xp: formatXp(progress.upgradeXp), gold: progress.upgradeGold })
+          : `${formatXp(progress.upgradeXp)} XP`,
         sub: t("sheet.pool", { xp: formatXp(progress.poolXp), gold: Math.floor(progress.poolGold) }),
         tone: progress.poolXp >= progress.upgradeXp && progress.poolGold >= progress.upgradeGold ? "up" : undefined,
         detail: []
@@ -627,6 +838,8 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
     });
   }
 
+  if (relay) sections.unshift(relay.section);
+
   // Durum ve ozet sunucunun Turkce metni; Ingilizcede kaliplardan cevriliyor.
   const status = [localizeTowerStatusText(live.status), ...notesFor("status")].filter((text) => Boolean(text && text.trim())).join(" · ");
   const insight = localizeTowerStatusText(live.insight?.trim() ?? "");
@@ -644,9 +857,215 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
     pending,
     status,
     insight,
+    stock,
     figures,
-    sections
+    sections,
+    specs
   };
+}
+
+// ------------------------------------------------------------------ Stok
+
+const REPAIR_DEPOT_ID = "repair-depot-1";
+const WAREHOUSE_ID = "warehouse-1";
+const AMMO_TYPES: readonly AmmoType[] = ["bullet", "auraCrystal", "powerCrystal"];
+
+function stockKindOf(input: TowerSheetInput, definition: TowerDefinition | undefined): TowerSheetStockKind | undefined {
+  if (input.definitionId === WAREHOUSE_ID) return "warehouse";
+  if (input.definitionId === REPAIR_DEPOT_ID) return "repair";
+  const provider = definition?.resourceProvider ?? input.live.resourceProvider;
+  if (provider === "ammunition") return "armory";
+  if (provider === "energy") return "energy";
+  return undefined;
+}
+
+/** Girdi azaldikca: bos kirmizi, azsa amber. */
+function inputTone(ratio: number): TowerSheetStockItem["tone"] {
+  return ratio <= 0 ? "hot" : ratio < 0.2 ? "warn" : "ok";
+}
+
+/** Tamir Merkezi'nin enerjisi kesirli: sifir "uretim enerjisi yok" demek, 0,4 yuvarlanip kaybolmasin. */
+function formatStockAmount(value: number, fractional = false) {
+  const amount = Math.max(0, value);
+  if (!fractional || amount >= 10 || amount === 0) return formatNumber(Math.floor(amount), 0);
+  return formatNumber(Math.floor(amount * 100) / 100, amount < 1 ? 2 : 1);
+}
+
+/**
+ * Binanin stok blogu. Sayilar anlik goruntuden (`materials`, `ammoStock`,
+ * `repairParts`, `energy`); kapasiteler sunucunun kullandigi paylasilan
+ * egriden (`getWarehouseCapacity`, `getResourceProviderCapacity`, Tamir Merkezi'nde `getRepairDepotCapacity`), uretim hizi
+ * sunucunun blogundan (`pp`, kart ve esya carpanlari dahil), blok gelmeden
+ * taban egriden.
+ */
+function buildStock(input: TowerSheetInput, definition: TowerDefinition | undefined, stats: TowerStatsWire | undefined): TowerSheetStock | undefined {
+  const kind = stockKindOf(input, definition);
+  if (!kind) return undefined;
+  const live = input.live;
+  const names = getLocale() === "tr" ? RESOURCE_NAMES : RESOURCE_NAMES_EN;
+  const material = (resource: ResourceKind) => Math.max(0, live.materials?.[resource] ?? 0);
+  const per = (value: number) => t("sheet.unit.perSecond", { v: formatNumber(realRate(value), realRate(value) >= 10 ? 0 : 1) });
+  const energyItem = (capacity: number, tone: (ratio: number) => TowerSheetStockItem["tone"], fractional = false): TowerSheetStockItem => {
+    const max = (live.maxEnergy ?? 0) > 0 ? live.maxEnergy! : capacity;
+    const ratio = ratioOf(live.energy, max);
+    return { key: "energy", label: t("sheet.energy"), value: formatStockAmount(live.energy ?? 0, fractional), max: `/${max}`, ratio, marker: "energy", tone: tone(ratio) };
+  };
+
+  if (kind === "warehouse") {
+    const capacity = getWarehouseCapacity(input.level);
+    const kinds: ResourceKind[] = ["gunpowder", "mystic", "plasma", "iron"];
+    const total = kinds.reduce((sum, resource) => sum + material(resource), 0);
+    return {
+      kind,
+      groups: [{
+        key: "materials",
+        title: t("sheet.stock.materials"),
+        summary: t("sheet.stock.perKind", { total: formatNumber(Math.floor(total), 0), n: capacity }),
+        columns: 2,
+        items: kinds.map((resource) => ({
+          key: `m-${resource}`, label: names[resource], value: formatStockAmount(material(resource)), max: `/${capacity}`,
+          ratio: Math.min(1, material(resource) / capacity), marker: resource, tone: material(resource) >= capacity ? "warn" : "ok"
+        }))
+      }]
+    };
+  }
+
+  // Tamir Merkezi kendi egrisinde; enerji binasi ve cephanelik ortak egride.
+  const capacity = kind === "repair" ? getRepairDepotCapacity(input.level) : getResourceProviderCapacity(input.level);
+  if (kind === "armory") {
+    const production = live.productionAmmo ?? "bullet";
+    const rate = stats?.pp ?? getAmmoFactoryProductionRate(input.level);
+    const stockOf = (type: AmmoType) => Math.max(0, live.ammoStock?.[type] ?? (live.ammoStock ? 0 : type === production ? live.ammo ?? 0 : 0));
+    const total = AMMO_TYPES.reduce((sum, type) => sum + stockOf(type), 0);
+    const recipe = AMMO_RECIPES[production];
+    return {
+      kind,
+      groups: [
+        {
+          key: "ammo",
+          title: t("sheet.stock.ammo"),
+          summary: `${formatNumber(Math.floor(total), 0)}/${capacity}`,
+          columns: 3,
+          items: AMMO_TYPES.map((type) => ({
+            key: `a-${type}`, label: ammoTypeLabels[type], value: formatStockAmount(stockOf(type)), max: "",
+            ratio: Math.min(1, stockOf(type) / capacity), marker: type, tone: "ok",
+            active: type === production,
+            sub: type === production ? t("sheet.stock.producing", { v: per(rate) }) : undefined
+          }))
+        },
+        {
+          key: "input",
+          title: t("sheet.stock.input"),
+          summary: t("sheet.stock.recipe", { raw: names[recipe], ammo: lower(ammoTypeLabels[production]) }),
+          columns: 2,
+          items: [
+            ...(["gunpowder", "mystic", "plasma"] as ResourceKind[]).map((resource): TowerSheetStockItem => {
+              const ratio = Math.min(1, material(resource) / capacity);
+              const needed = resource === recipe;
+              return {
+                key: `m-${resource}`, label: names[resource], value: formatStockAmount(material(resource)), max: `/${capacity}`,
+                ratio, marker: resource, tone: needed ? inputTone(ratio) : "ok", active: needed
+              };
+            }),
+            energyItem(capacity, inputTone)
+          ]
+        }
+      ]
+    };
+  }
+
+  if (kind === "repair") {
+    const parts = Math.max(0, live.repairParts ?? 0);
+    const rate = stats?.pp ?? getRepairPartRate(input.level);
+    return {
+      kind,
+      groups: [
+        {
+          key: "parts",
+          title: t("sheet.stock.parts"),
+          summary: t("sheet.stock.partsRate", { v: per(rate) }),
+          columns: 1,
+          items: [{ key: "parts", label: t("sheet.stock.partsLabel"), value: formatStockAmount(parts), max: `/${capacity}`, ratio: Math.min(1, parts / capacity), marker: "parts", tone: "ok" }]
+        },
+        {
+          key: "input",
+          title: t("sheet.stock.input"),
+          summary: t("sheet.stock.repairRecipe", { iron: REPAIR_PART_IRON_COST, energy: REPAIR_PART_ENERGY_COST }),
+          columns: 2,
+          items: [
+            { key: "m-iron", label: names.iron, value: formatStockAmount(material("iron")), max: `/${capacity}`, ratio: Math.min(1, material("iron") / capacity), marker: "iron", tone: inputTone(material("iron") / capacity), active: true },
+            { ...energyItem(capacity, inputTone, true), active: true }
+          ]
+        }
+      ]
+    };
+  }
+
+  // Enerji binasi: toplayicilarin getirdigi kristal enerji olarak burada.
+  return {
+    kind,
+    groups: [{
+      key: "energy",
+      title: t("sheet.stock.energy"),
+      summary: t("sheet.stock.energyFlow"),
+      columns: 1,
+      items: [energyItem(capacity, (ratio) => (ratio < 0.15 ? "hot" : ratio < 0.35 ? "warn" : "ok"))]
+    }]
+  };
+}
+
+/**
+ * Yuk Dengeleme bolumu (`server-relay`).
+ *
+ * Sunucu'nun panelinde aktarim gucu (simdiki ve sonraki seviye), aktarim
+ * yaparken cektigi enerji ve bag sayisi; ust sayilarda aktarim gucu ve bag.
+ * Bagli kulenin panelinde ortaginin alanina hangi gucle ates ettigi (en
+ * yuksek seviyeli Sunucu'dan) ya da kulenin aktarmadigi; cumlesi sahnenin
+ * notu. Sunucu'da nasil calistigi altta, varsayilan kapali.
+ */
+function buildRelaySection(relay: TowerSheetRelay, extraNotes: string[]) {
+  const rows: TowerSheetRow[] = [];
+  const notes: string[] = [...extraNotes];
+  let figures: TowerSheetRow[] | undefined;
+  let summary: string;
+  if (relay.role === "server") {
+    const power = formatPercent(relay.power);
+    // Gercek saniye (panelin butun sayilari gibi): kural oyun saniyesinde 12, gercekte 9,6.
+    const energy = t("sheet.relay.energyValue", { v: formatNumber(realRate(relay.energyPerSecond), 1) });
+    rows.push(
+      {
+        key: "relay:power",
+        label: t("sheet.relay.power"),
+        value: power,
+        sub: relay.nextPower !== undefined ? t("sheet.relay.next", { v: formatPercent(relay.nextPower) }) : t("sheet.relay.max"),
+        detail: []
+      },
+      { key: "relay:energy", label: t("sheet.relay.energy"), value: energy, sub: t("sheet.relay.energySub"), detail: [] },
+      { key: "relay:links", label: t("sheet.relay.links"), value: `${relay.links}/${relay.linkLimit}`, detail: [] }
+    );
+    figures = [
+      { key: "relay", label: t("sheet.relay.power"), value: power, detail: [] },
+      { key: "links", label: t("sheet.relay.links"), value: `${relay.links}/${relay.linkLimit}`, detail: [] }
+    ];
+    summary = t("sheet.relay.summary", { v: power, e: energy });
+    notes.push(t("sheet.relay.howFire"), t("sheet.relay.howDamage"), t("sheet.relay.howEnergy"), t("sheet.relay.howWho"));
+  } else if (relay.relays) {
+    const power = formatPercent(relay.power);
+    rows.push({ key: "relay:power", label: t("sheet.relay.power"), value: power, sub: t("sheet.relay.serverLevel", { level: relay.serverLevel }), detail: [] });
+    summary = t("sheet.relay.linkedSummary", { v: power });
+  } else {
+    rows.push({ key: "relay:power", label: t("sheet.relay.power"), value: t("sheet.relay.none"), sub: t("sheet.relay.noneSub"), detail: [] });
+    summary = t("sheet.relay.hostSummary");
+  }
+  const section: TowerSheetSection = {
+    id: "relay",
+    title: relay.role === "server" ? t("sheet.section.relay") : t("sheet.section.serverLink"),
+    summary,
+    rows,
+    bars: [],
+    notes
+  };
+  return { section, figures };
 }
 
 /** Ust satirdaki sayilarin aciklamalari: "DPS: tek hedef · Atış hızı: ısı sınırı …". */
@@ -674,15 +1093,23 @@ export function getTowerSheetStructureKey(model: TowerSheetModel) {
     model.readOnly ? "ro" : "rw",
     model.portrait ?? model.monogram,
     model.owner ?? "",
+    // Stok: tur ve kalemler; sayi, secili uretim ve aciklama yerinde yaziliyor.
+    model.stock ? `${model.stock.kind}{${model.stock.groups.map((group) => `${group.key}:${group.items.map((item) => item.key).join(",")}`).join(";")}}` : "",
     model.figures.map(rowKey).join(";"),
-    model.sections.map((section) => `${section.id}[${section.rows.map(rowKey).join(";")}|${section.bars.map((bar) => `${bar.key}${bar.marker === undefined ? "" : "^"}`).join(",")}|${section.notes.length}]`).join("")
+    model.sections.map((section) => `${section.id}[${section.rows.map(rowKey).join(";")}|${section.bars.map((bar) => `${bar.key}${bar.marker === undefined ? "" : "^"}`).join(",")}|${section.notes.length}]`).join(""),
+    // Kaynak kartlari: kart, olcu ve isaret varligi; degerler yerinde.
+    model.specs.map((card) => `${card.key}${card.marker === undefined ? "" : "^"}${card.ammoMarker ?? ""}:${card.items.map((item) => item.key).join(",")}`).join(";")
   ].join("|");
 }
 
 // ------------------------------------------------------------------ Bolum durumu
 
 const SECTION_STORAGE_KEY = "uzay_tower_sheet_sections_v1";
-const DEFAULT_OPEN: Readonly<Record<string, boolean>> = { attack: true, aim: true, effects: true, resources: false, progress: false, cards: false, controls: true };
+// Kaynak (isi, mühimmat, enerji) varsayilan acik: harita paneli kule
+// paneliyle ortusecekken gizleniyor ve ayni sayilar burada okunuyor. Nisan
+// ayrinti: varsayilan kapali, ozeti basliginda.
+// Kartlar ve esyalar artik kendi sekmesinde (Etkiler): varsayilan acik.
+const DEFAULT_OPEN: Readonly<Record<string, boolean>> = { attack: true, aim: false, effects: true, resources: true, progress: false, cards: true, controls: true };
 let sectionState: Record<string, boolean> | undefined;
 
 /** Bolumlerin acik/kapali durumu; depo yoksa (gizli pencere) varsayilan. */
@@ -867,19 +1294,33 @@ export function renderTowerSheet(sheet: HTMLElement, model: TowerSheetModel, han
   close.setAttribute("aria-label", t("sheet.aria.close"));
   onActivate(close, handlers.close);
   head.append(grip, portrait, titles, expand, close);
+  sheet.append(head);
 
-  // Govde
+  // Govde: sekmeler. Genel (ana sayilar ve canli kaynaklar) kaydirmadan
+  // okunuyor; ayrinti Gelismis'te kartlar halinde, etkiler ve ayarlar kendi
+  // sekmelerinde. Eskiden yedi katlanir bolum alt alta, panelin alti kati
+  // kaydirma istiyordu.
   const body = el("div", "tower-sheet__body");
-  body.append(...(slots.lead ?? []));
+  const panes: Record<TowerSheetTab, HTMLElement> = {
+    basic: el("div", "ts-pane ts-pane--basic"),
+    advanced: el("div", "ts-pane ts-pane--advanced"),
+    effects: el("div", "ts-pane ts-pane--effects"),
+    settings: el("div", "ts-pane ts-pane--settings")
+  };
+  const basic = panes.basic;
+  basic.append(...(slots.lead ?? []));
+  // Binanin stoku: basligin (ve cephanelikte uretim secicisinin) hemen altinda.
+  if (model.stock) basic.append(buildStockBlock(model, model.stock, keep));
   // Canli bolge degil: sayilar saniyede birkac kez degisiyor ve ekran
-  // okuyucu her birini okurdu. Oyuncu baktiginda okunuyor.
+  // okuyucu her birini okurdu. Oyuncu baktiginda okunuyor. Durum ve okuma
+  // tek satirda: okuma durumu zaten tekrar ediyorsa durum gizli.
   const status = keep("status", el("p", "tower-sheet__status", model.status));
   status.setAttribute("aria-live", "off");
-  status.hidden = !model.status;
+  status.hidden = !model.status || isStatusInInsight(model);
   const insight = keep("insight", el("p", "tower-sheet__insight", model.insight));
   insight.setAttribute("aria-live", "off");
   insight.hidden = !model.insight;
-  body.append(status, insight);
+  basic.append(status, insight);
 
   if (model.figures.length > 0) {
     const figures = el("div", "ts-figures");
@@ -890,20 +1331,234 @@ export function renderTowerSheet(sheet: HTMLElement, model: TowerSheetModel, han
       figures.append(cell.row);
       if (cell.detail) details.push(cell.detail);
     }
-    // Hucreler dar: aciklamalari tek satirda, izgaranin altinda.
-    const note = keep("fignote", el("p", "ts-figures__note", getFigureNote(model)));
-    note.hidden = !note.textContent;
-    body.append(figures, note, ...details);
+    basic.append(figures, ...details);
+  }
+  // Canli kaynaklar tek sirada: govde, isi, mühimmat, enerji. Ayrintisi Gelismis'te.
+  const resources = model.sections.find((section) => section.id === "resources");
+  if (resources && resources.bars.length > 0) {
+    const vitals = el("div", "ts-vitals");
+    vitals.dataset.count = String(resources.bars.length);
+    for (const bar of resources.bars) vitals.append(buildBar(bar, keep, true));
+    basic.append(vitals);
   }
 
+  // Gelismis: ana sayilarin aciklamasi, kaynak kartlari, saldiri, nisan, gelisim.
+  const advanced = panes.advanced;
+  const figureNote = keep("fignote", el("p", "ts-pane__lead", getFigureNote(model)));
+  figureNote.hidden = !figureNote.textContent;
+  advanced.append(figureNote);
+  if (model.specs.length > 0) {
+    const specs = el("div", "ts-specs");
+    for (const card of model.specs) specs.append(buildSpecCard(card, keep));
+    advanced.append(specs);
+  }
+  // Kaynak bolumunun satirlari: mühimmat turu mühimmat kartinda, performans
+  // Ayarlar'daki kolda; kartsiz binada (duvar) turu yine yaziliyor.
+  if (resources && model.specs.length === 0) {
+    const rows = resources.rows.filter((row) => row.key !== "perf");
+    if (rows.length > 0) advanced.append(buildCard(model, { ...resources, rows, bars: [], notes: [] }, keep, "grid"));
+  }
   for (const section of model.sections) {
-    body.append(buildSection(model, section, keep));
+    if (section.id === "resources") continue;
+    if (section.id === "relay") {
+      // Sunucu'nun aktarimi isi: Genel'de. Bagli kulede etkilerin yaninda.
+      const own = section.title === t("sheet.section.relay");
+      (own ? basic : panes.effects).append(buildCard(model, section, keep, "list"));
+      continue;
+    }
+    if (section.id === "effects") {
+      panes.effects.append(buildCard(model, section, keep, "list"));
+      continue;
+    }
+    // Nisan Saldiri kartinin icinde (tek baslik): asagida birlikte.
+    if (section.id === "aim" && model.sections.some((other) => other.id === "attack")) continue;
+    let rows = section.rows;
+    let title = section.title;
+    if (section.id === "attack") {
+      // Hasar tipi basligin alt satirinda zaten yaziyor.
+      rows = rows.filter((row) => row.key !== "type");
+      const aim = model.sections.find((other) => other.id === "aim");
+      if (aim) {
+        rows = [...rows, ...aim.rows];
+        title = t("sheet.section.attackAim");
+      }
+    }
+    // Gelisim: gelistirme bedeli ve iade alttaki seritte zaten yaziyor.
+    if (section.id === "progress") rows = rows.filter((row) => row.key !== "next" && row.key !== "refund");
+    if (rows.length === 0 && section.bars.length === 0 && section.notes.length === 0) continue;
+    advanced.append(buildCard(model, { ...section, title, rows }, keep, "grid"));
   }
-  body.append(...(slots.tail ?? []));
+  // Sahnenin eklentileri (kartlar ve esyalar, ayarlar) kendi sekmelerine.
+  for (const element of slots.tail ?? []) {
+    const tab = element.dataset.sheetTab as TowerSheetTab | undefined;
+    (tab && panes[tab] ? panes[tab] : basic).append(element);
+  }
 
-  sheet.append(head, body);
+  const available = TOWER_SHEET_TABS.filter((tab) => panes[tab].childElementCount > 0 && hasVisibleContent(panes[tab]));
+  let active = readTowerSheetTab();
+  if (!available.includes(active)) active = available[0] ?? "basic";
+  if (available.length > 1) {
+    const bar = el("div", "ts-tabs");
+    bar.setAttribute("role", "tablist");
+    const buttons = new Map<TowerSheetTab, HTMLButtonElement>();
+    const select = (tab: TowerSheetTab) => {
+      for (const [id, button] of buttons) {
+        const on = id === tab;
+        button.setAttribute("aria-selected", String(on));
+        button.tabIndex = on ? 0 : -1;
+        panes[id].hidden = !on;
+      }
+      writeTowerSheetTab(tab);
+      sheet.dataset.tab = tab;
+      body.scrollTop = 0;
+      handlers.resize?.(sheet.classList.contains("tower-sheet--expanded"));
+    };
+    for (const tab of available) {
+      const button = el("button", "ts-tab", t(`sheet.tab.${tab}`));
+      button.type = "button";
+      button.setAttribute("role", "tab");
+      button.id = domId(model, `tab-${tab}`);
+      button.setAttribute("aria-controls", domId(model, `pane-${tab}`));
+      onActivate(button, () => select(tab));
+      buttons.set(tab, button);
+      bar.append(button);
+    }
+    sheet.dataset.tabs = "1";
+    sheet.dataset.tab = active;
+    for (const tab of TOWER_SHEET_TABS) {
+      panes[tab].id = domId(model, `pane-${tab}`);
+      panes[tab].setAttribute("role", "tabpanel");
+      panes[tab].hidden = tab !== active;
+    }
+    for (const [id, button] of buttons) {
+      button.setAttribute("aria-selected", String(id === active));
+      button.tabIndex = id === active ? 0 : -1;
+    }
+    head.after(bar);
+    body.append(...TOWER_SHEET_TABS.filter((tab) => available.includes(tab)).map((tab) => panes[tab]));
+  } else {
+    body.append(...TOWER_SHEET_TABS.filter((tab) => available.includes(tab)).map((tab) => panes[tab]));
+  }
+
+  sheet.append(body);
   if (slots.footer) sheet.append(slots.footer);
   return body;
+}
+
+/** Panelin sekmeleri; sira gosterim sirasi. */
+export const TOWER_SHEET_TABS = ["basic", "advanced", "effects", "settings"] as const;
+export type TowerSheetTab = (typeof TOWER_SHEET_TABS)[number];
+
+const TAB_STORAGE_KEY = "uzay_tower_sheet_tab_v1";
+let tabState: TowerSheetTab | undefined;
+
+/** Son secilen sekme (kuleden kuleye kaliyor); depo yoksa Genel. */
+export function readTowerSheetTab(): TowerSheetTab {
+  if (tabState) return tabState;
+  tabState = "basic";
+  try {
+    const raw = window.localStorage.getItem(TAB_STORAGE_KEY);
+    if (raw && (TOWER_SHEET_TABS as readonly string[]).includes(raw)) tabState = raw as TowerSheetTab;
+  } catch {
+    // Depo kapali: Genel.
+  }
+  return tabState;
+}
+
+function writeTowerSheetTab(tab: TowerSheetTab) {
+  tabState = tab;
+  try {
+    window.localStorage.setItem(TAB_STORAGE_KEY, tab);
+  } catch {
+    // Kaydedilemedi; bu oturumda yine de hatirlaniyor.
+  }
+}
+
+/** Sekmede gizli olmayan bir sey var mi (yalnizca gizli durum satiri bos sayiliyor). */
+function hasVisibleContent(pane: HTMLElement) {
+  for (const child of Array.from(pane.children)) {
+    if (!(child as HTMLElement).hidden) return true;
+  }
+  return false;
+}
+
+/** Durum satiri okumanin icinde zaten geciyor mu ("Pasif" ve "Pasif | Yalnızlık açık"). */
+function isStatusInInsight(model: TowerSheetModel) {
+  const status = model.status.trim();
+  return Boolean(status && model.insight && model.insight.includes(status));
+}
+
+/**
+ * Bolumun kart hali (sekmelerin icinde katlanmiyor): baslik ve ozet, sonra
+ * satirlar -- "grid" iki sutunlu olcu kutulari (saldiri, nisan, gelisim),
+ * "list" tam genislikte satirlar (etkiler, bilgi) -- cubuklar ve notlar.
+ */
+function buildCard(model: TowerSheetModel, section: TowerSheetSection, keep: (key: string, element: HTMLElement) => HTMLElement, layout: "grid" | "list") {
+  const card = el("section", `ts-card ts-card--${section.id}`);
+  const head = el("header", "ts-card__head");
+  head.append(el("h3", "ts-card__title", section.title), keep(`sum:${section.id}`, el("span", "ts-card__summary", section.summary)));
+  card.append(head);
+  if (section.rows.length > 0) {
+    const rows = el("div", layout === "grid" ? "ts-metrics" : "ts-list");
+    const details: HTMLElement[] = [];
+    for (const row of section.rows) {
+      const built = buildRow(model, row, layout === "grid" ? "ts-metric" : "ts-row", keep);
+      // Uzun deger ("Fiziksel mermi", alt metinli satir) iki kutu genisliginde.
+      if (layout === "grid" && (row.value.length > 11 || row.sub)) built.row.classList.add("is-wide");
+      rows.append(built.row);
+      if (built.detail) details.push(built.detail);
+    }
+    card.append(rows, ...details);
+  }
+  for (const bar of section.bars) card.append(buildBar(bar, keep));
+  const notes = section.notes.map((note, index) => keep(`n:${section.id}:${index}`, el("p", "ts-note", note)));
+  if (section.id === "relay" && notes.length > 1) {
+    // Aktarimin nasil calistigi uzun: varsayilan kapali tek satir.
+    const more = el("details", "ts-card__more");
+    more.append(el("summary", "ts-card__more-toggle", t("sheet.relay.how")), ...notes);
+    card.append(more);
+  } else {
+    card.append(...notes);
+  }
+  return card;
+}
+
+/** Kaynak karti: baslik ve buyuk deger, cubuk (isi freni cizgisi), olculer. */
+function buildSpecCard(card: TowerSheetSpecCard, keep: (key: string, element: HTMLElement) => HTMLElement) {
+  const wrapper = el("section", `ts-spec ts-spec--${card.key}`);
+  const head = el("header", "ts-spec__head");
+  const title = el("h3", "ts-spec__title", card.title);
+  head.append(title, keep(`spv:${card.key}`, el("span", "ts-spec__value", card.value)));
+  const track = keep(`spt:${card.key}`, el("div", "ts-spec__track"));
+  track.setAttribute("role", "meter");
+  track.setAttribute("aria-label", card.title);
+  track.setAttribute("aria-valuemin", "0");
+  track.setAttribute("aria-valuemax", "100");
+  track.setAttribute("aria-valuenow", String(Math.round(card.ratio * 100)));
+  const fill = keep(`spf:${card.key}`, el("span", "ts-spec__fill"));
+  fill.style.setProperty("--fill", card.ratio.toFixed(3));
+  setTone(fill, card.tone);
+  track.append(fill);
+  if (card.marker !== undefined) {
+    const marker = el("span", "ts-spec__marker");
+    marker.style.left = `${(card.marker * 100).toFixed(1)}%`;
+    marker.title = card.markerLabel ?? "";
+    track.append(marker);
+  }
+  wrapper.append(head, track);
+  const caption = keep(`spc:${card.key}`, el("p", "ts-spec__caption", card.caption ?? ""));
+  if (card.ammoMarker) caption.prepend(makeAmmoMarker(card.ammoMarker));
+  caption.hidden = !card.caption;
+  const items = el("dl", "ts-spec__items");
+  for (const item of card.items) {
+    const cell = el("div", "ts-spec__item");
+    const value = keep(`spi:${card.key}:${item.key}`, el("dd", "ts-spec__item-value", item.value));
+    setTone(value, item.tone);
+    cell.append(el("dt", "ts-spec__item-label", item.label), value);
+    items.append(cell);
+  }
+  wrapper.append(items, caption);
+  return wrapper;
 }
 
 /**
@@ -933,6 +1588,7 @@ function buildRow(model: TowerSheetModel, row: TowerSheetRow, className: string,
   if (element instanceof HTMLButtonElement) element.type = "button";
   element.dataset.key = row.key;
   const label = el("span", `${className}__label`, row.label);
+  if (row.ammoMarker) label.prepend(makeAmmoMarker(row.ammoMarker));
   const value = keep(`v:${row.key}`, el("span", `${className}__value`, row.value));
   const bonus = keep(`b:${row.key}`, el("span", `${className}__bonus`, row.bonus ?? ""));
   bonus.hidden = !row.bonus;
@@ -1004,18 +1660,20 @@ export function createTowerSheetPanel(towerId: string, id: string, title: string
 function buildSection(model: TowerSheetModel, section: TowerSheetSection, keep: (key: string, element: HTMLElement) => HTMLElement) {
   const { wrapper, content, summary } = createTowerSheetPanel(model.towerId, section.id, section.title, section.summary);
   keep(`sum:${section.id}`, summary);
+  // Kaynak bolumunde cubuklar (govde, isi, mühimmat, enerji) once: satirlar ayrinti.
+  if (section.id === "resources") for (const bar of section.bars) content.append(buildBar(bar, keep));
   for (const row of section.rows) {
     const built = buildRow(model, row, "ts-row", keep);
     content.append(built.row);
     if (built.detail) content.append(built.detail);
   }
-  for (const bar of section.bars) content.append(buildBar(bar, keep));
+  if (section.id !== "resources") for (const bar of section.bars) content.append(buildBar(bar, keep));
   section.notes.forEach((note, index) => content.append(keep(`n:${section.id}:${index}`, el("p", "ts-note", note))));
   return wrapper;
 }
 
-function buildBar(bar: TowerSheetBar, keep: (key: string, element: HTMLElement) => HTMLElement) {
-  const wrapper = el("div", "ts-bar");
+function buildBar(bar: TowerSheetBar, keep: (key: string, element: HTMLElement) => HTMLElement, compact = false) {
+  const wrapper = el("div", compact ? "ts-bar ts-bar--compact" : "ts-bar");
   wrapper.dataset.key = bar.key;
   const top = el("div", "ts-bar__top");
   top.append(el("span", "ts-bar__label", bar.label), keep(`bv:${bar.key}`, el("span", "ts-bar__value", bar.value)));
@@ -1032,13 +1690,88 @@ function buildBar(bar: TowerSheetBar, keep: (key: string, element: HTMLElement) 
   if (bar.marker !== undefined) {
     const marker = el("span", "ts-bar__marker");
     marker.style.left = `${(bar.marker * 100).toFixed(1)}%`;
-    marker.title = t("sheet.heatBrakeMarker");
+    marker.title = bar.markerLabel ?? t("sheet.heatBrakeMarker");
     track.append(marker);
   }
   const sub = keep(`bs:${bar.key}`, el("small", "ts-bar__sub", bar.sub ?? ""));
-  sub.hidden = !bar.sub;
+  // Kucuk hal (Genel'deki canli sira): alt metin Gelismis'in kartinda.
+  sub.hidden = compact || !bar.sub;
   wrapper.append(top, track, sub);
   return wrapper;
+}
+
+/** Hammadde, mühimmat, enerji ve parca isareti; anlam metinde. */
+function makeStockMarker(marker: TowerSheetStockMarker) {
+  if (marker === "bullet" || marker === "auraCrystal" || marker === "powerCrystal" || marker === "energy" || marker === "none") return makeAmmoMarker(marker);
+  const element = el("i", `res-mark res-mark--${marker}`);
+  element.setAttribute("aria-hidden", "true");
+  return element;
+}
+
+function buildStockBlock(model: TowerSheetModel, stock: TowerSheetStock, keep: (key: string, element: HTMLElement) => HTMLElement) {
+  const block = el("section", `ts-stock ts-stock--${stock.kind}`);
+  block.setAttribute("aria-label", t("sheet.stock.aria"));
+  for (const group of stock.groups) {
+    const wrapper = el("div", "ts-stock__group");
+    const head = el("div", "ts-stock__head");
+    const title = el("h3", "ts-stock__title", group.title);
+    title.id = domId(model, `stock-${group.key}`);
+    head.append(title, keep(`sg:${group.key}`, el("span", "ts-stock__summary", group.summary)));
+    const grid = el("div", "ts-stock__grid");
+    grid.dataset.cols = String(group.columns);
+    grid.setAttribute("role", "list");
+    grid.setAttribute("aria-labelledby", title.id);
+    for (const item of group.items) {
+      const tile = keep(`st:${item.key}`, el("div", "ts-tile"));
+      tile.setAttribute("role", "listitem");
+      tile.dataset.key = item.key;
+      tile.dataset.active = item.active ? "true" : "false";
+      const label = el("span", "ts-tile__label");
+      label.append(makeStockMarker(item.marker), el("span", "ts-tile__name", item.label));
+      const value = el("span", "ts-tile__value");
+      value.append(keep(`sv:${item.key}`, el("b", "ts-tile__number", item.value)), keep(`sm:${item.key}`, el("small", "ts-tile__max", item.max)));
+      const track = keep(`str:${item.key}`, el("span", "ts-tile__track"));
+      track.setAttribute("role", "meter");
+      track.setAttribute("aria-label", item.label);
+      track.setAttribute("aria-valuemin", "0");
+      track.setAttribute("aria-valuemax", "100");
+      track.setAttribute("aria-valuenow", String(Math.round(item.ratio * 100)));
+      const fill = keep(`sf:${item.key}`, el("span", "ts-tile__fill"));
+      fill.style.setProperty("--fill", item.ratio.toFixed(3));
+      setTone(fill, item.tone);
+      track.append(fill);
+      const sub = keep(`ss:${item.key}`, el("small", "ts-tile__sub", item.sub ?? ""));
+      sub.hidden = !item.sub;
+      tile.append(label, value, track, sub);
+      grid.append(tile);
+    }
+    wrapper.append(head, grid);
+    block.append(wrapper);
+  }
+  return block;
+}
+
+function patchStock(registry: Map<string, HTMLElement>, stock: TowerSheetStock | undefined) {
+  for (const group of stock?.groups ?? []) {
+    setText(registry.get(`sg:${group.key}`), group.summary);
+    for (const item of group.items) {
+      const tile = registry.get(`st:${item.key}`);
+      const active = item.active ? "true" : "false";
+      if (tile && tile.dataset.active !== active) tile.dataset.active = active;
+      setText(registry.get(`sv:${item.key}`), item.value);
+      setText(registry.get(`sm:${item.key}`), item.max);
+      const fill = registry.get(`sf:${item.key}`);
+      const ratio = item.ratio.toFixed(3);
+      if (fill && fill.style.getPropertyValue("--fill") !== ratio) fill.style.setProperty("--fill", ratio);
+      setTone(fill, item.tone);
+      const track = registry.get(`str:${item.key}`);
+      const now = String(Math.round(item.ratio * 100));
+      if (track && track.getAttribute("aria-valuenow") !== now) track.setAttribute("aria-valuenow", now);
+      const sub = registry.get(`ss:${item.key}`);
+      setText(sub, item.sub ?? "");
+      setHidden(sub, !item.sub);
+    }
+  }
 }
 
 /** Yalnizca degisen metni, dokumu ve cubugu yazar; yapi ayni varsayiliyor. */
@@ -1048,10 +1781,11 @@ export function patchTowerSheet(sheet: HTMLElement, model: TowerSheetModel) {
   setText(registry.get("subtitle"), model.subtitle);
   const status = registry.get("status");
   setText(status, model.status);
-  setHidden(status, !model.status);
+  setHidden(status, !model.status || isStatusInInsight(model));
   const insight = registry.get("insight");
   setText(insight, model.insight);
   setHidden(insight, !model.insight);
+  patchStock(registry, model.stock);
   const patchRow = (row: TowerSheetRow) => {
     setText(registry.get(`v:${row.key}`), row.value);
     const bonus = registry.get(`b:${row.key}`);
@@ -1083,8 +1817,26 @@ export function patchTowerSheet(sheet: HTMLElement, model: TowerSheetModel) {
       if (track && track.getAttribute("aria-valuenow") !== now) track.setAttribute("aria-valuenow", now);
       const sub = registry.get(`bs:${bar.key}`);
       setText(sub, bar.sub ?? "");
-      setHidden(sub, !bar.sub);
+      setHidden(sub, !bar.sub || Boolean(sub?.closest(".ts-bar--compact")));
     }
     section.notes.forEach((note, index) => setText(registry.get(`n:${section.id}:${index}`), note));
+  }
+  for (const card of model.specs) {
+    setText(registry.get(`spv:${card.key}`), card.value);
+    const fill = registry.get(`spf:${card.key}`);
+    const ratio = card.ratio.toFixed(3);
+    if (fill && fill.style.getPropertyValue("--fill") !== ratio) fill.style.setProperty("--fill", ratio);
+    setTone(fill, card.tone);
+    const track = registry.get(`spt:${card.key}`);
+    const now = String(Math.round(card.ratio * 100));
+    if (track && track.getAttribute("aria-valuenow") !== now) track.setAttribute("aria-valuenow", now);
+    const caption = registry.get(`spc:${card.key}`);
+    if (caption && caption.lastChild && caption.lastChild.nodeType === 3 && caption.lastChild.textContent !== (card.caption ?? "")) caption.lastChild.textContent = card.caption ?? "";
+    setHidden(caption, !card.caption);
+    for (const item of card.items) {
+      const value = registry.get(`spi:${card.key}:${item.key}`);
+      setText(value, item.value);
+      setTone(value, item.tone);
+    }
   }
 }

@@ -19,7 +19,7 @@ Her maddenin sonuna ✅ / ❌ ve kısa bir not yaz. ❌ için cihaz modelini, ta
 
 ## 2. Ses
 
-- [ ] Menüde ilk dokunuştan sonra lobi müziği çalıyor (bekleme odasında da sürüyor); alt çubuktaki ♪ düğmesi onu kapatıp açıyor ve seçim yenilemede korunuyor. Maç başlayınca müzik kısa bir geçişle susuyor; maçta yalnızca efekt sesleri var. iOS'ta sessiz mod anahtarı kapalıyken dene.
+- [ ] Menüde ilk dokunuştan sonra lobi müziği çalıyor (bekleme odasında da sürüyor); alt çubuktaki ♪ düğmesi onu kapatıp açıyor ve seçim yenilemede korunuyor. Maç başlayınca müzik kısa bir geçişle susuyor. Dalga 4, 6, 9, 10, 14, 16 ve 18'in savaşında dalga müziği yavaşça açılıp boşluksuz döngüde çalıyor, dalga temizlenince sönüyor; müzik kaydırıcısı onu da kısıyor. iOS'ta sessiz mod anahtarı kapalıyken dene.
 - [ ] Uygulama arka plana alınıp geri dönülünce ses geri geliyor.
 - [ ] Maç içi menü (☰) panelinde ses ayarları çalışıyor; titreşim yalnızca Android'de görünüyor. Panelin en üstündeki "Menüye dön" onay sorup ana menüye dönüyor.
 
@@ -32,7 +32,7 @@ Her maddenin sonuna ✅ / ❌ ve kısa bir not yaz. ❌ için cihaz modelini, ta
 
 ## 4. Bir maç (Türkçe, sonra İngilizce)
 
-- [ ] **Savaşa Gir:** maç açılıyor, brifing 1/6 görünüyor.
+- [ ] **Savaşa Gir:** maç açılıyor; normal maçta eğitim kutusu yok.
 - [ ] **Kule kurma:**
   - Kuleler'i aç ve bir kuleyi parmakla haritaya sürükle.
   - Kule doğru kareye konuyor; kötü bir kareye bırakınca uyarı çıkıyor.
@@ -46,13 +46,14 @@ Her maddenin sonuna ✅ / ❌ ve kısa bir not yaz. ❌ için cihaz modelini, ta
 - [ ] **Mağaza:**
   - Kaydırma çalışıyor ve "Mağazayı Kapat" görünüyor.
   - Eşya alınıyor; Envanter'den bir kuleye takılıyor.
+  - Envanter'de eşyaya dokununca bütün çekmeceler ve kule paneli kapanıyor; takılabileceği kuleler halkalı, takılamayanlar soluk; altta tek satır şerit (eşyanın adı, kaç kule, "Takmayı iptal et"). Halkalı kuleye dokunmak önizlemeyi açıyor, kule panelini açmıyor. Başka bir çekmece açmak seçimi bırakıyor.
 - [ ] **İşçi:**
   - İşçi › İşe Al ile işçi alınıyor; Envanter'de işçi alımı yok.
   - Uzmanlık penceresi çıkıyor ve seçilebiliyor.
   - İşçi › Yönetim: işçiye dokununca çekmece tek satıra iniyor, harita görünüyor; kaynağa ya da binaya dokununca atanıyor, İptal geri dönüyor.
   - Dalga sürerken satırlara dokunuş kaçmıyor; yük ve kalan sayıları akıyor.
   - İşçi › Ağaç parmakla kaydırılabiliyor.
-- [ ] **Brifing:** altı adımın hepsi sırayla geliyor; ATLA çalışıyor.
+- [ ] **Eğitim (ana menü › Eğitim):** ZentaX ile ayrı bölüm açılıyor; 24 adım sırayla geliyor, her adım yapılınca geçiyor (mühimmat zinciri: toplayıcı → hammadde taşıyıcısı → cephane taşıyıcısı → teslimat); GEÇ ve ANLADIM çalışıyor; nexus ölmüyor; son adımdan sonra kısa zafer ve yalnızca "Ana Menü" düğmeli rapor. İlk kez açan cihazda ana menüde "Öğreticiyi oyna / Şimdi değil" kartı bir kez çıkıyor.
 - [ ] **Maç sonu:** birkaç dalga sonra kaybet ya da kazan; maç raporu tam görünüyor. Ana menü, Tekrar ve Sonraki aşama düğmeleri çalışıyor.
 - [ ] **İngilizce maç:** aynı akışı EN ile tekrarla; kesilen ya da taşan yazı var mı?
 
@@ -70,7 +71,7 @@ Gizli bağlantıyla aç.
 - [ ] "Run game" düğmesi oyunu başlatıyor.
 - [ ] Oyun iframe'e sığıyor; kenarda kesik yok.
 - [ ] Mobilde itch'in tam ekranı çalışıyor.
-- [ ] İlerleme (aşama, nişan, dil, brifing) yenilemeden sonra duruyor.
+- [ ] İlerleme (aşama, nişan, dil, eğitim teklifi) yenilemeden sonra duruyor.
   - Safari'de ilerleme itch'e ayrı tutulabilir; Vercel sürümüyle paylaşılmaması normal.
 - [ ] **Gizli sekme (Safari gizli gezinme ya da Chrome gizli):** oyun açılıyor ve oynanıyor; ilerlemenin kaydedilmemesi normal.
 

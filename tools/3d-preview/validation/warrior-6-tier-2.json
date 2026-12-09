@@ -1,0 +1,17 @@
+{
+  "key": "warrior-6-tier-2",
+  "sourceId": "dc038887-a0cc-4894-944b-b1dac149d3b9",
+  "modelSha256": "e369657ab75310c65032ac2202cca5cab45dbbb17fa578f083a080f5501eeb4b",
+  "modelBytes": 5047024,
+  "triangleCount": 39999,
+  "footprintSpan": 2,
+  "radiusCells": 0.836,
+  "muzzle": {
+    "length": 1.8732231855392456,
+    "height": 1.1743978261947632,
+    "offset": 0.0,
+    "centerOffset": 0.026146739721298218
+  },
+  "front": -2.8,
+  "split": 0.17
+}

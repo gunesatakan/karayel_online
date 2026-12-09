@@ -68,6 +68,23 @@ export type ModifierStat =
    * baska bir sey karsiliginda takas eden.
    */
   | "experienceGain"
+  /**
+   * Tecrube primleri: `experienceGain` carpanindan ayri, belirli bir olaya
+   * baglanan duz tecrube (altin primlerinin aynasi). Ilk ucu oyuncunun
+   * listesinden (kartlar), son ikisi kulenin listesinden (esyalar).
+   *
+   * - `garrisonExperience`: dalga sonunda ayakta olan her hasar veren kule.
+   * - `cleanWaveExperience`: sizintisiz biten dalga.
+   * - `upgradeExperienceRefund`: kule gelistirmenin tecrube bedelinin geri donen payi.
+   * - `damageExperience`: dalga sonunda kulenin o dalga verdigi her 1000 hasar.
+   * - `eliteKillExperience`: kulenin oldurdugu brute, kusatma, sampiyon ve
+   *   ozel dusmandan gelen tecrubenin ek payi (`experienceGain` havuzuna).
+   */
+  | "garrisonExperience"
+  | "cleanWaveExperience"
+  | "upgradeExperienceRefund"
+  | "damageExperience"
+  | "eliteKillExperience"
   /** Onarim bedeli; negatif deger ucuzlatir. Yapiyi ayakta tutmanin fiyati. */
   | "repairCost"
   /** Satis iadesi; kuleyi sokup baskasini kurmanin bedelini degistirir. */
@@ -97,10 +114,10 @@ export type ModifierStat =
    * Dusman direncinin ne kadarinin yok sayilacagi (0-1).
    *
    * Her dusman irkinin bir hasar tipine karsi direnci, bir digerine karsi
-   * zaafi var ve dalga ilerledikce irk degisiyor. Oyuncunun elindeki kule
-   * dizilimi ise dalga arasinda degistirilemiyor, yani yanlis hasar tipiyle
-   * yakalanmak bir karar degil bir kazaydi. Bu stat o kazaya karsi
-   * oynanabilir bir cevap veriyor.
+   * zaafi var. Irk asama boyunca sabit (`getStageRace`), mac icinde
+   * degismiyor: yanlis hasar tipiyle kurulmus bir dizilim butun mac boyunca
+   * dirence carpiyor. Bu stat o duruma karsi oynanabilir bir cevap veriyor;
+   * direncli asamada tam degerli, otekilerde neredeyse sifir.
    */
   | "resistancePierce"
   /**
@@ -171,7 +188,186 @@ export type ModifierStat =
   | "hotKillGold"
   | "slowedKillGold"
   | "deliveryGold"
-  | "longRangeKillGold";
+  | "longRangeKillGold"
+  /**
+   * Isi, atis hizi ve nisan, ikinci tur (sabitler `heat-mechanics`te).
+   * Olcum kulelerin isiyla sinirli oldugunu ve iskanin ucus suresinden
+   * geldigini gosterdi; bu statlar o iki bulguya cevap veriyor. Hepsi kulenin
+   * kendi listesinden okunuyor; kilit yerine stat, cunku sayi tasiyorlar ve
+   * kilit maskesinde yer az.
+   *
+   * Nisan ve vurus:
+   * - `leadTargeting`: namlu hedefin ucus suresi kadar ilerisine doner (0-1).
+   * - `damageVsFast`: kosucu ve ucan hedefe hasar (vurus havuzu).
+   * - `retargetDamage`: hedef degistikten sonraki ilk mermiye hasar.
+   * - `critSplash`: kritik vurusun bu payi hedefin cevresine patlar.
+   * - `farCritChance`: menzilin dis yarisindaki hedefe kritik sansi.
+   * - `hitSplash`: her vurusun bu payi en yakin komsu dusmana sicrar.
+   * Kontrol kulesi:
+   * - `slowBleed`: kulenin yavaslattigi dusman saniyede azami caninin bu
+   *   payi kadar kanar.
+   * - `slowVulnerability`: kulenin yavaslattigi dusman herkesten bu kadar
+   *   fazla hasar alir.
+   * Soguma:
+   * - `coolingFlat`: carpanlardan sonra eklenen duz derece/sn.
+   * - `brakeCooling`: isi freni devredeyken (50 derece ustu) soguma payi.
+   * - `ventHeat`: isi freni devreye girdigi atista bir kez atilan derece (bekleme var).
+   * - `killCooling`: oldurmeden sonra kisa sure soguma payi.
+   * - `neighborCooling`: bitisik dost kulelerin sogumasina eklenen pay.
+   * - `heatBleed`: bitisik daha soguk kulelere saniyede aktarilan derece.
+   * - `fireRateHeatRelief`: kulenin atis hizi bonusunun bu orani atis isisini
+   *   indiriyor (atis isisi sifirin altina dusmez).
+   * Atis hizi:
+   * - `coldFireRate`: kule 50 derecenin altindayken atis hizi.
+   * - `trackRhythm`: ayni hedefe art arda atis basina atis hizi ve isi
+   *   indirimi (yigin tavani `TRACK_RHYTHM_MAX_STACKS`).
+   * - `brakeDamage`: isi freninin kestigi atis hizinin bu payi hasara doner.
+   * - `overclock`: fren yerine 50 derece ustunde artan atis hizi (100'de ek).
+   * - `coldSalvo`: 0 dereceye inen kulenin isisiz ve iki kat hizli atis sayisi.
+   * - `restartShots`: isi freninden cikan kulenin isisiz ve hizli atis sayisi.
+   * Isi olaylari:
+   * - `heatToDamage`: son atisin isisinin her derecesi kulenin vuruslarina hasar.
+   * - `heatShock`: 80 dereceyi gecen kule cevresine vurus hasarinin bu kati.
+   */
+  | "leadTargeting"
+  | "damageVsFast"
+  | "retargetDamage"
+  | "critSplash"
+  | "farCritChance"
+  | "hitSplash"
+  | "slowBleed"
+  | "slowVulnerability"
+  | "coolingFlat"
+  | "brakeCooling"
+  | "ventHeat"
+  | "killCooling"
+  | "neighborCooling"
+  | "heatBleed"
+  | "fireRateHeatRelief"
+  | "coldFireRate"
+  | "trackRhythm"
+  | "brakeDamage"
+  | "overclock"
+  | "coldSalvo"
+  | "restartShots"
+  | "heatToDamage"
+  | "heatShock"
+  /**
+   * Atis hizi, soguma ve isi, ucuncu tur. Hepsi kulenin listesinden okunuyor.
+   *
+   * - `woundedFireRate`: kulenin hedefi azami caninin yarisinin altindayken
+   *   atis hizi (kart: Av Ritmi).
+   * - `idleCooling`: kule 1 oyun saniyesidir vurmuyorken soguma payi (kart:
+   *   Rolanti Sogutmasi).
+   * - `critVent`: kritik vurus, onu atan atisin isisinin bu payini geri
+   *   atiyor (kart: Kritik Tahliye).
+   * - `crowdFireRate`: menzildeki her dusman icin atis hizi, tavan
+   *   `CROWD_FIRE_RATE_MAX_ENEMIES` dusman (esya: Kalabalik Besleyici).
+   * - `lockCooling`: kule isi kilidindeyken soguma payi (esya: Acil Sogutma
+   *   Pompasi).
+   * - `chilledHeatRelief`: yavaslamis ya da donmus hedefe atisin isisi bu
+   *   pay kadar az (esya: Kriyo Kovan).
+   */
+  | "woundedFireRate"
+  | "idleCooling"
+  | "critVent"
+  | "crowdFireRate"
+  | "lockCooling"
+  | "chilledHeatRelief"
+  /**
+   * Efsanevi vurus etkilerinin temas saniyesi basina ihtimali (`legendary`
+   * modulu). Kart ve esya ayni stata yaziyor; kulede toplaniyor, tavan
+   * `LEGENDARY_CHANCE_CAP`.
+   */
+  | "chainChance"
+  | "blastChance"
+  | "freezeChance"
+  | "executeChance"
+  | "shatterChance"
+  | "chronoChance"
+  | "linkChance"
+  | "gravityChance"
+  /**
+   * Menzil turu (`range-mechanics` modulu). Hepsi kulenin listesinden
+   * okunuyor; kosullu olanlar ayni toplamsal menzil havuzuna giriyor ve
+   * toplamlari `RANGE_CONDITIONAL_CAP` ile sinirli.
+   *
+   * - `focusRange`: kule ayni hedefe ates ettigi her oyun saniyesi bu pay,
+   *   tavan `FOCUS_RANGE_MAX` (kart: Kenetlenme).
+   * - `heatRange`: 50 derecenin ustunde her 10 derece bir basamak, 100 derecede bu
+   *   pay (kart: Termal Mercek).
+   * - `wallRange`: kulenin kenarina orulmus her duvar icin bu pay, en fazla
+   *   `WALL_RANGE_MAX_WALLS` duvar (kart: Siper Gozcusu).
+   * - `rangeFlat`: taban menzile kare cinsinden duz ekleme; yuzdeler onun
+   *   ustune isliyor, kosullu tavana girmiyor (esya: Teleskopik Namlu).
+   * - `killRange`: kulenin bu dalgadaki her oldurmesi icin bu pay, en fazla
+   *   `KILL_RANGE_MAX_KILLS` oldurme (esya: Atis Haritasi).
+   * - `neighborRange`: takildigi yapinin bitisigindeki dost kulelere bu pay;
+   *   bir kule en fazla `NEIGHBOR_RANGE_MAX` alir (esya: Gozcu Diregi).
+   */
+  | "focusRange"
+  | "heatRange"
+  | "wallRange"
+  | "rangeFlat"
+  | "killRange"
+  | "neighborRange"
+  /**
+   * Menzil turu, ikinci kisim.
+   *
+   * - `killRangeLong`: `killRange`in uzun soluklu esi; oldurme basina bu pay,
+   *   en fazla `KILL_RANGE_LONG_MAX_KILLS` oldurme (esya: Av Kayit Defteri;
+   *   Atis Haritasi ile ayni kuleye takilmaz, sayac ortak).
+   * - `ambushRange`: bir suredir vurmayan kulenin menzil payi; ilk vurustan
+   *   sonra kisa bir sure daha suruyor (kart: Pusu Nobeti).
+   */
+  | "killRangeLong"
+  | "ambushRange"
+  /**
+   * Dayaniklilik turu (`durability-mechanics` modulu). `towerHealth`in
+   * yaninda: hicbiri duz azami can degil.
+   *
+   * - `veteranHealth`: dalga sonunda ayakta duran yapinin azami canina dalga
+   *   basina bu pay, en fazla `VETERAN_HEALTH_MAX_WAVES` dalga; carpan
+   *   `towerHealth` toplamindan ayri carpiliyor (kart: Sertlesen Govde).
+   * - `woundedDamageReduction`: cani yarinin altindaki yapinin aldigi hasar
+   *   bu kadar azaliyor (kart: Inatci Siper).
+   * - `lastStand`: dalga basina bir kez oldurucu vurus yapiyi 1 canla
+   *   birakiyor; deger, ardindan hasar almadigi oyun saniyesi (kart: Son Nefes).
+   * - `damageShare`: takildigi yapi bitisikteki dost yapilarin hasarinin bu
+   *   payini ustleniyor (esya: Yuk Dagitici Kiris).
+   * - `idleRegen`: hasar almadan `IDLE_REGEN_DELAY_MS` gecen yapi saniyede
+   *   azami caninin bu payini yeniliyor, yalnizca dalgada (esya: Oz Onarim
+   *   Cekirdegi).
+   * - `armorFlat`: yapinin zirhina duz puan; zirh her vurustan dusuluyor
+   *   (esya: Percinli Kaplama).
+   */
+  | "veteranHealth"
+  | "woundedDamageReduction"
+  | "lastStand"
+  | "damageShare"
+  | "idleRegen"
+  | "armorFlat"
+  /**
+   * Zirh turu (`durability-mechanics`): zirhi yapinin caninin bir yerine,
+   * hayatta kaldigi dalgaya ya da vurusa bagliyor; menzili azami cana.
+   *
+   * - `highHealthArmor`: cani `HIGH_HEALTH_ARMOR_HP_RATIO` ve ustundeki yapinin
+   *   zirhina duz puan (kart: Tam Govde).
+   * - `veteranArmor`: dalga sonunda ayakta duran yapinin zirhina dalga basina
+   *   bu puan, en fazla `VETERAN_ARMOR_MAX_WAVES` dalga (kart: Katmanli Zirh).
+   * - `woundedArmor`: cani `WOUNDED_ARMOR_HP_RATIO`in altindaki yapinin zirhi
+   *   bu oranda buyuyor (esya: Reaktif Zirh).
+   * - `armorFear`: kule her oyun saniyesi zar atiyor; 6 gelirse sonraki
+   *   vurusu dusmani zirh puani basina bu kadar oyun saniyesi korkutuyor,
+   *   en fazla `ARMOR_FEAR_MAX_MS` (kart: Dehset Zirhi).
+   * - `healthRange`: kulenin azami cani tabanini her %100 astiginda menzile
+   *   bu pay, tavansiz (esya: Kutle Telemetresi).
+   */
+  | "highHealthArmor"
+  | "veteranArmor"
+  | "woundedArmor"
+  | "armorFear"
+  | "healthRange";
 
 export type Modifier = {
   source: string;
@@ -187,8 +383,56 @@ export type ModifierBreakdown = { base: number; mods: Modifier[] };
 export const MAX_TARGETED_CARDS_PER_TOWER = 3;
 export const DEFAULT_MODIFIER_CAPS: ModifierCaps = { markAmplification: 1 };
 
+/**
+ * Dondurulmus modifier dizisinin stat toplamlari, dizi basina bir kez.
+ *
+ * Sunucu kulenin listesini dondurup onbellekte tutuyor
+ * (`getTowerStaticRunModifiers`) ve ayni diziyi tik basina kule basina
+ * onlarca kez okuyor; her okuma butun diziyi tariyordu. Dondurulmus dizinin
+ * elemanlari yerinde degismiyor (hicbir yer `add`/`stat` yazmiyor; yeni
+ * modifier hep yeni nesne), yani toplam dizinin omru boyunca ayni.
+ * Toplama sirasi taramayla ayni (dizi sirasi, 0'dan): sonuc bit bit ayni.
+ * Kisa dizide tarama zaten ucuz; esik yalnizca hiz icin.
+ */
+const FROZEN_MODIFIER_SUM_MIN_LENGTH = 6;
+const frozenModifierSums = new WeakMap<readonly Modifier[], Map<ModifierStat, number>>();
+let lastFrozenModifiers: readonly Modifier[] | undefined;
+let lastFrozenModifierSums: Map<ModifierStat, number> | undefined;
+
+function getFrozenModifierSums(modifiers: readonly Modifier[]) {
+  if (modifiers === lastFrozenModifiers) return lastFrozenModifierSums!;
+  let sums = frozenModifierSums.get(modifiers);
+  if (sums === undefined) {
+    const built = new Map<ModifierStat, number>();
+    // `forEach` bosluklari `reduce` gibi atliyor.
+    modifiers.forEach((modifier) => {
+      const previous = built.get(modifier.stat);
+      built.set(modifier.stat, (previous === undefined ? 0 : previous) + modifier.add);
+    });
+    frozenModifierSums.set(modifiers, built);
+    sums = built;
+  }
+  lastFrozenModifiers = modifiers;
+  lastFrozenModifierSums = sums;
+  return sums;
+}
+
 export function getModifierAdd(modifiers: readonly Modifier[], stat: ModifierStat, caps: ModifierCaps = DEFAULT_MODIFIER_CAPS) {
-  const total = modifiers.reduce((sum, modifier) => modifier.stat === stat ? sum + modifier.add : sum, 0);
+  let total: number;
+  if (modifiers.length >= FROZEN_MODIFIER_SUM_MIN_LENGTH && Object.isFrozen(modifiers)) {
+    const sum = getFrozenModifierSums(modifiers).get(stat);
+    total = sum === undefined ? 0 : sum;
+  } else {
+    // Eskiden `reduce`; ayni tarama, her cagrida kapanis kurmadan. Bosluk
+    // (olmayan indeks) `reduce` gibi atlaniyor, `undefined` eleman ise
+    // `reduce`daki gibi hata veriyor.
+    total = 0;
+    for (let index = 0, length = modifiers.length; index < length; index += 1) {
+      const modifier = modifiers[index];
+      if (modifier === undefined && !(index in modifiers)) continue;
+      if (modifier.stat === stat) total = total + modifier.add;
+    }
+  }
   const cap = caps[stat];
   return cap === undefined ? total : Math.min(cap, total);
 }
@@ -224,8 +468,7 @@ export function appendLegacyMultiplier(breakdown: ModifierBreakdown, source: str
  *   (cezali bir kart) hicbir sey vermez ama bir sey de almaz.
  * - Ek dogrusal: kaynagin her birimi hedefe `ratio` kadar ekler. Metindeki
  *   "her %10'u +%2" 0,2 demek; ara degerler de sayilir (Goz Karari gibi).
- * - `cap` hedefe eklenebilecek en fazla. Cevrim kosmaz: kaynak ne kadar
- *   buyurse buyusun ek orada durur.
+ * - Opsiyonel `cap` varsa hedefe eklenebilecek en fazla; yoksa sinirsiz.
  *
  * Cevrimler zincirlenmez: kaynak cevrimlerden once okunuyor. Bir cevrimin
  * hedefi oteki cevrimin kaynagi olsa bile ikincisi birincinin ekledigini
@@ -236,13 +479,13 @@ export type StatConversion = {
   to: ModifierStat;
   threshold?: number;
   ratio: number;
-  cap: number;
+  cap?: number;
 };
 
 /** Cevrimin hedefe ekledigi pay; kaynak esigin altindaysa 0. */
 export function getStatConversionAdd(conversion: StatConversion, sourceAdd: number) {
   const excess = Math.max(0, sourceAdd - (conversion.threshold ?? 0));
-  return Math.max(0, Math.min(conversion.cap, excess * conversion.ratio));
+  return Math.max(0, Math.min(conversion.cap ?? Infinity, excess * conversion.ratio));
 }
 
 /**

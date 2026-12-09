@@ -37,8 +37,6 @@ import {
   MASTERY_POINTS,
   METEOR_KILLS,
   RunLedger,
-  SERVER_KNOWLEDGE_BADGE_BONUS,
-  getServerKnowledgeTopBonus,
   STAGE_COUNT,
   TITLE_CATALOG,
   applyRunToMastery,
@@ -87,7 +85,7 @@ import {
   serializeMasteryBook,
   towerCatalog
 } from "../packages/shared/dist/index.js";
-import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { createRoom, findBuildableSpot, syncEnemyBodies } from "./helpers/match-room-harness.mjs";
 
 const readSource = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
@@ -222,7 +220,6 @@ test("imza nisanlari: yalnizca kendi operatoruyle, esigin altinda acilmaz", () =
   const cases = [
     ["tam-dizilim", "zeynep", { formationTrio: true }, { formationTrio: false }],
     ["mukemmel-sutun", "zeynep", { perfectColumn: true }, {}],
-    ["bilgi-bankasi", "warrior", { serverKnowledgeHalf: true }, {}],
     ["tam-evrim", "archer", { melisMaxEvolution: 3 }, { melisMaxEvolution: 2 }],
     ["sans-penceresi", "onur", { luckyWindow: true }, {}],
     ["kasa", "onur", { bestLuck: 1.9 }, { bestLuck: 1.89 }],
@@ -305,52 +302,6 @@ test("ulasilabilir: sunucunun uclu Zeynep dizilimi anlik goruntude, Tam Dizilim 
   assert.ok(findNewBadges(watch.buildFacts({ characterId: "zeynep", stage: 1 }), {}, new Set(), "wave").includes("tam-dizilim"));
 });
 
-test("ulasilabilir: Sunucu'nun bilgi artisi canli olarak %50'yi gecince Bilgi Bankasi; miras bilgi saymiyor", () => {
-  const room = createRoom("warrior");
-  room.broadcast = () => {};
-  const client = { sessionId: "p1", send() {} };
-  room.clients = [client];
-  const build = (definitionId) => {
-    const spot = findBuildableSpot(room, definitionId);
-    room.placeTower(client, { x: spot.x, y: spot.y, definitionId });
-    return [...room.towers.values()].at(-1);
-  };
-  const server = build("warrior-2");
-  const own = build("warrior-1");
-  room.linkServerTower(client, { serverTowerId: server.id, targetTowerId: own.id });
-  const watch = liveWatch();
-  const note = () => {
-    for (const wire of room.getSnapshot().towers) {
-      watch.noteOwnTower({ id: wire.id, level: wire.level, // Telde tanim kimligi statik kanalda; Sunucu kimligiyle eslesiyor.
-        serverKnowledgeBonus: wire.id === server.id ? getServerKnowledgeTopBonus(wire.serverKnowledge, wire.level) : undefined });
-    }
-  };
-  note();
-  // Bagli kule bir turden oldurdukce Sunucu bilgi topluyor; esik seviye 1'de 160 oldurme.
-  for (let kill = 0; kill < 159; kill += 1) {
-    room.spawnEnemy();
-    const enemy = [...room.enemies.values()].at(-1);
-    Object.assign(enemy, { type: "runner", hp: 1, maxHp: 1, shield: 0, armor: 0, damageResistances: {}, hitTypeResistances: {} });
-    room.damageEnemy(enemy, 1000, 0, own.definition.id, "p1", "true", 0, own.level, own.id, own.definition.hitType);
-  }
-  assert.equal(server.serverKnowledge.runner, 159);
-  note();
-  assert.equal(watch.getFlags().serverKnowledgeHalf, false, "esigin altinda acildi");
-  room.spawnEnemy();
-  const last = [...room.enemies.values()].at(-1);
-  Object.assign(last, { type: "runner", hp: 1, maxHp: 1, shield: 0, armor: 0, damageResistances: {}, hitTypeResistances: {} });
-  room.damageEnemy(last, 1000, 0, own.definition.id, "p1", "true", 0, own.level, own.id, own.definition.hitType);
-  note();
-  assert.ok(getServerKnowledgeTopBonus(server.serverKnowledge, server.level) >= SERVER_KNOWLEDGE_BADGE_BONUS);
-  assert.equal(watch.getFlags().serverKnowledgeHalf, true);
-  assert.ok(findNewBadges(watch.buildFacts({ characterId: "warrior", stage: 1 }), {}, new Set(), "wave").includes("bilgi-bankasi"));
-  // Ilk gorulusunde zaten bilgili Sunucu (miras) taban oluyor, nisan acmiyor.
-  const heir = liveWatch();
-  heir.noteOwnTower({ id: "miras", level: 1, serverKnowledgeBonus: 0.9 });
-  heir.noteOwnTower({ id: "miras", level: 1, serverKnowledgeBonus: 0.9 });
-  assert.equal(heir.getFlags().serverKnowledgeHalf, false);
-});
-
 test("ulasilabilir: sunucunun champion:down mesaji iki sampiyon nisanini besliyor", () => {
   const room = createRoom("warrior");
   const messages = [];
@@ -371,8 +322,9 @@ test("ulasilabilir: sunucunun champion:down mesaji iki sampiyon nisanini besliyo
 });
 
 /** Ultinin sonucu sunucudan: `ultimate:result` yalnizca atana. */
-function castUltimate(characterId, { wave = 2, enemies = 20, health = 50, message = {}, place } = {}) {
+function castUltimate(characterId, { wave = 2, enemies = 20, health = 50, message = {}, place, ultimatePower = 0 } = {}) {
   const room = createRoom(characterId);
+  room.state.players.get("p1").ultimatePower = ultimatePower;
   const sent = [];
   const client = { sessionId: "p1", send: (type, payload) => sent.push({ type, payload }) };
   room.clients = [client];
@@ -394,7 +346,9 @@ function castUltimate(characterId, { wave = 2, enemies = 20, health = 50, messag
 }
 
 test("ulasilabilir: Baransel meteoru, Omer kilidi ve Ulku can dalgasi sunucunun karnesinden", () => {
-  const [meteor] = castUltimate("mage");
+  // Erken dalga tabanindan (2026-12-08) beri 2. dalga grunt'u 93 can: gelistirmesiz
+  // meteor (85) onu oldurmuyor. Nisan bir kademe ulti gucuyle (170) ulasilabilir.
+  const [meteor] = castUltimate("mage", { ultimatePower: 1 });
   assert.ok(meteor.kills >= METEOR_KILLS, `meteor ${meteor.kills} oldurdu`);
   const [lock] = castUltimate("tank");
   assert.ok(lock.hits >= LOCK_CROWD_HITS, `kilit ${lock.hits} vurdu`);
@@ -411,8 +365,8 @@ test("ulasilabilir: Baransel meteoru, Omer kilidi ve Ulku can dalgasi sunucunun 
   const wastedWatch = liveWatch();
   wastedWatch.noteUltimate(wasted);
   assert.equal(wastedWatch.getFlags().fullHeal, false);
-  // Sunucunun sabiti nisanin sabitiyle ayni.
-  assert.match(readSource("apps/server/src/rooms/MatchRoom.ts"), new RegExp(`this\\.teamHealth \\+ ${FULL_HEAL_WAVE_HP}\\)`));
+  // Sunucunun sabiti nisanin sabitiyle ayni (can, ultiyi kullananin havuzuna: us duzeninde kendi ussu).
+  assert.match(readSource("apps/server/src/rooms/MatchRoom.ts"), new RegExp(`pool\\.hp \\+ ${FULL_HEAL_WAVE_HP}\\)`));
 });
 
 test("ulasilabilir: Zeynep sutunu en kalabalik sutuna inince Mükemmel Sütun", () => {
@@ -427,6 +381,8 @@ test("ulasilabilir: Zeynep sutunu en kalabalik sutuna inince Mükemmel Sütun", 
         const enemy = [...room.enemies.values()].at(-1);
         Object.assign(enemy, { x: origin.x + 6 * gridSize + gridSize / 2, y: origin.y + gridSize * row, hp: 1e7, maxHp: 1e7, shield: 0, maxShield: 0, movementKind: "ground", statusResistances: {} });
       }
+      // Govdeler yeni konumda (uretimde tikin basinda): sutun govdeye vuruyor.
+      syncEnemyBodies(room);
     }
   });
   const watch = liveWatch();

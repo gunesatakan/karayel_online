@@ -12,8 +12,11 @@
 import { MatchRoom } from "../../apps/server/dist/rooms/MatchRoom.js";
 import {
   characters,
+  createBuildZoneRandom,
+  generateBuildZones,
   getMapGridSize,
   getMapOrigin,
+  getMapPoints,
   getPointAlongRuntimePath,
   gridToWorld,
   worldToGrid
@@ -59,6 +62,60 @@ export function createRoom(characterId) {
   room.gameStarted = true;
   room.setupPhase = false;
   room.wave = 1;
+  return room;
+}
+
+/**
+ * Arenanin kurulum yasak bolgelerini kaldirir.
+ *
+ * Bolgeler arena kurulunca tohumla rastgele dagitiliyor; yapilari sabit
+ * karelere kuran (duvar hatti, serit, bomba menzili) testler bolgeyle
+ * ilgilenmiyor ve bolge o kareye dusunce kurulamiyordu. Bolgenin kendi
+ * kurallari tests/build-zones.test.mjs ve tests/build-zone-placement.test.mjs'te.
+ */
+/**
+ * Elle tasinan (`Object.assign` ile) dusmanlarin izgarasi ve govdeleri yeni
+ * konumda. Uretimde dusmanin konumu yalnizca odanin kodunda degisiyor ve
+ * govde nesnesi (vurus hesaplarinin okudugu konum kopyasi) orada yaziliyor;
+ * test kaydi dogrudan tasiyinca tikin basindaki izgara kurulumu (govdelerin
+ * konumu da orada yaziliyor) gerekiyor.
+ */
+export function syncEnemyBodies(room) {
+  room.enemySpatialGrid.rebuild(room.enemies.values());
+}
+
+/**
+ * Arenaya tepe ve cukur (kurulum yasak bolgesi) koyar.
+ *
+ * Oyun 2026-12-06'dan beri arenayi bolgesiz kuruyor (sahibin istegi); bolge
+ * kurallari (insa yasagi, yavaslatma, tepenin gorusu kesmesi, tel) yerinde ve
+ * bolge geldiginde calisiyor. Onlari sinayan testler bolgeyi buradan, eski
+ * sunucunun yaptigi gibi paylasilan ureticiyle kuruyor. Eskiden dugumler
+ * bolgeden kaciniyordu; burada bolge dugumlerden kaciniyor.
+ */
+export function rollTestBuildZones(room, seed = room.resourceLayoutSeed ?? 1) {
+  const map = room.activeMap;
+  const blockedCells = (room.getEconomyNodes?.() ?? []).map((node) => worldToGrid(node.x, node.y, map));
+  for (const key of room.getTowerCellIndex().keys()) {
+    const [col, row] = key.split(":").map(Number);
+    blockedCells.push({ col, row });
+  }
+  room.buildZones = generateBuildZones({
+    cols: map.cols,
+    rows: map.rows,
+    spawnCells: getMapPoints(map, "spawn"),
+    nexusCells: getMapPoints(map, "nexus"),
+    blockedCells,
+    random: createBuildZoneRandom(seed)
+  });
+  return room.buildZones;
+}
+
+export function clearBuildZones(room) {
+  room.buildZones = undefined;
+  // Sabit karelere yapi kuran testler: rastgele dizilen kaynak dugumleri de yolu
+  // etkilemesin (dugumlerin engel olmasi ayri testte, resource-node-terrain).
+  room.resourceNodesSolid = false;
   return room;
 }
 
@@ -169,7 +226,8 @@ export function simulateTowerAgainstMovingShieldedEnemy({
   let killed = false;
 
   for (let tick = 0; tick < ticks; tick += 1) {
-    room.enemySpatialGrid.rebuild(room.enemies.values());
+    // Uretimin izgarasi: govdelerin yonu da orada guncelleniyor.
+    room.rebuildEnemyGrid();
     room.resetAuraSlows();
     room.updateTowers(tickMs);
     room.updateProjectiles(tickMs / 1000);

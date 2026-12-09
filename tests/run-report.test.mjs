@@ -31,6 +31,7 @@ import {
   FEEDBACK_KIND_RULES,
   FINAL_WAVE,
   KILL_STREAK_RULES,
+  KILL_STREAK_MOMENT_SCORES,
   MatchResultLatch,
   QUICK_START_MAX_AGE_MS,
   RUN_REPORT_ACTIONABLE_AFTER_MS,
@@ -206,10 +207,17 @@ test("en iyi an: once kendi, sonra ekip; onuncu seviye > seri > ulti derecesi", 
   const ekip = pickRunMoment({ players, bestStreak: { tier: "legendary", slot: 1, wave: 9 } }, { localSlot: 0 });
   assert.deepEqual(ekip, { kind: "streak", own: false, text: "Ece: LEGENDARY serisi · Dalga 9" });
 
-  // Kendi anlari arasinda: RAMPAGE mukemmel nisanin ustunde, UNSTOPPABLE altinda; L10 hepsinin ustunde.
+  // Kendi anlari arasinda: UNSTOPPABLE mukemmel nisanin ustunde, GRANTED altinda; L10 hepsinin (WHAT ARE YOU dahil) ustunde.
   const solo = (tier) => [{ slot: 0, name: "Ali", characterId: "zeynep", kills: 1, damage: 1, cards: [], bestStreakTier: tier }];
   assert.equal(pickRunMoment({ players: solo("rampage"), bestStreak: { tier: "rampage", slot: 0, wave: 8 } }, { localSlot: 0, ultimate: mukemmel }).text, "RAMPAGE serisi · Dalga 8");
-  assert.equal(pickRunMoment({ players: solo("unstoppable"), bestStreak: { tier: "unstoppable", slot: 0, wave: 8 } }, { localSlot: 0, ultimate: mukemmel }).kind, "ultimate");
+  assert.equal(pickRunMoment({ players: solo("unstoppable"), bestStreak: { tier: "unstoppable", slot: 0, wave: 8 } }, { localSlot: 0, ultimate: mukemmel }).text, "UNSTOPPABLE serisi · Dalga 8");
+  assert.equal(pickRunMoment({ players: solo("granted"), bestStreak: { tier: "granted", slot: 0, wave: 8 } }, { localSlot: 0, ultimate: mukemmel }).kind, "ultimate");
+  // NOT BAD (guc yok) oldurmeli ultinin ustunde, karar payinin altinda; en ust kademe onuncu seviyenin altinda.
+  assert.ok(KILL_STREAK_MOMENT_SCORES.notBad > 1 && KILL_STREAK_MOMENT_SCORES.notBad < 1.5);
+  assert.ok(KILL_STREAK_MOMENT_SCORES.whatAreYou < 6);
+  const ladder = [...KILL_STREAK_RULES].reverse().map((rule) => KILL_STREAK_MOMENT_SCORES[rule.tier]);
+  assert.deepEqual([...ladder].sort((a, b) => a - b), ladder, "agirlik kademeyle artiyor");
+  assert.equal(new Set(ladder).size, ladder.length, "her kademe ayri agirlikta");
   const l10 = pickRunMoment({
     players: solo("legendary"),
     bestStreak: { tier: "legendary", slot: 0, wave: 12 },
@@ -311,12 +319,15 @@ test("deste: secim sirasiyla, yigilan kart tek kalemde, nadirlik secim basina", 
     [common.id, 1, "common"]
   ]);
   assert.equal(deck.total, 4, "katalogda olmayan kimlik atlaniyor");
-  assert.deepEqual(deck.rarities, { common: 1, uncommon: 2, rare: 1, epic: 0 });
+  assert.deepEqual(deck.rarities, { common: 1, uncommon: 2, rare: 1, epic: 0, legendary: 0 });
   assert.equal(deck.rarities.common + deck.rarities.uncommon + deck.rarities.rare, deck.total);
-  assert.deepEqual(buildRunDeck(undefined), { cards: [], total: 0, rarities: { common: 0, uncommon: 0, rare: 0, epic: 0 } });
+  assert.deepEqual(buildRunDeck(undefined), { cards: [], total: 0, rarities: { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 0 } });
   // Epik kart da kendi nadirligiyle sayiliyor.
   const epic = cardCatalog.find((card) => getCardRarity(card) === "epic");
-  assert.deepEqual(buildRunDeck([epic.id]).rarities, { common: 0, uncommon: 0, rare: 0, epic: 1 });
+  assert.deepEqual(buildRunDeck([epic.id]).rarities, { common: 0, uncommon: 0, rare: 0, epic: 1, legendary: 0 });
+  // Efsanevi kart da.
+  const legendary = cardCatalog.find((card) => getCardRarity(card) === "legendary");
+  assert.deepEqual(buildRunDeck([legendary.id]).rarities, { common: 0, uncommon: 0, rare: 0, epic: 0, legendary: 1 });
 
   // Rapor yokken deste snapshot'tan; rapor gelince raporun kendi satirindan.
   const fallback = buildRunReportView({ result: "defeat", wave: 3, kills: 9, stage: 1, creative: false, localSlot: 0, finale: false, fallbackCardIds: [rare.id] });
@@ -387,6 +398,9 @@ test("tekrar niyeti: dogrulaniyor, eskiyince ve bozulunca yok sayiliyor", () => 
     { ...intent, stage: STAGE_COUNT + 1 },
     { ...intent, stage: 2.5 },
     { ...intent, characterId: "yok" },
+    // Olcekler 1x ve 2x; 3x ve 4x 2026-12-05'te kalkti.
+    { ...intent, mapScale: 3 },
+    { ...intent, mapScale: 4 },
     { ...intent, mapScale: 7 },
     { ...intent, at: "dun" }
   ]) {
@@ -480,7 +494,7 @@ test("bitmis maca giris yok: yeni oyuncu da devralma da reddediliyor, rapor oyna
   // Istemcinin ikinci hatti: rapor bir yoldan gelse de yuva 1'in satiri yok.
   const run = yayinlar.find((yayin) => yayin.type === "match:victory").payload.run;
   assert.equal(getRunRecordKey(run, { slot: 1, characterId: "mage" }), undefined, "yabanciya solo rekor yok");
-  assert.equal(getRunRecordKey(run, { slot: 0, characterId: "warrior" }), "1|warrior|1|arena@1", "oynayanin kaydi yerinde");
+  assert.equal(getRunRecordKey(run, { slot: 0, characterId: "warrior" }), "1|warrior|1|base@2", "oynayanin kaydi yerinde");
 });
 
 test("bitmis mac: bekleyen kart eli temizleniyor, geri donen oyuncuya gitmiyor", () => {
@@ -558,7 +572,7 @@ test("seri adlari arenadaki bannerla ayni ve her kademe icin var", async () => {
   const run = defterRaporu({ waves: 1, players: [{ slot: 0, name: "A", characterId: "zeynep" }], streak: { slot: 0, tier: "granted", wave: 1 } });
   for (const rule of KILL_STREAK_RULES) {
     const moment = pickRunMoment({ ...run, players: [{ ...run.players[0], bestStreakTier: rule.tier }], bestStreak: { tier: rule.tier, slot: 0, wave: 1 } }, { localSlot: 0 });
-    const label = moment.text.split(" ")[0];
+    const label = moment.text.slice(0, moment.text.indexOf(" serisi"));
     assert.ok(scene.includes(`label: "${label}"`), `${rule.tier} banner adi ${label} degil`);
   }
 });

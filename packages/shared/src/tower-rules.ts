@@ -1,6 +1,7 @@
 import type { DamageType, HitType } from "./combat.js";
 import type { AmmoType, TowerDefinition, TowerSlowCurve, TowerStatusEffectDefinition } from "./characters/common/types.js";
 import { getModifierAdd, type Modifier } from "./modifiers/index.js";
+import { towerNeverAttacks } from "./ballistics/index.js";
 
 export const TOWER_BASE_AMMO_COST = 1;
 export const TOWER_BASE_ENERGY_COST = 4.1;
@@ -25,6 +26,16 @@ export const ORBIT_CONTINUOUS_ENERGY_PER_SECOND = 1;
 export const ORBIT_CONTINUOUS_HEAT_PER_SECOND = 9;
 export const ENERGY_OUTAGE_TRACKING_DELAY_MS = 1000;
 export const ENERGY_OUTAGE_AURA_DELAY_MS = 2000;
+/**
+ * Takipci'nin Takip isaretinin yigin basina hasar eki.
+ *
+ * Isaretli dusman tum takimdan `1 + yigin x bu` kat hasar aliyor; yigin
+ * tavani kulenin seviyesinden (1-4: 1, 5-9: 2, 10: 3). Yani 1. seviyede
+ * %30, 5. seviyede %60, 10. seviyede %90 -- isaret toplami
+ * `getMarkDamageMultiplier`in +%100 tavanina takiliyor. Motor tanimindaki
+ * `appliesMark.damageMultiplier` da bu sayidan: tek yigin.
+ */
+export const TRACKING_MARK_DAMAGE_PER_STACK = 0.3;
 export const TOWER_OPERATING_ENERGY_BY_HIT_TYPE: Record<HitType, number> = {
   none: 0,
   projectile: 0.6,
@@ -251,7 +262,8 @@ export function getTowerEnergyState(energy: number, depletedAt: number, now: num
  *
  * Yavaslatmanin `magnitude` degeri hiza **islemiyor**: gucunu tanimda
  * `slowByLevel` ile bildirmeyen her yavaslatma hizi duz olarak buraya
- * indiriyor. Sabit burada duruyor ki arayuz de ayni sayiyi okusun -- kule
+ * indiriyor. Kulenin durum etkisi gucu ise kesri carpiyor
+ * (`scaleSlowFraction`). Sabit burada duruyor ki arayuz de ayni sayiyi okusun -- kule
  * panelinde bir donem `magnitude` yaziyordu ve "-%100 yavaslatma" gibi
  * gercekte olmayan bir sey gosteriyordu.
  */
@@ -322,6 +334,33 @@ export function getCriticalSlowFraction(fraction: number) {
 }
 
 /**
+ * Durum etkisi gucunun (`statusMagnitude`) yavaslatmaya islemesi.
+ *
+ * Yavaslatmanin hizi `magnitude`dan degil kesirden geliyor; esyalarin "durum
+ * etkisi gucu +%X" sozu (Yanki Odasi, Buz Cekirdegi, Koni Yayici, Agir
+ * Metabolizma'nin -%25'i) bu yuzden kesri carpiyor. Sonuc kritikle ayni
+ * tavanda (%90): carpim hizi sifira indirip dusmani durduramaz. Etki
+ * anahtari degismiyor, yani olceklenmis yavaslatma da kendi etkisinde
+ * en guclusuyle yarisiyor ve farkli etkilerle carpiliyor.
+ */
+export function scaleSlowFraction(fraction: number, magnitudeMultiplier: number) {
+  return Math.min(SLOW_CRIT_MAX_FRACTION, Math.max(0, fraction) * Math.max(0, magnitudeMultiplier));
+}
+
+/**
+ * Yavaslatma aurasinin suresi yok: dusman aurada oldugu surece yavas,
+ * ciktigi an hizlaniyor. Sure esyalari (Uzun Fitil, Kalici Iz, Agir
+ * Metabolizma) auraya bu yuzden **arta kalan** bir yavaslatma olarak
+ * isliyor: sure bonusunun her %1'i dusman auradan ciktiktan sonra 10 ms
+ * daha yavas yurumesi demek (+%35 -> 350 ms). Bonus yoksa iz de yok.
+ */
+export const AURA_SLOW_LINGER_MS_PER_DURATION = 1000;
+
+export function getAuraSlowLingerMs(statusDurationMultiplier: number) {
+  return Math.max(0, statusDurationMultiplier - 1) * AURA_SLOW_LINGER_MS_PER_DURATION;
+}
+
+/**
  * Kulenin vurus yavaslatmasinin kesri; kule yavaslatmiyorsa `undefined`.
  * Arayuz (panel, kodeks) ve sunucu ayni fonksiyonu okuyor.
  */
@@ -350,4 +389,29 @@ export function inferTowerAmmoType(definition: TowerDefinition): AmmoType {
     return "auraCrystal";
   }
   return "bullet";
+}
+
+/**
+ * Kulenin oyuncuya soylenen mühimmati: ne yakiyor, depo ne getirmeli.
+ *
+ * Motorun `ammoType` alani her kulede dolu (duvar ve depolarda bile), ama
+ * yalnizca mühimmatla ates eden kulede anlami var. Uc durum:
+ *   - ates etmeyen yapi ya da kaynak binasi (duvar, Tamir Merkezi, depo,
+ *     cephanelik, reaktor) ve hic tetiklemeyen Sunucu: mühimmat kullanmaz;
+ *   - `shotFuel === "energy"` (focus, aura, Testere): enerjiyle ateslenir,
+ *     atis mühimmattan dusmez (`calculateTowerAmmoCost` 0);
+ *   - kalanlar: sunucunun ikmal hattinin kullandigi `inferTowerAmmoType`.
+ * Arayuzun uc yeri (cekmece, kule paneli, kodeks) bunu okuyor; sunucuyla
+ * ayni kaynaktan.
+ */
+export type TowerAmmoUsage = { kind: "ammo"; ammoType: AmmoType } | { kind: "energy" } | { kind: "none" };
+
+export function getTowerAmmoUsage(definition: TowerDefinition): TowerAmmoUsage {
+  if (definition.resourceProvider || definition.engine?.resourceProvider || !isOperationalTower(definition) || towerNeverAttacks(definition)) {
+    return { kind: "none" };
+  }
+  if (definition.engine?.resources.shotFuel === "energy") {
+    return { kind: "energy" };
+  }
+  return { kind: "ammo", ammoType: inferTowerAmmoType(definition) };
 }

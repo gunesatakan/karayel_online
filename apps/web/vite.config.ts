@@ -1,5 +1,6 @@
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import { localRoomAliases, localRoomDefine } from "./local-room-aliases.mjs";
 
@@ -65,7 +66,14 @@ export default defineConfig(({ mode }) => {
       __APP_VERSION__: JSON.stringify(resolveAppVersion()),
       ...(local ? localRoomDefine : {})
     },
-    ...(local ? { resolve: { alias: localRoomAliases } } : {}),
+    // three.js npm'den degil kopyadan (vendor/three/README.md): kilit dosyasi degismesin.
+    resolve: {
+      alias: [
+        { find: /^three$/, replacement: fileURLToPath(new URL("./vendor/three/build/three.module.js", import.meta.url)) },
+        { find: /^three\/addons\//, replacement: fileURLToPath(new URL("./vendor/three/examples/jsm/", import.meta.url)) },
+        ...(local ? localRoomAliases : [])
+      ]
+    },
     worker: {
       format: "es" as const
     },

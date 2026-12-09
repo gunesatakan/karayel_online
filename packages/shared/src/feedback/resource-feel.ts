@@ -188,8 +188,8 @@ export function getUpgradeReadyTowerIds(
     if (!definition || !countsAsTower(definition) || tower.level >= getTowerMaxLevel(definition)) {
       continue;
     }
-    const exp = getTowerLevelExpCost(definition.cost, tower.level);
-    const gold = getTowerLevelGoldCost(definition.cost, tower.level);
+    const exp = getTowerLevelExpCost(definition.cost, tower.level, definition.id);
+    const gold = getTowerLevelGoldCost(definition.cost, tower.level, definition.id);
     if (wallet.experience >= exp && wallet.gold >= gold) {
       ready.push({ id: tower.id, exp, gold });
     }

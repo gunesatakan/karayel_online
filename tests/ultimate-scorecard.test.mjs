@@ -33,7 +33,7 @@ import {
   getUltimateStampText,
   getUltimateTeamChipText
 } from "../packages/shared/dist/index.js";
-import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { createRoom, findBuildableSpot, syncEnemyBodies } from "./helpers/match-room-harness.mjs";
 
 /** Gonderilen mesajlari kaydeden istemci ve yayin. */
 function wire(room, sessionIds = ["p1", "p2"]) {
@@ -71,6 +71,8 @@ function putEnemy(room, column, { hp = 50, row = 3 } = {}) {
   enemy.maxShield = 0;
   enemy.movementKind = "ground";
   enemy.statusResistances = {};
+  // Govde yeni konumda (uretimde tikin basinda): sutun govdeye vuruyor.
+  syncEnemyBodies(room);
   return enemy;
 }
 
@@ -353,8 +355,11 @@ function atakanWithDrones(room, towerCount) {
   return towers;
 }
 
+/** Drone'lari ucurur; sirasini bekleyen drone (`pendingAtakanDrones`) kaldikca da. */
 function flyDrones(room, ticks = 400) {
-  for (let tick = 0; tick < ticks && [...room.drones.values()].some((drone) => drone.mode === "attack" || drone.mode === "repair"); tick += 1) {
+  const airborne = () => room.pendingAtakanDrones.length > 0
+    || [...room.drones.values()].some((drone) => drone.mode === "attack" || drone.mode === "repair");
+  for (let tick = 0; tick < ticks && airborne(); tick += 1) {
     room.updateDrones(50, 0.05);
     room.settleUltimateReports();
   }
@@ -376,9 +381,11 @@ test("Atakan drone'lari atisi bekletmez; karne son drone dusunce bir kez gider",
 
   room.useUltimate(io.owner, { mode: "attack" });
 
-  // Atis aninda: sarj harcandi, drone'lar havada, karne henuz yok.
+  // Atis aninda: sarj harcandi, ilk drone havada, ikincisi sirasini bekliyor
+  // (drone'lar birer birer cikiyor), karne henuz yok.
   assert.equal(room.state.players.get("p1").ultimateCharge, 0);
-  assert.equal([...room.drones.values()].filter((drone) => drone.mode === "attack").length, 2);
+  assert.equal([...room.drones.values()].filter((drone) => drone.mode === "attack").length, 1);
+  assert.equal(room.pendingAtakanDrones.length, 1);
   assert.equal(io.results().length, 0, "drone'lar inmeden karne gitmemeli");
 
   flyDrones(room);
@@ -424,6 +431,7 @@ test("yeniden baglanan oyuncu havadaki drone'larin karnesini alir", () => {
   room.spawnEnemy();
   const enemy = [...room.enemies.values()].at(-1);
   Object.assign(enemy, { x: tower.x + 20, y: tower.y, hp: 30, maxHp: 30, shield: 0, maxShield: 0, statusResistances: {} });
+  syncEnemyBodies(room);
   ready(room);
   room.useUltimate(io.owner, { mode: "attack" });
 
@@ -510,6 +518,7 @@ test("oyuncu odadan ciktiysa karne sessizce birakilir", () => {
   room.spawnEnemy();
   const enemy = [...room.enemies.values()].at(-1);
   Object.assign(enemy, { x: tower.x + 20, y: tower.y, hp: 30, maxHp: 30, shield: 0, maxShield: 0, statusResistances: {} });
+  syncEnemyBodies(room);
   ready(room);
   room.useUltimate(io.owner, { mode: "attack" });
 

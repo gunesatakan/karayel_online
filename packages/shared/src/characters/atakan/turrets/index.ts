@@ -1,8 +1,22 @@
 import type { TowerDefinition } from "../../common/types.js";
 import { attachTowerEngine } from "../../common/engine.js";
-import { ISOLATION_SLOW_FRACTION_LEVEL_1, ISOLATION_SLOW_FRACTION_LEVEL_10, NON_FIRING_INTERVAL_MS } from "../../../tower-rules.js";
+import { ISOLATION_SLOW_FRACTION_LEVEL_1, ISOLATION_SLOW_FRACTION_LEVEL_10, NON_FIRING_INTERVAL_MS, TRACKING_MARK_DAMAGE_PER_STACK } from "../../../tower-rules.js";
+import { SERVER_RELAY_DAMAGE_BY_LEVEL } from "../../../server-relay/index.js";
+
+/** Takip isaretinin yuzdesi: yigin sayisi kadar kat (1, 2, 3). */
+const trackingPercent = (stacks: number) => Math.round(TRACKING_MARK_DAMAGE_PER_STACK * stacks * 100);
+
+/** Sunucu'nun aktarim gucu (yuzde), seviyeye gore. */
+const relayPercent = (level: number) => Math.round(SERVER_RELAY_DAMAGE_BY_LEVEL[level - 1] * 100);
 
 const color = 0x22c55e;
+
+/**
+ * AttackLord kulelerinin seviye basina menzil artisi: ortak artisin (11) yarisi.
+ * Taban menzil yariya indirildi; artis da yarilaninca her seviyede menzil
+ * eski degerin tam yarisi oluyor (sahibin istegi).
+ */
+const ATAKAN_RANGE_PER_LEVEL = 5.5;
 
 export const atakanTowers: TowerDefinition[] = ([
   {
@@ -10,13 +24,13 @@ export const atakanTowers: TowerDefinition[] = ([
     characterId: "warrior",
     name: "Takipçi",
     role: "Hasar ve işaretleme",
-    description: "AttackLord'un takım hasarını açan temel kulesi. Dengeli tek hedef hasarı verir ve vurduğu düşmana Takipte işareti koyar. İşaretli düşman yalnızca AttackLord'dan değil, takımdaki tüm kulelerden daha fazla hasar alır; bu yüzden erken kurulup dalganın önünü işaretlemesi beklenir. Hava hedeflerini de vurabilir.",
+    description: `AttackLord'un takım hasarını açan temel kulesi. Dengeli tek hedef hasarı verir ve vurduğu düşmana Takipte işareti koyar. İşaretli düşman yalnızca AttackLord'dan değil, takımdaki tüm kulelerden %${trackingPercent(1)} fazla hasar alır (5. seviyede %${trackingPercent(2)}, 10. seviyede %${trackingPercent(3)}); bu yüzden erken kurulup dalganın önünü işaretlemesi beklenir. Hava hedeflerini de vurabilir.`,
     classType: "damage",
     damageType: "physical",
     hitType: "projectile",
     cost: 42,
     upgradeCost: 32,
-    range: 112,
+    range: 56,
     damage: 12,
     fireIntervalMs: 720,
     projectileSpeed: 340,
@@ -28,8 +42,8 @@ export const atakanTowers: TowerDefinition[] = ([
     id: "warrior-2",
     characterId: "warrior",
     name: "Sunucu",
-    role: "Global destek",
-    description: "Kendisi saldırmaz; iki kuleye bağlanır. Bağlı iki kule birbirinin menzilini ve soğumasını kullanır: hangisininki yüksekse öteki de ona erişir. Bağlı bir kule bir düşmana son vuruşu yapınca Sunucu o düşman türü hakkında bilgi toplar; bağ kalksa da bilgi Sunucu'da kalır ve birikir. Bilgi, bağlı kulelerin o türe karşı zaten sahip olduğu etkiyi oransal olarak büyütür: Koşucu'ya yavaşlatma miktarı, Atıcı'ya kalkana verilen hasar, Ezici'ye zırh kırma, Sürü ve Kuşatma'ya hasar. Sunucu yeni etki vermez; zırh kırması olmayan kule zırh kırma kazanmaz. Getiri azalır (40 öldürmede yaklaşık %20) ve Sunucu'nun seviyesi her öldürmeyi daha çok saydırır. Menzili global olduğu için hattın dibinde durması gerekmez. AttackLord'un yalnızlık pasifinden etkilenmez.",
+    role: "Yük dengeleme",
+    description: `Kendisi saldırmaz; haritanın her yerinden iki kuleye bağlanır. Bağlı kule kendi menzilinde hedef bulamazsa ortağının menzilindeki düşmana ateş eder: hedefe döner, atış ortağın üstünden çıkar. Aktarılan atış ateş eden kulenin hasarının %${relayPercent(1)}'ü kadardır (her seviyede +5 puan, 10. seviyede %${relayPercent(10)}); kartlar, eşyalar ve yalnızlık geçerli, öldürme ve altın ateş edene yazılır. Ateş eden kule kendi atış hızıyla atar, kendi mermisini ve ısısını harcar; ortak hiçbir şey harcamaz. Aktarım Sunucu'nun enerjisini hızla tüketir (her aktarılan atışta, ateş edenin atış aralığı boyunca); Sunucu boştayken enerji yakmaz, enerjisi yetmezse aktarım olmaz. Aktaranlar tek hedefe mermi atan kuleler ve Debug Lazer'in normal ışınıdır; aura kuleleri ve kendi döngüsü olan kuleler aktarmaz. 6–9. seviyelerin deneyim bedeli iki, 10. seviyeninki dört kat. AttackLord'un yalnızlık pasifinden etkilenmez.`,
     classType: "hybrid",
     damageType: "electric",
     hitType: "impact",
@@ -54,7 +68,7 @@ export const atakanTowers: TowerDefinition[] = ([
     hitType: "aura",
     cost: 58,
     upgradeCost: 42,
-    range: 104,
+    range: 52,
     damage: 0,
     fireIntervalMs: 620,
     projectileSpeed: 260,
@@ -73,7 +87,7 @@ export const atakanTowers: TowerDefinition[] = ([
     hitType: "impact",
     cost: 108,
     upgradeCost: 60,
-    range: 118,
+    range: 59,
     damage: 27,
     fireIntervalMs: 760,
     projectileSpeed: 330,
@@ -86,13 +100,13 @@ export const atakanTowers: TowerDefinition[] = ([
     characterId: "warrior",
     name: "Debug Lazer",
     role: "Sürekli hasar",
-    description: "Çok sık ve küçük vuran bir odak lazeri; tek başına zayıf, Takipçi ile birlikte yıkıcıdır. Takipte işaretli düşmanları önceliklendirir. Overdrive 5. seviyede açılır; 10. seviyede iki süpüren ışına ayrılır. İşaretli bir düşmanı öldürdüğünde 2 saniyeliğine overdrive'a geçip haritanın kenarına uzanan bir kirişe dönüşür: en yakın düşmana nişan alır, oradan sıradaki en yakına döner ve geçtiği herkesi normal atış hızıyla vurur. 10. seviyede overdrive 3 saniye sürer ve kirişin yerine iki ışın çıkar: düşmanlar soldan sağa sıralanır, iki ışın da ortadaki düşmandan başlar, biri sola diğeri sağa süpürür; en fazla 1,5 saniye ilerleyip kalan sürede ortaya döner. Birden fazla ışının altında kalan düşman atış başına bir kez vurulur. Kesintisiz ateş ettikçe ısınır: 20 saniyelik pencerede 10 saniyeyi doldurursa 5 saniye aşırı ısınıp susar. Hava hedeflerini vuramaz.",
+    description: "Çok sık ve küçük vuran bir odak lazeri; tek başına zayıf, Takipçi ile birlikte yıkıcıdır. Takipte işaretli düşmanları önceliklendirir. Overdrive 5. seviyede açılır; 10. seviyede iki ışına ayrılır. İşaretli bir düşmanı öldürdüğünde 3 saniyeliğine overdrive'a geçip haritanın kenarına uzanan bir kirişe dönüşür: öldürdüğü düşmanın yönünden başlayıp saat yönünde tam tur atar; yavaş başlar, hızlanır, sonda yavaşlayıp başladığı yere döner ve geçtiği herkesi normal atış hızıyla vurur. 10. seviyede overdrive 4 saniye sürer ve kirişin yerine iki ışın çıkar: ikisi de aynı yönden başlar, biri saat yönünde diğeri tersine tam tur atıp başladıkları yerde buluşur. Birden fazla ışının altında kalan düşman atış başına bir kez vurulur. Kesintisiz ateş ettikçe ısınır: 20 saniyelik pencerede 10 saniyeyi doldurursa 5 saniye aşırı ısınıp susar. Hava hedeflerini vuramaz.",
     classType: "damage",
     damageType: "fire",
     hitType: "focus",
     cost: 75,
     upgradeCost: 78,
-    range: 134,
+    range: 67,
     damage: 5,
     fireIntervalMs: 160,
     projectileSpeed: 620,
@@ -111,7 +125,7 @@ export const atakanTowers: TowerDefinition[] = ([
     hitType: "impact",
     cost: 240,
     upgradeCost: 115,
-    range: 118,
+    range: 59,
     damage: 13.5,
     fireIntervalMs: 940,
     projectileSpeed: 370,
@@ -131,4 +145,4 @@ export const atakanTowers: TowerDefinition[] = ([
     cost: 53, upgradeCost: 33, range: 0, damage: 0, fireIntervalMs: NON_FIRING_INTERVAL_MS,
     projectileSpeed: 0, aoeRadius: 0, slowMs: 0, color: 0x22d3ee, resourceProvider: "energy"
   }
-] satisfies Array<Omit<TowerDefinition, "engine">>).map(attachTowerEngine);
+] satisfies Array<Omit<TowerDefinition, "engine">>).map((tower) => attachTowerEngine({ ...tower, rangePerLevel: ATAKAN_RANGE_PER_LEVEL }));

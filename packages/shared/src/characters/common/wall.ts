@@ -36,7 +36,7 @@ export const wallTower: TowerDefinition = attachTowerEngine({
   characterId: "zeynep",
   name: "Duvar",
   role: "Yönlendirme",
-  description: "Kare kaplamaz; iki karenin arasındaki çizgiye oturur ve o geçişi kapatır. Getirildiği kenar yataysa yatay, dikeyse dikey döner. Düşmanlar haritayı bilmez: çıkışa doğru yürür, duvara toslayınca yanından dolaşıp açık bir geçit ararlar. Hat baştan sona örülüyse dolaşmayı bırakıp önlerindeki duvarı kırarlar. Kalınlaştırmak canını ve dolayısıyla ne kadar oyaladığını artırır. Yıkılan duvar kendiliğinden geri gelmez; onarım tam yeniden inşadan ucuzdur.",
+  description: "Kare kaplamaz; iki karenin arasındaki çizgiye oturur ve o geçişi kapatır. Getirildiği kenar yataysa yatay, dikeyse dikey döner. Düşmanlar haritayı bilmez: en yakın üsse doğru yürür, duvara toslayınca yanından dolaşıp açık bir geçit ararlar. Hat baştan sona örülüyse dolaşmayı bırakıp önlerindeki duvarı kırarlar. Kalınlaştırmak canını ve dolayısıyla ne kadar oyaladığını artırır. Yıkılan duvar kendiliğinden geri gelmez; onarım tam yeniden inşadan ucuzdur.",
   classType: "support",
   damageType: "none",
   hitType: "none",

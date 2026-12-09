@@ -10,6 +10,8 @@ import {
   SPECIAL_ENEMIES_FIRST_STAGE,
   buildBadgeBoardView,
   buildCardArchiveView,
+  ARCHIVE_RARITY_LABELS,
+  getShopItem,
   buildCosmeticsView,
   createDefaultCosmetics,
   createEmptyCardArchive,
@@ -37,7 +39,12 @@ import {
   getTowerHitSlowFraction,
   getCriticalSlowFraction,
   KIN_SLOW_FAR_FRACTION,
+  GAME_SPEED_MULTIPLIER,
+  SERVER_RELAY_ENERGY_PER_SECOND,
+  getServerRelayDamageFraction,
   getTowerLevelExpCost,
+  getTowerLevelGoldCost,
+  getTowerMaxLevel,
   getTile,
   isPlayableCharacterId,
   normalizeMapData,
@@ -75,12 +82,13 @@ import {
 } from "@karayel/shared";
 import { CHARACTER_CLASS_COLORS } from "./character-colors";
 import { classTypeCodex, damageTypeCodex, hitTypeCodex } from "./codex";
+import { describeTowerAmmo } from "./tower-ammo";
 import { getClearedStages, getDefaultStage } from "./stage-progress";
 import { getRecordBook, getStageRecord } from "./run-records";
 import { takeQuickStartIntent } from "./quick-start";
 import { readCardArchive } from "./card-archive";
 import { getCosmeticFacts, getOperatorMasteryPoints, isProgressStorageAvailable, readBadgeBook, readCosmeticSelection, readMasteryBook, saveCosmeticSelection } from "./progress-store";
-import { gameServerUrl, getPlayerName, roomsUrl } from "./config";
+import { creativeModeEnabled, gameServerUrl, getPlayerName, roomsUrl } from "./config";
 import { isLocalMode } from "./local-mode";
 import { readTelemetrySetting, setTelemetryEnabled } from "./telemetry";
 import { getLocale, onLocaleChange, setLocale, t, tMaybe, type Locale, type MessageKey, type MessageParams } from "./i18n";
@@ -101,9 +109,10 @@ import {
 import { assetUrl } from "./asset-url";
 import { forwardStrayMenuWheel } from "./menu-scroll";
 import { describeServerError, localizeServerText } from "./server-text";
-import { resetTutorialProgress } from "./tutorial";
+import { dismissTutorialOffer, isFreshPlayer, readTutorialOfferDismissed } from "./tutorial";
 import { CREDIT_GROUPS, CREDITS_DEVELOPER, creditLinkLabel } from "./credits";
 import { installMenuMusic, readMenuMusicMuted } from "./menu-music";
+import { canShowcaseOperator, mountShowcases, operatorShowcaseKey } from "./showcase-mount";
 import {
   getDefaultOperator,
   getLockedOperatorNote,
@@ -302,6 +311,8 @@ export function setupMenuUi(game: Phaser.Game) {
       progressState
     );
     bindUi(view);
+    // Operatorun 3D vitrini: 2D muhur hemen, model inince ustune (showcase-mount).
+    mountShowcases(shellHost);
   };
 
   /**
@@ -397,6 +408,32 @@ export function setupMenuUi(game: Phaser.Game) {
     return selectedCharacter.id;
   };
 
+  /**
+   * Egitim: ayri ogretici asamasi (tutorial.ts). Operator hep varsayilan
+   * (ZentaX), asama 1, harita olcegi 1; menudeki secim degismiyor. Sunucu
+   * bayragi yalnizca dogrudan baslatilan tek kisilik odada kabul ediyor.
+   * Ogretici oynanan cihazda menudeki tek seferlik teklif bir daha cikmiyor.
+   */
+  const startTutorial = () => {
+    if (!phaserReady || onlineGameStarting) {
+      return;
+    }
+    dismissTutorialOffer();
+    onlineGameStarting = true;
+    menuMusic.stop();
+    root.classList.add("menu-root--hidden");
+    gameRoot.classList.remove("game-root--hidden");
+    game.scene.stop("preloader");
+    creativeRequested = false;
+    game.scene.start("game", {
+      characterId: getDefaultOperator().id,
+      mapData: selectedMap.scale === 1 ? selectedMap : scaleEditableMap(selectedMap, 1 as MapScale),
+      creative: false,
+      tutorial: true,
+      stage: 1
+    });
+  };
+
   const startGame = (mode: "solo" | "online" = "solo", resume?: MatchReconnectRecord) => {
     if (!phaserReady || onlineGameStarting) {
       return;
@@ -404,7 +441,7 @@ export function setupMenuUi(game: Phaser.Game) {
     onlineGameStarting = true;
     // Her solo baslatma yolu (Savaşa Gir, Eğitim, yaratici, harita, Tekrar) buradan.
     ensurePlayableSelection();
-    // Sahne devraliyor: lobi muzigi ~600 ms'de susup kaynagini birakiyor, mac muziksiz.
+    // Sahne devraliyor: lobi muzigi ~600 ms'de susup kaynagini birakiyor (mactaki dalga muzigi `wave-music.ts`).
     menuMusic.stop();
     root.classList.add("menu-root--hidden");
     gameRoot.classList.remove("game-root--hidden");
@@ -661,9 +698,20 @@ export function setupMenuUi(game: Phaser.Game) {
 
     root.querySelectorAll<HTMLElement>("[data-start-game]").forEach((button) => {
       button.addEventListener("click", () => {
-        // Egitim: brifing ilerlemesi sifirlanip normal solo mac.
-        if (button.hasAttribute("data-replay-tutorial")) resetTutorialProgress();
+        // Egitim (ve ilk kez gelen oyuncunun teklif karti): ayri ogretici asamasi.
+        if (button.hasAttribute("data-replay-tutorial")) {
+          startTutorial();
+          return;
+        }
         startGame("solo");
+      });
+    });
+
+    // Teklif karti "Şimdi değil": cihazda bir daha cikmiyor.
+    root.querySelectorAll<HTMLElement>("[data-dismiss-tutorial-offer]").forEach((button) => {
+      button.addEventListener("click", () => {
+        dismissTutorialOffer();
+        render(view);
       });
     });
 
@@ -887,7 +935,7 @@ export function setupMenuUi(game: Phaser.Game) {
     const launch = () => {
       root.removeEventListener("pointerdown", cancel, true);
       root.removeEventListener("keydown", cancel, true);
-      creativeRequested = quickStart.mode === "creative";
+      creativeRequested = creativeModeEnabled && quickStart.mode === "creative";
       startGame("solo");
     };
     if (phaserReady) launch();
@@ -1002,6 +1050,20 @@ function renderBackdrop() {
   `;
 }
 
+/**
+ * Operatorun 3D vitrini (modeli varsa ve cihaz destekliyorsa; showcase-mount).
+ * Ana kart: model inene kadar muhur, model inince muhur sonuyor ve model kendi
+ * yer halkasinda donuyor. Dosya: genis sahne, model inene kadar operatorun 2D
+ * resmi. Desteklenmiyorsa ana kartta duz muhur, dosyada sahne yok.
+ */
+function renderOperatorStage(character: CharacterDefinition, variant: "hero" | "dossier") {
+  const sigil = renderSigil(character.id, initials(character.displayName));
+  if (!canShowcaseOperator(character.id)) return variant === "hero" ? sigil : "";
+  const art = characterArt[character.id];
+  const still = art ? `<img class="operator-stage__still" src="${art.src}" alt="" decoding="async" />` : "";
+  return `<div class="operator-stage operator-stage--${variant}" data-showcase="${operatorShowcaseKey(character.id)}">${variant === "hero" ? sigil : still}</div>`;
+}
+
 function renderSigil(characterId: CharacterId, mark: string) {
   const art = characterArt[characterId];
   return `
@@ -1080,6 +1142,13 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
   const board = buildBadgeBoardView(progress.badges, {});
   const mastery = getMasteryProgress(getOperatorMasteryPoints(progress.mastery, progress.badges, selectedCharacter.id));
   const title = getSelectedTitle(progress);
+  // Hic oynamamis oyuncuya tek seferlik ogretici teklifi; kapatilinca cihazda bir daha yok.
+  const offerTutorial = !readTutorialOfferDismissed() && isFreshPlayer({
+    clearedStages: stageState.cleared.length,
+    records: Object.keys(stageState.allRecords ?? {}).length,
+    archiveEntries: cardArchive.cards.length + cardArchive.items.length + cardArchive.runs.length,
+    badgesEarned: board.earned
+  });
   return `
     <div class="screen screen--home">
       <header class="brand">
@@ -1088,8 +1157,18 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
         <div class="brand__rule" aria-hidden="true"><i></i><span class="rule-dot"></span><i></i></div>
       </header>
 
+      ${offerTutorial ? `
+      <section class="tutorial-offer frame" data-tutorial-offer aria-label="${escapeHtml(t("menu.home.tutorialOffer.kicker"))}">
+        <p class="kicker">${t("menu.home.tutorialOffer.kicker")}</p>
+        <p class="tutorial-offer__body">${t("menu.home.tutorialOffer.body")}</p>
+        <div class="tutorial-offer__actions">
+          <button class="command command--primary" data-start-game data-replay-tutorial>${t("menu.home.tutorialOffer.play")}</button>
+          <button class="command command--ghost" data-dismiss-tutorial-offer>${t("menu.home.tutorialOffer.later")}</button>
+        </div>
+      </section>` : ""}
+
       <section class="hero frame" style="--accent: ${classColor[selectedCharacter.id]}">
-        ${renderSigil(selectedCharacter.id, initials(selectedCharacter.displayName))}
+        ${renderOperatorStage(selectedCharacter, "hero")}
         <div class="hero__copy">
           <p class="kicker">${t("menu.home.selectedOperator")}</p>
           <h2>${operatorNameHtml(selectedCharacter.displayName)}</h2>
@@ -1100,11 +1179,6 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
           <i>›</i>
           ${t("menu.home.dossier")}
         </button>
-        <dl class="hero__stats">
-          <div><dt>${t("menu.home.stat.hp")}</dt><dd>${selectedCharacter.maxHp}</dd></div>
-          <div><dt>${t("menu.home.stat.damage")}</dt><dd>${selectedCharacter.damage}</dd></div>
-          <div><dt>${t("menu.home.stat.towers")}</dt><dd>${selectedCharacter.towers.length}</dd></div>
-        </dl>
       </section>
 
       <section class="roster" aria-label="${t("menu.home.rosterAria")}">
@@ -1123,26 +1197,24 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
       ${renderStageBoard(stageState)}
 
       <footer class="home-actions">
+        <button class="command command--ghost" data-start-game data-replay-tutorial>${t("menu.home.tutorial")}</button>
         <button class="command command--hero" data-start-game>
           <span>${t("menu.home.deploy")}</span>
           <small>${t("menu.home.stageLine", { n: stageState.selected, name: escapeHtml(getStage(stageState.selected).name) })}</small>
         </button>
         <div class="home-actions__grid">
-          <button class="command command--ghost" data-start-creative>${t("menu.home.creative")}</button>
+          ${creativeModeEnabled ? `<button class="command command--ghost" data-start-creative>${t("menu.home.creative")}</button>` : ""}
           ${isLocalMode() ? "" : `<button class="command command--ghost" data-view="online">Online</button>`}
           <button class="command command--ghost" data-view="archive">${t("menu.home.operator")}</button>
-          <button class="command command--ghost" data-view="bestiary">${t("menu.home.enemies")}</button>
-          <button class="command command--ghost" data-view="map">${t("menu.home.map")}</button>
           <button class="command command--ghost command--count" data-view="cardArchive" aria-label="${t("menu.home.cardArchiveAria", { progress: cardProgress })}">
             <span>${t("menu.home.cardArchive")}</span>
             <small>${cardProgress}</small>
           </button>
-          <button class="command command--ghost" data-start-game data-replay-tutorial>${t("menu.home.tutorial")}</button>
           <button class="command command--ghost command--count" data-view="badges" aria-label="${t("menu.home.badgesAria", { earned: board.earned, total: board.total })}">
             <span>${t("menu.home.badges")}</span>
             <small>${board.earned}/${board.total}</small>
           </button>
-          <button class="command command--ghost" data-view="credits">${t("credits.menuButton")}</button>
+          <button class="command command--ghost${creativeModeEnabled !== isLocalMode() ? "" : " command--wide"}"${!creativeModeEnabled && isLocalMode() ? ' style="grid-column: 1 / -1"' : ""} data-view="credits">${t("credits.menuButton")}</button>
         </div>
         ${isLocalMode() ? "" : `<a class="home-bounty-board" href="https://www.bountyboard.gg/game/nexhold?ref=badge" target="_blank" rel="noopener noreferrer">
           <img src="https://www.bountyboard.gg/badges/bounty-board-icon-128.png" alt="Nexhold on Bounty Board" width="64" height="64" decoding="async" />
@@ -1233,8 +1305,6 @@ function renderOnline(
             <div class="scale-picker__buttons">
               <button class="scale-chip ${selectedMapScale === 1 ? "is-active" : ""}" data-map-scale="1">1x</button>
               <button class="scale-chip ${selectedMapScale === 2 ? "is-active" : ""}" data-map-scale="2">2x</button>
-              <button class="scale-chip ${selectedMapScale === 3 ? "is-active" : ""}" data-map-scale="3">3x</button>
-              <button class="scale-chip ${selectedMapScale === 4 ? "is-active" : ""}" data-map-scale="4">4x</button>
             </div>
           </div>
           <p class="online-note">${t("menu.online.scaleNote")}</p>
@@ -1544,6 +1614,7 @@ function renderBestiary() {
           ${enemyRaceOrder.map((race) => `
             <article class="bestiary-race-row">
               <strong>${escapeHtml(formatEnemyRace(race))}</strong>
+              ${race === "holyGuardian" ? "" : `<p class="bestiary-race-trait">${escapeHtml(t(`menu.bestiary.raceTrait.${race}`))}</p>`}
               <div>
                 ${enemyTypeOrder.map((type) => `
                   <figure style="--enemy: ${enemyColor(type)}">
@@ -1579,7 +1650,14 @@ const specialThreats = [
   { id: "hunter", threat: "high", color: "#c8473a", glyph: '<path d="M10 22V10h12M42 10h12v12M54 42v12H42M22 54H10V42M32 4v10" />' },
   { id: "heater", threat: "medium", color: "#c8743e", glyph: '<circle cx="32" cy="32" r="26" stroke-dasharray="6 6" stroke-width="1.5" /><path d="M32 18a14 14 0 0 1 12 7M44 39a14 14 0 0 1-12 7M20 39a14 14 0 0 1 0-14" />' },
   { id: "eater", threat: "medium", color: "#3fa7b5", glyph: '<path d="M50 32 41 47.6H23L14 32l9-15.6h18Z" /><path d="M41 32h18" stroke-width="1.5" /><path d="M48 30h4v4h-4z" fill="currentColor" />' },
-  { id: "surge", threat: "high", color: "#d0603e", glyph: '<path d="M14 8h36M14 8v8M50 8v8M18 20l6 5 6-5M28 20l4 3 4-3M34 20l6 5 6-5" /><path d="M14 44h36" stroke-width="3" /><path d="M14 30h36" stroke-width="1" opacity=".5" />' }
+  { id: "surge", threat: "high", color: "#3aa3c2", glyph: '<path d="M14 8h36M14 8v8M50 8v8M18 20l6 5 6-5M28 20l4 3 4-3M34 20l6 5 6-5" /><path d="M14 44h36" stroke-width="3" /><path d="M14 30h36" stroke-width="1" opacity=".5" />' },
+  // Karsi atak cesitleri: oyundaki renk ve siluet (dar mizrak, agir perde,
+  // yatay tarayici, egik bicak, levhali siper).
+  { id: "surge-lance", threat: "high", color: "#c23a4a", glyph: '<path d="M32 6v36" stroke-width="1.5" /><path d="M27 10v28M37 10v28" opacity=".45" /><path d="M26 42h12l-6 14z" />' },
+  { id: "surge-wall", threat: "high", color: "#6a55c0", glyph: '<path d="M8 44h48" stroke-width="5" /><path d="M12 14v28M20 20v22M28 12v30M36 20v22M44 14v28M52 20v22" /><path d="M8 50h48" stroke-width="1" opacity=".5" />' },
+  { id: "surge-sweep", threat: "high", color: "#c8973a", glyph: '<path d="M44 10v44" stroke-width="3" /><path d="M44 14h5M44 22h7M44 30h5M44 38h7M44 46h5" /><path d="M14 18v28M24 18v28M34 18v28" opacity=".4" /><path d="M52 26l6 6-6 6" />' },
+  { id: "surge-slash", threat: "high", color: "#7fa8d0", stage: 3, glyph: '<path d="M10 10l44 44" stroke-width="1.5" opacity=".5" /><path d="M16 50l34-34" stroke-width="3" /><path d="M16 50l10-2M50 16l-2 10" /><path d="M8 24l16-16" opacity=".5" />' },
+  { id: "surge-aegis", threat: "medium", color: "#a9bfcc", stage: 3, glyph: '<path d="M8 20h48v16H8z" /><path d="M8 28h48M20 20v8M32 20v8M44 20v8M14 28v8M26 28v8M38 28v8M50 28v8" stroke-width="1.5" /><path d="M32 42v14M26 50l6 6 6-6" opacity=".5" />' }
 ] as const;
 
 function renderSpecialThreats() {
@@ -1603,8 +1681,8 @@ function renderSpecialThreats() {
             </div>
             <div class="bestiary-tags">
               <span>${escapeHtml(t("menu.bestiary.threat", { threat: t(`menu.enemy.threat.${entry.threat}`) }))}</span>
-              <span>${escapeHtml(t("menu.bestiary.fromStage", { n: SPECIAL_ENEMIES_FIRST_STAGE }))}</span>
-              ${entry.id === "surge" ? `<span>${escapeHtml(t("menu.bestiary.fromWave", { n: COUNTER_SURGE_FIRST_WAVE }))}</span>` : ""}
+              <span>${escapeHtml(t("menu.bestiary.fromStage", { n: "stage" in entry ? entry.stage : SPECIAL_ENEMIES_FIRST_STAGE }))}</span>
+              ${entry.id.startsWith("surge") ? `<span>${escapeHtml(t("menu.bestiary.fromWave", { n: COUNTER_SURGE_FIRST_WAVE }))}</span>` : ""}
             </div>
           </article>
         `).join("")}
@@ -1693,12 +1771,15 @@ function renderArchiveTab(section: ArchiveSectionView, active: ArchiveKind) {
 function renderArchiveGroup(kind: ArchiveKind, group: ArchiveGroupView) {
   const lockedKey = kind === "cards" ? "menu.cardArchive.lockedCards" : "menu.cardArchive.lockedItems";
   const locked = group.total - group.seen;
+  // Esyalar kategoriye gore gruplu; efsanevi esya kendi grubunda degil,
+  // satirinda efsanevi kartin cercevesi ve etiketiyle ayriliyor.
+  const legendaryItem = (id: string) => kind === "items" && getShopItem(id)?.rarity === "legendary";
   const entries = group.entries.map((entry) => entry.seen
     ? `
-      <article class="card-archive__entry">
+      <article class="card-archive__entry${legendaryItem(entry.id) ? " card-archive__entry--legendary" : ""}">
         <header>
           <strong>${escapeHtml(entry.name)}</strong>
-          <span>${escapeHtml(entry.tag)}</span>
+          <span>${escapeHtml(legendaryItem(entry.id) ? `${entry.tag} · ${ARCHIVE_RARITY_LABELS.legendary}` : entry.tag)}</span>
         </header>
         <p>${escapeHtml(entry.description)}</p>
         ${entry.picks > 0 ? `<small>${t("menu.cardArchive.picked", { n: entry.picks })}</small>` : ""}
@@ -1926,6 +2007,7 @@ function renderDetail(character: CharacterDefinition, selectedDetail: DetailItem
 
       <section class="dossier-hero frame">
         ${renderSigil(character.id, initials(character.displayName))}
+        ${renderOperatorStage(character, "dossier")}
         <div class="dossier-copy">
           <strong>${escapeHtml(character.role)}</strong>
           <p>${escapeHtml(character.summary)}</p>
@@ -2147,6 +2229,8 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
   const damageType = tower.damageType ?? "none";
   const hitType = tower.hitType ?? "impact";
   const blocks: DetailBlock[] = [{ kind: "brief", text: tower.description ?? tower.role }];
+  // Hangi mühimmat: cekmece ve kule paneliyle ayni kaynak (sunucunun ikmal hatti).
+  const ammo = describeTowerAmmo(tower);
 
   // Every number below comes from the shared tower-stats module, which is the
   // same code the server runs. Reading the definition fields directly would
@@ -2163,6 +2247,11 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
         { label: t("menu.tower.damageType"), value: damageTypeCodex[damageType]?.name ?? damageType, hint: damageTypeCodex[damageType]?.text },
         { label: t("menu.tower.hitType"), value: hitTypeCodex[hitType]?.name ?? hitType, hint: hitTypeCodex[hitType]?.text }
       ]),
+      {
+        label: t("menu.tower.ammo"),
+        value: ammo.label,
+        hint: ammo.key === "energy" ? t("menu.tower.ammoEnergyHint") : ammo.key === "none" ? undefined : t("menu.tower.ammoHint")
+      },
       {
         label: t("menu.tower.range"),
         value: level1.hasGlobalRange ? t("menu.tower.rangeGlobal") : `${level1.range.toFixed(0)} → ${level10.range.toFixed(0)}`,
@@ -2193,14 +2282,34 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
     ]
   });
 
+  // Sunucu (Yuk Dengeleme): aktarim gucu seviyeyle; aktarimdaki enerji gercek
+  // saniye basina (kodeksin butun sayilari gibi; kural oyun saniyesinde 12).
+  if (tower.id === "warrior-2") {
+    const percent = (fraction: number) => t("format.percent", { v: Math.round(fraction * 100) });
+    const energy = SERVER_RELAY_ENERGY_PER_SECOND * GAME_SPEED_MULTIPLIER;
+    blocks.push({
+      kind: "stats",
+      label: t("menu.tower.relay"),
+      rows: [
+        { label: t("menu.tower.relayPower"), value: `${percent(getServerRelayDamageFraction(1))} → ${percent(getServerRelayDamageFraction(10))}`, hint: t("menu.tower.relayPowerHint") },
+        {
+          label: t("menu.tower.relayEnergy"),
+          value: t("menu.tower.relayEnergyValue", { v: new Intl.NumberFormat(getLocale() === "tr" ? "tr-TR" : "en-US", { maximumFractionDigits: 1 }).format(energy) }),
+          hint: t("menu.tower.relayEnergyHint")
+        }
+      ]
+    });
+  }
+
   blocks.push({
     kind: "stats",
     label: t("menu.tower.economy"),
     rows: [
       { label: t("menu.tower.build"), value: t("menu.tower.gold", { v: getTowerBuildCost(tower.cost) }) },
-      ...[2, 3, 4].map((level) => ({
+      // Her seviye XP ve altin istiyor; altin bedeli sunucunun odettigi sayi.
+      ...[2, 3, 4, 5, 6, 7, 8, 9, 10].filter((level) => level <= getTowerMaxLevel(tower)).map((level) => ({
         label: t("menu.common.level", { n: level }),
-        value: t("menu.tower.xp", { v: getTowerLevelExpCost(tower.cost, level - 1) })
+        value: t("menu.tower.xpGold", { xp: getTowerLevelExpCost(tower.cost, level - 1, tower.id), gold: getTowerLevelGoldCost(tower.cost, level - 1, tower.id) })
       }))
     ]
   });
@@ -2347,9 +2456,10 @@ function replaceTileKind(map: EditableMapData, from: MapTileKind, to: MapTileKin
   map.tiles = map.tiles.map((tile) => tile === from ? to : tile);
 }
 
+/** 1x ya da 2x; eski 3x ve 4x (2026-12-05'te kalkti) 2x'e iner. */
 function parseMapScale(value: string | undefined): MapScale {
   const scale = Number(value);
-  return scale === 2 || scale === 3 || scale === 4 ? scale : 1;
+  return scale === 2 || scale === 3 || scale === 4 ? 2 : 1;
 }
 
 function getMapCounts(map: EditableMapData) {

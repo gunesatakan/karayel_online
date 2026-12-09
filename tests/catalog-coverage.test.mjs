@@ -40,7 +40,18 @@ const ALL_STATS = [
   "shopRerollCost", "waveIncome", "accuracyVsAir", "projectileSpeedIsolated",
   "championGold", "airKillGold", "damageGold", "multiKillGold", "overkillGold",
   "garrisonGold", "upgradeGold", "heavyKillGold", "statusKillGold",
-  "hotKillGold", "slowedKillGold", "deliveryGold", "longRangeKillGold"
+  "hotKillGold", "slowedKillGold", "deliveryGold", "longRangeKillGold",
+  "garrisonExperience", "cleanWaveExperience", "upgradeExperienceRefund", "damageExperience", "eliteKillExperience",
+  "leadTargeting", "damageVsFast", "retargetDamage", "critSplash", "farCritChance", "hitSplash",
+  "slowBleed", "slowVulnerability", "coolingFlat", "brakeCooling", "ventHeat", "killCooling",
+  "neighborCooling", "heatBleed", "fireRateHeatRelief", "coldFireRate", "trackRhythm", "brakeDamage",
+  "overclock", "coldSalvo", "restartShots", "heatToDamage", "heatShock",
+  "woundedFireRate", "idleCooling", "critVent", "crowdFireRate", "lockCooling", "chilledHeatRelief",
+  "chainChance", "blastChance", "freezeChance", "executeChance", "shatterChance", "chronoChance", "linkChance", "gravityChance",
+  "focusRange", "heatRange", "wallRange", "rangeFlat", "killRange", "neighborRange",
+  "killRangeLong", "ambushRange",
+  "veteranHealth", "woundedDamageReduction", "lastStand", "damageShare", "idleRegen", "armorFlat",
+  "highHealthArmor", "veteranArmor", "woundedArmor", "armorFear", "healthRange"
 ];
 
 /**
@@ -54,7 +65,29 @@ const BUILDING_ONLY_STATS = ["resourceProduction", "ammoProduction", "workerGath
  * (ucan hedef, komsusuzluk) bakiyorlar ve kart tarafinda ayni kosullar
  * kilitle duruyor (Ongorulu Takip, Gozcu Yuvasi).
  */
-const ITEM_ONLY_STATS = ["accuracyVsAir", "projectileSpeedIsolated", "championGold", "airKillGold", "damageGold", "multiKillGold", "overkillGold", "hotKillGold", "slowedKillGold", "deliveryGold", "longRangeKillGold"];
+const ITEM_ONLY_STATS = ["accuracyVsAir", "projectileSpeedIsolated", "damageExperience", "eliteKillExperience", "championGold", "airKillGold", "damageGold", "multiKillGold", "overkillGold", "hotKillGold", "slowedKillGold", "deliveryGold", "longRangeKillGold",
+  // Isi, atis hizi ve nisan, ikinci tur: tek kuleye baglanan esya mekanikleri.
+  // Kart tarafinda karsiliklari ayri (Isi Donusturucu, Asiri Hiz, Soguk Salvo,
+  // Termodinamik Denge kendi statlariyla).
+  "leadTargeting", "damageVsFast", "retargetDamage", "critSplash", "farCritChance", "hitSplash",
+  "slowBleed", "slowVulnerability", "coolingFlat", "brakeCooling", "ventHeat", "killCooling",
+  "neighborCooling", "heatBleed", "coldFireRate", "trackRhythm", "brakeDamage", "restartShots", "heatShock",
+  // Ucuncu tur: kalabaliga, isi kilidine ve hedefin yavasligina bakan esyalar.
+  // Kart tarafinda karsiliklari ayri (Av Ritmi, Rolanti Sogutmasi, Kritik Tahliye).
+  "crowdFireRate", "lockCooling", "chilledHeatRelief",
+  // Menzil turu: taban menzile, dalgadaki oldurmelere ve bitisikteki direge
+  // bakan esyalar. Kart tarafinda karsiliklari ayri (Kenetlenme, Termal
+  // Mercek, Siper Gozcusu).
+  "rangeFlat", "killRange", "neighborRange",
+  // Ikinci kisim: Av Kayit Defteri (Atis Haritasi sayacinin uzun tavani).
+  "killRangeLong",
+  // Dayaniklilik turu: bitisikteki yapilara ve hasarsiz gecen sureye bakan
+  // esyalar. Kart tarafinda karsiliklari ayri (Sertlesen Govde, Inatci Siper,
+  // Son Nefes). Duz zirh artik kartta da var (Takviye Levhasi, Dehset Zirhi).
+  "damageShare", "idleRegen",
+  // Zirh turu: yarali yapinin zirhi ve azami candan menzil tek yapiya baglanan
+  // esya mekanikleri. Kart tarafinda karsiliklari ayri (Tam Govde, Katmanli Zirh).
+  "woundedArmor", "healthRange"];
 
 const allTowers = Object.values(towerCatalog).flat();
 const statsUsedBy = (entries) => new Set(entries.flatMap((entry) => (entry.effects ?? []).map((modifier) => modifier.stat)));
@@ -224,13 +257,15 @@ test("kart ve esya kimlikleri benzersiz", () => {
 
 test("nadirlik cekilis agirligini gercekten degistirir", () => {
   const rarities = new Set(cardCatalog.map((card) => getCardRarity(card)));
-  for (const rarity of ["common", "uncommon", "rare", "epic"]) {
+  for (const rarity of ["common", "uncommon", "rare", "epic", "legendary"]) {
     assert.ok(rarities.has(rarity), `${rarity} nadirlikte hic kart yok`);
   }
   assert.ok(CARD_RARITY_WEIGHT.common > CARD_RARITY_WEIGHT.uncommon);
   assert.ok(CARD_RARITY_WEIGHT.uncommon > CARD_RARITY_WEIGHT.rare);
   // Epik nadirle esit agirlikta; seyrekligi yatirimsiz kurulustaki olu agirliktan.
   assert.ok(CARD_RARITY_WEIGHT.rare >= CARD_RARITY_WEIGHT.epic);
+  // Efsanevi epigin ustunde ve cok seyrek.
+  assert.ok(CARD_RARITY_WEIGHT.epic > CARD_RARITY_WEIGHT.legendary && CARD_RARITY_WEIGHT.legendary > 0);
 
   // Buyuyen katalogda cekirdek guc kartlari hala sik gorunmeli: 46 kartlik
   // havuzdan 3 secenek cikarken common agirligi toplamin anlamli bir payi olmali.

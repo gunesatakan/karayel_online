@@ -14,6 +14,9 @@
  * Testin tuttugu soz kaplamalarin olcusunden bagimsiz: hangi cubuk yuksekligi
  * olursa olsun butun kademeler ekranda ayni yeri kaplamali. Tek bir chrome
  * degeriyle olculseydi test, oranlarin degil o degerin dogrulanmasi olurdu.
+ *
+ * 2026-12-05'ten beri iki kademe var (`ARENA_SCALES`): 1x 16x24 (eski 2x),
+ * 2x 24x36 (eski 4x). Eski 3x ve 4x 2x'e iniyor.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -25,7 +28,7 @@ import {
 } from "../packages/shared/dist/index.js";
 import { createRoom } from "./helpers/match-room-harness.mjs";
 
-const SCALES = [1, 2, 3, 4];
+const SCALES = [1, 2];
 
 /** Sunucunun o kademe icin kurdugu gercek arena. */
 function arenaForScale(scale) {
@@ -185,22 +188,30 @@ test("kaplama kısaldıkça harita büyür", () => {
 });
 
 test("kademeler büyümeyi sürdürür", () => {
-  // Oran esitlemesi olculeri degistirdi; kademelerin hala buyudugunu ve
-  // kabaca eski alanlarda kaldigini burada tutuyoruz.
-  const alanlar = SCALES.map((scale) => {
+  // Haritalar 2026-12-05'te iki katina cikti: 1x eski 2x'in (16x24), 2x eski
+  // 4x'in (24x36) arenasi. Kademelerin olculerini ve buyudugunu burada tutuyoruz.
+  const olculer = SCALES.map((scale) => {
     const map = arenaForScale(scale);
-    return map.cols * map.rows;
+    return [map.cols, map.rows];
   });
+  assert.deepEqual(olculer, [[16, 24], [24, 36]]);
 
-  assert.deepEqual(alanlar, [216, 384, 600, 864]);
+  const alanlar = olculer.map(([cols, rows]) => cols * rows);
+  assert.deepEqual(alanlar, [384, 864]);
   for (let index = 1; index < alanlar.length; index += 1) {
     assert.ok(alanlar[index] > alanlar[index - 1], `${index + 1}x bir oncekinden büyük değil`);
+  }
+
+  // Eski 3x ve 4x (eski istemci, kayit) 2x'in arenasini kuruyor.
+  for (const eski of [3, 4]) {
+    const map = arenaForScale(eski);
+    assert.deepEqual([map.cols, map.rows], [24, 36], `eski ${eski}x`);
   }
 });
 
 test("açık arena haritası createOpenArenaMap ile aynı", () => {
-  // Olculer sunucuda elle yazili; testin okudugu tablo ile oyunun kurdugu
-  // harita ayrisirsa burada yakalanir.
+  // Olculer paylasilan tabloda (`ARENA_SCALES`); oyunun kurdugu harita o
+  // olcudeki acik arenadan ayrisirsa burada yakalanir.
   for (const scale of SCALES) {
     const map = arenaForScale(scale);
     assert.deepEqual(

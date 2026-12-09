@@ -24,7 +24,7 @@ export type CreditSource = {
 };
 
 export type CreditGroup = {
-  id: "audio" | "music" | "fonts" | "ai" | "software";
+  id: "audio" | "music" | "voice" | "fonts" | "ai" | "software";
   titleKey: MessageKey;
   noteKey: MessageKey;
   sources: readonly CreditSource[];
@@ -32,7 +32,7 @@ export type CreditGroup = {
 
 /**
  * Oyunun tasarimi, gelistirmesi, gorselleri, sesleri ve lobi muzigi (git
- * yazari; bazi gorseller ve lobi muzigi uretken yapay zeka ile).
+ * yazari; bazi gorseller, lobi muzigi ve ATLAS seslendirmesi uretken yapay zeka ile).
  */
 export const CREDITS_DEVELOPER = "gunesatakan";
 
@@ -61,7 +61,11 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
     noteKey: "credits.group.audio.note",
     sources: [
       { id: "kenney-impact", title: "Impact Sounds", author: "Kenney", license: "CC0 1.0", url: "https://kenney.nl/assets/impact-sounds" },
-      { id: "kenney-scifi", title: "Sci-Fi Sounds", author: "Kenney", license: "CC0 1.0", url: "https://kenney.nl/assets/sci-fi-sounds" }
+      { id: "kenney-scifi", title: "Sci-Fi Sounds", author: "Kenney", license: "CC0 1.0", url: "https://kenney.nl/assets/sci-fi-sounds" },
+      // Sinematik vuruslarin patlama ve top atisi kayitlari (tools/build-sfx.mjs).
+      { id: "oga-bang", title: "25 CC0 bang / firework SFX", author: "rubberduck", license: "CC0 1.0", url: "https://opengameart.org/content/25-cc0-bang-firework-sfx" },
+      { id: "oga-scifi50", title: "50 CC0 Sci-Fi SFX", author: "rubberduck", license: "CC0 1.0", url: "https://opengameart.org/content/50-cc0-sci-fi-sfx" },
+      { id: "oga-scifi60", title: "60 CC0 Sci-Fi SFX", author: "rubberduck", license: "CC0 1.0", url: "https://opengameart.org/content/60-cc0-sci-fi-sfx" }
     ]
   },
   {
@@ -71,6 +75,22 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
     sources: [
       // Gelistiricinin Suno hesabiyla uretildi (ID3: sanatci "aliatakangunes", "made with suno").
       { id: "music-last-stand", title: "Last Stand", author: "gunesatakan (aliatakangunes)", license: "Suno free plan: non-commercial use only", url: "https://suno.com" }
+    ]
+  },
+  {
+    id: "voice",
+    titleKey: "credits.group.voice",
+    noteKey: "credits.group.voice.note",
+    sources: [
+      // ATLAS telsiz anonslari: gelistirici ElevenLabs ile, anlik ses klonu "MorbidAI", ucretli plan.
+      // Dosyalar apps/web/public/audio/atlas (tools/build-atlas-voice.mjs) ve seri anonslari
+      // apps/web/public/audio/streak-*.mp3 (GRANTED haric; tools/build-streak-voice.mjs).
+      { id: "atlas-voice", title: "ATLAS voice lines", author: "gunesatakan (ElevenLabs Instant Voice Clone \"MorbidAI\")", license: "ElevenLabs paid plan: commercial use allowed", url: "https://elevenlabs.io" },
+      // ATLAS-VESAYET konusmalari: ATLAS satirlari yukaridaki ses; dusman yapay zeka VESAYET'in
+      // sesi de gelistiricinin ElevenLabs ile ayni ucretli planla urettigi ses. Dosyalar
+      // apps/web/public/audio/dialogue (tools/build-dialogue-voice.mjs); ATLAS'in ara sozleri
+      // apps/web/public/audio/atlas-ambient (ATLAS satiri, ayni arac).
+      { id: "vesayet-voice", title: "VESAYET voice lines (ATLAS–VESAYET dialogues)", author: "gunesatakan (ElevenLabs)", license: "ElevenLabs paid plan: commercial use allowed", url: "https://elevenlabs.io" }
     ]
   },
   {
@@ -89,7 +109,8 @@ export const CREDIT_GROUPS: readonly CreditGroup[] = [
     noteKey: "credits.group.ai.note",
     sources: [
       { id: "openai-gpt-image", title: "gpt-image", author: "OpenAI", license: "OpenAI Terms of Use", url: "https://openai.com/policies/terms-of-use" },
-      { id: "suno", title: "Suno", author: "Suno, Inc.", license: "Suno Terms of Service", url: "https://suno.com" }
+      { id: "suno", title: "Suno", author: "Suno, Inc.", license: "Suno Terms of Service", url: "https://suno.com" },
+      { id: "elevenlabs", title: "ElevenLabs", author: "ElevenLabs", license: "ElevenLabs Terms of Service", url: "https://elevenlabs.io" }
     ]
   },
   {

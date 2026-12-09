@@ -11,9 +11,9 @@ test("shop prices grow additively by purchase count", () => {
   assert.equal(getShopRerollPrice(2), 80);
 });
 
-test("catalog contains 123 valid, unique and numeric single-line items", () => {
-  assert.equal(shopCatalog.length, 123);
-  assert.equal(new Set(shopCatalog.map(({ id }) => id)).size, 123);
+test("catalog contains 164 valid, unique and numeric single-line items", () => {
+  assert.equal(shopCatalog.length, 164);
+  assert.equal(new Set(shopCatalog.map(({ id }) => id)).size, 164);
   for (const entry of shopCatalog) {
     assert.match(entry.description, /\d/);
     assert.equal(entry.description.includes("\n"), false);
@@ -41,10 +41,10 @@ for (const expectedId of [
   });
 }
 
-test("offers contain five unique weighted eligible items", () => {
+test("offers contain four unique weighted eligible items", () => {
   const offers = drawShopOffers({ wave: 1, preferredAxes: ["cc"], towers: [], ownedItemIds: [], random: () => 0.5 });
-  assert.equal(offers.length, 5);
-  assert.equal(new Set(offers.map(({ id }) => id)).size, 5);
+  assert.equal(offers.length, 4);
+  assert.equal(new Set(offers.map(({ id }) => id)).size, 4);
   assert.equal(offers.some(({ unlockWave }) => unlockWave && unlockWave > 1), false);
 });
 

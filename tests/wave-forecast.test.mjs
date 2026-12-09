@@ -1,3 +1,4 @@
+import { getHarvesterRaidCount } from "../packages/shared/dist/index.js";
 /**
  * Dalga ongorusu ve hava duyurusu.
  *
@@ -18,7 +19,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FINAL_WAVE, getArenaWaveEnemyCount, getWaveAirMode, getWaveSpawnCount, isFlyingWaveSpawn } from "../packages/shared/dist/index.js";
+import { FINAL_WAVE, WAVE_PATTERN_IDS, getArenaWaveEnemyCount, getWavePatternSequence, getWaveAirMode, getWaveSpawnCount, isFlyingWaveSpawn } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
@@ -106,19 +107,41 @@ test("sunucu dusmani ayni kurala gore doguruyor", () => {
 });
 
 test("kurulumda takim kaydi siradaki dalganin sayisini ve hava kipini tasiyor", () => {
-  for (const [wave, mode] of [[5, "all"], [15, "mixed"]]) {
+  for (const [wave, mode] of [[5, "mixed"], [15, "mixed"]]) {
     const room = oda();
     kurulumaGec(room, wave);
     const team = tel(room).team;
     assert.equal(team.wave, wave);
     assert.equal(team.waveAirMode, mode, `${wave}. dalganin kipi`);
-    assert.equal(team.waveEnemyCount, room.waveTarget);
+    assert.equal(team.waveEnemyCount, room.waveTarget + getHarvesterRaidCount(wave));
     // Sampiyon (15. dalga) yerine gectigi dogumlari dusuruyor ve bir dusman
     // sayiliyor; tam hava dalgasinda (5) sampiyon yok, sayi aynen.
-    assert.equal(team.waveEnemyCount, getWaveSpawnCount(wave, getArenaWaveEnemyCount(wave, room.mapScale, 1)));
+    // Orijinal sayi dalga paterninden; butcesi bugunku sayi.
+    assert.equal(room.wavePatternPlan.wave, wave);
+    assert.equal(room.wavePatternPlan.baseSlotCount, getArenaWaveEnemyCount(wave, room.mapScale, 1));
+    assert.equal(team.waveEnemyCount, getWaveSpawnCount(wave, room.wavePatternPlan.slotCount) + getHarvesterRaidCount(wave));
     // Kurulumda henuz dusman dogmadi: kalan sayaci da ayni sayiyi soyluyor.
     assert.equal(team.enemiesLeft, team.waveEnemyCount);
+    // Patern ongoruye gidiyor: hava dalgasinda hava paterni.
+    assert.equal(team.wavePattern, room.wavePatternPlan.pattern);
+    assert.equal(team.wavePattern, getWaveAirMode(wave) === "all" ? "airRaid" : "airMixed");
   }
+});
+
+test("kurulumda takim kaydi siradaki dalganin paternini tasiyor; plan yoksa alan yok", () => {
+  const room = oda();
+  for (let wave = 2; wave <= FINAL_WAVE; wave += 1) {
+    kurulumaGec(room, wave);
+    const team = tel(room).team;
+    assert.ok(WAVE_PATTERN_IDS.includes(team.wavePattern), `${wave}. dalga paterni ${team.wavePattern}`);
+    assert.equal(team.wavePattern, room.wavePatternPlan.pattern);
+    // Ayni oda tohumunun dizisi.
+    assert.equal(team.wavePattern, getWavePatternSequence(room.stage, room.wavePatternSeed)[wave - 1]);
+  }
+  // Sayaclar elle yazilmis (plan baska dalganin): alan yok.
+  room.wave = 3;
+  room.wavePatternPlan = undefined;
+  assert.equal("wavePattern" in tel(room).team, false);
 });
 
 test("ucansiz dalgada kip alani yok, dalga sirasinda kip su anki dalgayi anlatiyor", () => {
@@ -126,7 +149,7 @@ test("ucansiz dalgada kip alani yok, dalga sirasinda kip su anki dalgayi anlatiy
   kurulumaGec(karada, 6);
   const team = tel(karada).team;
   assert.equal("waveAirMode" in team, false, "ucansiz dalga hava kipi tasiyor");
-  assert.equal(team.waveEnemyCount, karada.waveTarget);
+  assert.equal(team.waveEnemyCount, karada.waveTarget + getHarvesterRaidCount(6));
 
   const havada = oda();
   kurulumaGec(havada, 15);
@@ -136,8 +159,8 @@ test("ucansiz dalgada kip alani yok, dalga sirasinda kip su anki dalgayi anlatiy
   const suren = tel(havada).team;
   assert.equal(suren.wave, 15);
   assert.equal(suren.waveAirMode, "mixed");
-  assert.equal(suren.waveEnemyCount, havada.waveTarget);
-  assert.equal(suren.enemiesLeft, havada.waveTarget, "dogan dusman kalan sayacindan dustu");
+  assert.equal(suren.waveEnemyCount, havada.waveTarget + getHarvesterRaidCount(15));
+  assert.equal(suren.enemiesLeft, havada.waveTarget + getHarvesterRaidCount(15), "dogan dusman kalan sayacindan dustu");
 });
 
 test("havayi vuramayan oyuncu kurulumda uyariliyor; Ucaksavar Kiti uyariyi kaldiriyor", () => {
@@ -192,7 +215,11 @@ test("ates etmeyen yapiya takilan Ucaksavar Kiti uyariyi kaldirmiyor", () => {
   const duvar = kur(room, "wall-1");
   room.state.players.get("p1").inventoryItemIds.push("ucaksavar-kiti");
   room.equipShopItem(client, { itemId: "ucaksavar-kiti", towerId: duvar.id });
-  assert.ok(duvar.equippedShopItemIds.includes("ucaksavar-kiti"), "olcum bos: kit duvara takilamadi");
+  // Kit artik ates etmeyen yapiya takilamiyor; eski kayitlardaki takili kit ise
+  // yerinde kaliyor. O durum elle kuruluyor.
+  assert.equal(duvar.equippedShopItemIds.includes("ucaksavar-kiti"), false, "kit duvara takildi");
+  duvar.equippedShopItemIds.push("ucaksavar-kiti");
+  room.invalidateTowerGrants();
   assert.equal(oyuncu(tel(room)).noAirDefense, true, "duvara takili kit havayi karsiliyor sayildi");
 });
 

@@ -1,11 +1,10 @@
-import { FINAL_WAVE, type KillStreakTier } from "../balance/index.js";
+import { FINAL_WAVE, getKillStreakRule, type KillStreakTier } from "../balance/index.js";
 import { towerCatalog } from "../characters/index.js";
 import { getUltimateStampText, type UltimateResultMessage } from "../feedback/ultimate.js";
 import { lt } from "../i18n/index.js";
 import type { CharacterId } from "../index.js";
 import { getKillStreakTierRank, type RunPlayerSummary, type RunSummary, type WaveRecord } from "../run-trace/index.js";
 import { STAGE_COUNT, canRecordProgress, getStageDamageProfile, shouldRecordStageClear, type ProgressRecordSource } from "../stages/index.js";
-import { SERVER_KNOWLEDGE_BADGE_BONUS } from "../server-knowledge/index.js";
 import { SYNERGY_SHARE_RUN_FLOOR } from "../synergy/index.js";
 import { TOWER_TIER_2_LEVEL, TOWER_TIER_3_LEVEL } from "../tower-stats/index.js";
 import { getArchiveProgress, type CardArchive } from "./archive.js";
@@ -103,8 +102,6 @@ export type BadgeRunFlags = {
   bestLuck: number;
   /** Kendi Onur kulende sans penceresi acildi. */
   luckyWindow: boolean;
-  /** Senin Sunucunun bir ture karsi bilgi artisi canli olarak %50'yi gecti. */
-  serverKnowledgeHalf: boolean;
   /** Kosuda devrilen sampiyon. */
   championDowns: number;
   /** Bir sampiyon bir oncekinden hizli devrildi. */
@@ -126,7 +123,6 @@ export function createEmptyBadgeFlags(): BadgeRunFlags {
     melisMaxEvolution: 0,
     bestLuck: 0,
     luckyWindow: false,
-    serverKnowledgeHalf: false,
     championDowns: 0,
     championFaster: false,
     perfectColumn: false,
@@ -232,6 +228,18 @@ export function getStageOneClearOperators(records: RecordBook | undefined): Char
 const OPERATOR_COUNT = 7;
 
 /**
+ * Seri nisaninin esigi ("11 sn'de 20 öldürme"); sayilar kademe tablosundan,
+ * esik degisince nisan metni eski sayiyi anlatmasin. Kiyim RAMPAGE'e, Efsane
+ * LEGENDARY'ye bagli kaldi (dokuz kademeli merdivende ikisi de zorlasti).
+ */
+export function streakThresholdText(tier: KillStreakTier, english = false) {
+  const rule = getKillStreakRule(tier);
+  if (!rule) return "";
+  const seconds = rule.windowMs / 1000;
+  return english ? `${rule.kills} kills in ${seconds} s` : `${seconds} sn'de ${rule.kills} öldürme`;
+}
+
+/**
  * Nisan katalogu. Sira menudeki sira; grup icinde kolaydan zora.
  *
  * Her kosulun karsiliginda bir ulasilabilirlik notu var (test
@@ -270,7 +278,7 @@ export const BADGE_CATALOG: readonly BadgeDefinition[] = [
     id: "kiyim",
     wholeRun: true,
     name: "Kıyım",
-    condition: "Bir koşuda RAMPAGE serisine ulaş (8 sn'de 16 öldürme).",
+    condition: `Bir koşuda RAMPAGE serisine ulaş (${streakThresholdText("rampage")}).`,
     group: "defense",
     phase: "run",
     check: (facts) => getKillStreakTierRank(facts.player?.bestStreakTier) >= getKillStreakTierRank("rampage" satisfies KillStreakTier)
@@ -279,7 +287,7 @@ export const BADGE_CATALOG: readonly BadgeDefinition[] = [
     id: "efsane",
     wholeRun: true,
     name: "Efsane",
-    condition: "Bir koşuda LEGENDARY serisine ulaş (11 sn'de 22 öldürme).",
+    condition: `Bir koşuda LEGENDARY serisine ulaş (${streakThresholdText("legendary")}).`,
     group: "defense",
     longTerm: true,
     phase: "run",
@@ -390,16 +398,6 @@ export const BADGE_CATALOG: readonly BadgeDefinition[] = [
     characterId: "zeynep",
     phase: "wave",
     check: (facts) => facts.characterId === "zeynep" && facts.flags.perfectColumn
-  },
-  {
-    id: "bilgi-bankasi",
-    wholeRun: true,
-    name: "Bilgi Bankası",
-    condition: "AttackLord: bir Sunucu'nun tek bir düşman türüne karşı artışını %50'ye çıkar.",
-    group: "operator",
-    characterId: "warrior",
-    phase: "wave",
-    check: (facts) => facts.characterId === "warrior" && facts.flags.serverKnowledgeHalf
   },
   {
     id: "yalniz-kurt",
@@ -534,7 +532,7 @@ export class BadgeRunWatch {
   /** Kosunun canli gorulen ilk dalgasi; ilk sonucsuz snapshot'a kadar yok. */
   private liveWave?: number;
   /** Kulenin ilk gorulen hali: kademe, dizilim, evrim, zar ve pencere tabani. */
-  private readonly towerBaselines = new Map<string, { level: number; formation: number; evolution: number; luck?: number; window: boolean; knowledge: number }>();
+  private readonly towerBaselines = new Map<string, { level: number; formation: number; evolution: number; luck?: number; window: boolean }>();
   private championSeen = false;
   /** Bu kosuda dalga sonunda depoya yazilan nisanlar; raporun "once"si bunlarsiz. */
   private readonly awarded = new Set<string>();
@@ -585,8 +583,6 @@ export class BadgeRunWatch {
     evolution?: number;
     luck?: number;
     luckyWindowRemainingMs?: number;
-    /** Sunucu: en bilgili turdeki artis (0..1; `getServerKnowledgeTopBonus`). */
-    serverKnowledgeBonus?: number;
   }) {
     if (!tower || typeof tower.id !== "string") return;
     const level = typeof tower.level === "number" && Number.isFinite(tower.level) ? Math.floor(tower.level) : 0;
@@ -594,10 +590,9 @@ export class BadgeRunWatch {
     const evolution = typeof tower.evolution === "number" && Number.isFinite(tower.evolution) ? Math.floor(tower.evolution) : 0;
     const luck = typeof tower.luck === "number" && Number.isFinite(tower.luck) ? tower.luck : undefined;
     const window = typeof tower.luckyWindowRemainingMs === "number" && tower.luckyWindowRemainingMs > 0;
-    const knowledge = typeof tower.serverKnowledgeBonus === "number" && Number.isFinite(tower.serverKnowledgeBonus) ? tower.serverKnowledgeBonus : 0;
     const base = this.towerBaselines.get(tower.id);
     if (!base) {
-      this.towerBaselines.set(tower.id, { level, formation, evolution, luck, window, knowledge });
+      this.towerBaselines.set(tower.id, { level, formation, evolution, luck, window });
       return;
     }
     if (tower.countsAsTower !== false) {
@@ -609,9 +604,7 @@ export class BadgeRunWatch {
     if (evolution > base.evolution) this.flags.melisMaxEvolution = Math.max(this.flags.melisMaxEvolution, evolution);
     if (luck !== undefined && luck !== base.luck) this.flags.bestLuck = Math.max(this.flags.bestLuck, luck);
     if (window && !base.window) this.flags.luckyWindow = true;
-    if (base.knowledge < SERVER_KNOWLEDGE_BADGE_BONUS && knowledge >= SERVER_KNOWLEDGE_BADGE_BONUS) this.flags.serverKnowledgeHalf = true;
     base.level = Math.max(base.level, level);
-    base.knowledge = Math.max(base.knowledge, knowledge);
     base.formation = formation;
     base.evolution = Math.max(base.evolution, evolution);
     base.luck = luck;

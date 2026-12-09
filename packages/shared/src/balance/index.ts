@@ -1,4 +1,5 @@
 import { lt, ltFixed } from "../i18n/index.js";
+import { getArenaSize } from "../map.js";
 import type { EnemyType } from "../index.js";
 
 export const FINAL_WAVE = 20;
@@ -70,25 +71,55 @@ export const ENEMY_HP_WAVE_MULTIPLIER = 1.17;
  */
 export const PLAYER_POWER_COMPENSATION = 2.13;
 export const ENEMY_HP_BALANCE_MULTIPLIER = 1.1 * 4 / 3 * PLAYER_POWER_COMPENSATION;
+/**
+ * Taban altin gelirinin carpani: oldurme ve dalga sonu altini. Sahibin
+ * onceki 1.2 gelir carpani %50 artirildi (1,8); sonra sahibin istegiyle
+ * (2026-10-21: "altin ve tecrube kazanimini %30 artir") bir %30 daha:
+ * 1,8 x 1,3 = 2,34. Kart ve esya primleri kendi tutarlarinda.
+ */
+export const GOLD_INCOME_MULTIPLIER = 1.8 * 1.3;
+/**
+ * Dusman oldurmenin altininin ek carpani. Sahibin istegi (2026-10): "Para
+ * asla yetmiyor. Dusmanlardan kazanilan parayi 1.2 kat yap." Sampiyon ve ozel
+ * dusman paylari da buradan turuyor; dalga sonu altini degismiyor.
+ */
+export const ENEMY_KILL_GOLD_BOOST = 1.2;
 /** Dusman oldurmenin altin odulu. Dalga sonu altini bundan bagimsizdir. */
-export const ENEMY_REWARD_MULTIPLIER = 1.5;
+export const ENEMY_REWARD_MULTIPLIER = 1.5 * GOLD_INCOME_MULTIPLIER * ENEMY_KILL_GOLD_BOOST;
+
+/**
+ * Logarithmic kill-gold growth: wave 1 = 1x, 13 = 1.5x, 20 = 2x.
+ * At wave 13 the log argument is 7/12; at 20 it is (7/12)^2.
+ * The reflected log rises slowly first, then faster. Clamp outside 1..20.
+ * Applied once to the base payout, including champion/special budgets.
+ */
+export function getEnemyGoldWaveMultiplier(wave: number): number {
+  const level = Number.isNaN(wave) ? 1 : Math.max(1, Math.min(FINAL_WAVE, wave));
+  return 1 + Math.log1p(-5 * (level - 1) / 144) / Math.log(49 / 144);
+}
 
 /**
  * Dusman oldurmenin deneyim odulu.
  *
  * Altin carpaninin deneyim tarafindaki karsiligi: egrinin sekli dusman tipinde
  * ve dalgada duruyor, bu sayi ise butun kazancin seviyesini tek yerden ceviriyor.
+ * Sahibin istegiyle %25 artirildi (1,5 -> 1,875), sonra bir %30 daha
+ * (2026-10-21): 1,875 x 1,3 = 2,4375.
  */
-export const ENEMY_EXP_MULTIPLIER = 1.5;
+export const ENEMY_EXP_MULTIPLIER = 1.875 * 1.3;
 
 export function getWaveEnemyCount(wave: number) {
   return Math.max(1, Math.round(BASE_WAVE_ENEMY_COUNT * ENEMY_COUNT_WAVE_MULTIPLIER ** Math.max(0, wave - 1)));
 }
 
+/**
+ * Arenadaki dalga dusman sayisi: taban egri x arena buyuklugu (`getArenaSize`:
+ * 1x'te 2, 2x'te 4; haritalar 2026-12-05'te iki katina cikti, yeni 1x eski
+ * 2x'in sayisini aliyor) x co-op carpani.
+ */
 export function getArenaWaveEnemyCount(wave: number, mapScale: number, playerCount: number) {
-  const safeMapScale = Math.max(1, Math.min(4, Math.round(mapScale)));
   const multiplayerMultiplier = 1 + Math.max(0, Math.round(playerCount) - 1) * 0.35;
-  return Math.max(1, Math.round(getWaveEnemyCount(wave) * safeMapScale * multiplayerMultiplier));
+  return Math.max(1, Math.round(getWaveEnemyCount(wave) * getArenaSize(mapScale) * multiplayerMultiplier));
 }
 
 /**
@@ -103,11 +134,10 @@ export function getArenaWaveEnemyCount(wave: number, mapScale: number, playerCou
  * hizlanarak `EARLY_WAVE_CONVERGENCE_WAVE` dalgasinda mevcut egriye tam olarak
  * oturuyor. O dalgadan sonrasi hic degismiyor.
  *
- * Referans olarak seviye 1 Hiza Emri ilk uc dalgada normal dusmani tek,
- * zirhliyi iki vurusta oldrmeli; `wave-balance` testi bunu sabitliyor. Tek bir
- * geometrik egri bu sarti tutturamiyor -- 10. dalgaya yetismek icin gereken hiz
- * 3. dalgayi zaten bandin disina tasiyor -- bu yuzden rampa ussel bir hizlanma
- * tasiyor.
+ * Tek bir geometrik egri 10. dalgaya yetisirken ilk dalgalari yumusak
+ * tutamiyordu, bu yuzden rampa ussel bir hizlanma tasiyor. Rampanin ilk alti
+ * dalgasini artik erken dalga tabani (`EARLY_WAVE_HP_FLOOR`) belirliyor; rampa
+ * 7-9. dalgalari sekillendiriyor.
  */
 /*
  * Deger telafi carpaniyla birlikte hareket etmek zorunda. Erken dalga cani
@@ -122,6 +152,44 @@ export const EARLY_WAVE_HP_RATIO = 0.3775;
 export const EARLY_WAVE_RAMP_EXPONENT = 2.3;
 export const EARLY_WAVE_CONVERGENCE_WAVE = 10;
 
+/**
+ * Erken dalgalarin can tabani.
+ *
+ * Sahibin istegi (2026-12-08): "Dusmanlar oyun basi ilk 5-6 dalga hep tek
+ * vurusta oluyor; erken oyunda can degerlerini biraz artiralim." Rampa 1-4.
+ * dalgalarda neredeyse duz kaliyordu (carpan 0,38-0,46) ve can ancak 7.
+ * dalgada siciyordu (6 -> 7 x1,38): 1. asamada seviye 1 Hiza Emri ve Gosteri
+ * Kulesi grunt ile runner'i 5. dalgaya kadar tek vurusta indiriyordu.
+ *
+ * Taban 1. dalgada tam egrinin `EARLY_WAVE_HP_FLOOR` katindan basliyor ve
+ * dalga basina `EARLY_WAVE_HP_FLOOR_GROWTH` kat buyuyor; rampa tabani astigi
+ * dalgadan (7) itibaren rampa geciyor. 7. dalga ve sonrasi bu yuzden hic
+ * degismedi. 6 -> 7 adimi x1,10'a indi: can artik 7. dalgada sicramiyor.
+ *
+ * Referans his (`wave-balance` testi sabitliyor, irk direnci olmadan):
+ * seviye 1 Hiza Emri 1-6. dalgalarda grunt'u iki, brute'u en az uc vurusta
+ * oldurur. 1. asamanin golemleri fiziksel hasara zayif (x1,4); orada 1-2.
+ * dalganin grunt'u Hiza Emri'nden yine tek gidiyor. Seviye atlamis kule (3+)
+ * ilk dalgalarda yine tek atar; yukseltmenin karsiligi bu.
+ *
+ * Telafi carpani (`PLAYER_POWER_COMPENSATION`) degisirse 1-6. dalganin
+ * mutlak cani tabanla birlikte kayar: yukaridaki rampa orani duzeltmesi artik
+ * yalnizca 7-9. dalgayi tutuyor.
+ *
+ * Bot olcumu (1. asama, 60 tohum, `standard`): Zeynep 7,2 -> 6,8 dalga
+ * (gurultu icinde), Atakan 6,3 -> 5,1; Atakan'in kaybi 3. dalgada (sizinti
+ * 1,2 -> 4,0). Daha yumusak taban (0,5 / x1,10) Atakan'i yine 5,4'e indirdi
+ * ama 1. asamada Hiza Emri'nin tek vurusunu 4. dalgaya kadar birakiyordu.
+ */
+export const EARLY_WAVE_HP_FLOOR = 0.6;
+export const EARLY_WAVE_HP_FLOOR_GROWTH = 1.08;
+
+/** Erken dalga tabaninin o dalgadaki degeri (tam egrinin 1. dalgasina gore). */
+export function getEarlyWaveHpFloor(wave: number) {
+  const safeWave = Math.max(1, wave);
+  return EARLY_WAVE_HP_FLOOR * EARLY_WAVE_HP_FLOOR_GROWTH ** (safeWave - 1);
+}
+
 export function getWaveHpMultiplier(wave: number) {
   const safeWave = Math.max(1, wave);
   const fullCurve = ENEMY_HP_WAVE_MULTIPLIER ** (safeWave - 1);
@@ -131,7 +199,8 @@ export function getWaveHpMultiplier(wave: number) {
 
   const convergence = ENEMY_HP_WAVE_MULTIPLIER ** (EARLY_WAVE_CONVERGENCE_WAVE - 1);
   const progress = (safeWave - 1) / (EARLY_WAVE_CONVERGENCE_WAVE - 1);
-  return EARLY_WAVE_HP_RATIO * (convergence / EARLY_WAVE_HP_RATIO) ** (progress ** EARLY_WAVE_RAMP_EXPONENT);
+  const ramp = EARLY_WAVE_HP_RATIO * (convergence / EARLY_WAVE_HP_RATIO) ** (progress ** EARLY_WAVE_RAMP_EXPONENT);
+  return Math.max(ramp, getEarlyWaveHpFloor(safeWave));
 }
 
 export function getWaveEnemyMaxHp(baseHp: number, wave: number, healthMultiplier = 1) {
@@ -142,12 +211,13 @@ export function getWaveEnemyMaxHp(baseHp: number, wave: number, healthMultiplier
  * Agir dalga uyarisinin esigi: dusman basina can bir onceki kara dalgasina
  * gore bu oranin ustunde buyuyorsa kurulum ongorusu "Can ×1,49" yaziyor.
  *
- * Erken rampa 10. dalgada tam egriye yetismek icin 6-9. dalgalarda dusman
- * basina cani x1.38-1.62 buyutuyor (6. dalga 4'e gore, 11. dalga 9'a gore
- * daha da sert). Oyuncu bunu dalga numarasindan okuyamiyordu: kurulum hep
- * "N dusman" yaziyordu, canin bir anda bir bucuk katina ciktigini degil.
- * Tam egride adim 1.17; esik onu ve erken dalgalarin yumusak adimlarini
- * disarida birakip yalnizca gercek sicramalari isaretliyor.
+ * Erken rampa 10. dalgada tam egriye yetismek icin 8-9. dalgalarda dusman
+ * basina cani x1,49-1,62 buyutuyor (11. dalga 9'a gore daha da sert). Oyuncu
+ * bunu dalga numarasindan okuyamiyordu: kurulum hep "N dusman" yaziyordu,
+ * canin bir anda bir bucuk katina ciktigini degil. Tam egride adim 1.17,
+ * erken dalga tabaninda 1.08 (6. dalga 4'e gore 1.17, 7. dalga 6'ya gore
+ * 1.10); esik onlari disarida birakip yalnizca gercek sicramalari
+ * isaretliyor. 6. ve 7. dalga erken dalga tabanindan once agirdi.
  */
 export const HEAVY_WAVE_HP_STEP = 1.35;
 
@@ -179,7 +249,7 @@ export function formatWaveHpStep(step: number) {
 }
 
 export function getWaveCompletionGold(completedWave: number) {
-  return 20 + (completedWave + 1) * 3;
+  return Math.round((20 + (completedWave + 1) * 3) * GOLD_INCOME_MULTIPLIER);
 }
 
 /**
@@ -212,8 +282,27 @@ export function getWaveSpawnIntervalMs(wave: number) {
  *
  * Esikleri dusurmek afisi sik yapmaz, gercek bir hasar ve hiz buff'ini sik
  * yapar -- degistirilecekse denge testiyle.
+ *
+ * Dokuz kademe (sahibin karari, 2026-10): en altta yalnizca anons olan
+ * NOT BAD (3 / 1,5 sn, guc yok), sonra eski dort kademenin sayilari bir
+ * basamak yukari kaydi (GOOD eski GRANTED, GRANTED eski UNSTOPPABLE, ...)
+ * ve ustune SLAUGHTER, LEGENDARY, I MADE YOU FOR THIS ve WHAT ARE YOU geldi.
+ * Pencere basamaklari (sahibin son karari) 3-5 sn: GRANTED 5, UNSTOPPABLE 8,
+ * RAMPAGE 13, SLAUGHTER 18, LEGENDARY 22, I MADE YOU FOR THIS 25, WHAT ARE YOU 29.
+ * Anons klipleri 1,5-5 sn suruyor; kendi klibin kesilmiyor, siradaki afis bekliyor (StreakBannerQueue).
+ * Esikler kesin artiyor, pencereler azalmiyor; en uzun pencere (29 sn)
+ * sunucunun tuttugu oldurme zamanlarinin ufku (`KILL_STREAK_MAX_WINDOW_MS`).
  */
-export type KillStreakTier = "granted" | "unstoppable" | "rampage" | "legendary";
+export type KillStreakTier =
+  | "notBad"
+  | "good"
+  | "granted"
+  | "unstoppable"
+  | "rampage"
+  | "slaughter"
+  | "legendary"
+  | "madeForThis"
+  | "whatAreYou";
 
 export type KillStreakRule = {
   tier: KillStreakTier;
@@ -225,11 +314,30 @@ export type KillStreakRule = {
 };
 
 export const KILL_STREAK_RULES: readonly KillStreakRule[] = [
-  { tier: "legendary", windowMs: 11000, kills: 22, damageMultiplier: 1.2, hasteMultiplier: 1.2, fearAllMs: 3000 },
-  { tier: "rampage", windowMs: 8000, kills: 16, damageMultiplier: 1.2, hasteMultiplier: 1.2, fearAllMs: 0 },
-  { tier: "unstoppable", windowMs: 5000, kills: 10, damageMultiplier: 1.2, hasteMultiplier: 1, fearAllMs: 0 },
-  { tier: "granted", windowMs: 2000, kills: 5, damageMultiplier: 1.1, hasteMultiplier: 1, fearAllMs: 0 }
+  { tier: "whatAreYou", windowMs: 29000, kills: 50, damageMultiplier: 1.35, hasteMultiplier: 1.35, fearAllMs: 3000 },
+  { tier: "madeForThis", windowMs: 25000, kills: 44, damageMultiplier: 1.3, hasteMultiplier: 1.3, fearAllMs: 3000 },
+  { tier: "legendary", windowMs: 22000, kills: 39, damageMultiplier: 1.25, hasteMultiplier: 1.25, fearAllMs: 3000 },
+  { tier: "slaughter", windowMs: 18000, kills: 32, damageMultiplier: 1.25, hasteMultiplier: 1.25, fearAllMs: 3000 },
+  { tier: "rampage", windowMs: 13000, kills: 24, damageMultiplier: 1.2, hasteMultiplier: 1.2, fearAllMs: 3000 },
+  { tier: "unstoppable", windowMs: 8000, kills: 15, damageMultiplier: 1.2, hasteMultiplier: 1.2, fearAllMs: 0 },
+  { tier: "granted", windowMs: 5000, kills: 10, damageMultiplier: 1.2, hasteMultiplier: 1, fearAllMs: 0 },
+  { tier: "good", windowMs: 2000, kills: 5, damageMultiplier: 1.1, hasteMultiplier: 1, fearAllMs: 0 },
+  { tier: "notBad", windowMs: 1500, kills: 3, damageMultiplier: 1, hasteMultiplier: 1, fearAllMs: 0 }
 ];
+
+/** Sunucunun oyuncu basina tuttugu oldurme zamanlarinin ufku: en uzun kademe penceresi. */
+export const KILL_STREAK_MAX_WINDOW_MS = Math.max(...KILL_STREAK_RULES.map((rule) => rule.windowMs));
+/** En dusuk esik; bundan az oldurmeyle hicbir kademe aranmiyor. */
+export const KILL_STREAK_MIN_KILLS = Math.min(...KILL_STREAK_RULES.map((rule) => rule.kills));
+
+/**
+ * Kademe gercek bir guc veriyor mu. NOT BAD yalnizca anons: kuleye buff
+ * yazilmiyor (daha yuksek bir buff'in suresini de uzatmiyor), kuleler
+ * parlamiyor, afiste guc satiri yok.
+ */
+export function killStreakRuleGrantsBuff(rule: Pick<KillStreakRule, "damageMultiplier" | "hasteMultiplier" | "fearAllMs">) {
+  return rule.damageMultiplier > 1 || rule.hasteMultiplier > 1 || rule.fearAllMs > 0;
+}
 
 /** Seri buff'inin suresi (oyun zamani, ms); gercek saatte `/ GAME_SPEED_MULTIPLIER`. */
 export const KILL_STREAK_BUFF_DURATION_MS = 3000;
@@ -238,6 +346,32 @@ export const KILL_STREAK_RETRIGGER_LOCK_MS = 60000;
 
 export function getKillStreakRule(tier: KillStreakTier) {
   return KILL_STREAK_RULES.find((rule) => rule.tier === tier);
+}
+
+/**
+ * Melis'in seriden aldigi onay (ya da sectigi tarafa gore stres).
+ *
+ * Sayilar oldurme esigine bagli kaldi, kademe adina degil: eski tabloda
+ * 5/2 sn +1, 10/5 sn +2, 16/8 sn +3, 22/11 sn +4 idi; bu basamaklar artik
+ * GOOD, GRANTED, UNSTOPPABLE (15/8) ve RAMPAGE (24/13), yani asagi yukari ayni
+ * kazanci veriyorlar. Ustteki kademeler birer artiyor (+5..+8). NOT BAD guc vermiyor, onay da vermiyor:
+ * 3 oldurme cok sik geliyor, onay ekonomisini sessizce sisirirdi; "sessiz
+ * dalga" stresi de yalnizca NOT BAD ile atlatilamiyor.
+ */
+export const KILL_STREAK_MELIS_APPROVAL: Readonly<Record<KillStreakTier, number>> = {
+  notBad: 0,
+  good: 1,
+  granted: 2,
+  unstoppable: 3,
+  rampage: 4,
+  slaughter: 5,
+  legendary: 6,
+  madeForThis: 7,
+  whatAreYou: 8
+};
+
+export function getKillStreakMelisApproval(tier: KillStreakTier) {
+  return KILL_STREAK_MELIS_APPROVAL[tier] ?? 0;
 }
 
 /**
@@ -274,8 +408,8 @@ export function isFlyingWaveSpawn(wave: number, spawnIndex: number) {
  * Sahibinin istegi: ates eden ve yapi kiran butun dusmanlar yapilara daha
  * sert vursun ve bu dalgayla buyusun. Tek carpan, tek yer: sunucudaki
  * `strikeStructure` her vurusu (bitisik, menzilli, kusatma, kule avcisi,
- * sampiyon) zirhtan once bununla carpiyor. 1. dalgada x1,25, son dalgada
- * (`FINAL_WAVE`) x2,5; arasi dogrusal.
+ * sampiyon) zirhtan once bununla carpiyor. 1. dalgada x1 (sahibin istegiyle; once 1,25), son dalgada
+ * (`FINAL_WAVE`) x2 (sahibin istegiyle; once x2,5); arasi dogrusal.
  *
  * Kapsam disi: nexusa sizinti hasari, isciye temas hasari (o `attack`i kendi
  * yolundan okuyor), karsi atak (kendi orani var) ve enerji yiyicinin yikimi.
@@ -283,8 +417,8 @@ export function isFlyingWaveSpawn(wave: number, spawnIndex: number) {
  * ustu son dalganin carpaninda kaliyor.
  */
 export const ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE = 1;
-export const ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE_MULTIPLIER = 1.25;
-export const ENEMY_STRUCTURE_DAMAGE_FINAL_WAVE_MULTIPLIER = 2.5;
+export const ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE_MULTIPLIER = 1;
+export const ENEMY_STRUCTURE_DAMAGE_FINAL_WAVE_MULTIPLIER = 2;
 
 export function getEnemyStructureDamageMultiplier(wave: number) {
   const safeWave = Number.isFinite(wave)
@@ -345,20 +479,29 @@ export const STRUCTURE_BREACH_HEALTH_RATIO = 0.3;
 export const SIEGE_STRUCTURE_DAMAGE_MULTIPLIER = 4;
 
 /**
- * Atakan'in yalnizlik pasifinin carpani.
+ * Atakan'in yalnizlik pasifinin carpani: menzil ve hasar.
  *
- * Tek sayi, uc eksen: menzil ve hasar bununla carpiliyor, atis araligi
- * bunun tersine boluniyor. Yani "her sey 1,5 kat" cumlesi kodda da bir
- * cumle.
+ * Tek sayi, iki eksen: menzil ve hasar bununla carpiliyor. Atis hizi artik
+ * pasifin parcasi degil (`ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER`); eskiden
+ * aralik da bu sayiya boluniyordu ve yalniz kule x2,25 DPS aliyordu. Simdi
+ * DPS kazanci hasarin kendisi kadar: x1,5.
  *
- * Once iki ayri sayi vardi -- hasar icin 1,12 ve aralik icin 0,9 -- ve
- * birbirini tutmuyorlardi (1/0,9 = 1,111). Ikisi ayri ayri ayarlanmis, biri
- * digerinden habersiz kalmisti; tek sayi o ayrismayi imkansiz kiliyor.
+ * Once hasar ve aralik icin iki ayri sayi vardi (1,12 ve 0,9) ve birbirini
+ * tutmuyorlardi. Bugun ikinci eksen bilerek kapali ve kendi adiyla duruyor:
+ * DPS hesaplari (`getAtakanIsolationDpsMultiplier`) ikisini birden okuyor.
  *
  * Yalnizlik **kuleyle** olculur: duvar bozmaz (bkz. `countsAsTower`).
  * Duvarla cevrelemek pasifi kapatmaz, cunku duvar kule degil.
  */
 export const ATAKAN_ISOLATION_MULTIPLIER = 1.5;
+
+/**
+ * Yalnizligin atis hizi carpani: 1, yani atis hizi bonusu yok.
+ *
+ * Sunucu atis araligini bu sayiya boluyor; 1 oldugu surece aralik
+ * degismiyor. Sifirdan buyuk olmali.
+ */
+export const ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER = 1;
 
 /** Kusatma dusmaninin dalgalarda gorunmeye basladigi nokta ve orani. */
 export const SIEGE_FIRST_WAVE = 4;
@@ -467,12 +610,13 @@ export function canUpgradeUltimatePower(level: number, gold: number) {
  *
  * Olcu ultinin kendi sozu: "her drone hedefini tek atar".
  *
- * Ilk dalganin en dayanikli dusmani brute: 90 can + 7 kalkan. Ama kalkan yarim
+ * Ilk dalganin en dayanikli dusmani brute: 142 can + 11 kalkan (erken dalga
+ * tabaniyla, 2026-12-08; once 90 + 7 ve hasar 110'du). Ama kalkan yarim
  * oranda soguruyor -- bir kalkan puani iki hasara mal oluyor -- yani onu
- * dusurmek 104 hasar istiyor, 97 degil. Can ile kalkani toplayip gecmek bu
- * yuzden yanlis hesap: drone gider, brute dort canla ayakta kalir.
+ * dusurmek 164 hasar istiyor, 153 degil. Can ile kalkani toplayip gecmek bu
+ * yuzden yanlis hesap: drone gider, brute ayakta kalir.
  */
-export const ATAKAN_ULTIMATE_DRONE_DAMAGE = 110;
+export const ATAKAN_ULTIMATE_DRONE_DAMAGE = 170;
 
 /**
  * Zeynep sutun ultisinin dusman basina hasari.
@@ -480,6 +624,8 @@ export const ATAKAN_ULTIMATE_DRONE_DAMAGE = 110;
  * Once "uc grunt canlik" diye yaziliyordu ve dalgayla buyuyordu; sabit deger
  * o formulun 1. dalgadaki karsiligi, yani ulti ilk turda oldugu gibi kaliyor.
  * Sonraki dalgalarda agirligini korumak artik ulti gucu yatirimina bagli.
+ * Erken dalga tabaniyla (2026-12-08) 1. dalga grunt'u 54 yerine 86 can; deger
+ * yerinde kaldi (bu ultinin tek atma sozu yok).
  */
 export const ZEYNEP_COLUMN_ULTIMATE_DAMAGE = 160;
 
@@ -509,5 +655,7 @@ export const ZEYNEP_RAY_SYNTHESIS_DAMAGE_MULTIPLIER = 2;
  *
  * Kare olcusune bagli, cunku orantiyi belirleyen sey haritanin kendisi: sabit
  * 92 piksel kulenin menzilinden bile uzun bir cubuk cizip ekrani doldurmustu.
+ * 1,4 kare de uzun bulundu: 2/3'u (~0,93 kare). Gorunen govde ile vurus
+ * parcasi ayni boy -- ikisi de bu sabitten.
  */
-export const ZEYNEP_RAY_SYNTHESIS_LENGTH_CELLS = 1.4;
+export const ZEYNEP_RAY_SYNTHESIS_LENGTH_CELLS = (1.4 * 2) / 3;

@@ -36,18 +36,14 @@ export const RESOURCE_PROVIDER_INITIAL_STOCK = 0;
 export const WORKER_MAX_HP = 60;
 
 /**
- * Tamircinin saniyede onardigi can.
- *
- * Bu isci hattin tek altin harcamayan onarim yolu, yani hizi bilerek yavas:
- * altinla onarim aninda biter, tamirci beklemek ister.
- *
- * Yarilandi (6 -> 3), sonra fazla dusuk bulunup 1,5 kat geri cekildi (3 ->
- * 4,5): en ucuz duvar (taban 40 civari can) yaklasik dokuz saniyede doluyor.
+ * Tamircinin saniyede onardigi can; onceki 6.75 degerinin bes kati.
  * Onarim hizi kartlari ve gelismis kademe bu tabanin uzerine biniyor.
- *
  * Gelismis tamirci iki kati (`ADVANCED_WORKER_REPAIR_MULTIPLIER`).
  */
-export const WORKER_REPAIR_PER_SECOND = 4.5;
+export const WORKER_REPAIR_PER_SECOND = 33.75;
+
+/** Nexus Nobeti: tamircinin nexus onarim hizi; onceki 3 degerinin bes kati. */
+export const WORKER_NEXUS_REPAIR_PER_SECOND = 15;
 
 /**
  * Olen iscinin geri gelme suresi.
@@ -100,8 +96,13 @@ export const WORKER_HIRE_BASE_COST = 100;
  *
  * %10 cok yumusak bir egri: altinci isci 161, onuncu 236. Zam kadroyu
  * sinirlamiyor, yalnizca sonsuz bir kadroyu bedelsiz kilmiyor.
+ *
+ * Sahibin istegi (2026-11-24): zam yariya, %5. Kule kotasini doldurmak
+ * yerine iki kuleyi en uste cikarmak daha verimliydi; sebeplerinden biri,
+ * cok kuleye kaynak yetistirecek kadronun zamla pahalilasmasi. Simdi
+ * altinci isci 128, onuncu 155.
  */
-export const WORKER_HIRE_COST_GROWTH = 1.1;
+export const WORKER_HIRE_COST_GROWTH = 1.05;
 
 /**
  * Gelismis iscinin normal isciye gore katlari; her eksen kendi sabitinde.

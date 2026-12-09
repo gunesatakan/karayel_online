@@ -1,6 +1,8 @@
 import { GAME_SPEED_MULTIPLIER, ZEYNEP_SYNTHESIS_BURN_TICK_MS, type BeamSnapshot } from "@karayel/shared";
+import { getAtakanShotHue } from "./atakan-shots";
 import { drawPressureWave, getTierEdge } from "./combat-vfx";
 import { fillRayPath } from "./zeynep-signatures";
+import { TAHT_BURN_BEAM_WIDTH_SCALE, getTahtBurnBeamColor, getTahtRayBeamColor } from "./taht-tiers";
 import {
   LASER_CORONA,
   LASER_GLINTS,
@@ -25,11 +27,13 @@ import {
   strokeProfile,
   whiteHot,
   strokeRing,
+  toTier,
   type CrackleOptions,
   type VfxGraphics
 } from "./kit";
 import { VfxLod } from "./lod";
 import { TIER_HEAT, TIER_WEIGHT, getBeamVfxProfile, getVfxTier } from "./vfx-profiles";
+import { PROJECTILE_VISUAL_SCALE } from "../visual-scale";
 
 const clampRange = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const lerp = (from: number, to: number, t: number) => from + (to - from) * t;
@@ -76,6 +80,15 @@ export const KIN_WAVE_FADE_MS = 200;
 const CRACKS = 5;
 /** Sunucunun gonderdigi renk yere indirilmis (kenar tonu): renk basina bir kez (kit'in onbellegi). */
 const grounded = groundHueCached;
+
+/**
+ * Taht Muhru'nun iki Gosteri sentezinin vurdugu isin (`zeynep-3-burn`) ve
+ * Gosteri + Hiza'nin seken isini (`zeynep-3-ray`): renk kulenin kademesinden
+ * (`taht-tiers`). Yanik isininin kalinligi yalnizca gorselde yarida.
+ */
+export { TAHT_BURN_BEAM_TIER_COLORS, TAHT_BURN_BEAM_WIDTH_SCALE, getTahtBurnBeamColor } from "./taht-tiers";
+/** Gosteri + Hiza isininin ok basi gorunuste 2/3 (sahibin istegi, 2026-10); govde ve vurus bandi ayni. */
+export const TAHT_RAY_HEAD_SCALE = 2 / 3;
 
 export type BeamRenderOptions = {
   /** Efekt saati (ms). */
@@ -256,9 +269,16 @@ export class BeamRenderer {
     } else if (beam.definitionId === "archer-5-mirror") {
       this.drawMelisBrokenMirrorBurst(beam, grounded(color));
       this.drawBeamTierHeat(beam, grounded(color));
-    } else if (beam.definitionId === "zeynep-3" || beam.definitionId === "zeynep-3-ray") {
+    } else if (beam.definitionId === "zeynep-3-ray") {
+      const rayColor = getTahtRayBeamColor(beam);
+      this.drawMirrorSpear(beam, rayColor, TAHT_RAY_HEAD_SCALE);
+      this.drawTahtRayCore(beam, grounded(rayColor));
+    } else if (beam.definitionId === "zeynep-3") {
       this.drawMirrorSpear(beam, color);
-    } else if (beam.definitionId === "zeynep-2" || beam.definitionId === "zeynep-3-burn") {
+    } else if (beam.definitionId === "zeynep-3-burn") {
+      // Taht Muhru (iki Gosteri): isin yari kalinlikta, renk kademeden.
+      this.drawShowcaseBeam({ ...beam, width: beam.width * TAHT_BURN_BEAM_WIDTH_SCALE }, grounded(getTahtBurnBeamColor(beam)));
+    } else if (beam.definitionId === "zeynep-2") {
       this.drawShowcaseBeam(beam, grounded(color));
     } else if (beam.definitionId === "zeynep-3-burn-trail") {
       this.drawSynthesisBurnTrail(beam, color);
@@ -452,7 +472,8 @@ export class BeamRenderer {
     }
 
     const life = clampRange((beam.ttlMs ?? 180) / 180, 0, 1);
-    const scale = this.getTowerEffectScale();
+    // Ucan bir atis: mermi gibi kalinligi kuculuyor (visual-scale), boyu ayni.
+    const scale = this.getTowerEffectScale() * PROJECTILE_VISUAL_SCALE;
     const dx = beam.x2 - beam.x1;
     const dy = beam.y2 - beam.y1;
     const length = Math.max(1, Math.hypot(dx, dy));
@@ -519,7 +540,8 @@ export class BeamRenderer {
     // tam parlakliga cikmiyordu (en fazla uc te iki).
     const life = this.getBeamLife(beam);
     const now = this.now;
-    const scale = this.getTowerEffectScale();
+    // Olu atisi ucan bir mermi: kalinligi kuculuyor (visual-scale); halat ve infaz ayni.
+    const scale = this.getTowerEffectScale() * (beam.definitionId === "archer-4-undead-shot" ? PROJECTILE_VISUAL_SCALE : 1);
     const width = Math.max(2, beam.width * scale);
     const dx = beam.x2 - beam.x1;
     const dy = beam.y2 - beam.y1;
@@ -727,7 +749,7 @@ export class BeamRenderer {
    * beyaz-sicak cekirdek, 3'te genis omuzlar). Sekmenin kendi isareti
    * `ZeynepSignatureVfx`te.
    */
-  private drawMirrorSpear(beam: BeamSnapshot, rawColor: number) {
+  private drawMirrorSpear(beam: BeamSnapshot, rawColor: number, headScale = 1) {
     const g = this.beamGraphics;
     if (!g) return;
     const color = grounded(rawColor);
@@ -757,10 +779,40 @@ export class BeamRenderer {
     const hl = Math.max(1, Math.hypot(hx, hy));
     const ux = hx / hl;
     const uy = hy / hl;
-    const tip = width * 0.85;
-    const half = width * 0.38;
+    const tip = width * 0.85 * headScale;
+    const half = width * 0.38 * headScale;
     g.fillStyle(whiteHot(color, TIER_HEAT[tier - 1]), 0.95);
     g.fillTriangle(head.x + ux * tip, head.y + uy * tip, head.x - uy * half, head.y + ux * half, head.x + uy * half, head.y - ux * half);
+  }
+
+  /**
+   * Gosteri + Hiza isininin 5. ve 10. seviyesi: 5'te govdenin ortasinda ince,
+   * acik tonlu sert bir cekirdek; 10'da govdenin iki yaninda titresen ince
+   * bir kilif. Parlama yok (ADD degil); hareket azaltmada kilif titremiyor.
+   */
+  private drawTahtRayCore(beam: BeamSnapshot, color: number) {
+    const g = this.beamGraphics;
+    const tier = beam.tier ?? 1;
+    if (!g || tier < 2) return;
+    const count = fillRayPath(beam, RAY_POINTS);
+    const width = Math.max(4, beam.width);
+    g.lineStyle(Math.max(1, width * 0.1), liftToWhite(color, 0.45), 0.92);
+    for (let index = 0; index + 1 < count; index += 1) {
+      g.lineBetween(RAY_POINTS[index].x, RAY_POINTS[index].y, RAY_POINTS[index + 1].x, RAY_POINTS[index + 1].y);
+    }
+    if (tier < 3) return;
+    const pulse = this.still ? 0.5 : 0.42 + Math.sin(this.now / 70) * 0.2;
+    const offset = width * 0.62;
+    g.lineStyle(Math.max(0.8, width * 0.06), liftToWhite(color, 0.2), pulse);
+    for (let index = 0; index + 1 < count; index += 1) {
+      const a = RAY_POINTS[index];
+      const b = RAY_POINTS[index + 1];
+      const length = Math.max(0.001, Math.hypot(b.x - a.x, b.y - a.y));
+      const nx = (-(b.y - a.y) / length) * offset;
+      const ny = ((b.x - a.x) / length) * offset;
+      g.lineBetween(a.x + nx, a.y + ny, b.x + nx, b.y + ny);
+      g.lineBetween(a.x - nx, a.y - ny, b.x - nx, b.y - ny);
+    }
   }
 
   /**
@@ -852,7 +904,8 @@ export class BeamRenderer {
     const tier = beam.tier ?? 1;
     const profile = getBeamVfxProfile(beam.definitionId, rawColor);
     const recipe = getVfxTier(profile, tier);
-    const color = grounded(rawColor);
+    // Zincir mermiyle ayni tonda: seviye 5 ve 10'da mermi gibi iyon yesili ve mavi.
+    const color = getAtakanShotHue("arc", toTier(tier), grounded(rawColor));
     const extra = this.ownBeam ? 1 : TEAMMATE_TRIM_ALPHA;
     const life = clamp01((beam.ttlMs ?? CHAIN_LIFE_MS) / 60);
     const glow = this.glowGraphics ?? graphics;
@@ -860,7 +913,7 @@ export class BeamRenderer {
 
     if (tier >= 2 && this.lod.smoke) {
       // Dusum ADD katmaninda, tonun kendisinde: tek renk ailesi.
-      strokePolyline(glow, points, segments + 1, body + 4 * visualScale, recipe.color, 0.18 * life);
+      strokePolyline(glow, points, segments + 1, body + 4 * visualScale, color, 0.18 * life);
     }
     strokePolyline(graphics, points, segments + 1, body, color, 0.95 * life);
     if (tier >= 2) {
@@ -1132,6 +1185,8 @@ export class BeamInterpolator {
       // Ayna isininin sekme koseleri: sabit dunya noktalari, ara deger yok. Havuzdaki
       // nesne baska bir isindan kose tasiyabilir; yoksa silinmeli.
       beam.b = target.b;
+      // Sunucu'nun aktarimi: havuzdaki nesne baska bir isinin aktarimini tasimasin.
+      beam.relay = target.relay;
       const from = this.previousById.get(target.id);
       if (from && alpha < 1 && !BeamInterpolator.shouldSnap(from, target)) {
         const sameOrigin = Math.abs(from.x1 - target.x1) + Math.abs(from.y1 - target.y1) < 0.5;
@@ -1178,12 +1233,15 @@ export class BeamInterpolator {
    * savuruyordu; lazer ise hedefler arasinda kesmeli. Kesme:
    * - normal <-> asiri yukleme gecisi,
    * - asiri yukleme disinda 0.35 radyandan buyuk donus,
-   * - asiri yukleme disinda bir kareden (~34 birim) buyuk uc sicramasi.
+   * - asiri yukleme disinda bir kareden (~34 birim) buyuk uc sicramasi,
+   * - kulenin kendi isini ile Sunucu'nun aktardigi isin arasinda gecis ya da
+   *   aktarimin ortagi degisti: isin baska bir kuleden cikiyor (`relay`).
    * Asiri yuklemenin supurmesi ara degerleniyor: uzak ucu her snapshot'ta
    * bir kareden fazla yol aliyor ama surekli donuyor.
    */
   static shouldSnap(from: BeamSnapshot, target: BeamSnapshot) {
     if (Boolean(from.overdrive) !== Boolean(target.overdrive)) return true;
+    if (from.relay?.partnerId !== target.relay?.partnerId) return true;
     if (target.overdrive) return false;
     const fromAngle = Math.atan2(from.y2 - from.y1, from.x2 - from.x1);
     const toAngle = Math.atan2(target.y2 - target.y1, target.x2 - target.x1);

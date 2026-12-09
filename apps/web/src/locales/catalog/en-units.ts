@@ -2,8 +2,23 @@ import {
   ISOLATION_SLOW_FRACTION_LEVEL_1,
   ISOLATION_SLOW_FRACTION_LEVEL_10,
   KIN_SLOW_FAR_FRACTION,
+  SERVER_RELAY_DAMAGE_BY_LEVEL,
+  TRACKING_MARK_DAMAGE_PER_STACK,
+  ZEYNEP_PALACE_AURA_RADIUS_CELLS,
+  ZEYNEP_PALACE_BOUNCE_BONUS,
+  ZEYNEP_PALACE_BURN_BONUS_MS,
+  ZEYNEP_PALACE_COOLING_BONUS,
+  ZEYNEP_PALACE_MAX_LEVEL,
+  ZEYNEP_PALACE_PIERCE_BONUS,
+  ZEYNEP_PALACE_RANGE_BONUS,
+  ZEYNEP_PALACE_UPGRADE_GOLD,
   getCriticalSlowFraction
 } from "@karayel/shared";
+
+/** Takip isaretinin yuzdesi; Turkce katalogla ayni hesap. */
+const trackingPercent = (stacks: number) => Math.round(TRACKING_MARK_DAMAGE_PER_STACK * stacks * 100);
+/** Sunucu'nun aktarim gucu (yuzde), seviyeye gore; Turkce katalogla ayni hesap. */
+const relayPercent = (level: number) => Math.round(SERVER_RELAY_DAMAGE_BY_LEVEL[level - 1] * 100);
 
 /**
  * Kulelerin, operatorlerin, becerilerin ve asamalarin Ingilizce metinleri
@@ -21,12 +36,12 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   "warrior-1": {
     name: "Tracker",
     role: "Damage and marking",
-    description: "AttackLord's core tower that unlocks team damage. Deals balanced single-target damage and puts a Tracked mark on the enemy it hits. A marked enemy takes more damage not only from AttackLord but from every tower on the team, so it is meant to be built early to mark the front of the wave. Can also hit air targets."
+    description: `AttackLord's core tower that unlocks team damage. Deals balanced single-target damage and puts a Tracked mark on the enemy it hits. A marked enemy takes ${trackingPercent(1)}% more damage not only from AttackLord but from every tower on the team (${trackingPercent(2)}% at level 5, ${trackingPercent(3)}% at level 10), so it is meant to be built early to mark the front of the wave. Can also hit air targets.`
   },
   "warrior-2": {
     name: "Server",
-    role: "Global support",
-    description: "Does not attack on its own; it links to two towers. The two linked towers use each other's range and cooling: whichever is higher, the other reaches it too. When a linked tower lands the killing blow on an enemy, Server gathers knowledge about that enemy type; the knowledge stays on the Server even if the link is removed and keeps accumulating. Knowledge proportionally boosts what linked towers already do against that type: slow amount against Runners, shield damage against Shooters, armor break against Crushers, damage against Grunts and Siege. Server grants no new effect; a tower without armor break gains none. Returns diminish (about 20% at 40 kills) and higher Server levels count each kill for more. Its range is global, so it does not need to sit on the line. Not affected by AttackLord's solitude passive."
+    role: "Load balancing",
+    description: `Does not attack on its own; it links to two towers anywhere on the map. When a linked tower finds no target in its own range, it fires at an enemy in its partner's range: it turns to the target and the shot leaves from the partner. A relayed shot deals ${relayPercent(1)}% of the firing tower's damage (+5 points per level, ${relayPercent(10)}% at level 10); cards, items and solitude apply, and kills and gold go to the firing tower. The firing tower uses its own fire rate and spends its own ammo and heat; the partner spends nothing. Relaying drains the Server's energy fast (on every relayed shot, for the firing tower's fire interval); the Server burns no energy when idle, and if it runs short nothing is relayed. Single-target projectile towers and the Debug Laser's normal beam relay; aura towers and towers with their own cycle do not. Experience cost is doubled at levels 6–9 and quadrupled at level 10. Not affected by AttackLord's solitude passive.`
   },
   "warrior-3": {
     name: "Isolation Tower",
@@ -41,7 +56,7 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   "warrior-5": {
     name: "Debug Laser",
     role: "Sustained damage",
-    description: "A focus laser that hits very often for small amounts; weak alone, devastating alongside Tracker. Prioritizes Tracked enemies. Overdrive unlocks at level 5; at level 10 it splits into two sweeping beams. When it kills a marked enemy it enters overdrive for 2 seconds and becomes a beam reaching to the map edge: it aims at the nearest enemy, turns from there to the next nearest, and hits everyone it passes at normal fire rate. At level 10, overdrive lasts 3 seconds and two beams replace the chain beam: enemies are ordered from left to right, both beams start at the middle enemy, one sweeps left and the other right; each advances for at most 1.5 seconds and spends the rest returning to the middle. An enemy under more than one beam is hit once per shot. It heats up under continuous fire: if it fills 10 seconds within a 20-second window, it overheats and goes quiet for 5 seconds. Cannot hit air targets."
+    description: "A focus laser that hits very often for small amounts; weak alone, devastating alongside Tracker. Prioritizes Tracked enemies. Overdrive unlocks at level 5; at level 10 it splits into two beams. When it kills a marked enemy it enters overdrive for 3 seconds and becomes a beam reaching to the map edge: starting from the direction of the enemy it killed, it makes a full clockwise turn; it starts slow, speeds up, slows down again and ends where it started, hitting everyone it passes at normal fire rate. At level 10, overdrive lasts 4 seconds and two beams replace the single beam: both start from the same direction, one turns clockwise and the other counterclockwise, and each makes a full turn back to where they started. An enemy under more than one beam is hit once per shot. It heats up under continuous fire: if it fills 10 seconds within a 20-second window, it overheats and goes quiet for 5 seconds. Cannot hit air targets."
   },
   "warrior-6": {
     name: "Ucube",
@@ -70,12 +85,12 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   "archer-4": {
     name: "Bond of the Dead",
     role: "Execute and soul bond",
-    description: "Binds to an enemy and holds the bond until that enemy dies or reaches the nexus. When the target's health drops below the execute threshold, it drags it straight into the realm of the dead; the enemy dies regardless of remaining health. The longer the bond lasts, the higher the threshold, so the longer it holds a target, the earlier it executes it. Each enemy it drags grants DualiTemp approval or stress depending on mode."
+    description: "Binds to an enemy and holds the bond until that enemy dies or reaches a base. When the target's health drops below the execute threshold, it drags it straight into the realm of the dead; the enemy dies regardless of remaining health. The longer the bond lasts, the higher the threshold, so the longer it holds a target, the earlier it executes it. Each enemy it drags grants DualiTemp approval or stress depending on mode."
   },
   "archer-5": {
     name: "Broken Mirror",
     role: "Delayed burst",
-    description: "Deals almost no damage itself; it stores part of the damage dealt by DualiTemp towers within the 8 neighboring tiles. When its store is full, it releases the stored damage in one burst with a multiplier between 1.10 and 2.00 depending on level. So the stronger the towers around it, the bigger the blast. Picks targets by mood: in approval the enemy nearest the exit, in balance the highest-health enemy, in stress a random enemy."
+    description: "Deals almost no damage itself; it stores part of the damage dealt by DualiTemp towers within the 8 neighboring tiles. When its store is full, it releases the stored damage in one burst with a multiplier between 1.10 and 2.00 depending on level. So the stronger the towers around it, the bigger the blast. Picks targets by mood: in approval the enemy nearest a base, in balance the highest-health enemy, in stress a random enemy."
   },
   "archer-6": {
     name: "Whisper Choir",
@@ -108,8 +123,8 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   },
   "zeynep-7": {
     name: "Palace Archive",
-    role: "Synthesis amplifier",
-    description: "Never fires and is useless on its own. Its job is to permanently strengthen Throne Seal synthesis combinations: at level 2 it adds +1 pierce to double Alignment synthesis, at level 3 +1 second to the burn duration of double Spectacle synthesis, and at level 6 +1 ricochet to the mixed synthesis beam. Expensive; worth it only with more than one Throne Seal on the field."
+    role: "Aura tower",
+    description: `AURA tower: never fires; strengthens your own towers within ${ZEYNEP_PALACE_AURA_RADIUS_CELLS} tiles of its centre. Level 1: towers in the field get +${Math.round(ZEYNEP_PALACE_COOLING_BONUS * 100)}% cooling; level 2: +${Math.round(ZEYNEP_PALACE_RANGE_BONUS * 100)}% range (counts toward the conditional range cap). Levels 3-5 strengthen Throne Seal synthesis inside the field: level 3 adds +${ZEYNEP_PALACE_PIERCE_BONUS} pierce to double Alignment synthesis, level 4 +${ZEYNEP_PALACE_BURN_BONUS_MS / 1000} second to the double Spectacle burn line, level 5 +${ZEYNEP_PALACE_BOUNCE_BONUS} ricochet to the mixed synthesis beam. Several archives do not stack; a tower takes the highest-level archive covering it. Max level ${ZEYNEP_PALACE_MAX_LEVEL}; upgrades are expensive (${[2, 3, 4, 5].map((level) => ZEYNEP_PALACE_UPGRADE_GOLD[level]).join(" / ")} gold).`
   },
   "zeynep-8": {
     name: "Hyperbole",
@@ -163,7 +178,7 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   "wall-1": {
     name: "Wall",
     role: "Routing",
-    description: "Does not take up a tile; it sits on the line between two tiles and closes that crossing. It turns horizontal if the edge it is brought to is horizontal, vertical if vertical. Enemies do not know the map: they walk toward the exit, and on hitting a wall they go around it looking for an open passage. If the line is walled off end to end, they stop circling and break the wall in front of them. Thickening raises its health and so how long it holds them. A destroyed wall does not come back on its own; repairing costs less than a full rebuild."
+    description: "Does not take up a tile; it sits on the line between two tiles and closes that crossing. It turns horizontal if the edge it is brought to is horizontal, vertical if vertical. Enemies do not know the map: they walk toward the nearest base, and on hitting a wall they go around it looking for an open passage. If the line is walled off end to end, they stop circling and break the wall in front of them. Thickening raises its health and so how long it holds them. A destroyed wall does not come back on its own; repairing costs less than a full rebuild."
   },
   "warehouse-1": { name: "Material Warehouse", role: "Raw material storage", description: "Gatherers deposit all raw materials except energy here. Carriers assigned to production buildings collect the required input. Upgrades increase storage capacity." },
   "repair-depot-1": {
@@ -188,16 +203,16 @@ export const enCharacters: Readonly<Record<string, { role: string; theme?: strin
   warrior: {
     role: "Modular Strategist",
     theme: "A synergy game built on isolating, marking and linking tower placements.",
-    summary: "Its towers are not strong one by one; its power comes from placement. Its passive makes towers standing alone work more efficiently, enemies marked by Tracker take more damage from the whole team, and Server links two towers to share their range and cooling, learning from their kills to strengthen them against each enemy type. A well-built modular line multiplies raw power.",
-    passive: "Solitary Productivity: If all eight tiles around it are empty, an AttackLord tower works far more efficiently: range x1.5, damage x1.5, fire interval x0.67 — x2.25 DPS in total. Solitude is measured by tower adjacency: any tower on an adjacent tile breaks it, regardless of whose tower it is or whether it is a Server. Walls do not break it; a wall is not a tower, and walling a tower in does not turn the passive off. Server itself does not get this bonus. Rewards spreading towers along the line instead of stacking them in one spot.",
-    ultimate: "Full Automation: On press, choose Attack or Repair mode and the energy is spent at once. Every AttackLord tower launches a mini drone. In Attack mode the drone goes to the nearest enemy and deals 110 damage — enough to one-shot the toughest enemy of the first wave; a tower with no enemy in range launches no drone. In Repair mode each drone restores 3 health to the nexus. Damage does not scale with waves: to grow it you must upgrade ultimate power with gold, and each tier doubles the damage. In return, AttackLord's ultimate bar fills 3 times slower, and after the drones launch every AttackLord tower stays Exhausted for 3 seconds, meaning it cannot fire."
+    summary: "Its towers are not strong one by one; its power comes from placement. Its passive makes towers standing alone work more efficiently, enemies marked by Tracker take more damage from the whole team, and Server links two towers: an idle tower fires at enemies in its partner's range, so the pair shares the load. A well-built modular line multiplies raw power.",
+    passive: "Solitary Productivity: If all eight tiles around it are empty, an AttackLord tower works more efficiently: range x1.5, damage x1.5, fire rate unchanged — x1.5 DPS in total. Solitude is measured by tower adjacency: any tower on an adjacent tile breaks it, regardless of whose tower it is or whether it is a Server. Walls do not break it; a wall is not a tower, and walling a tower in does not turn the passive off. Server itself does not get this bonus. Rewards spreading towers along the line instead of stacking them in one spot.",
+    ultimate: "Full Automation: On press, choose Attack or Repair mode and the energy is spent at once. Every AttackLord tower launches a mini drone. In Attack mode the drone goes to the nearest enemy and deals 170 damage — enough to one-shot the toughest enemy of the first wave; a tower with no enemy in range launches no drone. In Repair mode each drone restores 3 health to your base. Damage does not scale with waves: to grow it you must upgrade ultimate power with gold, and each tier doubles the damage. In return, AttackLord's ultimate bar fills 3 times slower, and after the drones launch every AttackLord tower stays Exhausted for 3 seconds, meaning it cannot fire."
   },
   archer: {
     role: "Evolution Specialist",
     theme: "A pressure game that turns the balance of approval and stress into tower evolution.",
     summary: "At every moment it decides for itself whether to put the points earned from kill streaks toward approval or stress. Approval strengthens its first three towers, stress buys evolutions; since the leading side erodes every wave, settling on either one is impossible. A player who turns the bar at the right time reaches both strong towers and evolutions.",
     passive: "You're Super: DualiTemp earns points from consecutive kill streaks and chooses whether to put them toward approval or stress. Approval boosts the damage and fire rate of the first three favorite towers it builds; stress is the currency for buying evolutions with Lethal Stress. A wave passed without a streak adds stress, and at the end of every wave the leading side erodes a little: neither extreme is a parking spot.",
-    ultimate: "Gothic Nightmare: The map's entrances and exits close for 9 seconds. No new enemies spawn, and enemies inside cannot reach the nexus. For the duration, DualiTemp towers switch to true damage that ignores armor and gain 50% damage and 25% fire rate. Used to clear a wave trapped on the field."
+    ultimate: "Gothic Nightmare: The map's entrances and exits close for 9 seconds. No new enemies spawn, and enemies inside cannot reach the bases. For the duration, DualiTemp towers switch to true damage that ignores armor and gain 50% damage and 25% fire rate. Used to clear a wave trapped on the field."
   },
   mage: {
     role: "AOE",
@@ -237,7 +252,7 @@ export const enSkills: Readonly<Record<string, { name: string; description: stri
   },
   "zeynep-skill-3": {
     name: "Slow Them Down",
-    description: "A command that spends Prestige. Applies a timed slow to every enemy on the map. Three tiers; if it closes a chain, it grows stronger by the Chain Quality. Used to buy time against a wave nearing the nexus."
+    description: "A command that spends Prestige. Applies a timed slow to every enemy on the map. Three tiers; if it closes a chain, it grows stronger by the Chain Quality. Used to buy time against a wave nearing your base."
   },
 
   // ------------------------------------------------------------ AttackLord
@@ -246,8 +261,8 @@ export const enSkills: Readonly<Record<string, { name: string; description: stri
     description: "Hold and drag to mark an area on the map. For 3 seconds, projectile towers ignore their range limit and fire at enemies in that area, and enemies in the area take 30% more damage. Used to plug a leak opening far from the line."
   },
   "warrior-skill-2": {
-    name: "Refactor",
-    description: "Moves the selected tower to another valid tile without losing gold. Its level and accumulated bonuses are kept; it fixes a bad placement instead of selling and rebuilding."
+    name: "Metal Shield",
+    description: "Press and drag on the map to draw an indestructible metal shield for 3 seconds. Ground enemies cannot pass through it; it stops the part of the Counter-surge that meets it. Cooldown 30 s."
   },
   "warrior-skill-3": {
     name: "Execute",
@@ -297,13 +312,13 @@ export const enUcubePerks: Readonly<Record<string, { name: string; description: 
   "range-hull": { name: "Wide Hull", description: "Range doubles, max health doubles and health refills." },
   endurance: { name: "Composure", description: "Removes the 20-second forced shutdown and gains an extra damage multiplier at high levels." },
   "damage-double": { name: "Overload", description: "Damage doubles." },
-  "stacks-20": { name: "Deep Charge", description: "Fire rate stack cap rises to 20." }
+  "stacks-20": { name: "Deep Charge", description: "Fire rate stack cap rises to 20; the forced shutdown moves to 25 s, so it fires 5 s at the cap." }
 };
 
 export const enStages: Readonly<Record<number, { name: string; raceName: string; description: string }>> = {
-  1: { name: "Stone Siege", raceName: "Golem", description: "Heavy and slow. Weak to physical damage, resistant to cellular." },
-  2: { name: "Steel Line", raceName: "Mech", description: "A machine line. Weak to electric, resistant to psychic." },
-  3: { name: "Swarm", raceName: "Space Bug", description: "Comes in crowds. Weak to cellular, resistant to fire." },
-  4: { name: "The Fall", raceName: "The Fallen", description: "Corrupted guardians. Weak to light, resistant to electric." },
-  5: { name: "Folding", raceName: "Fourth Dimension", description: "Absorbs physical damage. Only psychic truly works." }
+  1: { name: "Stone Siege", raceName: "Golem", description: "Heavy and slow; petrifies with every hit. Weak to physical damage, resistant to cellular." },
+  2: { name: "Steel Line", raceName: "Mech", description: "A machine line; shield throwers block your shots. Weak to electric, resistant to psychic." },
+  3: { name: "Swarm", raceName: "Space Bug", description: "Comes in crowds; burrowers tunnel under your maze. Weak to cellular, resistant to fire." },
+  4: { name: "The Fall", raceName: "The Fallen", description: "Corrupted guardians; soul drawers grow as others die. Weak to light, resistant to electric." },
+  5: { name: "Folding", raceName: "Fourth Dimension", description: "Phases out and fold-jumps. Absorbs physical damage; only psychic truly works." }
 };

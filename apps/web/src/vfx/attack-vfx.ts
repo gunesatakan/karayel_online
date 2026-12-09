@@ -20,8 +20,8 @@
  * - `ground` (secenek): yanik izleri, dusmanlarin altinda.
  * - `flashes`: pisirilmis dokulu ADD parlamalari (havuzlu).
  */
-import type { ProjectileSnapshot } from "@karayel/shared";
-import { drawObsessionShot, drawUcubeShot, type AtakanShotInput } from "./atakan-shots";
+import { BALL_BODY, CELL_BODY, COMBAT_BODY, DART_BODY, ORB_BODY, PACKET_BODY, RING_BODY, getProjectileDiscSides, type ProjectileSnapshot } from "@karayel/shared";
+import { drawObsessionShot, drawUcubeShot, getAtakanShotGlowBase, getAtakanShotHue, type AtakanShotInput } from "./atakan-shots";
 import { drawCombatProjectile } from "./combat-vfx";
 import {
   SCORCH,
@@ -55,8 +55,13 @@ import {
 } from "./kit";
 import type { FlashSink, GlowStampSink } from "./flash-pool";
 import { VfxLod } from "./lod";
+import { getPhosphorGlow, getPhosphorTone } from "./phosphor";
 import { getVfxProfile, getVfxTier, type VfxProfile, type VfxTierRecipe } from "./vfx-profiles";
+import { getFeelTierIndex, getWeaponFeel, type DeathStyle } from "./weapon-feel";
+import { HIT_SIGNATURE_MS, drawHitSignature, getHitSignature, type HitSignature, type HitSignatureGates, type HitSignatureInput } from "./hit-signatures";
 import { COURT_FLASH_GAP_MS, LANCE_OPTIONS, drawDecreeTick, drawZeynepLance, getLanceMode, getZeynepBodyColor } from "./zeynep-signatures";
+import { TAHT_DUAL_LANCE_GOLD } from "./taht-tiers";
+import { PROJECTILE_VISUAL_SCALE } from "../visual-scale";
 
 /** Takim arkadasinin kademe 3 eklentileri (tek kaynak kit'te). */
 export { TEAMMATE_EXTRA_ALPHA };
@@ -68,8 +73,17 @@ export const MUZZLE_MS = 90;
 export const HARD_FLASH_MS = 50;
 /** Yanik izinin omru. */
 export const IMPACT_DECAL_MS = 900;
+/** Govde boyu bilinmeyen temasta (galeri, eski cagri) siradan dusmanin boyu. */
+const DEFAULT_BODY_SIZE = 34;
+const SIGNATURE_INPUT: HitSignatureInput = { x: 0, y: 0, angle: 0, size: 0, tier: 1, seed: 0, hue: 0, heat: 0, weight: 1, extra: 1, beamHeat: 0 };
+const SIGNATURE_GATES: HitSignatureGates = { sparks: true, smoke: true, still: false };
+/** Carpma mermisinin dusmani saran halkasinin omru. */
+export const BURST_RING_MS = 150;
+/** Isin temasinin omru (kivilcim) ve lazerin kucuk yanik izi. */
+export const BEAM_HIT_MS = 180;
+export const BEAM_SCORCH_MS = 600;
 
-type AttackEventKind = "muzzle" | "anticipation" | "impact";
+export type AttackEventKind = "muzzle" | "anticipation" | "impact" | "beamHit";
 
 type AttackEvent = {
   kind: AttackEventKind;
@@ -95,6 +109,10 @@ type AttackEvent = {
   size: number;
   /** Kimlik tonu: Zeynep'te mizragin kipi, digerlerinde kademenin tonu. */
   body: number;
+  /** Vurus turunun imzasi (`hit-signatures`): delme, ezme, eritme, kilitleme... */
+  signature: HitSignature;
+  /** Lazerin dusmanda biriktirdigi isi (0-1); eritme imzasi buyuyor. */
+  beamHeat: number;
 };
 
 export type AttackEventInput = {
@@ -110,21 +128,46 @@ export type AttackEventInput = {
   radius?: number;
   /** Vurulan dusmanin ekrandaki capi (sprite'in tam boyu); Zeynep kertigi icin. */
   size?: number;
+  /** Vurulan dusman (temas aninda bulundu): kozmetik itme ona. */
+  enemyId?: string;
   /** Bilinmeyen kimlikte profilin rengi. */
   fallbackColor?: number;
+  /** Isin temasi: lazerin bu dusmanda biriktirdigi isi (0-1). */
+  beamHeat?: number;
+};
+
+/**
+ * Egik 3D gorunum (render3d/shot-fx): etkinken namlu, sarj, carpma, isin
+ * temasi ve mermiler oraya gidiyor, burada cizilmiyor. Vurusun hissi
+ * (sarsinti, itme, duraklama, olumun bicimi) yine burada uygulaniyor.
+ */
+export type AttackVfxMirror = {
+  active(): boolean;
+  event(kind: AttackEventKind, input: AttackEventInput): void;
+  projectiles(projectiles: readonly ProjectileSnapshot[]): void;
 };
 
 export type AttackVfxOptions = {
   lod: VfxLod;
+  mirror?: AttackVfxMirror;
   /** Hareket azaltma: donme, sacilma ve titreme yok; sekil yerinde soner. */
   reducedMotion?: () => boolean;
-  /** Agir tek vurus (yalnizca yerel, kademe 3): yonetilen mikro sarsinti. */
-  onHeavyImpact?: (x: number, y: number) => void;
   /**
-   * Kozmetik itme (yalnizca yerel oyuncunun agir ya da kinetik kademe 2+
-   * vurusu; hareket azaltmada hic): vurulan dusman `px` piksel, vurus yonunde.
+   * Kendi agir vurusun (silahin hissi, `weapon-feel`): yonetilen mikro
+   * sarsinti, `px` kadar. Aralik ve ust sinir yonetmende; hareket azaltmada yok.
    */
-  onKnock?: (x: number, y: number, angle: number, px: number) => void;
+  onHeavyImpact?: (x: number, y: number, px: number) => void;
+  /**
+   * Kozmetik itme (yalnizca kendi vurusun, silahin kutlesi kadar; hareket
+   * azaltmada hic): vurulan dusman `px` piksel, vurus yonunde.
+   */
+  onKnock?: (x: number, y: number, angle: number, px: number, enemyId?: string) => void;
+  /**
+   * Vurusun dusmana etkisi (her carpmada, takim arkadasininki dahil): sahne
+   * olumun bicimi icin son vuran silahi kaydediyor; kendi vurusunda ve
+   * hareket azaltma kapaliyken duraklama, ezilme ve titreme uyguluyor.
+   */
+  onEnemyHit?: (hit: EnemyHitFeel) => void;
   /**
    * Mermilerin isisi icin tek dortgenlik ADD damgalar. Verilmezse ayni sey
    * `glow` Graphics'ine tek daireyle ciziliyor (testler ve yedek).
@@ -132,6 +175,25 @@ export type AttackVfxOptions = {
   stamps?: GlowStampSink;
   /** Yanik izlerinin yuzeyi (dusmanlarin altinda); yoksa iz cizilmiyor. */
   ground?: VfxGraphics & { clear(): unknown };
+};
+
+/** Gomulmekte olan merminin olcegi (istemcinin eki; sunucu gondermiyor). */
+export type SinkingProjectile = ProjectileSnapshot & { sink?: number };
+
+/** Carpmanin dusmana etkisi; olay basina yeniden kullanilan tek nesne. */
+export type EnemyHitFeel = {
+  x: number;
+  y: number;
+  angle: number;
+  enemyId?: string;
+  own: boolean;
+  /** Hareket azaltma ya da yalnizca kayit: hareket yok. */
+  still: boolean;
+  hitStopMs: number;
+  /** Ezilme orani (0 yok). */
+  squash: number;
+  shiverPx: number;
+  death: DeathStyle;
 };
 
 /**
@@ -166,6 +228,8 @@ export function findHomingMuzzleOrigin<T extends { definitionId: string; x: numb
 }
 
 const NO_FLASHES: FlashSink = { flash() {} };
+/** Carpmanin dusmana etkisi: olay basina yerinde yaziliyor (nesne yok). */
+const ENEMY_HIT: EnemyHitFeel = { x: 0, y: 0, angle: 0, own: true, still: false, hitStopMs: 0, squash: 0, shiverPx: 0, death: "shards" };
 
 /**
  * Tek karelik beyaz igne ucunun genel siniri: saniyede en fazla 3 (isiga
@@ -233,13 +297,26 @@ export class AttackVfx {
   /**
    * Karedeki mermiler: kisa sert iz, yogun govde, beyaz-sicak cekirdek.
    *
-   * Kademe 2-3'te govdenin arkasinda tek bir ADD isi damgasi (tonun kendisi,
-   * kucuk): enerjinin dusumu. Takim arkadasinin kademe 3 isisi %70. Govde
-   * katmanlari (body ve glow) her karede bastan; cagiran `clear` etmiyor.
+   * Her kademede govdenin arkasinda fosfor isimasi (`phosphor.ts`): merminin
+   * tonunda ADD hale, kademeyle buyuyup parliyor. Takim arkadasininki %70.
+   * Govde katmanlari (body ve glow) her karede bastan; cagiran `clear` etmiyor.
    */
-  renderProjectiles(projectiles: readonly ProjectileSnapshot[], now: number, scale: number, isOwn?: (projectile: ProjectileSnapshot) => boolean) {
+  renderProjectiles(projectiles: readonly ProjectileSnapshot[], now: number, sceneScale: number, isOwn?: (projectile: ProjectileSnapshot) => boolean) {
+    // Merminin govdesi, izi ve isi damgasi gorunuste kuculuyor (visual-scale).
+    // Sunucunun isabet sekli bu govdenin kendisi: dis hatlarin carpanlari
+    // paylasilan pakette (`projectile-body`), cizim onlari okuyor.
+    const scale = sceneScale * PROJECTILE_VISUAL_SCALE;
     this.body.clear();
     this.glow.clear();
+    const mirror = this.options.mirror;
+    if (mirror?.active()) {
+      // 3D ciziyor: izler de birikmesin (2D'ye donuste eski noktadan cekilmesin).
+      this.options.stamps?.beginFrame();
+      this.options.stamps?.endFrame();
+      this.trails.endFrame();
+      mirror.projectiles(projectiles);
+      return;
+    }
     const stamps = this.options.stamps;
     stamps?.beginFrame();
     const lod = this.options.lod;
@@ -248,6 +325,9 @@ export class AttackVfx {
       if (projectile.source !== "tower") continue;
       const profile = getVfxProfile(projectile.definitionId);
       if (profile.silhouette === "none") continue;
+      // Gomulen mermi (`weapon-feel` "sink"): govde kuculuyor; 0'da cizilmiyor.
+      const sink = (projectile as SinkingProjectile).sink ?? 1;
+      if (!(sink > 0)) continue;
       const tier = toTier(projectile.tier);
       const recipe = getVfxTier(profile, tier);
       const own = isOwn ? isOwn(projectile) : true;
@@ -257,22 +337,29 @@ export class AttackVfx {
       const moving = Math.abs(vx) + Math.abs(vy) > 0.01;
       const angle = moving ? Math.atan2(vy, vx) : 0;
       // Zeynep: govde ve iz mizragin kipinin tonunda.
-      const hue = profile.court ? getZeynepBodyColor(projectile.definitionId, recipe.color) : recipe.color;
+      // Obsesyon ve Ucube: kademe boyu degil tonu degistiriyor (atakan-shots).
+      const hue = profile.court
+        ? getZeynepBodyColor(projectile.definitionId, recipe.color, tier)
+        : profile.silhouette === "gaze" || profile.silhouette === "arc"
+          ? getAtakanShotHue(profile.silhouette, tier, recipe.color)
+          : recipe.color;
 
       // Iz: kisa ve sert; LOD'da en son kisalan (en az iki nokta). Obsesyon ve
       // Ucube kendi izlerini ciziyor (bakis kamasi, simsek); kayit yine tutuluyor.
       const entry = this.trails.record(projectile.id, projectile.x, projectile.y);
       if (entry && moving && profile.silhouette !== "sprite" && profile.silhouette !== "gaze" && profile.silhouette !== "arc") {
-        RIBBON.color = darken(hue, 0.2);
+        // Cift Hiza mizragi: iz kademeyle uzuyor (5'te 1,5, 10'da 2 kat), 10'da altin.
+        const dualTrail = projectile.definitionId === "zeynep-3" ? (tier >= 3 ? 2 : tier >= 2 ? 1.5 : 1) : 1;
+        RIBBON.color = dualTrail > 1 && tier >= 3 ? darken(TAHT_DUAL_LANCE_GOLD, 0.25) : darken(hue, 0.2);
         RIBBON.width = recipe.trail.width * scale;
         RIBBON.alpha = 0.5;
-        RIBBON.maxPoints = Math.max(2, Math.round(recipe.trail.points * lod.trailScale));
+        RIBBON.maxPoints = Math.max(2, Math.round(recipe.trail.points * dualTrail * lod.trailScale));
         RIBBON_CORE.color = whiteHot(hue, recipe.heat);
         RIBBON.core = RIBBON_CORE;
         drawTaperedRibbon(this.body, entry, this.trails.bufferCapacity, projectile.x, projectile.y, RIBBON);
       }
 
-      const radius = (recipe.silhouette / 2) * scale;
+      const radius = (recipe.silhouette / 2) * scale * sink;
       if (profile.silhouette === "lance") {
         // Mizrak (zeynep-signatures): kipin tonu, Taht'ta dizilim kertikleri.
         LANCE_OPTIONS.mode = getLanceMode(projectile.definitionId);
@@ -281,15 +368,17 @@ export class AttackVfx {
         LANCE_OPTIONS.weight = recipe.weight;
         LANCE_OPTIONS.radius = radius;
         LANCE_OPTIONS.scale = scale;
+        LANCE_OPTIONS.now = now;
+        LANCE_OPTIONS.still = still;
         drawZeynepLance(this.body, projectile.x, projectile.y, angle, LANCE_OPTIONS);
       } else if (profile.silhouette === "combat") {
-        drawCombatProjectile(this.body, projectile, scale * 1.4, hue, recipe.heat);
+        drawCombatProjectile(this.body, projectile, scale * sink * COMBAT_BODY.scale, hue, recipe.heat);
       } else if (profile.silhouette === "gaze" || profile.silhouette === "arc") {
         SHOT.x = projectile.x;
         SHOT.y = projectile.y;
         SHOT.angle = angle;
         SHOT.radius = radius;
-        SHOT.scale = scale;
+        SHOT.scale = scale * sink;
         SHOT.tier = tier;
         SHOT.recipe = recipe;
         SHOT.hue = hue;
@@ -308,21 +397,32 @@ export class AttackVfx {
         this.drawSilhouette(profile, recipe, tier, projectile.x, projectile.y, angle, radius, hue);
       }
 
-      // Isi: kademe 2-3'te tek, kucuk ADD damga (Melis'in dokulu mermisinde her kademede).
-      // Kalin govdenin (Ucube) isisi de genis: alan degil cap buyuyor.
-      if (tier >= 2 || profile.silhouette === "sprite") {
-        const size = radius * (tier >= 3 ? 3.2 : tier >= 2 ? 2.6 : 2) * Math.sqrt(recipe.thickness);
-        const alpha = (tier >= 3 ? 0.42 * extra : tier >= 2 ? 0.32 : 0.22);
-        if (stamps) {
-          stamps.stamp(projectile.x, projectile.y, hue, size, alpha);
-        } else {
-          this.glow.fillStyle(hue, alpha * 0.4);
-          fillDisc(this.glow, projectile.x, projectile.y, size * 0.4);
-        }
-      }
+      // Fosfor isimasi (sahibin istegi): her kademede, merminin tonunda. Hale
+      // kademeyle buyuyup parliyor; 5. seviyeden sonra govdenin dibinde ikinci,
+      // dar bir isik. Kalin govdenin (Ucube) halesi de genis: alan degil cap;
+      // Obsesyon ve Ucube'nin kuculen govdesinde hale de kucuk.
+      const phosphor = getPhosphorGlow(tier);
+      const span = profile.silhouette === "gaze" || profile.silhouette === "arc"
+        ? getAtakanShotGlowBase(profile.silhouette, radius, recipe.thickness)
+        : radius * Math.sqrt(recipe.thickness);
+      const tone = getPhosphorTone(hue);
+      const fade = extra * sink;
+      this.stampGlow(projectile.x, projectile.y, tone, span * phosphor.halo.size, phosphor.halo.alpha * fade);
+      if (phosphor.bloom) this.stampGlow(projectile.x, projectile.y, tone, span * phosphor.bloom.size, phosphor.bloom.alpha * fade);
     }
     this.trails.endFrame();
     stamps?.endFrame();
+  }
+
+  /** Tek ADD isik damgasi; havuz yoksa (testler) ayni sey `glow` Graphics'ine tek daireyle. */
+  private stampGlow(x: number, y: number, tint: number, size: number, alpha: number) {
+    const stamps = this.options.stamps;
+    if (stamps) {
+      stamps.stamp(x, y, tint, size, alpha);
+      return;
+    }
+    this.glow.fillStyle(tint, alpha * 0.4);
+    fillDisc(this.glow, x, y, size * 0.4);
   }
 
   /**
@@ -341,56 +441,69 @@ export class AttackVfx {
     switch (profile.silhouette) {
       case "packet": {
         // Sunucu: agir koseli govde (elmas), icinde beyaz-sicak kare cekirdek.
-        const r = radius * 0.8;
+        const r = radius * PACKET_BODY.tip;
+        const side = r * PACKET_BODY.side;
+        const back = r * PACKET_BODY.back;
         g.fillStyle(darken(hue, 0.15), 0.95);
-        g.fillTriangle(x + ux * r, y + uy * r, x + nx * r * 0.7, y + ny * r * 0.7, x - nx * r * 0.7, y - ny * r * 0.7);
-        g.fillTriangle(x - ux * r * 0.8, y - uy * r * 0.8, x + nx * r * 0.7, y + ny * r * 0.7, x - nx * r * 0.7, y - ny * r * 0.7);
-        const half = radius * 0.17 * weight;
+        g.fillTriangle(x + ux * r, y + uy * r, x + nx * side, y + ny * side, x - nx * side, y - ny * side);
+        g.fillTriangle(x - ux * back, y - uy * back, x + nx * side, y + ny * side, x - nx * side, y - ny * side);
+        const half = radius * PACKET_BODY.core * weight;
         g.fillStyle(core, 1);
         g.fillRect(x - half, y - half, half * 2, half * 2);
         return;
       }
       case "cell": {
         // Izolasyon: kisa yogun govde ve ince altigen kabuk (gudumlu kapatma atisi).
-        drawSlug(g, x, y, ux, uy, radius * 1.2, radius * 0.3 * weight, hue, recipe.heat);
-        g.lineStyle(Math.max(0.6, radius * 0.1 * weight), hue, 0.75);
-        strokeHex(g, x, y, radius * 0.8, angle);
+        drawSlug(g, x, y, ux, uy, radius * CELL_BODY.shaft, radius * CELL_BODY.shaftWidth * weight, hue, recipe.heat);
+        g.lineStyle(Math.max(CELL_BODY.minStroke, radius * CELL_BODY.stroke * weight), hue, 0.75);
+        strokeHex(g, x, y, radius * CELL_BODY.hex, angle);
         return;
       }
       case "dart": {
         // Ok: sert iz mermisi ve sivri uc.
-        drawSlug(g, x, y, ux, uy, radius * 1.7, radius * 0.3 * weight, hue, recipe.heat);
-        const tip = radius * 0.75;
-        const half = radius * 0.24 * weight;
+        drawSlug(g, x, y, ux, uy, radius * DART_BODY.shaft, radius * DART_BODY.shaftWidth * weight, hue, recipe.heat);
+        const tip = radius * DART_BODY.tip;
+        const half = radius * DART_BODY.headHalf * weight;
+        const back = radius * DART_BODY.headBack;
         g.fillStyle(core, 1);
-        g.fillTriangle(x + ux * tip, y + uy * tip, x - ux * radius * 0.1 + nx * half, y - uy * radius * 0.1 + ny * half, x - ux * radius * 0.1 - nx * half, y - uy * radius * 0.1 - ny * half);
+        g.fillTriangle(x + ux * tip, y + uy * tip, x - ux * back + nx * half, y - uy * back + ny * half, x - ux * back - nx * half, y - uy * back - ny * half);
         return;
       }
       case "ball": {
         // Agir gulle: koyu govde, ince ton kenari, kucuk beyaz-sicak cekirdek.
+        // Yuvarlak siluetlerin dis cizimi isabet dairesinin kenar sayisiyla
+        // (`getProjectileDiscSides`, Ucube'nin basi gibi): 8 kenarli cokgenin
+        // kenar ortasi yaricapin %7,6'si iceride kaliyordu, daire cizimden erken
+        // degiyordu. Ic katmanlar disin icinde, eski kenar sayisinda.
+        const ball = radius * BALL_BODY.radius;
         g.fillStyle(hue, 0.85);
-        fillDisc(g, x, y, radius * 0.72);
+        fillDisc(g, x, y, ball, getProjectileDiscSides(ball));
         g.fillStyle(darken(hue, 0.7), 0.96);
-        fillDisc(g, x, y, radius * 0.58);
+        fillDisc(g, x, y, radius * BALL_BODY.inner);
         g.fillStyle(core, 1);
-        fillDisc(g, x, y, radius * 0.2 * weight);
+        fillDisc(g, x, y, radius * BALL_BODY.core * weight);
         return;
       }
       case "ring": {
         // Destek atisi: ince ton halkasi ve beyaz-sicak nokta.
-        g.lineStyle(Math.max(0.8, radius * 0.16 * weight), hue, 0.9);
-        strokeRing(g, x, y, radius * 0.55);
+        // Halkanin dis kenari orta cizgiden yarim kalinlik disarida: orta
+        // cizginin cokgeni daireden en fazla payi kadar iceride kalirsa dis
+        // kenar da (`getProjectileDiscSides`).
+        const ring = radius * RING_BODY.radius;
+        g.lineStyle(Math.max(RING_BODY.minWidth, radius * RING_BODY.width * weight), hue, 0.9);
+        strokeRing(g, x, y, ring, getProjectileDiscSides(ring));
         g.fillStyle(core, 1);
-        fillDisc(g, x, y, Math.max(0.8, radius * 0.18 * weight));
+        fillDisc(g, x, y, Math.max(RING_BODY.minCore, radius * RING_BODY.core * weight));
         return;
       }
       case "orb":
       default: {
         // Enerji gullesi: yogun ton, beyaz-sicak cekirdek; halka yok.
+        const orb = radius * ORB_BODY.radius;
         g.fillStyle(hue, 0.9);
-        fillDisc(g, x, y, radius * 0.58);
+        fillDisc(g, x, y, orb, getProjectileDiscSides(orb));
         g.fillStyle(core, 1);
-        fillDisc(g, x, y, radius * 0.24 * weight);
+        fillDisc(g, x, y, radius * ORB_BODY.core * weight);
       }
     }
   }
@@ -405,7 +518,16 @@ export class AttackVfx {
    * Kademe 2+'nin namlu sarji (`emitAnticipation`) sahte bir gecikme degil:
    * sunucunun atis mesaji oynatmadan ~500 ms once geliyor.
    */
+  /** 3D aynasi etkinse olay oraya; donen `true` burada cizilmeyecek demek. */
+  private mirrored(kind: AttackEventKind, input: AttackEventInput) {
+    const mirror = this.options.mirror;
+    if (!mirror?.active()) return false;
+    mirror.event(kind, input);
+    return true;
+  }
+
   emitMuzzle(input: AttackEventInput) {
+    if (this.mirrored("muzzle", input)) return;
     const event = this.push("muzzle", input);
     if (!event) return;
     const recipe = event.recipe;
@@ -429,11 +551,17 @@ export class AttackVfx {
     const profile = getVfxProfile(input.definitionId, input.fallbackColor);
     const recipe = getVfxTier(profile, input.tier);
     if (recipe.muzzle.anticipationMs <= 0) return;
+    if (this.mirrored("anticipation", input)) return;
     this.push("anticipation", input, recipe.muzzle.anticipationMs);
   }
 
   /** Carpma: sert parlama, madde (kinetik / enerji), mekanik ve kademenin gucu. */
   emitImpact(input: AttackEventInput) {
+    if (this.mirrored("impact", input)) {
+      const profile = getVfxProfile(input.definitionId, input.fallbackColor);
+      this.applyFeel(input, profile, getVfxTier(profile, input.tier).tier, input.own ?? true, this.still);
+      return;
+    }
     const event = this.push("impact", input);
     if (!event) return;
     const recipe = event.recipe;
@@ -457,6 +585,7 @@ export class AttackVfx {
       durationMs: HARD_FLASH_MS,
       bornAt: input.bornAt
     });
+    // Carpma mermisinin govdeyi saran halkasi ezme imzasinda (`hit-signatures`).
     if (event.profile.matter === "energy" && this.options.lod.smoke) {
       // Enerji vurusunun isisi: tonun kendisi, kisa ve sonuk; soluk bir halka degil.
       this.flashes.flash({
@@ -491,12 +620,80 @@ export class AttackVfx {
       this.lastPinpointAt = input.bornAt;
       this.flashes.flash({ x: input.x, y: input.y, texture: "glow", tint: 0xffffff, alpha: extra, sizeFrom: 8, sizeTo: 8, durationMs: 34, bornAt: input.bornAt });
     }
-    if (recipe.shake && event.own && event.profile.heavy) {
-      this.options.onHeavyImpact?.(input.x, input.y);
+    this.applyFeel(input, event.profile, recipe.tier, event.own, still);
+  }
+
+  /**
+   * Silahin hissi (`weapon-feel`): kendi vurusunda sarsinti ve itme; her
+   * vurusta dusmana etkisi (sahne kendi kurallariyla uyguluyor). `scale` 0
+   * ise yalnizca kayit (lazerin surekli nabzi: hareket yok).
+   */
+  private applyFeel(input: AttackEventInput, profile: VfxProfile, tier: number, own: boolean, still: boolean, scale = 1) {
+    const feel = getWeaponFeel(profile.id);
+    const index = getFeelTierIndex(tier);
+    if (own && !still && scale > 0) {
+      const shake = feel.shake[index] * scale;
+      if (shake > 0) this.options.onHeavyImpact?.(input.x, input.y, shake);
+      const knock = feel.knock[index] * scale;
+      if (knock > 0) this.options.onKnock?.(input.x, input.y, input.angle, knock, input.enemyId);
     }
-    if (recipe.knock > 0 && event.own && !still) {
-      this.options.onKnock?.(input.x, input.y, input.angle, recipe.knock);
+    const sink = this.options.onEnemyHit;
+    if (!sink) return;
+    const hit = ENEMY_HIT;
+    hit.x = input.x;
+    hit.y = input.y;
+    hit.angle = input.angle;
+    hit.enemyId = input.enemyId;
+    hit.own = own;
+    hit.still = still || scale <= 0;
+    hit.hitStopMs = feel.hitStopMs[index] * scale;
+    hit.squash = feel.squash * (0.6 + index * 0.2) * scale;
+    hit.shiverPx = feel.shiver[index] * scale;
+    hit.death = feel.death;
+    sink(hit);
+  }
+
+  /**
+   * Isinin dusmana degdigi yer (Debug Lazer nabzi, Gosteri ve Kin ucu): kisa
+   * sert parlama, kaynaga dogru geri sacilan birkac kivilcim ve isi; lazerde
+   * kucuk bir yanik izi. Isinlarin temas mesaji yok: nokta isinin ucu.
+   * `feelScale` hissin carpani (surekli lazer nabzinda 0: yalnizca kayit).
+   */
+  emitBeamContact(input: AttackEventInput, feelScale = 1) {
+    if (this.mirrored("beamHit", input)) {
+      const profile = getVfxProfile(input.definitionId, input.fallbackColor);
+      this.applyFeel(input, profile, getVfxTier(profile, input.tier).tier, input.own ?? true, this.still, feelScale);
+      return;
     }
+    const event = this.push("beamHit", input, BEAM_HIT_MS);
+    if (!event) return;
+    const still = this.still;
+    const flash = (6 + event.tier * 2) * event.recipe.weight;
+    this.flashes.flash({
+      x: input.x,
+      y: input.y,
+      texture: "glow",
+      tint: whiteHot(event.body, 0.5),
+      alpha: event.own ? 0.85 : 0.6,
+      sizeFrom: flash,
+      sizeTo: still ? flash : flash * 0.7,
+      durationMs: HARD_FLASH_MS,
+      bornAt: input.bornAt
+    });
+    if (this.options.lod.smoke) {
+      this.flashes.flash({
+        x: input.x,
+        y: input.y,
+        texture: "glow",
+        tint: event.body,
+        alpha: 0.3,
+        sizeFrom: flash * 1.4,
+        sizeTo: flash * 1.4,
+        durationMs: 120,
+        bornAt: input.bornAt
+      });
+    }
+    this.applyFeel(input, event.profile, event.recipe.tier, event.own, still, feelScale);
   }
 
   /** Sok halkasinin kare siniri (LOD 2'de dort, 3+'te iki); ayni kare = 1/60 sn. */
@@ -543,6 +740,7 @@ export class AttackVfx {
       }
       if (event.kind === "anticipation") this.drawAnticipation(g, event, elapsed / event.durationMs, scale, still);
       else if (event.kind === "muzzle") this.drawMuzzle(g, event, elapsed, scale, still);
+      else if (event.kind === "beamHit") this.drawBeamHit(g, event, elapsed, scale, still);
       else this.drawImpact(g, event, elapsed, scale, still);
     }
   }
@@ -577,13 +775,26 @@ export class AttackVfx {
     event.bornAt = input.bornAt;
     event.durationMs = durationOverride ?? (kind === "muzzle" ? MUZZLE_MS + recipe.tier * 10 : recipe.impact.durationMs);
     // Yer izi cizilecekse (zemin yuzeyi var, LOD izin veriyor) olay iz kadar yasiyor; yoksa ana cizim kadar.
-    event.lifeMs = kind === "impact" && recipe.impact.scorch && this.options.ground && this.options.lod.decals ? Math.max(event.durationMs, IMPACT_DECAL_MS) : event.durationMs;
+    event.lifeMs = kind === "impact" && recipe.impact.scorch && this.options.ground && this.options.lod.decals
+      ? Math.max(event.durationMs, IMPACT_DECAL_MS)
+      : kind === "beamHit" && profile.delivery === "laser" && this.options.ground && this.options.lod.decals
+        ? BEAM_SCORCH_MS
+        : event.durationMs;
     event.seed = input.key ? fnvHash(input.key) % 100003 : fnvHash(`${Math.round(input.x)}:${Math.round(input.y)}:${Math.round(input.bornAt)}`) % 100003;
+    // Vurus imzasi (`hit-signatures`) ana cizimden uzun yasayabiliyor: olay onun kadar.
+    event.signature = getHitSignature(input.definitionId);
+    event.beamHeat = input.beamHeat ?? 0;
+    if (kind === "impact" || kind === "beamHit") event.lifeMs = Math.max(event.lifeMs, HIT_SIGNATURE_MS[event.signature]);
     event.own = input.own ?? true;
     event.radius = input.radius ?? 0;
     event.size = input.size ?? 0;
     event.flash = false;
-    event.body = profile.court ? getZeynepBodyColor(input.definitionId, recipe.color) : recipe.color;
+    // Obsesyon ve Ucube'nin namlusu ve carpmasi da merminin kademe tonunda.
+    event.body = profile.court
+      ? getZeynepBodyColor(input.definitionId, recipe.color, recipe.tier)
+      : profile.silhouette === "gaze" || profile.silhouette === "arc"
+        ? getAtakanShotHue(profile.silhouette, recipe.tier, recipe.color)
+        : recipe.color;
     return event;
   }
 
@@ -642,6 +853,64 @@ export class AttackVfx {
     }
   }
 
+  /** Vurus turunun imzasi; govde boyu temastan (yoksa siradan dusman boyu). */
+  private drawSignature(g: VfxGraphics, event: AttackEvent, elapsed: number, scale: number, still: boolean) {
+    const input = SIGNATURE_INPUT;
+    input.angle = event.angle;
+    input.size = event.size > 0 ? event.size : DEFAULT_BODY_SIZE * scale;
+    // Merminin temasi govdenin kenarinda (gelis yonunde): delme oradan giriyor,
+    // govdeyi saran imzalar (ezme, kafes, curutme) govdenin merkezinde. Isin
+    // temasinin noktasi zaten govdenin uzerinde.
+    const centered = event.kind === "beamHit" || event.signature === "pierce" || event.signature === "cleave";
+    const toCenter = centered ? 0 : input.size * 0.45;
+    input.x = event.x + Math.cos(event.angle) * toCenter;
+    input.y = event.y + Math.sin(event.angle) * toCenter;
+    input.tier = event.tier;
+    input.seed = event.seed;
+    input.hue = event.body;
+    input.heat = event.recipe.heat;
+    input.weight = event.recipe.weight;
+    input.extra = event.own ? 1 : TEAMMATE_EXTRA_ALPHA;
+    input.beamHeat = event.beamHeat;
+    const gates = SIGNATURE_GATES;
+    gates.sparks = this.options.lod.sparks;
+    gates.smoke = this.options.lod.smoke;
+    gates.still = still;
+    drawHitSignature(g, event.signature, input, elapsed, scale, gates, this.options.ground);
+  }
+
+  /** Isinin temasi: beyaz-sicak nokta, kaynaga geri sacilan kivilcim; lazerde yanik. */
+  private drawBeamHit(g: VfxGraphics, event: AttackEvent, elapsed: number, scale: number, still: boolean) {
+    const ground = this.options.ground;
+    const lod = this.options.lod;
+    const { x, y } = event;
+    if (ground && lod.decals && event.lifeMs > event.durationMs && elapsed < BEAM_SCORCH_MS) {
+      const rx = (2 + event.tier * 0.6) * scale;
+      drawScorch(ground, x, y + 1.5 * scale, elapsed / BEAM_SCORCH_MS, rx, rx * 0.5, SCORCH, 0.42, event.seed);
+    }
+    this.drawSignature(g, event, elapsed, scale, still);
+    if (elapsed >= event.durationMs) return;
+    const hue = event.body;
+    const extra = event.own ? 1 : TEAMMATE_EXTRA_ALPHA;
+    if (elapsed < 50) {
+      g.fillStyle(liftToWhite(hue, 0.9), clamp01(1 - elapsed / 50));
+      fillDisc(g, x, y, (1.2 + event.tier * 0.5) * scale);
+    }
+    if (still || !lod.sparks) return;
+    SPARKS.seed = event.seed;
+    SPARKS.count = 2 + event.tier;
+    SPARKS.speed = (110 + event.tier * 25) * scale;
+    // Kivilcim kaynaga dogru geri sekiyor: isin govdeye carpip dagiliyor.
+    SPARKS.heading = event.angle + Math.PI;
+    SPARKS.fan = 1.3;
+    SPARKS.gravity = 380 * scale;
+    SPARKS.lifeMs = event.durationMs;
+    SPARKS.hue = hue;
+    SPARKS.width = Math.max(0.6, (0.75 + event.tier * 0.12) * scale);
+    SPARKS.alpha = 0.9 * extra;
+    drawBallisticSparks(g, x, y, elapsed, SPARKS);
+  }
+
   private drawImpact(g: VfxGraphics, event: AttackEvent, elapsed: number, scale: number, still: boolean) {
     const recipe = event.recipe;
     const impact = recipe.impact;
@@ -658,7 +927,11 @@ export class AttackVfx {
       const rx = event.radius > 0 ? event.radius * 0.42 : (3 + event.tier * 1.4) * scale * weight;
       drawScorch(ground, x, y + 2 * scale, elapsed / IMPACT_DECAL_MS, rx, rx * 0.5, SCORCH, 0.5, event.seed);
     }
-    if (elapsed >= event.durationMs) return;
+    // Imza ana cizimden uzun yasiyor: ana cizim bittikten sonra yalniz o.
+    if (elapsed >= event.durationMs) {
+      this.drawSignature(g, event, elapsed, scale, still);
+      return;
+    }
     const age = elapsed / event.durationMs;
 
     // Cekirdek: 1-3 karelik beyaz-sicak nokta.
@@ -668,6 +941,7 @@ export class AttackVfx {
     }
 
     this.drawMechanic(g, event, age, elapsed, scale, still);
+    this.drawSignature(g, event, elapsed, scale, still);
 
     if (event.profile.matter === "kinetic") {
       if (elapsed < 40) {
@@ -786,11 +1060,7 @@ export class AttackVfx {
         return;
       }
       case "contain": {
-        // Izolasyon: hedefin cevresinde kapanan ince altigen kafes.
-        const close = still ? 0.5 : Math.pow(1 - clamp01(age / 0.5), 2);
-        const r = (5 + close * 8) * scale;
-        g.lineStyle(Math.max(0.7, (0.7 + tier * 0.25) * scale), hue, clamp01(0.9 * fade));
-        strokeHex(g, x, y, r, hashNoise(event.seed) * Math.PI);
+        // Izolasyon'un kafesi kilitleme imzasinda: govde boyunda kapanan altigen.
         return;
       }
       case "slash": {

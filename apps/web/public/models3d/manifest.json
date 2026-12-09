@@ -1,0 +1,259 @@
+{
+  "note": "Game copies of the tower models. Target style (Endless Defense look): tools/3d-preview/build-target-tower.py from Tripo H3.1 sources (AttackLord tiers 2-3: H3.0). Not included in the itch.io package.",
+  "targetTriangles": 6000,
+  "textureSize": 512,
+  "models": [
+    {
+      "key": "warrior-1-tier-1",
+      "bytes": 462824,
+      "triangles": 5998,
+      "sha256": "bee6d50660472aab704c68ff93b0343db8d6fbc4972f986f88700a976552dc78",
+      "source": "asset-work/target-style/warrior-1/tier-1-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "warrior-1-tier-2",
+      "bytes": 352248,
+      "triangles": 5999,
+      "sha256": "63990b79f55caca6dd297e8fb1071eed2a4e07ffe4b781d5dfe41962234242ca",
+      "source": "asset-work/target-style/warrior-1-v2/tier-2-meshopt.glb (Tripo H3.0, target style)"
+    },
+    {
+      "key": "warrior-1-tier-3",
+      "bytes": 423256,
+      "triangles": 5999,
+      "sha256": "645df179ec2e1ef9d267fbd0b6fbf7868acfc01d5b81aefd0c1ef9f889778ba6",
+      "source": "asset-work/target-style/warrior-1-v2/tier-3-meshopt.glb (Tripo H3.0, target style)"
+    },
+    {
+      "key": "warrior-2-tier-1",
+      "bytes": 442760,
+      "triangles": 5999,
+      "sha256": "0835905a08ed6e2bbc9abbeba76d0681354d875a06d0a3adfb1857d4cfbd7ef1",
+      "source": "asset-work/target-style/warrior-2/tier-1-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "warrior-2-tier-2",
+      "bytes": 447968,
+      "triangles": 5998,
+      "sha256": "b1cc65b22aaf4acc59ad4f26352ce56da637a60de6b35ae58f4b5dcb3d321c4a",
+      "source": "asset-work/target-style/warrior-2-v2/tier-2-meshopt.glb (Tripo H3.0, target style)"
+    },
+    {
+      "key": "warrior-2-tier-3",
+      "bytes": 430588,
+      "triangles": 6000,
+      "sha256": "183f81794da60b8e08b01a6b42097658e7bf24f7ae43ad516b7fa98856990b36",
+      "source": "asset-work/target-style/warrior-2-v2/tier-3-meshopt.glb (Tripo H3.0, target style)"
+    },
+    {
+      "key": "warrior-3-tier-1",
+      "bytes": 471836,
+      "triangles": 6000,
+      "sha256": "5a5e23b95c4956e3dfc52f06aa4b02cfede989d5586561d81dd0ede141f8ca63",
+      "source": "asset-work/target-style/warrior-3/tier-1-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "warrior-3-tier-2",
+      "bytes": 373992,
+      "triangles": 6000,
+      "sha256": "a837e6efc042ce66530fa8f988167350dd2cfc21bc744dfd8f4ad02ea8743269",
+      "source": "asset-work/target-style/warrior-3-v2/tier-2-meshopt.glb (Tripo H3.0, target style)"
+    },
+    {
+      "key": "warrior-3-tier-3",
+      "bytes": 490608,
+      "triangles": 5998,
+      "sha256": "927be3270d304bb05f462a8a937a88c72f0cd3963af9574570a5215527ca854f",
+      "source": "asset-work/target-style/warrior-3-v2/tier-3-meshopt.glb (Tripo H3.0, target style)"
+    },
+    {
+      "key": "warrior-4-tier-1",
+      "bytes": 383632,
+      "triangles": 6000,
+      "sha256": "e8a3489cb5575d745ccd381fee52a7b4fb4b0571ad56a56f0b4875929cff5d85",
+      "source": "asset-work/target-style/warrior-4/tier-1-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "warrior-4-tier-2",
+      "bytes": 367732,
+      "triangles": 5999,
+      "sha256": "4a6422adb59d03927354553147c4aa7ba9f289a553295e447410a2effa412c30",
+      "source": "asset-work/target-style/warrior-4-v2/tier-2-meshopt.glb (Tripo H3.0, target style)"
+    },
+    {
+      "key": "warrior-4-tier-3",
+      "bytes": 446428,
+      "triangles": 5994,
+      "sha256": "61503d7c12786a389f06e0f05678e6ea934d5a423caa4ebe38eaad1670ee8554",
+      "source": "asset-work/target-style/warrior-4-v2/tier-3-meshopt.glb (Tripo H3.0, target style)"
+    },
+    {
+      "key": "warrior-5-tier-1",
+      "bytes": 426744,
+      "triangles": 6000,
+      "sha256": "174f28b7c44e5747aaacb44af4a3feebe97669e07150fc1b822d46b87bf9349f",
+      "source": "asset-work/target-style/warrior-5/tier-1-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "warrior-5-tier-2",
+      "bytes": 457820,
+      "triangles": 6000,
+      "sha256": "bcd358dc1d4214fea27db44177b31f224baac19c4a019df7383b902029541f21",
+      "source": "asset-work/target-style/warrior-5-v2/tier-2-meshopt.glb (Tripo H3.0, target style)"
+    },
+    {
+      "key": "warrior-5-tier-3",
+      "bytes": 490972,
+      "triangles": 5999,
+      "sha256": "1d1412a0363281e464f4af0634fffb41ca58b689f364b14edae1f0b64f0e6ce7",
+      "source": "asset-work/target-style/warrior-5-v2/tier-3-meshopt.glb (Tripo H3.0, target style)"
+    },
+    {
+      "key": "warrior-6-tier-1",
+      "bytes": 399100,
+      "triangles": 6000,
+      "sha256": "578d5efa7cd2fa97677d6486b510d6a1ea51132451526ef300c600a7fd0df484",
+      "source": "asset-work/target-style/warrior-6/tier-1-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "warrior-6-tier-2",
+      "bytes": 398252,
+      "triangles": 5999,
+      "sha256": "cc74aaf4f649c0ac38791201c4f8e3c2c347aff3aa68ab2ff3e080579238fd80",
+      "source": "asset-work/target-style/warrior-6-v2/tier-2-meshopt.glb (Tripo H3.0, target style)"
+    },
+    {
+      "key": "warrior-6-tier-3",
+      "bytes": 506612,
+      "triangles": 5999,
+      "sha256": "56a5e52649404aa8b0a66d7b57e1414dc2a2075f15c37609e1183c586d354f9a",
+      "source": "asset-work/target-style/warrior-6-v2/tier-3-meshopt.glb (Tripo H3.0, target style)"
+    },
+    {
+      "key": "zeynep-1-tier-1",
+      "bytes": 452384,
+      "triangles": 5999,
+      "sha256": "5b13fae55817e9374b18c0633a9eee20820b23ccbe7174e2a4bc13eaec720e35",
+      "source": "asset-work/target-style/zeynep-1/tier-1-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-1-tier-2",
+      "bytes": 481224,
+      "triangles": 5999,
+      "sha256": "aad9dcfa17a936e915a4b1effa870fd3211d18e34899b1c226eafc24d74b5c6a",
+      "source": "asset-work/target-style/zeynep-1/tier-2-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-1-tier-3",
+      "bytes": 460728,
+      "triangles": 6000,
+      "sha256": "35f6aede62f594c5be1153716487e34121ba95d6e8cdc7e5c63f90ab04831414",
+      "source": "asset-work/target-style/zeynep-1/tier-3-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-2-tier-1",
+      "bytes": 459396,
+      "triangles": 6000,
+      "sha256": "ebf06d1a95142469d3928bf45ae36f59b9058ea64970e9539fbf3158f91bebbf",
+      "source": "asset-work/target-style/zeynep-2/tier-1-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-2-tier-2",
+      "bytes": 442380,
+      "triangles": 6000,
+      "sha256": "3091dee6873be097af39fef080e7cce1210ff48741419e3c70b4081cb48be865",
+      "source": "asset-work/target-style/zeynep-2/tier-2-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-2-tier-3",
+      "bytes": 441312,
+      "triangles": 6000,
+      "sha256": "3c1f499aaadece4889a332f83d62b11f151c4eb38da0618f51233d6051c7f51c",
+      "source": "asset-work/target-style/zeynep-2/tier-3-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-3-tier-1",
+      "bytes": 389212,
+      "triangles": 6000,
+      "sha256": "3f1772e28d86c3ebbe37eebabf8758ee58bf0d50112dd3e1e2225971f6bdf918",
+      "source": "asset-work/target-style/zeynep-3/tier-1-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-3-tier-2",
+      "bytes": 421316,
+      "triangles": 6000,
+      "sha256": "006cd268757564b06d8da6d5190d7cd30bd1c411101659b056fb48de6540f521",
+      "source": "asset-work/target-style/zeynep-3/tier-2-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-3-tier-3",
+      "bytes": 452792,
+      "triangles": 6000,
+      "sha256": "80836544fae1d6812ef3618cc7ff0261bcadcb051a8f9ed0bcda140b50733616",
+      "source": "asset-work/target-style/zeynep-3/tier-3-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-6-tier-1",
+      "bytes": 431480,
+      "triangles": 6000,
+      "sha256": "d56b20cb26ed8becff8a5d4adda649530c264276b1412a808b0ef3a6bb81835a",
+      "source": "asset-work/target-style/zeynep-6/tier-1-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-6-tier-2",
+      "bytes": 451296,
+      "triangles": 6000,
+      "sha256": "39c9a7e44bc64ee167cf28fea7d5f93dce548e2c319f5b9bf084b7ee5662c9ab",
+      "source": "asset-work/target-style/zeynep-6/tier-2-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-6-tier-3",
+      "bytes": 530528,
+      "triangles": 6000,
+      "sha256": "8606493dd007fae31b40b16174faeb71214ba9b70d641fe8af0a23ced098787e",
+      "source": "asset-work/target-style/zeynep-6/tier-3-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-7-tier-1",
+      "bytes": 566432,
+      "triangles": 5999,
+      "sha256": "31511b0784a8e7eb72eafab7815214d4ccede0725401e736dbb32573efdc07b0",
+      "source": "asset-work/target-style/zeynep-7/tier-1-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-7-tier-2",
+      "bytes": 542944,
+      "triangles": 5999,
+      "sha256": "8ee3c0e3685f68e315dff41ed74acc4a7a39d6172b3c0721162f7428049ccd5a",
+      "source": "asset-work/target-style/zeynep-7/tier-2-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-7-tier-3",
+      "bytes": 529504,
+      "triangles": 5999,
+      "sha256": "d3ee82aa8c01ed0ce74de52f259433b24779c40ad1cb574c2dc65dfe555eb9dd",
+      "source": "asset-work/target-style/zeynep-7/tier-3-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-8-tier-1",
+      "bytes": 460144,
+      "triangles": 6000,
+      "sha256": "1786b2ff883a8a0f96fdd4bf1ca71eb42a2031878e2fccc1c478fab0d6225039",
+      "source": "asset-work/target-style/zeynep-8/tier-1-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-8-tier-2",
+      "bytes": 469620,
+      "triangles": 6000,
+      "sha256": "9c0baf3199e172eba45f6f610d8dd273e43dccde87c50b67e8707eea16b25a8e",
+      "source": "asset-work/target-style/zeynep-8/tier-2-meshopt.glb (Tripo H3.1, target style)"
+    },
+    {
+      "key": "zeynep-8-tier-3",
+      "bytes": 482908,
+      "triangles": 6000,
+      "sha256": "fe9a5b74835879defda65443ef10fb34f21d22b60ab1567f799c94e3fa1ec040",
+      "source": "asset-work/target-style/zeynep-8/tier-3-meshopt.glb (Tripo H3.1, target style)"
+    }
+  ]
+}

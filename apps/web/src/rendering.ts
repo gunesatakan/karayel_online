@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { GAME_WORLD_HEIGHT, GAME_WORLD_WIDTH, getRenderScale } from "@karayel/shared";
+import { getActiveTowerView, getAngledRenderScale, towerLayerView } from "./render3d/renderer-mode";
 
 /**
  * Cihazin birincil isaretcisi hassas mi (fare, izleme yuzeyi).
@@ -18,11 +19,21 @@ function hasFinePointer() {
  * de o kadar pikseli olmasi gerekiyor. Boyut degistiginde yeniden okunmali.
  */
 export function getRenderScaleNow() {
-  return getRenderScale({
+  const finePointer = hasFinePointer();
+  const scale = getRenderScale({
     hostWidth: getHostSize().width,
     devicePixelRatio: window.devicePixelRatio || 1,
-    finePointer: hasFinePointer()
+    finePointer
   });
+  // Egik 3D gorunumde Phaser tuvali gorunmuyor: karesi her karede iki kez 3D
+  // katmanina doku olarak kopyalaniyor ve bedeli piksel sayisiyla buyuyor; sinir
+  // kalite basamagindan (render3d/resolution.ts). Telefonda paylasilan 2 tavani
+  // yerine cihazin orani: kule paneli, dugmeler ve seri afisi 3 kat ekranda
+  // 2'de cizilip buyutulunce bulaniyordu; kare yetmezse basamak iniyor.
+  // 2D'de (ve tepeden 3D'de) olcek bugunku gibi.
+  if (towerLayerView(getActiveTowerView()) !== "angled") return scale;
+  const touchScale = Math.max(1, window.devicePixelRatio || 1);
+  return Math.min(finePointer ? scale : touchScale, getAngledRenderScale(finePointer));
 }
 
 /**

@@ -7,7 +7,9 @@
  * - Takipci (warrior-1): dusmanin uzerinde isaret nisangahi. Yigin basina
  *   daraliyor ve yigin sayisi kadar kertik tasiyor (renk gormeyen oyuncu da
  *   sayiyi okuyor); agirlik ve sicaklik isareti koyan Takipci'nin kademesinden.
- * - Sunucu (warrior-2): bagli kuleye giden ince, surekli gorunen bag.
+ * - Sunucu (warrior-2): bagli kuleye giden ince, surekli gorunen bag. Bagli
+ *   kule ortaginin alanina ates edince (Yuk Dengeleme) Sunucu'dan ikisine
+ *   giden cizgiler ve kose ayraclari kisa bir an kalinlasip sertlesiyor.
  * - Izolasyon (warrior-3): yalnizken kapatma alani ve 3x3 karantina karesi;
  *   komsu varken karenin koselerinden komsuya uzanan ihlal isareti.
  * - Obsesyon (warrior-4): kuleden hedefe yiginla kalinlasan ip; hedef
@@ -34,13 +36,14 @@ import {
   fillDisc,
   fnvHash,
   whiteHot,
-  strokeHex,
+  strokeRing,
   strokeHardBeam,
   type VfxGraphics,
   type VfxTier
 } from "./kit";
 import { VfxLod } from "./lod";
 import { getVfxProfile, type VfxProfile } from "./vfx-profiles";
+import { TOWER_BODY_VISUAL_SCALE } from "../visual-scale";
 
 /** Obsesyon yiginin tavani (engine.ts: `max: 10`). */
 export const OBSESSION_MAX_STACK = 10;
@@ -78,9 +81,26 @@ export function getTetherWidth(stack: number, scale: number) {
   return (0.8 + 2.2 * clamp01(stack / OBSESSION_MAX_STACK)) * scale;
 }
 
+/**
+ * Sunucu aktariminda bag cizgisinin kalinlasip sertlestigi sure (gercek ms):
+ * kisa bir an, sonra ince bag. Kayan nokta, veri paketi, kivilcim yok.
+ */
+export const SERVER_RELAY_FLARE_MS = 220;
+
+/**
+ * Aktarim aninin bag uzerindeki gucu (0..1): atista 1, `SERVER_RELAY_FLARE_MS`
+ * icinde 0'a iniyor (once hizli: sert bir vurus, yumusak bir parlama degil).
+ */
+export function getServerRelayFlare(age: number) {
+  if (!(age >= 0) || age >= SERVER_RELAY_FLARE_MS) return 0;
+  const left = 1 - age / SERVER_RELAY_FLARE_MS;
+  return left * left;
+}
+
 /** Ucube gostergesinin yaricapi: kule govdesinin hemen disinda. */
 export function getUcubeGaugeRadius(scale: number, cellSize: number) {
-  return Math.max(13 * scale, cellSize * 0.56);
+  // Govdenin ustunde: kule govdesiyle kuculuyor (visual-scale).
+  return Math.max(13 * scale, cellSize * 0.56 * TOWER_BODY_VISUAL_SCALE);
 }
 
 export type SignatureTower = Pick<TowerSnapshot, "id" | "definitionId" | "x" | "y" | "level"> &
@@ -144,6 +164,8 @@ export class AtakanSignatureVfx {
   /** Kimlikten kuleye: kule dizisi degistiginde (snapshot hizinda) yeniden kuruluyor. */
   private readonly towerIndex = new Map<string, SignatureTower>();
   private indexedTowers?: readonly SignatureTower[];
+  /** Son aktarim ani, bag basina (`Sunucu>kule`); suresi dolan kayit siliniyor. */
+  private readonly relayFlares = new Map<string, number>();
 
   /**
    * @param ground dusmanlarin altinda: kapatma alani ve karantina karesi.
@@ -167,7 +189,23 @@ export class AtakanSignatureVfx {
     return this.tethers.size;
   }
 
+  /**
+   * Sunucu bir atisi aktardi (`projectile:spawn` / isin `relay` alani): Sunucu'nun
+   * ateş eden kuleye (A) ve ortaga (B) giden bagi kisa bir an kalinlasiyor.
+   */
+  noteServerRelay(serverId: string, towerId: string, partnerId: string, now: number) {
+    this.relayFlares.set(`${serverId}>${towerId}`, now);
+    this.relayFlares.set(`${serverId}>${partnerId}`, now);
+  }
+
+  /** Bagin bu karedeki aktarim gucu (0..1). */
+  getServerRelayFlare(serverId: string, linkedId: string, now: number) {
+    const at = this.relayFlares.get(`${serverId}>${linkedId}`);
+    return at === undefined ? 0 : getServerRelayFlare(now - at);
+  }
+
   clear() {
+    this.relayFlares.clear();
     for (const state of this.tethers.values()) this.tetherPool.push(state);
     this.tethers.clear();
     this.blockerCache.clear();
@@ -211,6 +249,7 @@ export class AtakanSignatureVfx {
       }
     }
     this.pruneTethers(now);
+    for (const [key, at] of this.relayFlares) if (!(now - at < SERVER_RELAY_FLARE_MS)) this.relayFlares.delete(key);
 
     for (const enemy of frame.enemies) {
       const stacks = enemy.trackingStacks ?? (enemy.isTracked ? 1 : 0);
@@ -290,6 +329,10 @@ export class AtakanSignatureVfx {
    * Bag haritanin obur ucuna gidebiliyor (global menzil): ince ve soluk
    * kaliyor. Ucunda bagli kuleyi saran ince ayrac (hangi kule bagli).
    * Kademe cizgiyi kalinlastiriyor; kademe 3'te beyaz-sicak cekirdek cizgisi.
+   *
+   * Aktarim (Yuk Dengeleme, sahibin onayi): Sunucu'dan ates eden kuleye ve
+   * ortaga giden cizgi ile kose ayraclari kisa bir an kalinlasip sertlesiyor
+   * (alfa neredeyse tam), sonra ince baga donuyor. Kayan nokta ya da paket yok.
    */
   private drawServerLinks(tower: SignatureTower, frame: SignatureFrame) {
     const tier = levelTier(tower.level);
@@ -307,14 +350,16 @@ export class AtakanSignatureVfx {
       const linked = this.findTower(frame, linkedId);
       if (!linked) continue;
       const g = this.links;
-      g.lineStyle(Math.max(0.6, (0.5 + tier * 0.3) * scale), color, base);
+      const flare = this.getServerRelayFlare(tower.id, linkedId, frame.now);
+      const lineAlpha = base + (0.9 - base) * flare;
+      g.lineStyle(Math.max(0.6, (0.5 + tier * 0.3) * scale) * (1 + 1.6 * flare), color, lineAlpha);
       g.lineBetween(tower.x, tower.y, linked.x, linked.y);
       if (tier >= 3 && lod.smoke) {
-        g.lineStyle(Math.max(0.5, 0.45 * scale), whiteHot(color, 1), base * 1.6 * extra);
+        g.lineStyle(Math.max(0.5, 0.45 * scale), whiteHot(color, 1), Math.min(1, base * 1.6 + flare * 0.5) * extra);
         g.lineBetween(tower.x, tower.y, linked.x, linked.y);
       }
-      const half = Math.max(6 * scale, frame.cellSize * 0.42);
-      drawBracketCorners(g, linked.x, linked.y, half, half, half * 0.3, Math.max(0.6, 0.8 * scale), color, base * 2);
+      const half = Math.max(6 * scale, frame.cellSize * 0.42 * TOWER_BODY_VISUAL_SCALE);
+      drawBracketCorners(g, linked.x, linked.y, half, half, half * 0.3, Math.max(0.6, 0.8 * scale) * (1 + 1.2 * flare), color, base * 2 + (0.95 - base * 2) * flare);
     }
   }
 
@@ -324,8 +369,8 @@ export class AtakanSignatureVfx {
 
   /**
    * Yalnizken (`auraActive`) alan: gercek yaricapta (`range`) ince bir
-   * altigen sinir ve koyu bir dolgu; kademe siniri kalinlastiriyor, kademe 3'te
-   * beyaz-sicak cekirdek cizgisi. Donen tarama ve akan zerre yok.
+   * dairesel sinir ve hafif dolgu. Iki ince halka yavasca ice cekilir;
+   * hareket azaltmada ve dusuk ayrintida sabit alan korunur.
    *
    * Yalnizlik kosulu ayrica 3x3 karantina karesiyle: yalnizken tam ayraclar,
    * komsu varken soluk ve her komsuya uzanan kehribar ihlal cizgisiyle.
@@ -341,17 +386,23 @@ export class AtakanSignatureVfx {
     const lod = this.options.lod;
     const g = this.ground;
     const quarantine = cellSize * 1.5;
-    const spin = (fnvHash(tower.id) % 997) / 997 * (Math.PI / 3);
+    const phase = (fnvHash(tower.id) % 997) / 997;
 
     if (tower.auraActive) {
       const radius = Math.max(12, tower.range ?? 0);
-      g.fillStyle(darken(color, 0.7), 0.06 + tier * 0.012);
+      // Keep the field beneath combat, with no particles or additive bloom.
+      g.fillStyle(color, 0.018 * extra);
       fillDisc(g, tower.x, tower.y, radius);
-      g.lineStyle(Math.max(0.7, (0.6 + tier * 0.3) * scale), color, 0.5);
-      strokeHex(g, tower.x, tower.y, radius, spin);
-      if (tier >= 3 && lod.smoke) {
-        g.lineStyle(Math.max(0.5, 0.45 * scale), whiteHot(color, 1), 0.6 * extra);
-        strokeHex(g, tower.x, tower.y, radius, spin);
+      g.lineStyle(Math.max(0.6, (0.6 + tier * 0.15) * scale), color, 0.28 * extra);
+      strokeRing(g, tower.x, tower.y, radius);
+      if (lod.smoke) {
+        for (let i = 0; i < 2; i++) {
+          const progress = this.still ? 0.25 + i * 0.45 : (frame.now / 4800 + phase + i * 0.5) % 1;
+          const ringRadius = radius * (0.94 - progress * 0.58);
+          const opacity = this.still ? 0.08 : Math.sin(progress * Math.PI) * 0.14;
+          g.lineStyle(Math.max(0.5, 0.65 * scale), color, opacity * extra);
+          strokeRing(g, tower.x, tower.y, ringRadius);
+        }
       }
       // Karantina: yalnizlik saglandi.
       drawBracketCorners(this.marks, tower.x, tower.y, quarantine, quarantine, quarantine * 0.3, Math.max(0.7, (0.6 + tier * 0.2) * scale), color, 0.6);

@@ -1,14 +1,25 @@
 # Resource economy and worker assignment
 
-Three player-facing professions: Gatherer, Carrier, Repairer. Existing role IDs remain accepted for old clients, but snapshots, hiring controls and the shared research screen show unified professions. The starting four workers are two gatherers and two carriers, initially assigned to energy and gunpowder/bullets.
+One kind of worker (owner's request, 2026-11-24: logistics took more time than defending). There is no specialization and no product choice; a worker's job comes only from where it is assigned (`WorkerPostKind`, `getWorkerJob` in `packages/shared/src/resource-economy.ts`):
+
+- **resource node:** gathers it and carries it to the nearest depot with room for its load (energy building for energy crystals, Material Warehouse for everything else), counting the loads other workers will drop there before it arrives (those closer to the depot): a depot that is full, or will be filled by them, is skipped for the next depot with room (owner's request, 2026-12-06). With no depot that fits the whole load it goes to the nearest one with any room left;
+- **Material Warehouse (`warehouse-1`):** carries every raw material in it to every place that needs it: armories (the input of their selected recipe) and Repair Depots (iron);
+- **energy building:** carries energy to every non-energy structure that needs it (towers, armories, Repair Depots);
+- **armory:** carries whatever ammunition it has in stock to towers of that ammo type with deliveries on;
+- **Repair Depot:** becomes a repairer;
+- **nothing:** idle.
+
+Every trip starts with the neediest receiver: fill ratio, the tower's logistics priority and how long it has waited (`deliveryScore`), minus cargo already promised to it: loads being carried there and loads a hauler has planned for it while still walking to its post to pick them up (`plannedCargo`). A receiver that already has cargo promised is being served and gives up its waiting priority (20+ seconds of waiting otherwise outranks everything), so idle haulers spread over the waiting towers instead of all walking to the same one (owner's report, 2026-12-06; measured in bot matches: at most ~1.6 haulers on one tower instead of ~3). A plan also claims its share of the post's stock: a hauler only plans what is left after the claims of haulers that will reach the post before it (closer to it), so the same stock is never promised twice. A hauler whose post is unreachable publishes no plan, and a hauler already holding cargo ignores other haulers' plans when it picks a receiver: real cargo goes before a planned trip. Cargo whose receiver is gone goes to the next receiver, otherwise back to a store with room, so a worker never gets stuck holding cargo. If the assigned building is sold or destroyed, the worker serves the nearest building of the same kind. The drone's wire `mode` mirrors the job (`getWorkerJobMode`), so looks, the worker tree and older clients keep reading it. The starting four workers keep their old defaults: two gatherers on the nearest energy and gunpowder nodes, one hauler on the nearest energy building and one on the nearest armory.
 
 ## Production chains
 
-- Energy crystal nodes -> gatherer -> energy reactor -> carrier -> buildings.
-- Gunpowder -> gatherer -> warehouse -> assigned input carrier -> ammunition factory + energy -> bullets -> carrier -> compatible towers.
-- Mystic essence from purple portals -> warehouse -> input carrier -> factory + energy -> aura/psychic ammunition.
-- Power crystals from plasma deposits -> warehouse -> input carrier -> factory + energy -> power ammunition.
-- Iron -> gatherer -> warehouse -> input carrier -> repair depot + energy -> repair parts -> repair worker -> damaged structure.
+- Energy crystal nodes -> worker on the node -> energy building -> worker on the energy building -> buildings.
+- Gunpowder -> worker on the node -> warehouse -> worker on the warehouse -> ammunition factory + energy -> bullets -> worker on the factory -> compatible towers.
+- Mystic essence from purple portals -> warehouse -> worker on the warehouse -> factory + energy -> aura/psychic ammunition.
+- Power crystals from plasma deposits -> warehouse -> worker on the warehouse -> factory + energy -> power ammunition.
+- Iron -> worker on the node -> warehouse -> worker on the warehouse -> repair depot + energy -> repair parts -> worker on the repair depot -> damaged structure.
+
+Energy buildings and armories store 20/115/210/305/400 by level 1-5 (owner's decision, 2026-12-06: level 1 unchanged, level 5 twice the old 200, linear in between; `getResourceProviderCapacity`): the energy building its energy, an armory its finished ammunition, each raw material and its production energy. The Repair Depot keeps its own curve (`getRepairDepotCapacity`, below).
 
 One ammunition costs one matching raw material and 0.25 energy. Each factory produces only its selected recipe, using its entire level-dependent production budget. Finished ammunition types have separate stock counters and share the factory capacity. Switching recipes preserves existing stock. Each raw material has its own level-dependent capacity. Psychic tower profiles use aura ammunition, including psychic projectile towers.
 
@@ -18,9 +29,9 @@ One repair part costs one iron and one energy and restores at most 10 HP. Repair
 
 Everything about workers lives in one bottom-bar drawer, **Worker** (TR "İşçi"), with three sections switched from its header row: **Manage** (assignment), **Hire** and **Tree** (the worker development tree). The last section used is remembered for the match; the default is Manage when the player has workers in the field, otherwise Hire. Hiring is no longer in Inventory and no longer opens a full-screen sheet: the tier buttons and the hire button sit in the Hire section. The earlier floating "Workers" panel is gone.
 
-Manage lists the player's workers: profession, job, target, cargo and (for gatherers) the reserve left in the node. Targets are written in plain names, never internal ids: a resource kind with a per-kind ordinal ("Energy crystal 2", "Gunpowder deposit 1") or the localized building name. A worker that has not been assigned by hand shows "Automatic"; the server marks its default job with `autoAssigned` in the snapshot and sends a hand-made assignment without the flag, including one still queued behind cargo, so the choice is visible at once.
+Manage lists the player's workers: job (Gathering, Material/Energy/Ammo hauling, Repair, Idle), target, cargo and (for gatherers) the reserve left in the node. The row color and the map look follow the job (purple gatherer, amber hauler, green-plus repairer, grey idle). Targets are written in plain names, never internal ids: a resource kind with a per-kind ordinal ("Energy crystal 2", "Gunpowder deposit 1") or the localized building name. A worker that has not been assigned by hand shows "Automatic"; the server marks its default job with `autoAssigned` in the snapshot and sends a hand-made assignment without the flag, including one still queued behind cargo, so the choice is visible at once.
 
-To assign: tap a worker, then tap a resource node (gatherer) or a building (carrier/repairer) on the map. While a target is awaited the drawer collapses to an instruction strip so the map stays visible and tappable: one line with the instruction and Cancel, plus a row of product buttons for carriers (raw material, energy, bullet, aura crystal, power crystal). After assigning or cancelling, the drawer returns to Manage; opening another drawer also cancels. A depleted node is refused with a short notice, on the client before the request and on the server in `assignWorker` (`worker:rejected`, text key `worker.nodeDepleted`); a building that does not fit the job is refused with a notice too. Existing cargo is delivered before a queued assignment takes effect. Assignments are owner-validated, persist through respawn and move with reconnection. Delivery priorities and blocked-route rerouting remain in force.
+To assign: tap a worker (in Manage or on the map; a tap on a structure selects the structure instead), then tap a resource node or a Material Warehouse, energy building, armory or Repair Depot. A newly hired worker comes already selected, so hiring and posting take two taps. While a target is awaited the drawer collapses to an instruction strip so the map stays visible and tappable, and every valid spot is ringed in its job color. After assigning or cancelling, the drawer returns to Manage; opening another drawer also cancels. A depleted node is refused with a short notice, on the client before the request and on the server in `assignWorker` (`worker:rejected`, text key `worker.nodeDepleted`); a building that does not fit the job is refused with a notice too. Existing cargo is delivered before a queued assignment takes effect. Assignments are owner-validated, persist through respawn and move with reconnection. Delivery priorities and blocked-route rerouting remain in force.
 
 The roster is drawn by the bottom bar's own render pipeline (`game-control-ui.ts`; logic in `worker-roster.ts`). Rows are rebuilt only when their structure changes, and never while a finger is down on the panel; cargo and remaining amounts are written in place. Checked at a 375 x 812 viewport in Turkish and English: Manage with five workers 332px (the drawer is capped at min(54vh, 380px), other drawers at 300px), Hire 229px, gatherer strip 54px, carrier strip 101px; no horizontal overflow. Worker research has three columns and resource-specific extraction/capacity/speed choices.
 
@@ -35,6 +46,29 @@ Subjects: (1) basic mechanical repair workshop with teal lighting and wrench emb
 Assets: `apps/web/public/images/towers/tower-supply-repair.png`, `tower-supply-repair-level-5.png`, and `apps/web/public/images/resources/resource-{energy,gunpowder,mystic,plasma,iron}.png`.
 
 Original generated images remain in the Codex generated-images directory for this chat. Runtime assets are included in Git; no runtime dependency on the image generation service.
+
+## Node placement
+
+Nodes come in sets of seven with the same ids and kinds: `crystal-1..3` (energy), `ammo-source-1` (gunpowder), `ammo-source-2` (mystic essence), `ammo-source-3` (power crystal) and `iron-1`; further sets continue the numbering (`getMapResourceNodes`). The arena size sets how many sets a match has (`ARENA_SCALES` in `packages/shared/src/map.ts`): 1x is 16×24 tiles with two sets (14 nodes) and twice the base enemy count, 2x is 24×36 with four sets (28 nodes) and four times the enemies. Maps doubled on 2026-12-05 (owner's request): the new 1x is the old 2x, the new 2x the old 4x; the old 12×18 and 20×30 arenas are gone. Their **positions are rolled once per match on the server**, when the arena is built at match start (`rollResourceLayout` in `MatchRoom.ts`), and never change during the match. Nodes are shared by the whole team at every map scale; there are no per-player or mirrored copies.
+
+The rules live in a pure shared function, `placeResourceNodes` (`packages/shared/src/resource-layout.ts`):
+
+- at least one cell away from every map edge;
+- never on or next to a spawn cell or a nexus cell (in the arena: rows 2 to `rows - 3`, columns 1 to `cols - 2`);
+- any two nodes at Chebyshev distance 3 or more (two free cells between them); a map too small for that relaxes to 2, and a map too small for 2 falls back to the old fixed layout after 24 attempts per spacing step;
+- never under a standing structure, and never in a region workers cannot reach from the base.
+
+There is no regional fairness rule. The old "fair start" rule (one energy crystal and one gunpowder deposit in the lower 60% of the rows) belonged to the layout where enemies walked down to a nexus row; in base mode the player sees the map and places the base, so the owner removed it on 2026-12-06 without a replacement (`docs/us-duzeni.md`). Every free node is equally likely to land on any allowed cell.
+
+Nodes block ground enemies (they path around them) but not workers, and they do not change tower placement. With the spacing rule they never touch, so they cannot wall anything off; the spawn-to-nexus route check only runs if a caller declares that nodes block.
+
+Randomness: one `Math.random()` draw per room gives `resourceLayoutSeed`; every placement roll comes from a separate generator derived from it (`createResourceLayoutRandom`), so spawn and special-enemy rolls are not shifted by the layout. A fixed `Math.random` seed gives the same layout and the same match.
+
+Clients have no layout constants. Every snapshot (full and delta frames alike) carries `crystalNodes` and `ammoNodes` with world coordinates, so a reconnecting or late-joining client draws the same positions. Before the arena exists (lobby, bare test rooms) the old fixed ratio layout is used.
+
+A map may pin positions with the optional `resourceNodes: [{ id, col, row }]` field of `EditableMapData`. Pinned nodes stay exactly where the map says (projected proportionally if the map's grid differs from the arena's) and the rest are rolled around them; a map that pins all seven consumes no randomness. The map editor does not write this field today.
+
+Starting gatherers default to the node of their kind nearest to their owner's base (distance to the nearest base cell, ties broken by distance to the worker's spawn cell; without bases, the nexus row) instead of the fixed `crystal-1` / `ammo-source-1`.
 
 ## Finite deposits
 
