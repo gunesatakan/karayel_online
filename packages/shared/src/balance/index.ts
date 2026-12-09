@@ -610,13 +610,14 @@ export function canUpgradeUltimatePower(level: number, gold: number) {
  *
  * Olcu ultinin kendi sozu: "her drone hedefini tek atar".
  *
- * Ilk dalganin en dayanikli dusmani brute: 142 can + 11 kalkan (erken dalga
- * tabaniyla, 2026-12-08; once 90 + 7 ve hasar 110'du). Ama kalkan yarim
- * oranda soguruyor -- bir kalkan puani iki hasara mal oluyor -- yani onu
- * dusurmek 164 hasar istiyor, 153 degil. Can ile kalkani toplayip gecmek bu
- * yuzden yanlis hesap: drone gider, brute ayakta kalir.
+ * Ilk dalganin en dayanikli dusmani brute (Zirhli Ezici): 214 can + 16 kalkan
+ * (2026-12-09, Ezici'nin cani ve kalkani 1.5 kat oldu; once 142 + 11 ve hasar
+ * 170, daha once 90 + 7 ve hasar 110). Ama kalkan yarim oranda soguruyor --
+ * bir kalkan puani iki hasara mal oluyor -- yani onu dusurmek 246 hasar
+ * istiyor, 230 degil. Can ile kalkani toplayip gecmek bu yuzden yanlis hesap:
+ * drone gider, brute ayakta kalir.
  */
-export const ATAKAN_ULTIMATE_DRONE_DAMAGE = 170;
+export const ATAKAN_ULTIMATE_DRONE_DAMAGE = 250;
 
 /**
  * Zeynep sutun ultisinin dusman basina hasari.
