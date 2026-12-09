@@ -220,7 +220,7 @@ test("web derlemesi yerel koda dokunmuyor; yerel giriş kipi oyundan önce açı
   // Takma adlar ve giris donusumu yalnizca `--mode offline`da.
   const vite = source("apps/web/vite.config.ts");
   assert.match(vite, /const local = mode === "offline";/);
-  assert.match(vite, /\.\.\.\(local \? \{ resolve: \{ alias: localRoomAliases \} \} : \{\}\)/);
+  assert.match(vite, /\.\.\.\(local \? localRoomAliases : \[\]\)/);
   assert.match(vite, /plugins: local \? \[localEntryHtml\(\)\] : \[\]/);
   // Oyun kodu yerel kipte sunucuya gitmiyor.
   assert.match(source("apps/web/src/online-session.ts"), /const local = getLocalClient\(\);\n  if \(local\) return local;/);
