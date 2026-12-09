@@ -673,8 +673,17 @@ test("yaratici patlama sampiyonun sirasini gecse de sampiyon bir kez doguyor", (
   const plan = room.waveChampionPlan;
   const target = room.waveTarget;
   assert.equal(target, getWaveSpawnCount(8, room.wavePatternPlan.slotCount));
-  room.creativeSpawnEnemies(client, { count: plan.slot + 3 });
   const champions = () => [...room.enemies.values()].filter((enemy) => enemy.champion);
+  // Bir patlama en fazla 40 dusman (`CREATIVE_MAX_SPAWN_BURST`). Sampiyonun
+  // sirasi rastgele paterne gore 40'i gecebiliyor (ornegin 44); tek patlamayla
+  // `plan.slot + 3` istenince ona hic ulasilmiyordu ve test arada bir
+  // kiriliyordu. Once 20'lik patlamalarla siranin hemen oncesine ilerleniyor,
+  // sonra sirayi gecen tek patlama.
+  while (room.waveSpawned < plan.slot - 2) {
+    room.creativeSpawnEnemies(client, { count: Math.min(20, plan.slot - 2 - room.waveSpawned) });
+  }
+  assert.equal(champions().length, 0, "sampiyon sirasindan once dogdu");
+  room.creativeSpawnEnemies(client, { count: 5 });
   assert.equal(champions().length, 1, "patlama sampiyonu atladi");
   assert.equal(room.waveTarget, target, "hedef sayac dogru kaldi");
   room.creativeSpawnEnemies(client, { count: 5 });
