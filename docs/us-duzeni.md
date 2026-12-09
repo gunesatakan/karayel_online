@@ -20,11 +20,18 @@ Kuralların saf parçası `packages/shared/src/base/index.ts`, oda tarafı `apps
 - **İşçiler ve operatör bedeni** üssün dibinden çıkıyor; arenada ekip üsle birlikte iniyor (üssü olmayan oyuncunun işçisi yok).
 - **"İlk" hedefleme** üsse yakınlıkla (`getEnemyProgress`): düşmanlar dört kenardan geldiği için yürünen yol yakınlığı söylemiyor.
 
-## Yön bulma
+## Yön bulma: görüşle gezinme (9 Aralık 2026)
 
-Düşman haritayı bilmiyor (`packages/shared/src/navigation`). Serbest yürüyüşte üssüne doğru gidiyor; iki eksende de uzaksa ve köşe kesilmiyorsa çapraz adım atıyor (merdiven zikzakı yok). Önüne bir şey çıkınca duvarı tutup dolaşıyor. Duvar turu eski kuralın turun ekseninde döndürülmüş hâli: eksen ilk temastaki yön; yana kaymak serbest, eksenin tersi en geride; düşman eksende takıldığı çizginin ötesine geçebildiği an duvarı bırakıyor. Dört tur üst üste yeni bir en iyi giriş olmadan geçerse kesin kurala geçiyor: duvarı yalnızca girişinden daha yakına bırakıyor ve saf el kuralıyla engele yapışık dolaşıyor. Kapalı bir halkada bu, halkayı dolaşıp yanındaki yapıyı kırmak demek.
+Düşman haritanın tamamını bilmiyor ama kör de değil (`packages/shared/src/navigation/sighted.ts`, odada `findSightedRoute`):
 
-Kapalı çıkış hafızası hedef üs başına (`getSealedCellKey`), çıkmaz sokak hafızası ortak; üslerin kareleri hiçbir zaman çıkmaz sokak sayılmıyor. "Ana kapı kaydı" uyarısı (`flow:shift`) açık kenarlardan üsse yürüyüşle ve boş haritadaki doğal huniden farkla bulunuyor.
+- **Görüş.** Her yeni kareye girince çevresindeki 4 kare yarıçaplı daireye bakıyor (`ENEMY_SIGHT_RADIUS_CELLS`). Duvarlar ve kare kaplayan yapılar görüşü kesiyor: duvarın arkası görünmüyor.
+- **Ortak hafıza.** Dalganın düşmanları gördüklerini paylaşıyor: öndekiler keşfediyor, arkadakiler öğrenilen yoldan gidiyor. Hafıza dalgayla bitiyor (`resetSightKnowledge`, `planWaveSpawns`). Bir yapı ancak kurulduktan sonra yeri görülmüşse biliniyor; görülmeden kurulan duvar bilinmiyor. Yıkılan ya da satılan yapının yeri hemen açık sayılıyor.
+- **Plan.** Üsse en kısa yol, bilinenlerle çizilmiş haritada aranıyor (üsten geriye Dijkstra, sekiz yön, köşe kesmeden). Görülmemiş kare açık sayılıyor ama ihtiyat kadar pahalı (`ENEMY_UNSEEN_CELL_COST` = 3: dik adımda 1 yerine 3); düşman gördüğü yolu hayali kestirmeye yeğliyor. Yanıldığını görünce plan yenileniyor. Eşit yollar arasında önce çapraz (köşegene oturuyor, merdiven çizmiyor).
+- **Kırma.** Bilinen haritada üsse hiç yol yoksa (üs bilinen duvarlarla tamamen kapalı) ikinci bir alan: bilinen yapılar kırılabilir sayılıyor (`ENEMY_BREAK_STRUCTURE_COST` + can / `ENEMY_BREAK_HP_PER_CELL`) ve en ucuz geçiş seçiliyor. Kaynak düğümü ve Metal Kalkan kırılamaz; yalnız onlar kapatıyorsa düşman bekliyor.
+
+Neden: kör gezinme ("üsten uzaklaştıran yön en sona") oyuncunun kurduğu yolu izleyemiyordu. Yol bir an üsten uzaklaşmayı gerektirdiği yerde düşman geri dönüyor, sonra "çıkış yok" deyip duvarı kırıyordu (kanca tuzağı). Her şeyi bilen düşman da istenmedi. Artık yol kurmak işe yarıyor: koridoru görebildiği sürece düşman, üsten uzaklaşsa da izliyor. Basit halkanın köşe kapısı ise eskisi kadar oyalamıyor: kör düşmanların yarısı halkayı dolaşıyordu, gören düşman kapıyı görüp kısa yoldan giriyor.
+
+"Ana kapı kaydı" uyarısı (`flow:shift`) açık kenarlardan üsse, sürünün öğrenilmiş yoluyla (her şeyi bilen alan, `walkGoalField`) yürüyüşle ve boş haritadaki doğal huniden farkla bulunuyor. Çıkmaz sokak ve kapalı çıkış hafızası yalnız eski kuralda (üssüz harita) var.
 
 ## Irk becerileri ve karşı ataklar
 
@@ -42,7 +49,7 @@ Kapalı çıkış hafızası hedef üs başına (`getSealedCellKey`), çıkmaz s
 
 ## Eski kural
 
-Hiç üs yokken (test düzeneğinin eski haritası, `createRoom`) oda eski kuralla oynuyor: düşmanlar üst satırdan doğup alt satıra yürüyor, sızıntı takımın tek canından. Yön bulucunun hedefi verilmezse eski "aşağı" kuralı birebir; eski testler bu yüzden değişmeden geçiyor. Sunucunun kendi kurduğu üs yalnızca arenada (`arenaBuilt`).
+Hiç üs yokken (test düzeneğinin eski haritası, `createRoom`) oda eski kuralla oynuyor: düşmanlar üst satırdan doğup alt satıra yürüyor, sızıntı takımın tek canından. Yön bulma orada kör gezinme (`stepBlindNavigator`, "aşağı" hedefi): düşman önüne çıkan duvarı tutarak dolaşıyor; eski testler bu yüzden değişmeden geçiyor. Sunucunun kendi kurduğu üs yalnızca arenada (`arenaBuilt`).
 
 ## Açık işler
 
