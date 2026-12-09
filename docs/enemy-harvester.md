@@ -4,13 +4,17 @@ Workers raid from both map edges starting at wave 3. Each wave adds a pack
 of `min(12, 3 + floor(wave / 3))` workers, alternating between left and right.
 This is half the former count at every wave: 4 at wave 3, 5 at wave 6,
 6 at wave 9, eventually capped at 12. Odd packs differ by one worker between sides.
-They use the same wave-scaled health and armor as a brute, with an additional shield
-equal to their maximum health. Their movement and status effects use the normal
+They use the brute body and armor, but their own base health (`HARVESTER_BASE_MAX_HP = 76`,
+the brute's base before the 2026-12-09 brute buff), wave-scaled like any enemy, with an
+additional shield equal to their maximum health. The brute's own health and shield went
+up 1.5x on 2026-12-09; by the owner's decision workers stayed the same. Their movement and status effects use the normal
 enemy combat pipeline.
 
-Each worker gathers 8 units per second, up to a 20-unit quota, from finite iron,
-gunpowder, mystic or plasma deposits. Energy deposits are excluded. Empty deposits
-are retargeted; if no materials remain, the worker retreats with its partial load.
+Each worker gathers 40 units per second, up to a 100-unit quota (2.5 seconds at a
+deposit), from finite energy crystal deposits only. Iron, gunpowder, mystic and plasma
+deposits are excluded. (Owner's request, 2026-12-09; formerly 8 per second up to 20,
+from material deposits only.) Empty deposits are retargeted; if no energy crystals
+remain, the worker retreats with its partial load.
 Workers return to their entry position and leave without nexus damage or kill
 rewards. Killing one restores its cargo to the original deposit(s), once, and
 awards normal brute kill rewards. Towers and edge walls block their routes and can

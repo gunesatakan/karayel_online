@@ -143,13 +143,18 @@ export const enemyCombatDefinitions = {
     hitTypeResistances: {},
     statusResistances: {}
   },
+  /**
+   * Zirhli Ezici: tank sinifi. Sahibin istegi (2026-12-09): cani ve kalkani
+   * 1.5 kat (76 -> 114, 18 -> 27). Ayni govdeyle dogan Hasatci bundan
+   * etkilenmiyor (`HARVESTER_BASE_MAX_HP`).
+   */
   brute: {
     race: "meka",
-    maxHp: 76,
+    maxHp: 114,
     armor: 34,
     healthRegenPerSecond: 0.35,
     speed: 34,
-    shield: 18,
+    shield: 27,
     movementKind: "ground",
     reward: 18,
     attack: 24,

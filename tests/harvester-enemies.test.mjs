@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { clearBuildZones, createRoom } from "./helpers/match-room-harness.mjs";
-import { gridToWorld, getHarvesterRaidCount, HARVESTER_QUOTA } from "../packages/shared/dist/index.js";
+import { gridToWorld, getHarvesterRaidCount, getWaveEnemyMaxHp, HARVESTER_BASE_MAX_HP, HARVESTER_GATHER_PER_SECOND, HARVESTER_QUOTA } from "../packages/shared/dist/index.js";
 
 function setup(wave = 3) {
   const room = createRoom("warrior");
@@ -39,27 +39,33 @@ test("raids arrive in large packs from both sides, once per wave after wave two"
   }
 });
 
-test("worker health matches a brute at the same wave, shield equals its full health", () => {
+test("worker health comes from its own base, not the brute body it uses; shield equals its full health", () => {
+  // Hasatci Ezici govdesiyle doguyor ama cani Ezici'ye bagli degil: Ezici
+  // 2026-12-09'da 1.5 kat guclendi, Hasatci eski tabanda kaldi.
   for (const wave of [3, 10, 20]) {
     const room = setup(wave);
     const worker = spawn(room);
     room.spawnEnemy(undefined, { kind: "heater", type: "brute", healthMultiplier: 1, armorMultiplier: 1, start: worker });
     const brute = [...room.enemies.values()].at(-1);
-    assert.equal(worker.maxHp, brute.maxHp);
+    assert.equal(worker.maxHp, getWaveEnemyMaxHp(HARVESTER_BASE_MAX_HP, wave));
+    assert.ok(worker.maxHp < brute.maxHp, `isci ${worker.maxHp}, Ezici ${brute.maxHp}`);
+    assert.equal(worker.armor, brute.armor);
     assert.equal(worker.shield, worker.maxHp);
     assert.equal(worker.maxShield, worker.maxHp);
   }
 });
 
-test("collects a finite quota and escapes with cargo without nexus damage or kill reward", () => {
+test("collects a finite quota of energy crystals only and escapes with cargo without nexus damage or kill reward", () => {
   const room = setup();
-  const total = () => room.getMaterialNodes().reduce((sum, n) => sum + n.remaining, 0);
-  const before = total(), health = room.teamHealth, kills = room.kills;
+  const total = () => room.getCrystalNodes().reduce((sum, n) => sum + n.remaining, 0);
+  const materials = () => room.getMaterialNodes().reduce((sum, n) => sum + n.remaining, 0);
+  const before = total(), materialsBefore = materials(), health = room.teamHealth, kills = room.kills;
   const gold = room.state.players.get("p1").gold;
   const worker = spawn(room);
   advanceUntil(room, () => worker.special.harvest.returning);
   assert.ok(Math.abs(worker.special.harvest.total - HARVESTER_QUOTA) < 0.001);
   assert.ok(Math.abs(before - total() - HARVESTER_QUOTA) < 0.001);
+  assert.equal(materials(), materialsBefore, "malzeme dugumlerinden caldi");
   advanceUntil(room, () => !room.enemies.has(worker.id));
   assert.equal(room.teamHealth, health);
   assert.equal(room.kills, kills);
@@ -69,17 +75,17 @@ test("collects a finite quota and escapes with cargo without nexus damage or kil
 test("lethal damage returns stolen cargo exactly once to its source node", () => {
   const room = setup();
   const worker = spawn(room);
-  const before = room.getMaterialNodes().reduce((s, n) => s + n.remaining, 0);
+  const before = room.getCrystalNodes().reduce((s, n) => s + n.remaining, 0);
   advanceUntil(room, () => worker.special.harvest.total >= 5);
   room.damageEnemy(worker, worker.hp + worker.shield * 3 + 100, 0, "test", "p1", "true");
   assert.equal(room.enemies.has(worker.id), false);
-  assert.ok(Math.abs(room.getMaterialNodes().reduce((s, n) => s + n.remaining, 0) - before) < 0.001);
+  assert.ok(Math.abs(room.getCrystalNodes().reduce((s, n) => s + n.remaining, 0) - before) < 0.001);
 });
 
 test("depleted resources are retargeted; all depleted means retreat, never a stuck wave", () => {
   const room = setup();
-  for (const node of room.getMaterialNodes()) room.resourceNodeRemaining.set(node.id, 0);
-  const node = room.getMaterialNodes()[0];
+  for (const node of room.getCrystalNodes()) room.resourceNodeRemaining.set(node.id, 0);
+  const node = room.getCrystalNodes()[0];
   room.resourceNodeRemaining.set(node.id, 2);
   const worker = spawn(room);
   advanceUntil(room, () => !room.enemies.has(worker.id));
@@ -89,14 +95,14 @@ test("depleted resources are retargeted; all depleted means retreat, never a stu
 
 test("many workers share the last resource units without duplicating or over-extracting", () => {
   const room = setup();
-  for (const node of room.getMaterialNodes()) room.resourceNodeRemaining.set(node.id, 0);
-  const nodes = room.getMaterialNodes();
+  for (const node of room.getCrystalNodes()) room.resourceNodeRemaining.set(node.id, 0);
+  const nodes = room.getCrystalNodes();
   room.resourceNodeRemaining.set(nodes[0].id, 1);
   room.resourceNodeRemaining.set(nodes[1].id, 3);
   const workers = Array.from({ length: 8 }, () => spawn(room, nodes[0]));
   advanceUntil(room, () => workers.every(e => !room.enemies.has(e.id)));
   assert.ok(Math.abs(workers.reduce((s, e) => s + e.special.harvest.total, 0) - 4) < 0.001);
-  assert.ok(room.getMaterialNodes().every(n => n.remaining === 0));
+  assert.ok(room.getCrystalNodes().every(n => n.remaining === 0));
 });
 
 test("living raiders keep the wave open, cargo and retreat state reach clients", () => {
@@ -115,12 +121,12 @@ test("living raiders keep the wave open, cargo and retreat state reach clients",
 
 test("workers respect blocking structures, and immobilization prevents gathering", () => {
   const room = setup();
-  const node = room.getMaterialNodes()[0];
+  const node = room.getCrystalNodes()[0];
   const worker = spawn(room, node);
   room.updateHarvester(worker, 1, 0);
   assert.equal(worker.special.harvest.total, 0);
   room.updateHarvester(worker, 1, 1);
-  assert.equal(worker.special.harvest.total, 8);
+  assert.equal(worker.special.harvest.total, HARVESTER_GATHER_PER_SECOND);
   const client = { sessionId: "p1", send() {} };
   const home = worker.special.harvest.home = gridToWorld(5, 5, room.activeMap);
   room.placeTower(client, { ...home, definitionId: "warrior-1" });
@@ -130,6 +136,19 @@ test("workers respect blocking structures, and immobilization prevents gathering
   worker.special.harvest.returning = true;
   advanceUntil(room, () => tower.hp < tower.maxHp);
   assert.ok(room.enemies.has(worker.id), "worker cannot leave through a blocking tower");
+});
+
+test("each worker steals 100 energy and fills its quota in 2.5 seconds at a deposit", () => {
+  assert.equal(HARVESTER_QUOTA, 100);
+  assert.equal(HARVESTER_QUOTA / HARVESTER_GATHER_PER_SECOND, 2.5);
+  const room = setup();
+  const node = room.getCrystalNodes()[0];
+  const worker = spawn(room, node);
+  for (let i = 0; i < 49; i++) room.updateHarvester(worker, 0.05, 1);
+  assert.equal(worker.special.harvest.returning, false, "kota 2,5 saniyeden once doldu");
+  room.updateHarvester(worker, 0.05, 1);
+  assert.equal(worker.special.harvest.returning, true, "kota 2,5 saniyede dolmadi");
+  assert.ok(Math.abs(worker.special.harvest.total - HARVESTER_QUOTA) < 0.001);
 });
 
 test("raid count is halved at every wave and grows gradually to twelve", () => {

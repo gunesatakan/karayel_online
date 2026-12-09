@@ -429,17 +429,17 @@ Kullanici ultiye bastiginda modu kendisi secer:
 - Drone hasari dalgayla buyumez (eskiden `dalga ^ 3`); ulti gucu kademesine baglidir (`ATAKAN_ULTIMATE_DRONE_DAMAGE`, `getUltimatePowerMultiplier`, `packages/shared/src/balance/index.ts`):
 
 ```txt
-Hasar = round(170 * 2 ^ ultiGucu * ulti hasari kart carpani)
+Hasar = round(250 * 2 ^ ultiGucu * ulti hasari kart carpani)
 ```
 
 | Ulti gucu kademesi | Drone hasari | Sonraki kademe bedeli |
 |---:|---:|---:|
-| 0 | 170 | 100 altin |
-| 1 | 340 | 150 altin |
-| 2 | 680 | 225 altin |
-| 3 | 1360 | 338 altin |
-| 4 | 2720 | 506 altin |
-| 5 | 5440 | - |
+| 0 | 250 | 100 altin |
+| 1 | 500 | 150 altin |
+| 2 | 1000 | 225 altin |
+| 3 | 2000 | 338 altin |
+| 4 | 4000 | 506 altin |
+| 5 | 8000 | - |
 
 **Gorsel davranis:**
 

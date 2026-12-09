@@ -87,7 +87,7 @@ Uygulama sirasi:
 | Dusman | HP | Zirh | Regen/sn | Kalkan | Hiz | Tip | Not |
 |---|---:|---:|---:|---:|---:|---|---|
 | Grunt | 46 | 5 | 0 | 0 | 50 | ground | Standart dusman. |
-| Brute | 76 | 34 | 0.35 | 18 | 34 | ground | Fiziksele direncli, fire'a zayif, slow/fear direncli. |
+| Brute | 114 | 34 | 0.35 | 27 | 34 | ground | Fiziksele direncli, fire'a zayif, slow/fear direncli. Can ve kalkan 2026-12-09'da 1.5 kat (76, 18). |
 | Runner | 30 | 0 | 0 | 0 | 78 | ground | Hizli, slow direncli, elektrige zayif. |
 | Shooter | 42 | 10 | 0.18 | 10 | 44 | ground | Kalkanli, psychic hasara direncli, ranged-shot etiketi tasir. |
 

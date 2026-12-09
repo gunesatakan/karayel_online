@@ -1,4 +1,4 @@
-import { HARVESTER_QUOTA, HARVESTER_GATHER_PER_SECOND, getHarvesterRaidCount } from "@karayel/shared";
+import { HARVESTER_BASE_MAX_HP, HARVESTER_QUOTA, HARVESTER_GATHER_PER_SECOND, getHarvesterRaidCount } from "@karayel/shared";
 import {
   ENEMY_BREAK_HP_PER_CELL,
   ENEMY_BREAK_STRUCTURE_COST,
@@ -7721,7 +7721,9 @@ export class MatchRoom extends Room<MatchState> {
     // Normal dusmanda 1: carpim degeri degistirmiyor, eski sayilar bire bir ayni.
     const championMultiplier = champion?.hpMultiple ?? special?.healthMultiplier ?? 1;
     const multiplayerHealth = 1 + Math.max(0, this.getActivePlayerCount() - 1) * 0.45;
-    const maxHp = getWaveEnemyMaxHp(definition.maxHp, this.wave, airHealthMultiplier * championMultiplier) * multiplayerHealth;
+    // Hasatci Ezici govdesiyle doguyor ama cani kendi tabanindan (Ezici'ye bagli degil).
+    const baseMaxHp = special?.kind === "harvester" ? HARVESTER_BASE_MAX_HP : definition.maxHp;
+    const maxHp = getWaveEnemyMaxHp(baseMaxHp, this.wave, airHealthMultiplier * championMultiplier) * multiplayerHealth;
     const maxShield = special?.kind === "harvester" ? maxHp : Math.round(definition.shield * waveScale * airHealthMultiplier * championMultiplier * multiplayerHealth);
     const speed = this.scaleWorldSpeed((definition.speed + this.wave * 2.4) * ENEMY_MOVEMENT_SPEED_MULTIPLIER)
       * (this.tutorialMode ? TUTORIAL_ENEMY_SPEED_MULTIPLIER : 1);
@@ -11540,7 +11542,9 @@ export class MatchRoom extends Room<MatchState> {
   private updateHarvester(enemy: EnemyModel, seconds: number, speedMultiplier: number) {
     const harvest = enemy.special?.harvest;
     if (!harvest) return;
-    const nodes = this.getMaterialNodes();
+    // Yalnizca enerji kristali dugumleri (sahibin istegi, 2026-12-09; once
+    // yalnizca malzeme dugumleriydi).
+    const nodes = this.getCrystalNodes();
     let node = nodes.find((entry) => entry.id === harvest.nodeId && entry.remaining > 0);
     if (!harvest.returning && !node) {
       node = nodes.filter((entry) => entry.remaining > 0)

@@ -45,9 +45,22 @@ export const SPECIAL_KIND_FIRST_WAVE: Readonly<Record<SpecialEnemyKind, Readonly
  */
 export const SPECIAL_KIND_WEIGHTS: Readonly<Record<SpecialEnemyKind, number>> = { heater: 3, eater: 2, hunter: 1, bomber: 1, harvester: 0 };
 
-/** Side raids are additional packs; independent of ordinary special-slot budgets. */
-export const HARVESTER_QUOTA = 20;
-export const HARVESTER_GATHER_PER_SECOND = 8;
+/**
+ * Side raids are additional packs; independent of ordinary special-slot budgets.
+ *
+ * Sahibin istegi (2026-12-09): her Hasatci 100 birim caliyor (once 20) ve
+ * yine 2,5 saniyede topluyor (saniyede 40, once 8); yalnizca enerji
+ * kristali dugumlerinden (once yalnizca malzeme dugumlerinden).
+ */
+export const HARVESTER_QUOTA = 100;
+export const HARVESTER_GATHER_PER_SECOND = 40;
+/**
+ * Hasatcinin taban cani (dalga carpanindan once). Zirhli Ezici govdesiyle
+ * doguyor ama cani Ezici'ye bagli degil: Ezici 2026-12-09'da 1.5 kat
+ * guclendi, Hasatci sahibin karariyla Ezici'nin eski taban caninda kaldi.
+ * Kalkani canina esit.
+ */
+export const HARVESTER_BASE_MAX_HP = 76;
 export function getHarvesterRaidCount(wave: number) {
   return Number.isFinite(wave) && wave >= 3 ? Math.min(12, 3 + Math.floor(wave / 3)) : 0;
 }
