@@ -7383,6 +7383,8 @@ export class GameScene extends Phaser.Scene {
         this.pendingAction = { type: "guidance" };
         this.clearPlacedTowerSelection();
         this.showNotice(t("scene.skill.tyrantArmed"));
+        // Arayuz hedeflemeyi hemen gorsun: cekmece kapaniyor, harita acik.
+        this.emitControlState();
         return;
       }
       if (index === 1) {
@@ -7415,6 +7417,8 @@ export class GameScene extends Phaser.Scene {
       this.pendingAction = { type: "guidance" };
       this.clearPlacedTowerSelection();
       this.showNotice(t("scene.skill.redirectArmed"));
+      // Arayuz hedeflemeyi hemen gorsun: cekmece kapaniyor, harita acik.
+      this.emitControlState();
       return;
     }
 
@@ -15458,6 +15462,11 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         reputation,
         chainReady: authorityChain >= 2
       },
+      // Haritada hedef bekleyen beceri: arayuz hedefleme baslayinca cekmeceyi kapatiyor.
+      mapTargeting: this.pendingAction?.type === "guidance" ? "guidance"
+        : this.pendingAction?.type === "execute" ? "execute"
+          : this.pendingUltimateColumn ? "ultimateColumn"
+            : undefined,
       zeynepChain: this.localPlayerSnapshot?.characterId === "zeynep" ? {
         value: authorityChain,
         ready: authorityChain >= 2
