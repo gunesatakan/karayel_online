@@ -419,10 +419,11 @@ test("asiri yukleme bitince uzaktan vurma da biter", () => {
 });
 
 for (const level of [5, 10]) {
-  test(`${level}. seviye: baslangic yonundeki dusman yavas baslangicta normal lazer ritminde vurulur`, () => {
+  test(`${level}. seviye: baslangic yonundeki dusman yavas baslangicta normal lazerin iki kati sik vurulur`, () => {
     // Tur yavas basladigi icin kiris ilk anlarda oldurulen dusmanin yonunde
-    // kaliyor: oradaki dusman normal lazer kadar sik vuruluyor. 10. seviyede iki
-    // kiris birden ustunde: atis basina yine bir kez.
+    // kaliyor: oradaki dusman her tikte vuruluyor. Asiri yuklemede atis basina
+    // iki tik var (sahibin istegi, 2026-12-09), yani normal lazerin iki kati
+    // sik. 10. seviyede iki kiris birden ustunde: tik basina yine bir kez.
     const normal = withClock((advance) => {
       const { room, tower } = overdriveScene([{ degrees: 0, distance: 60 }], { level, overdrive: false });
       recordHits(room, tower, advance, 1000); // nisan alma
@@ -436,7 +437,38 @@ for (const level of [5, 10]) {
     });
     assert.ok(normal.length >= 10, `normal lazer olculemedi: ${normal.length} vurus`);
     assert.ok(overdrive.length >= 3, `baslangicta yalnizca ${overdrive.length} vurus`);
-    assert.ok(meanGap(overdrive) <= meanGap(normal) + 0.5, `asiri yukleme araligi ${meanGap(overdrive).toFixed(1)} ms, normal ${meanGap(normal).toFixed(1)} ms`);
+    // Testin tiki kaba (50 ms): ara tik ve atis arasi araliklar tik sinirina
+    // yuvarlaniyor, ortalama yine normal araligin yarisi (yarim tik payla).
+    assert.ok(Math.abs(2 * meanGap(overdrive) - meanGap(normal)) <= TICK_MS / 2, `asiri yukleme araligi ${meanGap(overdrive).toFixed(1)} ms, normal ${meanGap(normal).toFixed(1)} ms (yarisi bekleniyordu)`);
+  });
+}
+
+for (const level of [5, 10]) {
+  test(`${level}. seviye: atis basina iki tik; kaynak ve isi yalnizca atista, normal lazerin ritminde harcaniyor`, () => {
+    // Kulenin cevresi dusmanla dolu: her tik en az birini vuruyor, yani ayri
+    // vurus anlari tik sayisi. Atis (kaynak ve isi tuketimi) normal lazerle ayni
+    // ritimde; ara tik yalnizca vuruyor.
+    const durationMs = (level >= 10 ? TWIN_REAL_MS : OVERDRIVE_REAL_MS) - 2 * TICK_MS;
+    const normalShots = withClock((advance) => {
+      const { room, tower } = overdriveScene([{ degrees: 0, distance: 60 }], { level, overdrive: false });
+      recordHits(room, tower, advance, 1000); // nisan alma
+      return recordHits(room, tower, advance, durationMs).length;
+    });
+    const { ticks, paid } = withClock((advance) => {
+      const { room, tower } = overdriveScene(ringSpots(24, 60), { level, origin: 0 });
+      let paid = 0;
+      room.consumeTowerResources = function (source, ...rest) {
+        if (source === tower) paid += 1;
+        return Object.getPrototypeOf(this).consumeTowerResources.call(this, source, ...rest);
+      };
+      const hits = recordHits(room, tower, advance, durationMs);
+      delete room.consumeTowerResources;
+      assertOneHitPerShot(hits);
+      return { ticks: new Set(hits.map((hit) => hit.at)).size, paid };
+    });
+    assert.ok(normalShots >= 10, `normal lazer olculemedi: ${normalShots} atis`);
+    assert.ok(Math.abs(paid - normalShots) <= 1, `asiri yuklemede ${paid} atis, normal lazerde ${normalShots}`);
+    assert.ok(Math.abs(ticks - 2 * paid) <= 1, `${paid} atista ${ticks} tik (iki kati bekleniyordu)`);
   });
 }
 
@@ -523,6 +555,52 @@ test("enerji bittiğinde özel lazer hasar vermez ve kiriş kesilir", () => {
     runTicks(room, advance, TICK_MS);
     assert.equal(enemies[0].hp, hp);
     assert.equal(room.beams.has(mainBeamId(tower)), false);
+  });
+});
+
+test("ara tik de ates edebilmeyi istiyor: enerjisi biten kule ara tikte vurmaz, kiris kesilir", () => {
+  withClock((advance) => {
+    const { room, tower, enemies } = overdriveScene([{ degrees: 0, distance: 60 }]);
+    // Ilk atis ara tiki kuruyor; ara tik sayac yarilaninca vuracak.
+    for (let i = 0; i < 20 && tower.debugOverdriveSubTicksLeft === 0; i++) recordHits(room, tower, advance, TICK_MS);
+    assert.equal(tower.debugOverdriveSubTicksLeft, 1, "atis ara tik kurmadi");
+    tower.energy = 0;
+    const hp = enemies[0].hp;
+    while (tower.cooldownMs > tower.debugOverdriveSubTickStepMs * tower.debugOverdriveSubTicksLeft) runTicks(room, advance, TICK_MS);
+    assert.ok(tower.cooldownMs > 0, "olcum ara tik yerine atisa denk geldi");
+    assert.equal(enemies[0].hp, hp, "ates edemeyen kule ara tikte vurdu");
+    assert.equal(room.beams.has(mainBeamId(tower)), false, "kiris kesilmedi");
+  });
+});
+
+test("asiri yuklemeyi baslatan atisin sayacinda da ara tik var: tur ilk atisindan once vurur", () => {
+  withClock((advance) => {
+    // Isaretli hedef menzilde; arkasindaki dusman menzil disinda, turun
+    // basladigi yonde: yavas baslangicta turun ilk tikleri onu vuruyor.
+    const { room, tower, enemies } = overdriveScene([{ degrees: 0, distance: 40 }, { degrees: 0, distance: 120 }], { overdrive: false });
+    const [target, behind] = enemies;
+    target.hp = 1;
+    target.trackingStackUntil = [Date.now() + 60_000];
+    tower.facing = 0;
+    let paid = 0;
+    room.consumeTowerResources = function (source, ...rest) {
+      if (source === tower) paid += 1;
+      return Object.getPrototypeOf(this).consumeTowerResources.call(this, source, ...rest);
+    };
+    try {
+      // Normal lazer isaretli hedefi olduruyor: asiri yukleme oldurme atisinin icinde basliyor.
+      for (let i = 0; i < 40 && !(tower.debugOverdriveUntil > Date.now()); i++) recordHits(room, tower, advance, TICK_MS);
+      assert.ok(tower.debugOverdriveUntil > Date.now(), "isaretli oldurme asiri yuklemeyi baslatmadi");
+      assert.equal(room.enemies.has(target.id), false, "isaretli hedef olmedi");
+      const paidAtStart = paid;
+      let paidBeforeFirstHit;
+      for (let i = 0; i < 10 && paidBeforeFirstHit === undefined; i++) {
+        if (recordHits(room, tower, advance, TICK_MS).some((hit) => hit.id === behind.id)) paidBeforeFirstHit = paid - paidAtStart;
+      }
+      assert.equal(paidBeforeFirstHit, 0, "turun ilk vurusu atisla geldi: oldurme atisinin sayacinda ara tik yok");
+    } finally {
+      delete room.consumeTowerResources;
+    }
   });
 });
 

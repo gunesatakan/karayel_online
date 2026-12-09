@@ -404,16 +404,16 @@ test("Jiroskop baska kulenin oldurmesiyle tetiklenmiyor ve kilitsiz kule pencere
 
 // --------------------------------------------------- 4. Sunucu: isabet
 
-test("Nisan Kertigi ates konisini 20 dereceden 14 dereceye daraltiyor ve donusu %15 yavaslatiyor", () => {
+test("Nisan Kertigi ates konisini 30 dereceden 21 dereceye daraltiyor ve donusu %15 yavaslatiyor", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   const derece = (value) => value * Math.PI / 180;
-  assert.equal(nisanAl(room, tower, derece(16), 0).hizali, true, "taban koni 20 derece degil");
+  assert.equal(nisanAl(room, tower, derece(21.5), 0).hizali, true, "taban koni 30 derece degil");
   const sade = nisanAl(room, tower, Math.PI / 2, 0.1).donus;
 
   kartAl(room, "nisan-kertigi");
-  assert.equal(nisanAl(room, tower, derece(16), 0).hizali, false, "koni daralmadi");
-  assert.equal(nisanAl(room, tower, derece(13.5), 0).hizali, true, "koni 14 dereceden dar");
+  assert.equal(nisanAl(room, tower, derece(21.5), 0).hizali, false, "koni daralmadi");
+  assert.equal(nisanAl(room, tower, derece(20.5), 0).hizali, true, "koni 21 dereceden dar");
   const kartli = nisanAl(room, tower, Math.PI / 2, 0.1).donus;
   assert.ok(Math.abs(kartli - sade * 0.85) < 1e-9, `donus ${kartli}`);
 });

@@ -208,6 +208,7 @@ import {
   DEBUG_LASER_OVERDRIVE_UNLOCK_LEVEL,
   DEBUG_LASER_OVERDRIVE_DURATION_MS,
   DEBUG_LASER_TWIN_OVERDRIVE_DURATION_MS,
+  DEBUG_LASER_OVERDRIVE_TICKS_PER_SHOT,
   DEBUG_LASER_BEAM_WIDTH,
   DEBUG_LASER_OVERDRIVE_BEAM_WIDTH,
   DEBUG_LASER_TWIN_OVERDRIVE_LEVEL,
@@ -2360,6 +2361,13 @@ type TowerModel = EconomyStock & {
   /** Asiri yukleme kirisinin en son cizildigi an (gercek ms); 0 ise henuz cizilmedi. */
   debugSweepDrawnAt: number;
   debugSweepLastDamageAt: number;
+  /**
+   * Asiri yuklemenin ara tikleri: son atistan bu yana kalan ara tik sayisi ve
+   * aralarindaki sayac dilimi (oyun ms'si). Ara tik sayac
+   * `dilim * kalan` degerine inince vuruyor (`armDebugLaserSubTicks`).
+   */
+  debugOverdriveSubTicksLeft: number;
+  debugOverdriveSubTickStepMs: number;
   debugOverdriveHeatLastAt: number;
   debugOverdriveHeatSegments: DebugOverdriveHeatSegment[];
   /** Secilen seviye ozellikleri. */
@@ -8583,20 +8591,33 @@ export class MatchRoom extends Room<MatchState> {
         // sayacina bakarsa hicbir zaman hasar vermez: sayac hemen yukarida
         // sifirlaniyor, yani asagida her zaman dolu gorunuyor. Kiris cizilir,
         // dusmanlar yurumeye devam eder.
+        //
+        // Iki tur tik var: atis (sayac doldu; kaynak ve isi harciyor) ve atisin
+        // sayacinin esit dilimlerindeki ara tikler (yalnizca vuruyor). Ikisi de
+        // ates edebilmeyi istiyor: ates edemeyen kule ara tikte de vurmuyor.
+        const paidShot = tower.cooldownMs <= 0;
+        const subTick = !paidShot && tower.debugOverdriveSubTicksLeft > 0
+          && tower.cooldownMs <= tower.debugOverdriveSubTickStepMs * tower.debugOverdriveSubTicksLeft;
         let firesThisTick = false;
-        if (tower.cooldownMs <= 0) {
+        if (paidShot || subTick) {
           if (!this.canTowerFire(tower)) {
             this.deleteDebugLaserOverdriveBeams(tower);
             // Kiris sondu: ates edemedigi surede donulen yay sonradan vurulmuyor.
             tower.debugSweepDamageTurn = -1;
             continue;
           }
-          this.consumeTowerResources(tower);
-          // Normal lazerle ayni ritim. Eskiden sabit 220 ms'ydi (kaynak
-          // tuketiminin araligi olarak kalmisti): seviyenin araligini ve atis
-          // hizi carpanlarini -- Izolasyon pasifi dahil -- atliyor, kirisin
-          // altindaki dusman normal lazerdekinin yarisindan az vuruluyordu.
-          tower.cooldownMs = this.getTowerFireInterval(tower);
+          if (paidShot) {
+            this.consumeTowerResources(tower);
+            // Atis normal lazerle ayni ritimde. Eskiden sabit 220 ms'ydi
+            // (kaynak tuketiminin araligi olarak kalmisti): seviyenin araligini
+            // ve atis hizi carpanlarini -- Izolasyon pasifi dahil -- atliyor,
+            // kirisin altindaki dusman normal lazerdekinin yarisindan az
+            // vuruluyordu. Ara tikler bu ritmin ustune ekleniyor.
+            tower.cooldownMs = this.getTowerFireInterval(tower);
+            this.armDebugLaserSubTicks(tower);
+          } else {
+            tower.debugOverdriveSubTicksLeft -= 1;
+          }
           firesThisTick = true;
         }
         this.updateDebugLaserSweep(tower, firesThisTick);
@@ -8617,6 +8638,7 @@ export class MatchRoom extends Room<MatchState> {
         tower.debugSweepDamageTurn = -1;
         tower.debugSweepDrawnAt = 0;
         tower.debugSweepLastDamageAt = 0;
+        tower.debugOverdriveSubTicksLeft = 0;
         tower.debugOverdriveHeatLastAt = 0;
         // Yalnizca 10. seviyenin iki kirisi kalkiyor; tek kiris omru dolana ya
         // da normal lazerin kirisi onun yerine yazilana kadar kaliyor (bosluk yok).
@@ -8705,6 +8727,11 @@ export class MatchRoom extends Room<MatchState> {
         tower.aimTargetHasFired = true;
       }
       tower.cooldownMs = this.getTowerFireInterval(tower);
+      // Bu atis isaretli oldurmeyle asiri yuklemeyi baslattiysa turun ilk
+      // sayaci bu: ara tikleri o sayacta da kuruluyor, kiris turun basindan
+      // iki kat sik vuruyor. Burada, cunku sayac Cifte Namlu'nun ikinci
+      // mermisinin isisi de araliga girdikten sonra kuruluyor.
+      if (tower.definition.id === "warrior-5" && tower.debugOverdriveUntil > now) this.armDebugLaserSubTicks(tower);
     }
   }
 
@@ -9182,6 +9209,10 @@ export class MatchRoom extends Room<MatchState> {
     tower.debugSweepDamageTurn = 0;
     tower.debugSweepDrawnAt = 0;
     tower.debugSweepLastDamageAt = 0;
+    // Ara tikler atisla kuruluyor: tur oldurme vurusunun icinde basliyor ve o
+    // atisin sayaci atis yolunun sonunda kuruluyor (orada ara tikleri de).
+    // Hararetle kesilen eski turdan kalan ara tik burada siliniyor.
+    tower.debugOverdriveSubTicksLeft = 0;
     if (twin) {
       // Oldurme atisinin normal kirisi kalkiyor: tur boyunca yalnizca iki kiris.
       this.beams.delete(`beam-${tower.id}`);
@@ -10650,13 +10681,13 @@ export class MatchRoom extends Room<MatchState> {
    * tersine donuyor. Kare atlansa da kiris sicramiyor.
    *
    * `firesThisTick` cagiran yerden gelir: kiris her karede ciziliyor ama hasar
-   * yalnizca ates sayacinin doldugu karede uygulaniyor. Iki atis arasinda
-   * donulen yay atlanmasin diye vurus testi son vurustaki payla su anki pay
-   * arasini tariyor (hizli ortada bir atista ~25 derece). Iki kirisin
-   * vuruslari ayni atista birlesiyor: dusman basina atis basina en fazla bir
-   * vurus. Kaynak ve isi kule basina (atis basina bir tuketim, asiri yukleme
-   * isi penceresi zamana gore), kiris basina degil. Havayi vuramayan lazer
-   * hicbir kirisle ucani vurmuyor.
+   * yalnizca tik karelerinde (atis ya da ara tik) uygulaniyor. Iki tik arasinda
+   * donulen yay atlanmasin diye vurus testi son tikteki payla su anki pay
+   * arasini tariyor (hizli ortada bir tikte ~10-12 derece). Iki kirisin
+   * vuruslari ayni tikte birlesiyor: dusman basina tik basina en fazla bir
+   * vurus. Kaynak ve isi kule basina ve yalnizca atista (atis basina bir
+   * tuketim, ara tikte yok; asiri yukleme isi penceresi zamana gore), kiris
+   * basina degil. Havayi vuramayan lazer hicbir kirisle ucani vurmuyor.
    */
   private updateDebugLaserSweep(tower: TowerModel, firesThisTick = false) {
     const now = this.runtime.now();
@@ -10693,12 +10724,16 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
 
-    // Son atis turun sonuna kadar tariyor: sonraki atis bitisten sonraya
+    // Son tik turun sonuna kadar tariyor: sonraki tik bitisten sonraya
     // kalacaksa kirisin bitise kadar gececegi dilim simdi vuruluyor. Yoksa
     // baslangicin hemen gerisindeki dilim hic vurulmazdi (sicak kulede aralik
     // uzuyor, dilim ~10 dereceyi buluyor) ve bitiste ritim disi bir kapanis
-    // vurusu da gerekmiyor. Sayac dolunca bir sonraki atis (gercek ms).
-    const nextShotAt = now + Math.max(0, tower.cooldownMs) / GAME_SPEED_MULTIPLIER;
+    // vurusu da gerekmiyor. Sonraki tik: bekleyen ara tik varsa sayac onun
+    // esigine inince, yoksa sayac dolunca (gercek ms).
+    const untilNextTick = tower.debugOverdriveSubTicksLeft > 0
+      ? tower.cooldownMs - tower.debugOverdriveSubTickStepMs * tower.debugOverdriveSubTicksLeft
+      : tower.cooldownMs;
+    const nextShotAt = now + Math.max(0, untilNextTick) / GAME_SPEED_MULTIPLIER;
     const toTurn = nextShotAt >= tower.debugOverdriveUntil ? 1 : turn;
     const fromTurn = Math.min(tower.debugSweepDamageTurn, toTurn);
     const hit = new Set<EnemyModel>();
@@ -10713,6 +10748,19 @@ export class MatchRoom extends Room<MatchState> {
     tower.debugSweepDamageTurn = toTurn;
     this.damageDebugLaserSweepHits(tower, hit);
     tower.debugSweepLastDamageAt = now;
+  }
+
+  /**
+   * Atisin ara tiklerini kurar: atisin az once kurulan sayaci
+   * `DEBUG_LASER_OVERDRIVE_TICKS_PER_SHOT` esit dilime bolunuyor, her dilim
+   * sinirinda bir ara tik (sayac `dilim * kalan` degerine inince). Sayac
+   * yoksa ara tik yok, sonraki atis hemen. Atisla ve asiri yuklemeyi
+   * baslatan atisla cagriliyor.
+   */
+  private armDebugLaserSubTicks(tower: TowerModel) {
+    const ticks = Math.max(1, Math.floor(DEBUG_LASER_OVERDRIVE_TICKS_PER_SHOT));
+    tower.debugOverdriveSubTickStepMs = Math.max(0, tower.cooldownMs) / ticks;
+    tower.debugOverdriveSubTicksLeft = tower.debugOverdriveSubTickStepMs > 0 ? ticks - 1 : 0;
   }
 
   /** Turun `time` anindaki donulen payi (0..1). */
@@ -17741,6 +17789,8 @@ export class MatchRoom extends Room<MatchState> {
       debugSweepDamageTurn: -1,
       debugSweepDrawnAt: 0,
       debugSweepLastDamageAt: 0,
+      debugOverdriveSubTicksLeft: 0,
+      debugOverdriveSubTickStepMs: 0,
       debugOverdriveHeatLastAt: 0,
       debugOverdriveHeatSegments: [],
       ucubePerks: [],
@@ -23754,7 +23804,9 @@ export class MatchRoom extends Room<MatchState> {
     const melisFocusKillHasteMultiplier = tower.characterId === "archer" && tower.melisFocusKillHasteUntil > now ? 1 / MELIS_FOCUS_KILL_HASTE_MULTIPLIER : 1;
 
     if (tower.definition.id === "warrior-5") {
-      // Asiri yuklemede de ayni aralik: kiris normal lazerin ritminde vuruyor.
+      // Asiri yuklemede de ayni aralik: atis (kaynak ve isi) normal lazerin
+      // ritminde. Kiris yine de iki kat sik vuruyor: her atisin sayacinin
+      // ortasinda bir ara tik var (`armDebugLaserSubTicks`).
       return getDebugLaserFireInterval(tower.level) * zeynepHasteMultiplier * zeynepFormationMultiplier * passiveMultiplier * melisNightmareHasteMultiplier * melisFocusKillHasteMultiplier;
     }
 

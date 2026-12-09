@@ -237,7 +237,7 @@ Debug Lazer, dusmana mermi firlatmak yerine kule ile hedef arasinda lazer baglan
 | Menzil | 67 (tanim); oyunda Lv1 44.7, Lv10 77.7 birim |
 | Hasar | 5 (tanim); vurus hasari Lv1 13.3 |
 | Atis araligi | Lv1 0.20 sn, Lv5 0.16 sn, Lv10 0.12 sn |
-| Overdrive tick araligi | Normal atis araligiyla ayni (Lv1 0.20 sn, Lv5 0.16 sn, Lv10 0.12 sn) |
+| Overdrive tick araligi | Normal atis araliginin yarisi: atis + ortasinda bir ara tik (Lv5 0.08 sn, Lv10 0.06 sn) |
 | Mermi hizi | 620 |
 | AOE radius | 10 |
 
@@ -253,14 +253,14 @@ Debug Lazer, dusmana mermi firlatmak yerine kule ile hedef arasinda lazer baglan
 - Overdrive suresi 3 saniyedir (oyun hizi dahil gercek 3.75 sn); Lv10'da 4 saniye (gercek 5 sn). Sahibin istegi (2026-12-06): us haritanin ortasinda, dusman dort yandan geliyor; kiris tam tur atiyor (eskiden 2 ve 3 sn'lik zincir ve iki yana supurme).
 - Tam tur: kiris oldurulen isaretli dusmanin yonunden cikar, saat yonunde 360 derece doner ve basladigi yonde biter. Hizi yarim kosinus egrisiyle degisir (`getDebugLaserOverdriveTurn`): yavas baslar, ortada en hizli (ortalamanin pi/2 kati; Lv5-9'da ~150 derece/sn), sonda yavaslar. Yavas baslangic ve bitis oldurulen dusmanin yonune denk geldigi icin o yondeki dusmanlar en cok vurusu alir.
 - Lv10: tek kiris yerine iki isin; overdrive 4 saniye surer (gercek 5 sn). Ikisi de ayni yonden (oldurulen dusman) cikar, biri saat yonunde digeri tersine ayni egriyle tam tur atar; yarida arkada kesisir, sonda basladiklari yerde bulusur. Normal lazer overdrive boyunca susar.
-- Kapanis vurusu yok: sonraki atis bitisten sonraya kalacaksa son atis kirisin bitise kadar gececegi yayi da tarar; isi freni araligi uzatsa da turun sonu bos kalmaz. Overdrive bitince namlu turun basladigi yonden devam eder.
+- Kapanis vurusu yok: sonraki tik bitisten sonraya kalacaksa son tik kirisin bitise kadar gececegi yayi da tarar; isi freni araligi uzatsa da turun sonu bos kalmaz. Overdrive bitince namlu turun basladigi yonden devam eder.
 - Kiris sondugunde -- ates edemedigi (enerji, mermi) karelerde ya da kule askida, uykuda, duraklatilmisken (0,2 sn'den uzun cizilmezse) -- o surede donulen yay sonradan vurulmaz; taranan yay kiris yeniden yandigi acidan baslar.
 - Overdrive sirasinda:
   - Menzil harita sonuna kadar uzar.
-  - Tick araligi normal lazer araligiyla aynidir (atis hizi carpanlari dahil).
+  - Tick sikligi normal lazerin iki katidir (sahibin istegi, 2026-12-09): atis araligi normal lazerinkiyle ayni (atis hizi carpanlari dahil), her atisin sayacinin ortasinda bir ara tik vurur (`DEBUG_LASER_OVERDRIVE_TICKS_PER_SHOT = 2`).
   - Tick hasari normal vurustan yuksektir: Lv1 x1.44, Lv5 x1.30, Lv10 x1.20 (bkz. carpim tablosu).
-  - Son vurustan bu yana isinlarin taradigi yaydaki dusmanlar hasar alir; birden fazla isinin altindaki dusman atis basina bir kez vurulur.
-  - Kaynak ve isi kule basina: atis basina bir tuketim, isin basina degil.
+  - Son tikten bu yana isinlarin taradigi yaydaki dusmanlar hasar alir; birden fazla isinin altindaki dusman tik basina bir kez vurulur.
+  - Kaynak ve isi kule basina ve yalnizca atista: atis basina bir tuketim; ara tikte ve isin basina tuketim yok. Saniyedeki enerji ve isi normal lazerle ayni.
   - Hava hedeflerini overdrive'da da vuramaz.
 
 **Hararet:**
@@ -522,7 +522,7 @@ Minimum atis araligi:
 - Normal kuleler: 80 ms
 - Takipci ozel egri kullanir; 720 ms'den dogrusal inip Lv10'da 333 ms olur.
 - Debug Lazer ozel egri kullanir: gercek 200 ms, Lv5'e kadar seviye basina -10 ms, sonra -8 ms (Lv10 120 ms).
-- Debug Lazer overdrive: normal lazer araligiyla ayni
+- Debug Lazer overdrive: atis araligi normal lazerinkiyle ayni, her atisin ortasinda bir ara tik (tik sikligi iki kat)
 - Izolasyon'un izole aurasi atis degil, 220 ms'lik tazeleme tikidir.
 
 ### Menzil artisi
@@ -666,11 +666,11 @@ Debug Lazer'in upgrade maliyeti de genel formulden gelir (eski ozel tablo, Lv5 s
 
 Overdrive sirasinda (yalnizca Lv5+):
 
-- Tick araligi normal lazer araligiyla aynidir; araligin yarilanmasi yoktur.
+- Tick sikligi normal lazerin iki katidir: atis araligi ayni (kaynak ve isi bu ritimde harcanir), her atisin ortasinda bir ara tik vurur (sahibin istegi, 2026-12-09).
 - Tick hasari normal vurusun `getDebugLaserDamageMultiplier(level, true) / getDebugLaserDamageMultiplier(level, false)` kati: Lv1 x1.44, Lv5 x1.30, Lv10 x1.20.
 - Menzil harita sonuna kadar uzar.
 
-Kirisin altinda kalan hedefe overdrive DPS'i bu yuzden normal DPS'in ayni katidir (Lv5 ~x1.30, Lv9 ~x1.22, Lv10 ~x1.20). Tam turda kiris her yonun ustunden bir kez gecer: ortadaki hizli kisimda dusman basina genellikle bir vurus, yavas baslangic ve bitiste (oldurulen dusmanin yonu) atis ritminde art arda vurus. Lv10'da iki isin ters yonlere doner ve overdrive 4 saniyeye uzar: her yon iki kez taranir, tek hedefte de cevredeki kalabalikta da Lv9'dan gucludur.
+Kirisin altinda kalan hedefe overdrive DPS'i bu yuzden normal DPS'in tik hasari carpaninin iki katidir (Lv5 ~x2.60, Lv9 ~x2.43, Lv10 ~x2.40). Tam turda kiris her yonun ustunden bir kez gecer: ortadaki hizli kisimda dusman basina genellikle bir-iki vurus (tik basina ~10-12 derece), yavas baslangic ve bitiste (oldurulen dusmanin yonu) tik ritminde art arda vurus. Lv10'da iki isin ters yonlere doner ve overdrive 4 saniyeye uzar: her yon iki kez taranir, tek hedefte de cevredeki kalabalikta da Lv9'dan gucludur.
 
 ### Ucube - Level Statlari
 
@@ -725,16 +725,16 @@ Asagidaki degerler oyun hizinin `%20` yavaslatilmis hali dahil edilerek, gercek 
 | 2 | 42.5 | 96.2 / 288.7 | 113.9 | - | 37.7 | - |
 | 3 | 60.6 | 145.0 / 434.9 | 172.5 | - | 59.5 | - |
 | 4 | 81.2 | 205.1 / 615.2 | 244.4 | - | 87.7 | - |
-| 5 | 105.1 | 279.2 / 837.7 | 332.2 | 432.0 | 123.7 | - |
-| 6 | 133.1 | 371.1 / 1113.2 | 433.2 | 552.6 | 169.5 | 290.0 |
-| 7 | 166.2 | 485.5 / 1456.6 | 553.1 | 693.3 | 227.9 | 390.0 |
-| 8 | 206.2 | 629.7 / 1889.0 | 695.1 | 857.6 | 302.9 | 518.3 |
-| 9 | 255.3 | 813.8 / 2441.3 | 863.4 | 1050.0 | 400.1 | 684.6 |
-| 10 | 317.1 | 1053.4 / 3160.3 | 1063.3 | 1276.0 | 528.3 | 903.9 |
+| 5 | 105.1 | 279.2 / 837.7 | 332.2 | 864.0 | 123.7 | - |
+| 6 | 133.1 | 371.1 / 1113.2 | 433.2 | 1105.3 | 169.5 | 290.0 |
+| 7 | 166.2 | 485.5 / 1456.6 | 553.1 | 1386.7 | 227.9 | 390.0 |
+| 8 | 206.2 | 629.7 / 1889.0 | 695.1 | 1715.3 | 302.9 | 518.3 |
+| 9 | 255.3 | 813.8 / 2441.3 | 863.4 | 2100.0 | 400.1 | 684.6 |
+| 10 | 317.1 | 1053.4 / 3160.3 | 1063.3 | 2552.0 | 528.3 | 903.9 |
 
 Bu tabloya gore:
 
-- Debug Lazer stacksiz karsilastirmada her seviyede onde kalir; Lv3'te yaklasik `173 DPS`, Lv10'da `1063 DPS`. Overdrive kirisin altindaki hedefe x1.20-1.30 ekler.
+- Debug Lazer stacksiz karsilastirmada her seviyede onde kalir; Lv3'te yaklasik `173 DPS`, Lv10'da `1063 DPS`. Overdrive kirisin altindaki hedefe x2.40-2.60 verir (tik hasari x1.20-1.30, tik sikligi iki kat).
 - Obsesyon stacksiz Debug Lazer'in biraz altindadir (Lv10'da neredeyse esit, `1053 DPS`), fakat ayni hedefte 10 stackte `x3` ile en guclu tek hedef kulesidir: Lv6'da `~1113`, Lv10'da `~3160 DPS`.
 - Takipci'nin kendi DPS'i en dusuktur (Lv10 `317`); degeri isaretin takima verdigi `+%30 / %60 / %90`'dan gelir.
 - Ucube secimsiz 10 stackte her seviyede hem Obsesyonun hem de Debug Lazerin belirgin altinda kalir (Lv10 `528 DPS`). Secimlerle Lv10'da tek hedefte `~2350-2430 DPS`'e cikar (stacksiz Obsesyon ve Debug Lazer'in iki katindan fazla, 10 stackli Obsesyon'un altinda); Zincir ile bu hasar 2 dusmana daha seker.
