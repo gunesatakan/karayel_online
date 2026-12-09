@@ -96,7 +96,8 @@ export class FixedWindowRateLimiter {
   startPruning(intervalMs = this.windowMs) {
     if (this.pruneTimer) return this;
     this.pruneTimer = setInterval(() => this.prune(), intervalMs);
-    this.pruneTimer.unref();
+    // Tarayicida (telefon paketinin yerel odasi) zamanlayici bir sayi; `unref` yok.
+    this.pruneTimer.unref?.();
     return this;
   }
 

@@ -16,3 +16,6 @@ pnpm-debug.log*
 
 # Ses adaylari (yalnizca dinleme; tools/build-portal-death-candidates.mjs uretiyor)
 ses-adaylari/
+
+# Telefon paketinin (APK) web derlemesi (`vite build --mode offline`)
+dist-offline/

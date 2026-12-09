@@ -53,6 +53,7 @@ import { AtakanSignatureVfx, type SignatureFrame } from "../vfx/atakan-signature
 import { TAHT_COPY_ID, ZeynepReceiptTracker, ZeynepSignatureVfx, type CourtEventInput, type CourtFrame, type ReceiptContext } from "../vfx/zeynep-signatures";
 import { getTowerSpriteSize, getTowerTextureKey, TOWER_VISUAL_SCALE } from "../tower-art";
 import { arcade } from "../arcade";
+import { isLocalMode } from "../local-mode";
 import { getArcadeRunScore } from "../arcade-score";
 import { AttackVfx, findHomingMuzzleOrigin } from "../vfx/attack-vfx";
 import { BeamInterpolator, BeamRenderer, type BeamRenderOptions } from "../vfx/beam-renderer";
@@ -4867,6 +4868,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private async checkServerHealth() {
+    // Yerel kip (telefon paketi): oda cihazda, sorulacak sunucu yok.
+    if (isLocalMode()) return;
     const response = await fetch(healthUrl, {
       cache: "no-store",
       mode: "cors"

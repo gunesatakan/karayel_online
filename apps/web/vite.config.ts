@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+import { localRoomAliases, localRoomDefine } from "./local-room-aliases.mjs";
 
 /**
  * Derlemenin surumu (`__APP_VERSION__`): paket surumu + commit ozeti.
@@ -25,15 +26,53 @@ function resolveAppVersion() {
   return hash ? `${version}+${hash}` : version;
 }
 
-export default defineConfig({
-  // Goreli taban: paket hem alan adinin kokunden (Vercel) hem de bir alt
-  // yoldan (itch.io `html.itch.zone/html/<id>/`) ayni dosyalarla calissin.
-  // `public/` dosyalarini kodda `assetUrl()` ile istiyoruz.
-  base: "./",
-  define: {
-    __APP_VERSION__: JSON.stringify(resolveAppVersion())
-  },
-  server: {
-    port: 5173
-  }
+/**
+ * Yerel kipin girisi: `index.html` `boot.ts` yerine `local/boot-local.ts`i
+ * yukluyor ve Google yazi tipi baglantilari kalkiyor (yazi tipleri paketten,
+ * telefon internetsiz calisiyor). Vite'in kendi HTML islemesinden once.
+ */
+function localEntryHtml(): Plugin {
+  return {
+    name: "karayel-local-entry",
+    transformIndexHtml: {
+      order: "pre",
+      handler(html) {
+        const next = html
+          .replace('src="/src/boot.ts"', 'src="/src/local/boot-local.ts"')
+          .replace(/\s*<link rel="preconnect" href="https:\/\/fonts\.(googleapis|gstatic)\.com"[^>]*>/g, "")
+          .replace(/\s*<link\s+rel="stylesheet"\s+href="https:\/\/fonts\.googleapis\.com[^>]*>/g, "");
+        if (!next.includes("/src/local/boot-local.ts") || next.includes("fonts.googleapis.com")) {
+          throw new Error("index.html yerel kipe cevrilemedi");
+        }
+        return next;
+      }
+    }
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  // Yerel kip (`vite build --mode offline`): telefon paketi (APK). Oyun mantigi
+  // cihazda bir worker'da; worker sunucunun `MatchRoom`unu ice aktariyor ve
+  // sunucu paketleri taklitlere yonleniyor (`local-room-aliases.mjs`).
+  // "local" Vite'ta kip adi olamiyor (`.env.local` ile cakisiyor).
+  const local = mode === "offline";
+  return {
+    // Goreli taban: paket hem alan adinin kokunden (Vercel) hem de bir alt
+    // yoldan (itch.io `html.itch.zone/html/<id>/`) ayni dosyalarla calissin.
+    // `public/` dosyalarini kodda `assetUrl()` ile istiyoruz.
+    base: "./",
+    define: {
+      __APP_VERSION__: JSON.stringify(resolveAppVersion()),
+      ...(local ? localRoomDefine : {})
+    },
+    ...(local ? { resolve: { alias: localRoomAliases } } : {}),
+    worker: {
+      format: "es" as const
+    },
+    plugins: local ? [localEntryHtml()] : [],
+    ...(local ? { build: { outDir: "dist-offline" } } : {}),
+    server: {
+      port: 5173
+    }
+  };
 });

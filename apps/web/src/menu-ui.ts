@@ -81,6 +81,7 @@ import { takeQuickStartIntent } from "./quick-start";
 import { readCardArchive } from "./card-archive";
 import { getCosmeticFacts, getOperatorMasteryPoints, isProgressStorageAvailable, readBadgeBook, readCosmeticSelection, readMasteryBook, saveCosmeticSelection } from "./progress-store";
 import { gameServerUrl, getPlayerName, roomsUrl } from "./config";
+import { isLocalMode } from "./local-mode";
 import { readTelemetrySetting, setTelemetryEnabled } from "./telemetry";
 import { getLocale, onLocaleChange, setLocale, t, tMaybe, type Locale, type MessageKey, type MessageParams } from "./i18n";
 import {
@@ -1128,7 +1129,7 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
         </button>
         <div class="home-actions__grid">
           <button class="command command--ghost" data-start-creative>${t("menu.home.creative")}</button>
-          <button class="command command--ghost" data-view="online">Online</button>
+          ${isLocalMode() ? "" : `<button class="command command--ghost" data-view="online">Online</button>`}
           <button class="command command--ghost" data-view="archive">${t("menu.home.operator")}</button>
           <button class="command command--ghost" data-view="bestiary">${t("menu.home.enemies")}</button>
           <button class="command command--ghost" data-view="map">${t("menu.home.map")}</button>
@@ -1143,9 +1144,9 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
           </button>
           <button class="command command--ghost" data-view="credits">${t("credits.menuButton")}</button>
         </div>
-        <a class="home-bounty-board" href="https://www.bountyboard.gg/game/nexhold?ref=badge" target="_blank" rel="noopener noreferrer">
+        ${isLocalMode() ? "" : `<a class="home-bounty-board" href="https://www.bountyboard.gg/game/nexhold?ref=badge" target="_blank" rel="noopener noreferrer">
           <img src="https://www.bountyboard.gg/badges/bounty-board-icon-128.png" alt="Nexhold on Bounty Board" width="64" height="64" decoding="async" />
-        </a>
+        </a>`}
       </footer>
 
       <aside class="slate">

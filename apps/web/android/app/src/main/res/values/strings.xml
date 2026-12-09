@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Nexhold</string>
+    <string name="title_activity_main">Nexhold</string>
+    <string name="package_name">com.gunesatakan.nexhold</string>
+    <string name="custom_url_scheme">com.gunesatakan.nexhold</string>
+</resources>

@@ -1,4 +1,5 @@
 import { Client, Room } from "colyseus.js";
+import { getLocalClient } from "./local-mode";
 import { SERVER_FULL_MESSAGE, WIRE_DELTA_PROTOCOL } from "@karayel/shared";
 
 let sharedClient: Client | undefined;
@@ -125,6 +126,9 @@ export async function retryExpiredSeatReservation<T>(operation: () => Promise<T>
 }
 
 export function getSharedClient(serverUrl: string) {
+  // Yerel kip (telefon paketi): oda cihazda, sunucu yok.
+  const local = getLocalClient();
+  if (local) return local;
   if (!sharedClient) {
     sharedClient = new Client(serverUrl);
   }

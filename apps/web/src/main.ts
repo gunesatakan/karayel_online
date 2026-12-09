@@ -9,6 +9,7 @@ import { installCatalogLocale } from "./catalog-locale";
 import { getCanvasSize } from "./rendering";
 import { startTelemetry } from "./telemetry-boot";
 import { arcade } from "./arcade";
+import { isLocalMode } from "./local-mode";
 import "./style.css";
 
 const initialCanvas = getCanvasSize();
@@ -68,13 +69,16 @@ if (vfxGallery) {
   setupGameControlUi(game);
   setupGameHudUi(game);
   setupTutorial(game);
-  // Anonim telemetri: galeri ve gelistirme sahnesi bu yoldan gecmiyor.
-  startTelemetry(game);
+  // Anonim telemetri: galeri ve gelistirme sahnesi bu yoldan gecmiyor; yerel
+  // kipte (telefon paketi, internetsiz) de yok.
+  if (!isLocalMode()) startTelemetry(game);
   // Bounty Board: dokular hazir, menu oynanabilir.
   window.addEventListener("karayel:phaser-ready", () => arcade.loadingFinished(), { once: true });
 }
 
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
+// Yerel kipte (telefon paketi) dosyalar zaten cihazda; onbellek iscisi
+// uygulama guncellendikten sonra eski dosyalari sunabilirdi.
+if ("serviceWorker" in navigator && import.meta.env.PROD && !isLocalMode()) {
   window.addEventListener("load", () => {
     // Goreli: itch.io'da paket bir alt yolda. Orada oyun baska kokenli bir
     // iframe'de; tarayici kaydi reddedebilir, oyun icin onemsiz.
