@@ -18,6 +18,7 @@ import {
   ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER,
   ATAKAN_ISOLATION_MULTIPLIER,
   ATAKAN_ULTIMATE_DRONE_DAMAGE,
+  DEBUG_LASER_OVERDRIVE_TICKS_PER_SHOT,
   GAME_SPEED_MULTIPLIER,
   TOWER_GRID_SIZE,
   TOWER_LEVEL_GOLD_COST_RATIOS,
@@ -70,6 +71,8 @@ const range = (tower, level) => f1(getTowerBaseLevelRange(tower, level));
 const nextLevel = (tower, level) => level >= 10 ? "-" : `${getTowerLevelExpCost(tower.cost, level, tower.id)} / ${getTowerLevelGoldCost(tower.cost, level, tower.id)}`;
 const stack = (tower, id) => tower.engine.stacks.find((entry) => entry.id === id);
 const laserOverdriveRatio = (level) => getDebugLaserDamageMultiplier(level, true) / getDebugLaserDamageMultiplier(level, false);
+/** Kirisin altindaki hedefe overdrive DPS'i / normal DPS: tik hasari carpani x atis basina tik. */
+const laserOverdriveDpsRatio = (level) => laserOverdriveRatio(level) * DEBUG_LASER_OVERDRIVE_TICKS_PER_SHOT;
 
 /**
  * Ucube'nin yiginli DPS'i. Yigin araligi kisaltiyor; carpma telafisi
@@ -198,7 +201,7 @@ section("Guncel Denge Hedefleri", table(
     f1(getTowerRealDps(tracker, level)),
     `${f1(getTowerRealDps(obsession, level))} / ${f1(getTowerRealDps(obsession, level) * obsessionFull)}`,
     f1(getTowerRealDps(laser, level)),
-    level >= 5 ? f1(getTowerRealDps(laser, level) * laserOverdriveRatio(level)) : "-",
+    level >= 5 ? f1(getTowerRealDps(laser, level) * laserOverdriveDpsRatio(level)) : "-",
     f1(ucubeDps(level, UCUBE_STACK_LIMITS.default).dps),
     level >= 6 ? f1(ucubeDps(level, UCUBE_STACK_LIMITS.wide).dps) : "-"
   ])

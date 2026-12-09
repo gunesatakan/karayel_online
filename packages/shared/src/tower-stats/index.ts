@@ -107,6 +107,13 @@ export const DEBUG_LASER_TWIN_OVERDRIVE_LEVEL = 10;
 export const DEBUG_LASER_OVERDRIVE_DURATION_MS = 3000;
 export const DEBUG_LASER_TWIN_OVERDRIVE_DURATION_MS = 4000;
 /**
+ * Asiri yuklemede atis basina hasar tiki: atisin kendisi ve sayacin esit
+ * dilimlerinde ara tikler. Sahibin istegi (2026-12-09): kiris normal lazerin
+ * iki kati sik vuruyor. Kaynak ve isi yalnizca atista harcaniyor, yani
+ * saniyedeki tuketim normal lazerle ayni; ara tik yalnizca vuruyor.
+ */
+export const DEBUG_LASER_OVERDRIVE_TICKS_PER_SHOT = 2;
+/**
  * Iki kirisin kimlik ekleri, kulenin kendi kirisine (`beam-<kule>`)
  * eklenerek: `-b` saat yonunun tersine, `-c` saat yonunde donen.
  */
