@@ -181,6 +181,13 @@ type ControlState = {
     mapHint?: string;
   }>;
   zeynepTier?: { slot: number; reputation: number; chainReady?: boolean };
+  /**
+   * Haritada hedef bekleyen beceri ya da ulti: Yonlendirme (haritaya
+   * dokunus), Infaz (dusmana dokunus), Zeynep'in sutun ultisi (sutun secimi).
+   * Hedefleme basladigi an cekmece kapaniyor: harita cekmecenin altinda
+   * kalmasin (sahibin istegi, 2026-12-09).
+   */
+  mapTargeting?: "guidance" | "execute" | "ultimateColumn";
   zeynepChain?: { value: number; ready: boolean };
   melisSpectrum?: { approval: number; stress: number; ratio: number; zone: "approval" | "balanced" | "stress"; intensity: number };
   /** Serilerin hangi tarafa yazilacagi ve siradaki evrimin bedeli. */
@@ -859,6 +866,8 @@ export function setupGameControlUi(game: Phaser.Game) {
   let openDrawer: DrawerId | undefined;
   /** Envanterden esya secili mi (onceki durum): secim baslayinca cekmeceler kapaniyor. */
   let equipPickActive = false;
+  /** Son cizimde haritada hedef bekleyen beceri (`ControlState.mapTargeting`). */
+  let mapTargetingActive: ControlState["mapTargeting"];
   /**
    * Isci cekmecesinin bolumu: Yonetim (atama), Ise Al, Agac. Oyuncu secene
    * kadar bos; o zaman iscisi olan Yonetim'i, olmayan Ise Al'i gorur
@@ -989,7 +998,12 @@ export function setupGameControlUi(game: Phaser.Game) {
         status.className = "game-controls__skill-status";
         status.textContent = skill.gesture.status;
         button.append(name, hint, status);
-        button.addEventListener("pointerup", () => dispatch({ action: "useSkill", slot: skill.slot }));
+        button.addEventListener("pointerup", () => {
+          // Hazir jest becerisi haritada cekiliyor (Metal Kalkan): cekmece
+          // kapaniyor ki harita acik kalsin. Beklemedeyken yalnizca bilgi.
+          if (skill.gesture?.ready && openDrawer === "skills") toggleDrawer("skills");
+          dispatch({ action: "useSkill", slot: skill.slot });
+        });
         return button;
       }
       button.className = `game-controls__skill${state.zeynepChain?.ready && !skill.disabled ? " game-controls__skill--chain-ready" : ""}${skill.mapHint ? " game-controls__skill--map-hint" : ""}`;
@@ -2057,6 +2071,12 @@ export function setupGameControlUi(game: Phaser.Game) {
     const equipping = Boolean(state.inventory?.pendingItemId);
     if (equipping && !equipPickActive) openDrawer = undefined;
     equipPickActive = equipping;
+    // Beceri haritada hedef beklemeye basladi (Yonlendirme, Infaz, sutun
+    // ultisi): cekmece kapaniyor, oyuncu onu kapatip sonra hedef secmek
+    // zorunda kalmasin (sahibin istegi, 2026-12-09). Hedefleme surerken
+    // cekmeceyi yeniden acmak serbest; yalnizca baslangic kapatiyor.
+    if (state.mapTargeting && state.mapTargeting !== mapTargetingActive) openDrawer = undefined;
+    mapTargetingActive = state.mapTargeting;
     // Elenen oyuncu: acik Kuleler/Beceriler cekmecesi kapaniyor.
     if (state.eliminated && (openDrawer === "towers" || openDrawer === "skills")) openDrawer = undefined;
     // Bolum secimi maca ait: yeni mac varsayilandan baslar.
