@@ -25,6 +25,7 @@ import {
   SERVER_LINK_LIMIT,
   SERVER_RELAY_DAMAGE_BY_LEVEL,
   SERVER_RELAY_ENERGY_PER_SECOND,
+  TOWER_FIRE_ALIGNMENT_TOLERANCE_RADIANS,
   canTowerHostServerRelay,
   canTowerRelayThroughServer,
   getServerLevelExpMultiplier,
@@ -191,9 +192,10 @@ test("bosta kalan bagli kule ortaginin alanindaki dusmana ates ediyor: namlu don
   // Mermi B'den hedefe gidiyor.
   const heading = Math.atan2(projectile.vy, projectile.vx);
   assert.ok(Math.abs(Math.atan2(enemy.y - host.y, enemy.x - host.x) - heading) < 0.05, "mermi hedefe gitmiyor");
-  // A hedefe dondu.
+  // A hedefe dondu: kaba nisanda namlu hedefi konisine alinca duruyor
+  // (sahibin istegi, 2026-12-10), hedefin tam yerine oturmuyor.
   const facingError = Math.abs(Math.atan2(Math.sin(shooter.facing - Math.atan2(enemy.y - shooter.y, enemy.x - shooter.x)), Math.cos(shooter.facing - Math.atan2(enemy.y - shooter.y, enemy.x - shooter.x))));
-  assert.ok(facingError < 0.3, `A hedefe donmedi (${facingError})`);
+  assert.ok(facingError <= TOWER_FIRE_ALIGNMENT_TOLERANCE_RADIANS + 1e-9, `A hedefe donmedi (${facingError})`);
   // Sunucu'nun enerjisi: 12 x A'nin atis araligi (sn).
   assert.equal(drawn.length, 1);
   assert.ok(Math.abs(drawn[0].amount - getServerRelayShotEnergy(drawn[0].interval)) < 1e-9);

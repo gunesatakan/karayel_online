@@ -594,7 +594,9 @@ import {
   getBrakeDamageAdd,
   getOverclockFireRateAdd,
   isFastEnemy,
-  towerFiresAlongFacing
+  towerFiresAlongFacing,
+  getAimSearchAngle,
+  shortestAngleDelta
 } from "@karayel/shared";
 // Atis hizi, soguma ve isi, ucuncu tur; efsanevi vurus etkileri (`legendary`).
 import {
@@ -2418,6 +2420,21 @@ type TowerModel = EconomyStock & {
   lastShotTargetId?: string;
   /** Oncul nisan biriktiricisi: payin kesirli kismi atistan atisa tasiniyor. */
   leadCharge?: number;
+  /**
+   * Kaba nisanin aramasi (namlu yonunde ates eden kule; sahibin istegi,
+   * 2026-12-10/11). Kule dusmanin tam yerini bilmiyor, yalnizca alaninda
+   * oldugunu biliyor:
+   * - `center`: alanin merkezi. Hedef namlunun konisine girdiginde namlunun
+   *   yonu; isabetli bir atistan sonra o atisin yonu. Hedef bu merkezin
+   *   konisindeyken "alanda".
+   * - `angle`: su an denenen yon; namlu oraya donup ates ediyor.
+   * - `step`: arama sirasinda kacinci deneme (`AIM_SEARCH_OFFSETS`).
+   * - `sweep`: once hangi yana taranacak; namlunun alana girerken dondugu yon.
+   * Iska (mermi menzilinden hicbir seye degmeden cikti) siradaki yonu
+   * denetiyor, isabet o yonu merkez yapiyor (`resolveAimProbe`). Hedef alandan
+   * cikinca arama bitiyor, namlu hedefi yeniden konisine alana kadar donuyor.
+   */
+  aimSearch?: { center: number; angle: number; step: number; sweep: number };
   rhythmTargetId?: string;
   rhythmStacks?: number;
   ventReadyAt?: number;
@@ -2825,6 +2842,14 @@ type ProjectileModel = {
   relay?: ServerRelayWire;
   /** Aktarimda atisin ciktigi yer ve alan (telde yok): olu bolge ve mesafe olculeri buradan. */
   relayOrigin?: ServerRelayOrigin;
+  /**
+   * Kaba nisanin deneme atisi (telde yok): atildigi yon ve kulenin menzili.
+   * Mermi bir dusmana degerse isabet, menzili hicbir seye degmeden gecerse
+   * iska; kule ikisini de bir kez ogreniyor (`probeResolved`).
+   */
+  probeAngle?: number;
+  probeRange?: number;
+  probeResolved?: boolean;
 };
 
 type DroneModel = DroneSnapshot & {
@@ -7057,6 +7082,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private removeProjectile(id: string, projectile: ProjectileModel) {
+    if (projectile.probeAngle !== undefined) this.resolveAimProbe(projectile, (projectile.piercedEnemyIds?.length ?? 0) > 0);
     this.projectiles.delete(id);
     if (usesLinearBallistics(projectile.hitType)) {
       this.broadcast("projectile:hit", {
@@ -8578,7 +8604,7 @@ export class MatchRoom extends Room<MatchState> {
 
       if (tower.definition.id === "archer-5" && tower.melisMirrorCharge >= this.getMelisBrokenMirrorCapacity(tower)) {
         const mirrorTarget = this.findMelisBrokenMirrorExplosionTarget(tower);
-        const isAimedAtMirrorTarget = this.aimTowerAt(tower, mirrorTarget, deltaTime / 1000);
+        const isAimedAtMirrorTarget = this.aimTowerAt(tower, mirrorTarget, deltaTime / 1000, false);
         if (mirrorTarget && isAimedAtMirrorTarget && this.canTowerFire(tower) && this.fireMelisBrokenMirrorExplosion(tower, mirrorTarget)) {
           this.consumeTowerResources(tower);
           tower.cooldownMs = this.getTowerFireInterval(tower);
@@ -8809,7 +8835,12 @@ export class MatchRoom extends Room<MatchState> {
    * Records which way an aiming tower is pointing. Kept sticky: when the target
    * dies the muzzle holds its last bearing instead of snapping back to zero.
    */
-  private aimTowerAt(tower: TowerModel, target: { x: number; y: number; id?: string } | undefined, deltaSeconds: number) {
+  private aimTowerAt(
+    tower: TowerModel,
+    target: { x: number; y: number; id?: string } | undefined,
+    deltaSeconds: number,
+    followsBarrel = this.towerNextShotFollowsBarrel(tower)
+  ) {
     // Namlunun su an dondugu dusman. `aimTargetId` yalnizca hedef seciminin
     // yazdigi kilit; Oluler Bagi, Kirik Ayna'nin patlamasi ve gudumlu donusler
     // namluyu baska bir dusmana ceviriyor. Hedefe bakan kosullu paylar
@@ -8827,7 +8858,8 @@ export class MatchRoom extends Room<MatchState> {
     // Oncul nisan: namlu hedefin kendisine degil, merminin ona varacagi ana
     // kadar gidecegi yere doner. Iskayi ucus suresi uretiyor (ates konisi
     // degil); bu onu kapatiyor. Mermi namlu yonunde ucmuyorsa anlamsiz.
-    const aimPoint = this.towerNextShotLeads(tower) ? this.getTowerLeadAimPoint(tower, target) : target;
+    const leads = this.towerNextShotLeads(tower);
+    const aimPoint = leads ? this.getTowerLeadAimPoint(tower, target) : target;
     const dx = aimPoint.x - tower.x;
     const dy = aimPoint.y - tower.y;
     if (dx === 0 && dy === 0) {
@@ -8840,10 +8872,99 @@ export class MatchRoom extends Room<MatchState> {
     // kartin metni "+%150" diyor, "x2,5" degil. Cevrimler de ayni sayiyi
     // okuyor (`getTowerStatBonus`).
     const modifiers = this.getTowerRunModifiers(tower);
+    const tolerance = this.getTowerAimTolerance(tower, modifiers);
     const turnRate = Math.max(0, 1 + this.getTowerStatBonus(tower, "turnRate", modifiers)) * TOWER_TURN_RATE_RADIANS_PER_SECOND;
+    // Kaba nisan (sahibin istegi, 2026-12-10/11): namlu yonunde ates eden kule
+    // hedefin tam yerini bilmiyor, yalnizca alaninda oldugunu biliyor. Hedef
+    // alandayken namlu dusmana degil, aramanin denedigi yone donuyor ve oraya
+    // varinca ates ediyor; iskalayinca alanin icinde baska bir yon deniyor
+    // (`resolveAimProbe`). Eskiden namlu hep hedefin tam yerine oturuyordu ve
+    // koni yalnizca ilk atislari iskaliyordu. Oncul nisanli atista kule hedefin
+    // yerini ve hizini biliyor (atis bilgisayari): namlu bulusma noktasina tam
+    // donuyor; atis o yonu aramanin merkezi yapiyor (`spawnTowerProjectile`).
+    if (followsBarrel && !leads) {
+      const search = tower.aimSearch;
+      if (search && isTowerAligned(search.center, targetAngle, tolerance)) {
+        tower.facing = rotateTowerTowards(tower.facing, search.angle, deltaSeconds, turnRate);
+        return Math.abs(shortestAngleDelta(tower.facing, search.angle)) < 1e-9;
+      }
+      // Hedef alanda degil: arama bitti, namlu hedefi konisine alana kadar
+      // donuyor. Hedef zaten namlunun konisindeyse hic donmeden (donmek ona
+      // dogru bir adim olurdu).
+      tower.aimSearch = undefined;
+      let sweep = 1;
+      if (!isTowerAligned(tower.facing, targetAngle, tolerance)) {
+        const before = tower.facing;
+        tower.facing = rotateTowerTowards(tower.facing, targetAngle, deltaSeconds, turnRate);
+        if (!isTowerAligned(tower.facing, targetAngle, tolerance)) return false;
+        sweep = shortestAngleDelta(before, tower.facing) < 0 ? -1 : 1;
+      }
+      // Yeni alan: namlunun yonu merkez, ilk deneme oraya. Tarama once namlunun
+      // dondugu yana (donmeden alana girdiyse saat yonune); dusmanin yeri degil.
+      tower.aimSearch = { center: tower.facing, angle: tower.facing, step: 0, sweep };
+      return true;
+    }
     tower.facing = rotateTowerTowards(tower.facing, targetAngle, deltaSeconds, turnRate);
-    const accuracyBonus = this.getTowerStatBonus(tower, "accuracy", modifiers);
-    return isTowerAligned(tower.facing, targetAngle, getTowerFireAlignmentTolerance(accuracyBonus));
+    return isTowerAligned(tower.facing, targetAngle, tolerance);
+  }
+
+  /** Kulenin ates konisi (yarim aci): isabet bonusuyla daralmis. */
+  private getTowerAimTolerance(tower: TowerModel, modifiers = this.getTowerRunModifiers(tower)) {
+    return getTowerFireAlignmentTolerance(this.getTowerStatBonus(tower, "accuracy", modifiers));
+  }
+
+  /**
+   * Kulenin siradaki atisi namlunun yonunde mi gidiyor: kaba nisan yalnizca
+   * bunlarda. Balistik yurutucu (mermi, carpma, dalga) ve Taht Muhru'nun
+   * mermi kipleri (cift mermi, kin mermisi, kopya mermi) evet; isinlar, dalga
+   * ve yanma kipleri hedefe dogrudan gidiyor, namlu onlarda hedefi tam izliyor.
+   */
+  private towerNextShotFollowsBarrel(tower: TowerModel) {
+    if (!towerFiresAlongFacing(tower.definition)) return false;
+    const executor = tower.definition.engine?.attack.executor ?? "ballistic";
+    if (executor === "ballistic") return true;
+    if (executor !== "synthesis") return false;
+    const composition = this.getZeynepSynthesisComposition(tower);
+    return composition.mode === "dual-projectile" || composition.mode === "kin-projectile"
+      || (composition.mode === "copy-projectile" && Boolean(composition.copySourceTower));
+  }
+
+  /**
+   * Kaba nisanin deneme atisinin sonucu kuleye: isabet o yonu aramanin merkezi
+   * yapiyor (kule orada kaliyor), iska "dusman orada degil" demek -- su an
+   * denenen yon buysa alanin icinde siradaki yon. Eski bir yonun iskasi bir
+   * sey degistirmiyor (kule o arada baska yone gecti).
+   */
+  private resolveAimProbe(projectile: ProjectileModel, hit: boolean) {
+    if (projectile.probeAngle === undefined || projectile.probeResolved) return;
+    projectile.probeResolved = true;
+    const tower = this.towers.get(projectile.towerId);
+    const search = tower?.aimSearch;
+    if (!tower || !search) return;
+    if (hit) {
+      tower.aimSearch = { center: projectile.probeAngle, angle: projectile.probeAngle, step: 0, sweep: search.sweep };
+      return;
+    }
+    if (Math.abs(shortestAngleDelta(search.angle, projectile.probeAngle)) > 1e-6) return;
+    search.step += 1;
+    search.angle = getAimSearchAngle(search.center, search.step, search.sweep, this.getTowerAimTolerance(tower));
+  }
+
+  /**
+   * Namlu yonundeki atisi kaba nisanin denemesi olarak isaretliyor. Oncul
+   * atista kule hedefi biliyor: atisin yonu aramanin yeni merkezi.
+   *
+   * Iska, mermi kulenin alanini ya da hedefin uzakligini (hangisi buyukse)
+   * hicbir seye degmeden gecince. Menzilin disindaki hedefe atis olabiliyor
+   * (odak, yonlendirme, menzil disi kilit); yalnizca menzil olsaydi mermi
+   * daha varmadan iska sayilir, arama hic oturmazdi.
+   */
+  private markAimProbe(tower: TowerModel, launchAngle: number, lead: boolean, target: { x: number; y: number }) {
+    if (lead) {
+      tower.aimSearch = { center: launchAngle, angle: launchAngle, step: 0, sweep: tower.aimSearch?.sweep ?? 1 };
+    }
+    const targetReach = Math.hypot(target.x - tower.x, target.y - tower.y) + this.enemyBodyReachMax;
+    return { probeAngle: launchAngle, probeRange: Math.max(this.getTowerRange(tower), targetReach), probeResolved: false };
   }
 
   /**
@@ -9014,7 +9135,8 @@ export class MatchRoom extends Room<MatchState> {
       tier: getTowerTier(tower.level),
       flown: 0,
       luck: tower.characterId === "onur" ? tower.lastLuckMultiplier : undefined,
-      ...(relay ? { relay: this.getServerRelayWire(tower, relay), relayOrigin: { x: originX, y: originY, range: relay.range, minimumRange: relay.minimumRange } } : {})
+      ...(relay ? { relay: this.getServerRelayWire(tower, relay), relayOrigin: { x: originX, y: originY, range: relay.range, minimumRange: relay.minimumRange } } : {}),
+      ...(!relay && usesLinearBallistics(hitType) && this.towerNextShotFollowsBarrel(tower) ? this.markAimProbe(tower, launchAngle, Boolean(leadAim), leadAim ?? target) : {})
     });
     this.broadcastProjectileSpawn(this.projectiles.get(id)!);
   }
@@ -10510,7 +10632,8 @@ export class MatchRoom extends Room<MatchState> {
       shape: this.getProjectileShapeFor(definitionId === "zeynep-1" && tower.definition.id === "zeynep-3" ? TAHT_COPY_PROJECTILE_ID : definitionId, tower),
       tier: getTowerTier(tower.level),
       flown: 0,
-      luck: tower.characterId === "onur" ? tower.lastLuckMultiplier : undefined
+      luck: tower.characterId === "onur" ? tower.lastLuckMultiplier : undefined,
+      ...(towerAims(tower.definition.id) && usesLinearBallistics(hitType) && this.towerNextShotFollowsBarrel(tower) ? this.markAimProbe(tower, launchAngle, false, target) : {})
     });
     this.broadcastProjectileSpawn(this.projectiles.get(id)!);
   }
@@ -10913,6 +11036,7 @@ export class MatchRoom extends Room<MatchState> {
           projectile.x = previousX + contact.ux * contact.along;
           projectile.y = previousY + contact.uy * contact.along;
           projectile.flown = (projectile.flown ?? 0) + contact.along;
+          this.resolveAimProbe(projectile, true);
           this.applyProjectileHit(projectile, hitEnemy, contact.x, contact.y);
           projectile.piercedEnemyIds.push(hitEnemy.id);
           if (!linear || projectile.piercedEnemyIds.length >= projectile.pierceLimit) {
@@ -10921,6 +11045,8 @@ export class MatchRoom extends Room<MatchState> {
           continue;
         }
         projectile.flown = (projectile.flown ?? 0) + travel;
+        // Kaba nisan: menzili hicbir seye degmeden gecen deneme atisi iska.
+        if (projectile.probeResolved === false && projectile.flown >= projectile.probeRange!) this.resolveAimProbe(projectile, false);
         if (blockedAt !== undefined) {
           this.stopProjectileAtAegis(id, projectile, previousX, previousY, ux, uy, blockedAt);
           continue;
@@ -12423,6 +12549,10 @@ export class MatchRoom extends Room<MatchState> {
    * noktada (istemci engelin boyunca yerini okuyor).
    */
   private stopProjectileAtAegis(id: string, projectile: ProjectileModel, fromX: number, fromY: number, ux: number, uy: number, travel: number) {
+    // Kaba nisan icin iska: hedef secimi siperin arkasindaki dusmani zaten
+    // atliyor, yani engellenen atis hedefe gitmiyordu. Isabet sayilsaydi kule
+    // engelli yonde kalir, hedefe hic vurmazdi.
+    this.resolveAimProbe(projectile, false);
     projectile.x = fromX + ux * travel;
     projectile.y = fromY + uy * travel;
     this.noteLineBlock(projectile.x + this.blockSupport.x, projectile.y + this.blockSupport.y);
