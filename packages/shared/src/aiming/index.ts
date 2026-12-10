@@ -12,19 +12,27 @@ import type { HitType } from "../combat.js";
 export const TOWER_TURN_RATE_RADIANS_PER_SECOND = 1.2;
 
 /**
- * Ates konisi: namlu hedefin bu kadar yakinina gelince tetik dusuyor, 30 derece.
- * Sahibin istegi (2026-12-09): 20 dereceden genisletildi (once 15'ten 20'ye).
- * Bedeli olculdu ve sahip yine de 30'u secti: kule hedefe daha erken ates
- * ediyor ama daha cok iskaliyor. Bot simulasyonunda (1. asama, 60 tohum)
- * Zeynep'in ulastigi dalga 20/25/30 derecede 6.5/6.4/5.8, son DPS'i
- * 156/142/110; Atakan ~4.5'te ayni.
+ * Ates konisi: hedef namlunun bu kadar yakinindayken tetik dusuyor, 20 derece.
+ * Gecmis: 15 -> 20 -> 30 (2026-12-09, sahibin istegi) -> 20 (2026-12-10, kaba
+ * nisanla birlikte, sahibin secimi). Kaba nisanda koni dogrudan isabet: genis
+ * koni namlunun hedeften uzakta durmasi demek. Olcu (1. asama, 60 tohum,
+ * Zeynep'in son DPS'i): eski, tam izleyen nisanda 30 derecede 142; kaba nisanda
+ * 30/20/15/10 derecede 66/78/88/127.
  *
- * Bu bir isabet **sansi** degil. impact/wave/projectile mermileri namlunun
- * baktigi yone firlatiliyor, yani konideki sapma dogrudan merminin yoluna
- * geciyor -- iskalar oradan cikiyor. Obur vurus tiplerinde mermi hedefin
- * konumuna gidiyor, konu yalnizca ne zaman ates edilecegini belirliyor.
+ * Kaba nisan (sahibin istegi, 2026-12-10): namlu yonunde ates eden kule
+ * (`towerFiresAlongFacing`) hedefin tam yerini bilmiyor, yalnizca konisinde
+ * oldugunu biliyor. Hedef koniye girene kadar donuyor, konideyken durup
+ * namlunun baktigi yone ates ediyor; hedef koniden cikinca yeniden donuyor.
+ * Mermi yolundaki ilk dusmani vuruyor. Boylece koni her atisin sapmasi
+ * (eskiden namlu hedefe tam oturuyordu, koni yalnizca ilk atislari
+ * iskaliyordu) ve isabet (koniyi daraltan) her atisi etkiliyor. Oncul nisanli
+ * atista namlu bulusma noktasina tam donuyor, mermi de oraya gidiyor.
+ *
+ * Bu bir isabet **sansi** degil, geometri. Obur vurus tiplerinde (odak isini,
+ * Gosteri Kulesi) mermi hedefin konumuna gidiyor ve namlu hedefi tam
+ * izliyor; koni yalnizca ne zaman ates edilecegini belirliyor.
  */
-export const TOWER_FIRE_ALIGNMENT_TOLERANCE_RADIANS = Math.PI / 6;
+export const TOWER_FIRE_ALIGNMENT_TOLERANCE_RADIANS = Math.PI / 9;
 
 /**
  * Koninin inebilecegi en dar aci.
@@ -38,7 +46,7 @@ export const TOWER_FIRE_ALIGNMENT_TOLERANCE_RADIANS = Math.PI / 6;
  */
 export const TOWER_FIRE_ALIGNMENT_MIN_RADIANS = 0.5 * Math.PI / 180;
 
-/** Isabet bonusu koniyi daraltir: +%20 bonus 30 dereceyi 24 dereceye indirir. */
+/** Isabet bonusu koniyi daraltir: +%20 bonus 20 dereceyi 16 dereceye indirir. */
 export function getTowerFireAlignmentTolerance(accuracyBonus = 0) {
   // Negatif bonus yok sayilir; koniyi genisletmek icin bir yol yok, o yuzden
   // hicbir karta "isabet -%X" yazilmamali -- yazilsa sessizce hicbir sey yapar.
@@ -109,6 +117,7 @@ export function towerAims(definitionId: string) {
 
 /**
  * Atisi namlunun baktigi yone giden kuleler: isabetin iska azalttigi yer.
+ * Kaba nisan da yalnizca bunlarda: namlu hedefi konisine alinca duruyor.
  *
  * Nisan alan kulelerin hepsinde isabet ates konisini daraltiyor, ama koni
  * yalnizca namlu yonunde ucan mermide (carpma, mermi, dalga) bir sapmayi

@@ -30,6 +30,7 @@ import {
   KILL_COOLING_DURATION_MS,
   RESTART_FIRE_RATE,
   TOWER_HEAT_BRAKE_TEMPERATURE,
+  TOWER_FIRE_ALIGNMENT_TOLERANCE_RADIANS,
   TRACK_RHYTHM_MAX_STACKS,
   VENT_TRIGGER_TEMPERATURE,
   cardCatalog,
@@ -96,65 +97,58 @@ function bitisikKule(room, tower, definitionId) {
 
 // ------------------------------------------------------------------ 1. Oncul nisan
 
-/**
- * Gercek odada bir dalga kosucu akisi: kac mermi atildi, kaci vurdu. Saat
- * sahte, zar tohumlu; muhimmat ve enerji her tikte dolu (olculen tek sey nisan).
+/*
+ * Kaba nisan (sahibin istegi, 2026-12-10): namlu yonunde ates eden kule
+ * hedefin tam yerini bilmiyor, yalnizca konisinde oldugunu biliyor. Eskiden
+ * namlu hedefe tam oturuyordu ve koni yalnizca ilk atislari iskaliyordu.
+ * Buradaki eski olcu ("Nisan Durbunu kosucu akisinda isabeti 20 puan
+ * artiriyor") o modele aitti: ayni akista (24 tohum) eski modelde duz atis
+ * %17, Nisan Durbunu %34; yeni modelde %33 ve %38 -- koni kenarinda duran
+ * namlu kosucunun onune de denk geliyor. Davranis asagida dogrudan.
  */
-function isabetOrani(itemIds, { seed = 3, seconds = 40, type = "runner", speed = 90 } = {}) {
-  const realNow = Date.now;
-  const realRandom = Math.random;
-  let clock = 1_800_000_000_000;
-  let value = seed >>> 0;
-  Date.now = () => clock;
-  Math.random = () => { value = (value * 1664525 + 1013904223) >>> 0; return value / 4294967296; };
-  try {
-    const room = oda();
-    // Akis kaynak dugumlerinden bagimsiz: oda arena kurmuyor, dugumler yedek
-    // yerlesimde ve sayilari olcekle buyuyor (2026-12-05'ten beri 1x'te 14).
-    // Engel olunca kosucularin yolunu, yani olcumu degistiriyorlardi.
-    // Dugumlerin engel olmasi ayri testte (resource-node-terrain).
-    room.resourceNodesSolid = false;
-    room.lastSnapshotBroadcastAt = Infinity;
-    room.lastPerfBroadcastAt = Infinity;
-    const tower = kur(room, "warrior-1");
-    for (const itemId of itemIds) esyaTak(room, tower, itemId);
-    const spawn = room.spawnEnemy.bind(room);
-    room.spawnEnemy = () => {
-      spawn();
-      const enemy = [...room.enemies.values()].at(-1);
-      Object.assign(enemy, { type, hp: 4000, maxHp: 4000, armor: 0, shield: 0, maxShield: 0, speed: room.scaleWorldSpeed(speed),
-        movementKind: "ground", damageResistances: {}, hitTypeResistances: {}, statusResistances: {}, healthRegenPerSecond: 0 });
-    };
-    room.waveTarget = 30;
-    room.spawnCooldownMs = 0;
-    room.teamHealth = 1e6;
-    let shots = 0;
-    let hits = 0;
-    const fire = room.spawnTowerProjectile.bind(room);
-    room.spawnTowerProjectile = (source, target) => { if (source === tower) shots += 1; return fire(source, target); };
-    const hit = room.damageEnemy.bind(room);
-    room.damageEnemy = (enemy, amount, slowMs, sourceId, ...rest) => { if (sourceId === "warrior-1") hits += 1; return hit(enemy, amount, slowMs, sourceId, ...rest); };
-    for (let tick = 0; tick < seconds * 20; tick += 1) {
-      tower.ammo = tower.maxAmmo;
-      tower.energy = tower.maxEnergy;
-      clock += 50;
-      room.update(50);
-    }
-    return { shots, hits, rate: hits / Math.max(1, shots) };
-  } finally {
-    Date.now = realNow;
-    Math.random = realRandom;
-  }
-}
 
-test("oncul nisan: yavas mermili Takipci kosucu akisini Nisan Durbunu ile belirgin daha cok vuruyor", () => {
-  const topla = (itemIds) => [1, 2, 3].map((seed) => isabetOrani(itemIds, { seed, seconds: 60 }))
-    .reduce((sum, run) => ({ shots: sum.shots + run.shots, hits: sum.hits + run.hits }), { shots: 0, hits: 0 });
-  const oran = (run) => ({ ...run, rate: run.hits / Math.max(1, run.shots) });
-  const sade = oran(topla([]));
-  const oncul = oran(topla(["nisan-durbunu"]));
-  assert.ok(sade.shots > 10 && oncul.shots > 10, `olcum bos: ${sade.shots} / ${oncul.shots} atis`);
-  assert.ok(oncul.rate > sade.rate + 0.2, `isabet orani %${Math.round(sade.rate * 100)} -> %${Math.round(oncul.rate * 100)}`);
+test("kaba nisan: namlu hedef konisine girince donmeyi birakiyor, hedef koniden cikinca yeniden donuyor", () => {
+  const room = oda();
+  const tower = kur(room, "warrior-1");
+  const tolerance = TOWER_FIRE_ALIGNMENT_TOLERANCE_RADIANS;
+  const enemy = dusman(room, tower.x + 60, tower.y, { moveVx: 0, moveVy: 0 });
+  tower.facing = Math.PI / 2;
+  let aligned = false;
+  for (let i = 0; i < 200 && !aligned; i++) aligned = room.aimTowerAt(tower, enemy, 0.05);
+  assert.ok(aligned, "namlu hedefi konisine almadi");
+  const stopped = tower.facing;
+  assert.ok(stopped <= tolerance + 1e-9 && stopped > tolerance - 0.1, `namlu koninin kenarinda durmadi: ${stopped}`);
+  for (let i = 0; i < 40; i++) assert.equal(room.aimTowerAt(tower, enemy, 0.05), true, "hedef konideyken ates etmiyor");
+  assert.equal(tower.facing, stopped, "hedef konideyken namlu donmeye devam etti");
+  // Hedef koniden cikinca kule yeniden donuyor, yine koninin kenarina kadar.
+  Object.assign(enemy, { x: tower.x, y: tower.y - 60 });
+  assert.equal(room.aimTowerAt(tower, enemy, 0.05), false, "hedef koni disindayken ates ediyor");
+  for (let i = 0; i < 200 && !room.aimTowerAt(tower, enemy, 0.05); i++);
+  const error = Math.abs(Math.atan2(Math.sin(tower.facing + Math.PI / 2), Math.cos(tower.facing + Math.PI / 2)));
+  assert.ok(error <= tolerance + 1e-9 && error > tolerance - 0.1, `namlu yeni hedefte koninin kenarinda durmadi: ${error}`);
+});
+
+test("kaba nisan: oncul nisanli atista namlu bulusma noktasina tam donuyor (atis bilgisayari hedefi biliyor)", () => {
+  const room = oda();
+  const tower = kur(room, "warrior-1");
+  // Tam ongoru: her atis oncul.
+  tower.runModifiers.push({ source: "test", scope: "tower", stat: "leadTargeting", add: 1 });
+  const enemy = dusman(room, tower.x + 60, tower.y, { moveVx: 0, moveVy: 40 });
+  tower.facing = Math.PI / 2;
+  for (let i = 0; i < 200; i++) room.aimTowerAt(tower, enemy, 0.05);
+  const aim = room.getTowerLeadAimPoint(tower, enemy);
+  const angle = Math.atan2(aim.y - tower.y, aim.x - tower.x);
+  const error = Math.abs(Math.atan2(Math.sin(tower.facing - angle), Math.cos(tower.facing - angle)));
+  assert.ok(error < 1e-6, `namlu bulusma noktasina oturmadi: ${error}`);
+});
+
+test("kaba nisan: namlu yonunde ates etmeyen kule (Debug Lazer) hedefi tam izlemeye devam ediyor", () => {
+  const room = oda();
+  const tower = kur(room, "warrior-5");
+  const enemy = dusman(room, tower.x + 40, tower.y, { moveVx: 0, moveVy: 0 });
+  tower.facing = Math.PI / 2;
+  for (let i = 0; i < 200; i++) room.aimTowerAt(tower, enemy, 0.05);
+  assert.ok(Math.abs(tower.facing) < 1e-6, `Debug Lazer hedefe oturmadi: ${tower.facing}`);
 });
 
 test("oncul nisan: bulusma noktasi merminin ucus suresiyle hedefin yuruyusunun kesisimi", () => {

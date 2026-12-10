@@ -686,14 +686,14 @@ test("Bilyali Yatak dort kez takiliyor ve toplaniyor; Taret Motoru ve Hafif Tare
 
 // ---------------------------------------------------- 4. Sunucu: isabet
 
-test("Titresim Sonumleyici koniyi 22,5 dereceye daraltiyor, atis hizindan %5 aliyor", () => {
+test("Titresim Sonumleyici koniyi 15 dereceye daraltiyor, atis hizindan %5 aliyor", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   const aralik = room.getTowerFireInterval(tower);
-  assert.equal(koniIcinde(room, tower, 23), true, "taban koni 30 derece degil");
+  assert.equal(koniIcinde(room, tower, 16), true, "taban koni 20 derece degil");
   kartAl(room, "titresim-sonumleyici");
-  assert.equal(koniIcinde(room, tower, 23), false);
-  assert.equal(koniIcinde(room, tower, 22), true);
+  assert.equal(koniIcinde(room, tower, 15.5), false);
+  assert.equal(koniIcinde(room, tower, 14.5), true);
   near(room.getTowerFireInterval(tower), aralik / 0.95, "atis hizi");
 });
 
@@ -701,17 +701,17 @@ for (const [ad, ver] of [
   ["Isil Kalibrasyon", (room) => kartAl(room, "isil-kalibrasyon")],
   ["Termal Kilif", (room, tower) => assert.ok(esyaTak(room, tower, "termal-kilif"))]
 ]) {
-  test(`${ad} namlu ${COLD_ACCURACY_TEMPERATURE} derecenin altindayken koniyi 15 dereceye daraltiyor`, () => {
+  test(`${ad} namlu ${COLD_ACCURACY_TEMPERATURE} derecenin altindayken koniyi 10 dereceye daraltiyor`, () => {
     const room = oda();
     const tower = kur(room, "warrior-1");
     ver(room, tower);
     tower.temperature = 0;
-    assert.equal(koniIcinde(room, tower, 15.5), false, "soguk namlu daralmadi");
-    assert.equal(koniIcinde(room, tower, 14.5), true);
+    assert.equal(koniIcinde(room, tower, 10.5), false, "soguk namlu daralmadi");
+    assert.equal(koniIcinde(room, tower, 9.5), true);
     tower.temperature = COLD_ACCURACY_TEMPERATURE - 0.1;
-    assert.equal(koniIcinde(room, tower, 15.5), false);
+    assert.equal(koniIcinde(room, tower, 10.5), false);
     tower.temperature = COLD_ACCURACY_TEMPERATURE;
-    assert.equal(koniIcinde(room, tower, 15.5), true, "sicak namluda hala dar");
+    assert.equal(koniIcinde(room, tower, 10.5), true, "sicak namluda hala dar");
   });
 }
 
@@ -858,9 +858,9 @@ test("Balistik Hesaplayici tek basina isabet +%50 ve hasar +%10 veriyor; yatirim
   const sade = room.getTowerDamage(tower);
   assert.equal(koniIcinde(room, tower, 16), true);
   kartAl(room, "balistik-hesaplayici");
-  // Kendi +%50 isabeti: koni 30 -> 15 derece.
-  assert.equal(koniIcinde(room, tower, 15.5), false, "kendi isabeti koniyi daraltmadi");
-  assert.equal(koniIcinde(room, tower, 14.5), true);
+  // Kendi +%50 isabeti: koni 20 -> 10 derece.
+  assert.equal(koniIcinde(room, tower, 10.5), false, "kendi isabeti koniyi daraltmadi");
+  assert.equal(koniIcinde(room, tower, 9.5), true);
   near(room.getTowerDamage(tower) / sade, 1.1, "tek basina");
   for (const [accuracy, damage] of [[0, 0.1], [0.3, 0.25], [0.5, 0.35], [0.8, 0.5], [2, 1.1]]) {
     tower.runModifiers = tower.runModifiers.filter((modifier) => modifier.source !== "test:seviye");
@@ -1555,8 +1555,8 @@ test("Atalet Dengeleyici mermiyi hizlandiriyor (koni ayni); Optik Hedefleyici ko
   const optikli = kur(room, "warrior-4");
   const kritik = room.getTowerCritChance(optikli);
   assert.ok(esyaTak(room, optikli, "optik-hedefleyici"));
-  assert.equal(koniIcinde(room, optikli, 21.5), false);
-  assert.equal(koniIcinde(room, optikli, 20.5), true);
+  assert.equal(koniIcinde(room, optikli, 14.5), false);
+  assert.equal(koniIcinde(room, optikli, 13.5), true);
   near(room.getTowerCritChance(optikli) - kritik, 0.08, "kritik sansi");
 });
 
@@ -1570,10 +1570,10 @@ test("Irtifa Olcer yalnizca ucan hedefe donuk namluda koniyi daraltiyor; iki kop
     tower.facing = 0;
     return room.aimTowerAt(tower, enemy, 0);
   };
-  assert.equal(hizali(25, { movementKind: "ground" }), true, "yer hedefinde koni daraldi");
-  // %60: 30 -> 12 derece.
-  assert.equal(hizali(12.5, { movementKind: "air" }), false, "ucan hedefte koni daralmadi");
-  assert.equal(hizali(11.5, { movementKind: "air" }), true);
+  assert.equal(hizali(10, { movementKind: "ground" }), true, "yer hedefinde koni daraldi");
+  // %60: 20 -> 8 derece.
+  assert.equal(hizali(8.5, { movementKind: "air" }), false, "ucan hedefte koni daralmadi");
+  assert.equal(hizali(7.5, { movementKind: "air" }), true);
   assert.ok(esyaTak(room, tower, "irtifa-olcer"));
   // %120 -> isabet tavani 1.0: koni tabanina (0,5 derece) iniyor.
   assert.equal(hizali(1, { movementKind: "air" }), false);

@@ -8827,7 +8827,8 @@ export class MatchRoom extends Room<MatchState> {
     // Oncul nisan: namlu hedefin kendisine degil, merminin ona varacagi ana
     // kadar gidecegi yere doner. Iskayi ucus suresi uretiyor (ates konisi
     // degil); bu onu kapatiyor. Mermi namlu yonunde ucmuyorsa anlamsiz.
-    const aimPoint = this.towerNextShotLeads(tower) ? this.getTowerLeadAimPoint(tower, target) : target;
+    const leads = this.towerNextShotLeads(tower);
+    const aimPoint = leads ? this.getTowerLeadAimPoint(tower, target) : target;
     const dx = aimPoint.x - tower.x;
     const dy = aimPoint.y - tower.y;
     if (dx === 0 && dy === 0) {
@@ -8840,10 +8841,23 @@ export class MatchRoom extends Room<MatchState> {
     // kartin metni "+%150" diyor, "x2,5" degil. Cevrimler de ayni sayiyi
     // okuyor (`getTowerStatBonus`).
     const modifiers = this.getTowerRunModifiers(tower);
+    const accuracyBonus = this.getTowerStatBonus(tower, "accuracy", modifiers);
+    const tolerance = getTowerFireAlignmentTolerance(accuracyBonus);
+    // Namlu yonunde ates eden kule hedefin tam yerini bilmiyor, yalnizca
+    // konisinde oldugunu biliyor (sahibin istegi, 2026-12-10): hedef koniye
+    // girene kadar donuyor, konideyken donmeyi birakip namlunun baktigi yone
+    // ates ediyor; hedef koniden cikinca yeniden donuyor. Eskiden namlu hep
+    // hedefin tam yerine oturuyordu ve koni yalnizca ilk atislari iskaliyordu.
+    // Mermi yolundaki ilk dusmani vuruyor; isabet (koniyi daraltan) namlunun
+    // hedefe ne kadar yakin durdugunu, yani her atisi belirliyor. Oncul nisanli
+    // atista kule hedefin yerini ve hizini biliyor (atis bilgisayari): namlu
+    // bulusma noktasina tam donuyor, mermi de oraya gidiyor.
+    if (!leads && towerFiresAlongFacing(tower.definition) && isTowerAligned(tower.facing, targetAngle, tolerance)) {
+      return true;
+    }
     const turnRate = Math.max(0, 1 + this.getTowerStatBonus(tower, "turnRate", modifiers)) * TOWER_TURN_RATE_RADIANS_PER_SECOND;
     tower.facing = rotateTowerTowards(tower.facing, targetAngle, deltaSeconds, turnRate);
-    const accuracyBonus = this.getTowerStatBonus(tower, "accuracy", modifiers);
-    return isTowerAligned(tower.facing, targetAngle, getTowerFireAlignmentTolerance(accuracyBonus));
+    return isTowerAligned(tower.facing, targetAngle, tolerance);
   }
 
   /**
