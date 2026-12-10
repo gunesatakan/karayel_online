@@ -1,5 +1,7 @@
 # Eşya güç sınıflandırması
 
+> **Güncelleme 2026-12-11:** küresel ("genel") eşyaların 20'sinden 19'unun fiyatı 4 kat oldu (sahibin isteği; Riskli Yatırım'ın altın bedeli yok). Vadeli Mevduat'ın geri ödemesi de 4 kat (440 → 1760). Aşağıdaki tablolarda bu eşyaların fiyatları ve fiyata bağlı puanları (%/100g) eski fiyatlarla.
+
 Tarih: 2026-10-14. Kapsam: mağazadaki 123 eşyanın tamamı (`packages/shared/src/shop/index.ts`), oynanabilir iki operatör için: AttackLord (`warrior`) ve ZentaX (`zeynep`).
 
 Bu belge bir denge **ölçümüdür**, kesin hüküm değildir. Sayıların bir kısmı gerçek `MatchRoom` üzerinde ölçüldü, bir kısmı koddan analitik olarak hesaplandı. Her satırda hangisi olduğu yazılı: **(ö)** ölçüm, **(a)** analitik tahmin.
