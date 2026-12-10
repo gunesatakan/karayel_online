@@ -130,7 +130,7 @@ export const enShopItems: Readonly<Record<string, { name: string; description: s
   "sigorta-policesi": { name: "Insurance Policy", description: "+180 gold at the end of each wave that ends without a leak." },
   "darphane-modulu": { name: "Mint Module", description: "Equipped building gives +80 gold if still standing at wave end; up to 3 per building; Economy buildings only." },
   "kelle-defteri": { name: "Bounty Ledger", description: "Each enemy the equipped tower kills with a critical hit gives +24 gold." },
-  "vadeli-mevduat": { name: "Term Deposit", description: "Pays 440 gold once 4 waves complete after purchase; can be bought up to 2 times; not offered after wave 16." },
+  "vadeli-mevduat": { name: "Term Deposit", description: "Pays 1760 gold once 4 waves complete after purchase; can be bought up to 2 times; not offered after wave 16." },
   "odul-fermani": { name: "Bounty Decree", description: "+300 gold when a champion enemy dies (whoever kills it)." },
   "dusurme-primi": { name: "Shootdown Bonus", description: "Each flying enemy the equipped tower kills gives +32 gold." },
   "savas-tazminati": { name: "War Reparations", description: "At wave end, the equipped tower earns +20 gold for every 1000 damage it dealt that wave." },

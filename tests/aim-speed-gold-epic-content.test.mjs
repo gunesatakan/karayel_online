@@ -501,8 +501,8 @@ test("yeni esyalar: tekrar sayisi, fiyat buyumesi ve kategori", () => {
     "hareket-ongorucu": [1, 75, "class"],
     "termal-kilif": [1, 70, "class"],
     "manyetik-ray": [1, 90, "class"], "genlesme-odasi": [1, 105, "class"], "hafif-cekirdek": [1, 150, "class"],
-    "altin-elek": [3, 85, "utility"], "sigorta-policesi": [1, 120, "utility"], "darphane-modulu": [3, 80, "utility"],
-    "kelle-defteri": [1, 70, "utility"], "vadeli-mevduat": [2, 150, "utility"]
+    "altin-elek": [3, 340, "utility"], "sigorta-policesi": [1, 480, "utility"], "darphane-modulu": [3, 80, "utility"],
+    "kelle-defteri": [1, 70, "utility"], "vadeli-mevduat": [2, 600, "utility"]
   };
   assert.deepEqual(Object.keys(expected).sort(), [...NEW_ITEM_IDS].sort());
   for (const [id, [maxStacks, price, category]] of Object.entries(expected)) {
@@ -516,7 +516,7 @@ test("yeni esyalar: tekrar sayisi, fiyat buyumesi ve kategori", () => {
     if (maxStacks > 1 && id !== "vadeli-mevduat") assert.ok(getShopItemPrice(entry, [id]) > price, `${id} fiyati buyumuyor`);
   }
   // Mevduatin fiyati sabit: ikinci alim ayni getiriyi ayni bedelle veriyor.
-  assert.equal(getShopItemPrice(item("vadeli-mevduat"), ["vadeli-mevduat"]), 150);
+  assert.equal(getShopItemPrice(item("vadeli-mevduat"), ["vadeli-mevduat"]), 600);
 });
 
 test("vadeli mevduat geri odemeye yetismeyecegi dalgadan sonra vitrine cikmiyor", () => {
@@ -1112,21 +1112,23 @@ test("Kelle Defteri yalnizca takildigi kulenin oldurmesine isliyor", () => {
   assert.equal(altin(takili, 0) - altin(takili, 1), CRIT_KILL_GOLD);
 });
 
-test("Vadeli Mevduat: 150 altin baglaniyor, 4 dalga tamamlaninca 440 donuyor", () => {
+test("Vadeli Mevduat: 600 altin baglaniyor, 4 dalga tamamlaninca 1760 donuyor", () => {
+  // Kuresel esyalarin fiyati 4 kat (2026-12-11); getirisi de 4 kat, yoksa
+  // fiyatinin altinda kalirdi.
   const room = oda();
   const player = room.state.players.get("p1");
   room.wave = 5;
-  player.gold = 1000;
+  player.gold = 2000;
   assert.ok(satinAl(room, "vadeli-mevduat"));
-  assert.equal(player.gold, 850);
-  assert.deepEqual(player.goldDeposits, [{ dueWave: 8, amount: 440 }]);
+  assert.equal(player.gold, 1400);
+  assert.deepEqual(player.goldDeposits, [{ dueWave: 8, amount: 1760 }]);
   room.awardWaveEndBonusGold(7, false);
-  assert.equal(player.gold, 850, "erken odendi");
+  assert.equal(player.gold, 1400, "erken odendi");
   room.awardWaveEndBonusGold(8, false);
-  assert.equal(player.gold, 1290);
+  assert.equal(player.gold, 3160);
   assert.deepEqual(player.goldDeposits, []);
   room.awardWaveEndBonusGold(9, false);
-  assert.equal(player.gold, 1290, "iki kez odendi");
+  assert.equal(player.gold, 3160, "iki kez odendi");
 });
 
 test("Vadeli Mevduat gercek dalga kapanisinda odeniyor", () => {
@@ -1141,7 +1143,7 @@ test("Vadeli Mevduat gercek dalga kapanisinda odeniyor", () => {
     dalgayiKapat(room);
     odenen.push(player.gold - once - getWaveCompletionGold(wave));
   }
-  assert.deepEqual(odenen, [0, 0, 0, 440]);
+  assert.deepEqual(odenen, [0, 0, 0, 1760]);
 });
 
 // ------------------------------------- 5b. Cekilis: epik hazirligi ve sahip olunan kilit
@@ -1302,14 +1304,14 @@ test("yaratici mod: Vadeli Mevduat eklenince vade aciliyor, cikarilinca kapaniyo
   room.sendCreativeLoadout = () => {};
   room.wave = 3;
   room.creativeToggleItem(client, { itemId: "vadeli-mevduat", on: true });
-  assert.deepEqual(player.goldDeposits, [{ dueWave: 6, amount: 440 }]);
+  assert.deepEqual(player.goldDeposits, [{ dueWave: 6, amount: 1760 }]);
   room.creativeToggleItem(client, { itemId: "vadeli-mevduat", on: true });
   assert.equal(player.goldDeposits.length, 2);
   room.creativeToggleItem(client, { itemId: "vadeli-mevduat", on: false });
   assert.equal(player.goldDeposits.length, 1);
   const once = player.gold;
   room.awardWaveEndBonusGold(6, false);
-  assert.equal(player.gold - once, 440);
+  assert.equal(player.gold - once, 1760);
 });
 
 // ------------------------------------- 5. Kilidi zaten acik esya
@@ -1370,9 +1372,10 @@ test("altin kazanimini artiran her kart ve esya (kartlar dort kattan yariya, esy
   assert.equal(GOLD_INTEREST_RATE, 0.16);
   assert.equal(RISKY_INVESTMENT_GOLD, 400);
   assert.equal(RISKY_INVESTMENT_NEXUS_COST, 10);
-  assert.deepEqual(item("vadeli-mevduat").deposit, { payout: 440, waves: 4 });
-  // Fiyatlar degismedi.
-  const prices = { "ganimet-kesesi": 110, "altin-elek": 85, "sigorta-policesi": 120, "darphane-modulu": 80, "kelle-defteri": 70, "faiz-hesabi": 140, "vadeli-mevduat": 150, "riskli-yatirim": 0 };
+  assert.deepEqual(item("vadeli-mevduat").deposit, { payout: 1760, waves: 4 });
+  // Kule esyalarinin fiyati degismedi; kuresel olanlarinki 2026-12-11'de 4 kat
+  // (Riskli Yatirim'in altin bedeli yok).
+  const prices = { "ganimet-kesesi": 440, "altin-elek": 340, "sigorta-policesi": 480, "darphane-modulu": 80, "kelle-defteri": 70, "faiz-hesabi": 560, "vadeli-mevduat": 600, "riskli-yatirim": 0 };
   for (const [id, price] of Object.entries(prices)) assert.equal(item(id).price, price, id);
   assert.equal(item("faiz-hesabi").description, `Dalga sonunda altının %${Math.round(GOLD_INTEREST_RATE * 100)}'sını kazandırır.`);
   assert.equal(item("riskli-yatirim").description, `Dalga başına takımda 1 kez alınabilir: ${RISKY_INVESTMENT_NEXUS_COST} nexus canı karşılığı ${RISKY_INVESTMENT_GOLD} altın verir.`);
@@ -1800,7 +1803,7 @@ test("altin primleri: metin = etki, tavan yok, bedelsiz, kapsam", () => {
     "toplu-imha-primi": `Takıldığı kule ${MULTI_KILL_GOLD_WINDOW_MS / 1000} saniye içinde ${MULTI_KILL_GOLD_COUNT} düşman öldürdüğünde +${getModifierAdd(item("toplu-imha-primi").effects, "multiKillGold")} altın verir.`,
     "artik-enerji-toplayici": `Takıldığı kulenin öldürücü vuruşlarında hedefin canını aşan hasarın %${Math.round(getModifierAdd(item("artik-enerji-toplayici").effects, "overkillGold") * 100)}'u altına dönüşür.`
   };
-  const prices = { "odul-fermani": 120, "dusurme-primi": 75, "savas-tazminati": 90, "toplu-imha-primi": 85, "artik-enerji-toplayici": 70 };
+  const prices = { "odul-fermani": 480, "dusurme-primi": 75, "savas-tazminati": 90, "toplu-imha-primi": 85, "artik-enerji-toplayici": 70 };
   for (const id of BOUNTY_ITEMS) {
     const entry = item(id);
     assert.equal(entry.description, text[id], id);
