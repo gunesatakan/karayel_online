@@ -1909,6 +1909,8 @@ export {
   TOWER_FIRE_ALIGNMENT_TOLERANCE_RADIANS,
   TOWER_FIRE_ALIGNMENT_MIN_RADIANS,
   getTowerFireAlignmentTolerance,
+  AIM_SEARCH_OFFSETS,
+  getAimSearchAngle,
   shouldRetainAimTargetLock,
   shortestAngleDelta,
   rotateTowerTowards,
