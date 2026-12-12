@@ -26,11 +26,16 @@ export type PhosphorTier = {
   bloom?: PhosphorLayer;
 };
 
-/** Kademe basina isima: 1 biraz, 2 daha cok, 3 en cok. */
+/**
+ * Kademe basina isima: 1 biraz, 2 daha cok, 3 en cok. Sahibin istegi
+ * (2026-12-13, "derecesini biraz yukseltelim"): isik ~%25, hale ~%13 buyudu
+ * (once hale 4.6/0.3, 6/0.42, 7.6/0.55; cekirdek 2.4/0.3, 2.8/0.45).
+ * Dusmanlarin fosfor siniri bunlarin altinda (`enemy-phosphor`).
+ */
 export const PHOSPHOR_GLOW: readonly [PhosphorTier, PhosphorTier, PhosphorTier] = [
-  { halo: { size: 4.6, alpha: 0.3 } },
-  { halo: { size: 6, alpha: 0.42 }, bloom: { size: 2.4, alpha: 0.3 } },
-  { halo: { size: 7.6, alpha: 0.55 }, bloom: { size: 2.8, alpha: 0.45 } }
+  { halo: { size: 5.2, alpha: 0.38 } },
+  { halo: { size: 6.8, alpha: 0.53 }, bloom: { size: 2.7, alpha: 0.38 } },
+  { halo: { size: 8.6, alpha: 0.69 }, bloom: { size: 3.2, alpha: 0.56 } }
 ];
 
 export function getPhosphorGlow(tier: VfxTier): PhosphorTier {

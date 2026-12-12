@@ -54,6 +54,7 @@ import {
 } from "@karayel/shared";
 import { Room } from "colyseus.js";
 import { CombatVfx, getDeathColors, readTextureAccent } from "../vfx/combat-vfx";
+import { ENEMY_PHOSPHOR_ALPHA, ENEMY_PHOSPHOR_TONE, getEnemyPhosphorTexture, type EnemyPhosphorTexture } from "../vfx/enemy-phosphor";
 import { AtakanSignatureVfx, type SignatureFrame } from "../vfx/atakan-signatures";
 import { TAHT_COPY_ID, ZeynepReceiptTracker, ZeynepSignatureVfx, type CourtEventInput, type CourtFrame, type ReceiptContext } from "../vfx/zeynep-signatures";
 import { getTowerBodySize, getTowerSpriteSize, getTowerTextureKey, TOWER_VISUAL_SCALE } from "../tower-art";
@@ -704,6 +705,11 @@ type RenderMover = {
   bar?: EnemyBar;
   /** Kirag ve buz kabugu ayni yuzeyde: ikisi de ayni sogugun iki siddeti. */
   frostEffect?: Phaser.GameObjects.Graphics;
+  /** Fosfor siniri: govdenin arkasinda siluet boyunca ADD isima (`vfx/enemy-phosphor`). */
+  phosphor?: Phaser.GameObjects.Image;
+  /** Isimanin dokusu ve hangi govde dokusundan pisirildigi (karede arama yok). */
+  phosphorTexture?: EnemyPhosphorTexture;
+  phosphorSource?: string;
   /** Son karede cizilen tur ve hareket bicimi; kaldirilinca olum patlamasina iz oluyor. */
   type?: EnemyType;
   air?: boolean;
@@ -11079,6 +11085,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         mover.crown?.destroy();
         mover.specialEffect?.destroy();
         mover.raceEffect?.destroy();
+        mover.phosphor?.destroy();
         this.announcedChampionIds.delete(id);
         this.enemies.delete(id);
       }
@@ -11292,6 +11299,57 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       mover.armorBreakIcon?.setAlpha(enemy.isArmorBroken ? 0.96 : 0);
       mover.armorBreakIcon?.setVisible(Boolean(enemy.isArmorBroken));
     }
+
+    // Fosfor siniri: govdenin son hali (konum, yon, olcek, gorunurluk) bu
+    // karede yazildiktan sonra. Egik 3D gorunumde dusmanlar 3D'de (pano ya da
+    // model); Phaser'daki isima orada cizilmiyor.
+    const phosphorHidden = this.towerLayer3d?.shotsActive() ?? false;
+    for (const mover of this.enemies.values()) this.syncEnemyPhosphor(mover, phosphorHidden);
+  }
+
+  /**
+   * Dusmanin fosfor siniri (sahibin istegi, 2026-12-13): sprite'in arkasinda,
+   * siluetinden pisirilmis isima dokusuyla tek bir ADD goruntu
+   * (`vfx/enemy-phosphor`). Sprite'in konumu, yonu, olcegi (ezilme dahil) ve
+   * gorunurlugu her karede kopyalaniyor; dusman basina kare maliyeti birkac
+   * atama, cizimi toplu.
+   */
+  private syncEnemyPhosphor(mover: RenderMover, hidden: boolean) {
+    const sprite = mover.sprite;
+    // Doku yalnizca govdenin dokusu degisince araniyor (ilk karede pisiriliyor).
+    const source = sprite.texture.key;
+    let glow = mover.phosphorSource === source ? mover.phosphorTexture : undefined;
+    if (!glow) {
+      glow = getEnemyPhosphorTexture(this, source);
+      if (!glow) return;
+      mover.phosphorTexture = glow;
+      mover.phosphorSource = source;
+    }
+    let image = mover.phosphor;
+    if (!image) {
+      image = this.add.image(sprite.x, sprite.y, glow.key)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(ENEMY_PHOSPHOR_TONE);
+      mover.phosphor = image;
+    } else if (image.texture.key !== glow.key) {
+      image.setTexture(glow.key);
+    }
+    const visible = !hidden && sprite.visible && sprite.alpha > 0;
+    if (image.visible !== visible) image.setVisible(visible);
+    if (!visible) return;
+    // Degismeyen deger yeniden yazilmiyor: dusman basina birkac karsilastirma.
+    image.x = sprite.x;
+    image.y = sprite.y;
+    if (image.rotation !== sprite.rotation) image.setRotation(sprite.rotation);
+    const scaleX = sprite.scaleX * glow.scaleX;
+    const scaleY = sprite.scaleY * glow.scaleY;
+    if (image.scaleX !== scaleX || image.scaleY !== scaleY) image.setScale(scaleX, scaleY);
+    // Govde yari saydamsa (yer alti, faz) isima da o kadar soluk; can cubugunun
+    // soldurdugu alfa (0,68-1) isimayi degistirmiyor.
+    const alpha = ENEMY_PHOSPHOR_ALPHA * Math.min(1, sprite.alpha / 0.68);
+    if (image.alpha !== alpha) image.setAlpha(alpha);
+    // Govdenin hemen altinda: hava dusmani yer dusmanlarinin ustunde kaliyor.
+    setDepthIfChanged(image, sprite.depth - 0.05);
   }
 
   /**
