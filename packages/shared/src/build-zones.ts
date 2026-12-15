@@ -54,7 +54,7 @@ export type BuildZoneLayout = BuildZoneMap & {
 };
 
 /**
- * Yasak bolgeler arazide tepe ya da cukur (3D gorunum, apps/web/src/render3d/terrain.ts):
+ * Yasak bolgeler arazide tepe ya da cukur:
  * kara dusmanlari ve isciler bolge karesinden bu hizla geciyor. Ucanlar etkilenmiyor.
  */
 export const BUILD_ZONE_TERRAIN_SPEED_MULTIPLIER = 0.66;
@@ -376,7 +376,7 @@ export function groupBuildZoneBlobs(zones: BuildZoneMap): number[][] {
 /**
  * Yasak bolge lekelerinin arazisi: lekeler (kucuk indeksten) sirayla tepe ve
  * cukur; ilk lekenin turu en kucuk karesinin ciftliginden (haritadan haritaya
- * degisiyor). 3D gorunum bunu ciziyor, 2D isaretliyor; sunucuda tepe kara
+ * degisiyor). Harita bunu isaretliyor; sunucuda tepe kara
  * dusmanina giden atis hattini kesiyor (`isLineBlockedByHill`).
  */
 export function getBuildZoneReliefs(zones: BuildZoneMap) {

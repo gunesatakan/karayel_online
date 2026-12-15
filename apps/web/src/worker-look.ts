@@ -43,7 +43,7 @@ export const WORKER_LOOKS: Readonly<Record<WorkerLookRole, WorkerLook>> = {
 /**
  * Haritadaki iscinin parlakligi (sahibin istegi, 2026-12-06: "iscilerin
  * parlakligini %25 azalt"). Doku ADD karisimla ciziliyor: alfa isigin
- * kendisi, bununla carpiliyor. Gelismis iscinin govdesi ve 3D halkasi bu
+ * kendisi, bununla carpiliyor. Gelismis iscinin govdesi bu
  * oranda koyu. Rol renkleri (liste satiri, agac basligi) degismedi.
  */
 export const WORKER_BRIGHTNESS = 0.75;

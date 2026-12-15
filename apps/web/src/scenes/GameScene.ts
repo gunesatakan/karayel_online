@@ -1,7 +1,5 @@
-import { GOLEM_PETRIFY, HARVESTER_QUOTA } from "@karayel/shared";
+import { HARVESTER_QUOTA } from "@karayel/shared";
 import { BASE_MAX_HP, BASE_SIZE_CELLS, createBuildZoneLookup, getBaseCenter, getBaseEdgeMargin, isCellInBase, type ArenaEdge, type BasePlacementIssue, type BaseSnapshot } from "@karayel/shared";
-import { SwitchSurface } from "../vfx/switch-surface";
-import type { OverlayMode } from "../render3d/overlay-3d";
 import { buildWorkerRoster, findTappedWorker, getWorkerRosterRole, isWorkerPostTower, listResourceNodes, resolveWorkerMapTarget, type WorkerPick, type WorkerRosterState } from "../worker-roster";
 import { getTowerMaxLevel } from "@karayel/shared";
 import Phaser from "phaser";
@@ -53,7 +51,7 @@ import {
   type SpecialEnemyKind
 } from "@karayel/shared";
 import { Room } from "colyseus.js";
-import { CombatVfx, getDeathColors, readTextureAccent } from "../vfx/combat-vfx";
+import { CombatVfx, readTextureAccent } from "../vfx/combat-vfx";
 import { ENEMY_PHOSPHOR_ALPHA, ENEMY_PHOSPHOR_TONE, getEnemyPhosphorTexture, type EnemyPhosphorTexture } from "../vfx/enemy-phosphor";
 import { AtakanSignatureVfx, type SignatureFrame } from "../vfx/atakan-signatures";
 import { TAHT_COPY_ID, ZeynepReceiptTracker, ZeynepSignatureVfx, type CourtEventInput, type CourtFrame, type ReceiptContext } from "../vfx/zeynep-signatures";
@@ -479,7 +477,6 @@ const WALL_RECT_PENDING_MS = 30_000;
 function getWallRectKey(rect: { from: WallCorner; to: WallCorner }) {
   return `${Math.min(rect.from.col, rect.to.col)}:${Math.min(rect.from.row, rect.to.row)}:${Math.max(rect.from.col, rect.to.col)}:${Math.max(rect.from.row, rect.to.row)}`;
 }
-import type { Shield3dInput } from "../render3d/energy-shield";
 import { SkillGestureView } from "../vfx/skill-gesture";
 import { MatchEndStage } from "../vfx/match-end-stage";
 import { MATCH_END_HUSK_TINT, MATCH_END_POWERED_DOWN_TINT } from "../vfx/match-end-vfx";
@@ -504,10 +501,6 @@ import { CHARACTER_CLASS_COLORS, getCharacterColorCss, getCharacterColorValue } 
 import { isTelemetryActive, reportTelemetryError, runTelemetry } from "../telemetry";
 import { MatchDebugSampler, browserFamily, osFamily } from "../match-debug";
 import { assetUrl } from "../asset-url";
-import { getActiveTowerView, TOWERS_3D_CAMERA_RESET_EVENT, TOWERS_3D_CHANGED_EVENT, towerLayerView } from "../render3d/renderer-mode";
-import { battleSizeBoost, planBattleCamera, type BattlePhase, type CameraPose } from "../render3d/battle-camera";
-import { EDGE_MODEL_IDS, ENEMY_MODEL_SIZE_SCALE, MINE_KINDS, OPERATOR_SIZE_SCALE, STANDEE_SIZE_SCALE, WORKER_SIZE_SCALE, WALL_MODEL_ID, WALL_MODEL_PATH, buildingModelPath, edgeModelTransform, hasTowerModel, towerModelScale } from "../render3d/tower-math";
-import type { Enemy3dInput, EnemyBar, Ghost3dInput, Mine3dInput, Operator3dInput, Tower3dInput, TowerLayer, Upright3dInput, Worker3dInput } from "../render3d/tower-layer";
 // Muzik kaydiricisinin deposu ve varsayilani menudeki lobi muzigiyle ortak.
 import { DEFAULT_MUSIC_VOLUME, MUSIC_VOLUME_STORAGE_KEY } from "../menu-music";
 import { getWaveMusicLevel, getWaveMusicTrackForState, WAVE_MUSIC_TRACKS, WaveMusicPlayer } from "../wave-music";
@@ -700,8 +693,6 @@ type RenderMover = {
   doubtMarker?: Phaser.GameObjects.Text;
   armorBreakIcon?: Phaser.GameObjects.Image;
   bleedEffect?: Phaser.GameObjects.Graphics;
-  /** Son karedeki can cubugu (egik 3D gorunum onu panonun ustunde ciziyor). */
-  bar?: EnemyBar;
   /** Kirag ve buz kabugu ayni yuzeyde: ikisi de ayni sogugun iki siddeti. */
   frostEffect?: Phaser.GameObjects.Graphics;
   /** Fosfor siniri: govdenin arkasinda siluet boyunca ADD isima (`vfx/enemy-phosphor`). */
@@ -750,14 +741,6 @@ type RenderMover = {
   specialEffect?: Phaser.GameObjects.Graphics;
   /** Ozel dusman turu; infaz dokunusunda bagisiklik icin. */
   specialKind?: SpecialEnemyKind;
-  /** Hasatcinin yuku (0-1) ve kacisi: egik gorunumde dik tabela cubugu. */
-  cargoRatio?: number;
-  cargoEscaping?: boolean;
-  /** Golem taslasmasi (0-1): egik gorunumde 3D levhalar. */
-  petrifyRatio?: number;
-  /** Kalkanin kalani (0-1; kalkani olamayan dusmanda yok) ve Yavaslatin kademesi (egik 3D gorunum). */
-  shieldRatio?: number;
-  slowTier?: number;
   /** Son karede takimin tarafinda mi (hukmedilmis, olumsuz, cevrilmis); Execute bunlari secmiyor. */
   teamSide?: boolean;
   /** Irk mekanigi yuzeyi (tas levhalar, faz hayaleti, yigin kertikleri); yalnizca gereken dusmanda aciliyor. */
@@ -913,35 +896,6 @@ const ENEMY_ACCENT_FALLBACK = 0xd6d3d1;
 const ENEMY_HIT_FLASH_COLOR = 0xffffff;
 /** Kozmetik itmenin geri oturma suresi (kendi agir vurusun; yalnizca govdenin cizimi). */
 const ENEMY_KNOCK_MS = 90;
-/**
- * Egik 3D gorunumde efekt kamerasinin cizdigi derinlikler (yari acik): isin,
- * ip ve iz (10-10.9), mermi (11, 11.2), kirinti (11.7), namlu ve carpma
- * (12.45, 12.5), nisangah ve efsanevi vuruslar (13.2-13.3), hasar sayilari
- * (30-30.2). Bunlar zeminden kalkik ayri duzlemde; geri kalan her sey zeminde.
- */
-const ANGLED_AIR_DEPTH_BANDS: readonly (readonly [number, number])[] = [[10, 11.8], [12.45, 12.55], [13.2, 13.31], [30, 30.5]];
-/** Ucan dusmanin panosu yerdekinden bu kadar hucre yukarida. */
-const ANGLED_AIR_ENEMY_LIFT_CELLS = 0.45;
-/**
- * Egik 3D gorunumde ekranda dik kalan paneller: bu derinlik ve ustu (performans
- * dugmesi, ses ayarlari, secili kulenin kaynak paneli, seri afisi) tahtaya
- * yatirilmiyor; ucuncu kamera onlari saydam Phaser tuvaline, 3D'nin ustune,
- * 2D'deki yerlerine ciziyor. Tiklama da onlara egimden gecmeden gidiyor.
- */
-const ANGLED_SCREEN_DEPTH = 60;
-
-/** Cizilecek bir sey tasiyor mu: gorunur ve saydam degil; Graphics'te bos olmayan komut listesi. */
-function hasVisibleContent(object: Phaser.GameObjects.GameObject) {
-  const view = object as unknown as { visible?: boolean; alpha?: number; commandBuffer?: unknown[] };
-  if (!object.active && object.type !== "Graphics") return false;
-  if (view.visible === false || view.alpha === 0) return false;
-  return object.type === "Graphics" ? (view.commandBuffer?.length ?? 0) > 0 : true;
-}
-
-function isAngledAirDepth(depth: number) {
-  for (const [from, to] of ANGLED_AIR_DEPTH_BANDS) if (depth >= from && depth < to) return true;
-  return false;
-}
 /** Buz kabugu: soluk celik-mavisi (eski pastel camgobegi rozetin yerine), donmuyor. */
 const FROST_CRUST_FILL = 0x8aa1b4;
 const FROST_CRUST_EDGE = 0xc3d0dc;
@@ -1118,6 +1072,7 @@ const BASE_ISSUE_KEYS = {
 const CAST_WAVE_TOWER_LIMIT = 8;
 /** Kule panelinin altindaki satis dugmesinin yuksekligi (dunya birimi). */
 const SELL_BUTTON_HEIGHT = 20;
+const UNDO_BUTTON_MIN_CSS_PX = 36;
 /** Performans alevinin cizildigi en dusuk yogunluk (~%54 performans); altindaki pilot isik gorunmuyordu. */
 const PERFORMANCE_FLAME_MIN_INTENSITY = 0.15;
 
@@ -1410,16 +1365,6 @@ export class GameScene extends Phaser.Scene {
   /** Temas noktasina varan merminin varis ani (gomulme egrisi buradan). */
   private readonly projectileSinkStarts = new Map<string, number>();
   private drones = new Map<string, Phaser.Physics.Arcade.Sprite>();
-  /** Son karedeki isciler (egik 3D gorunum onlari dron modeliyle ciziyor). */
-  private droneSnapshots3d: readonly DroneSnapshot[] = [];
-  /** Egik gorunumde 3D modeliyle cizilen isciler (2D besgen ve can cubugu cizilmiyor). */
-  private workers3dShown: ReadonlySet<string> = new Set();
-  /** Egik gorunumde 3D modeliyle cizilen dusmanlar (taslasma levhalari 3D'de). */
-  private enemyModels3d: ReadonlySet<string> = new Set();
-  /** Dik tabela can cubuklarinin tuvalleri (isci ve operator basina). */
-  private readonly barCanvases = new Map<string, { canvas: HTMLCanvasElement; key: string }>();
-  /** Iscinin nabizsiz govde genisligi: 3D dron 2D'deki buyuyup kuculmeyi almiyor. */
-  private readonly droneBodyWidths3d = new Map<string, number>();
   /**
    * Gelismis iscilerin govdesi.
    *
@@ -1432,7 +1377,7 @@ export class GameScene extends Phaser.Scene {
   private readonly hasarliIsciler = new Set<string>();
   private workerBanGraphics?: Phaser.GameObjects.Graphics;
   private mapGraphics?: Phaser.GameObjects.Graphics;
-  /** Tepe ve cukur isaretleri (vfx/build-zones); egik 3D gorunumde gizli. */
+  /** Tepe ve cukur isaretleri (vfx/build-zones). */
   private buildZoneReliefGraphics?: Phaser.GameObjects.Graphics;
   private terrainImage?: Phaser.GameObjects.Image;
   private towerGroundGraphics?: Phaser.GameObjects.Graphics;
@@ -2054,8 +1999,6 @@ export class GameScene extends Phaser.Scene {
    */
   private towerCardsCache?: { definitionId: string; source: string[]; applied: string[] };
   private zeynepCommandEffects?: GameSnapshot["zeynepCommands"];
-  /** Komutlarin son gorulen kademesi (0 yok): verilis ani dalgasi icin. */
-  private readonly zeynepCommandLevels = new Map<"haste" | "range" | "slow", number>();
   /** Kart perdesi acikken gelen bag anlari; perde kapaninca oynuyor. */
   private pendingLinkMoments: Array<() => void> = [];
   private lastHudKey = "";
@@ -2249,12 +2192,6 @@ export class GameScene extends Phaser.Scene {
     this.glowStamps = new GlowStampPool(this, 10.86);
     this.attackVfx = new AttackVfx(this.projectileTrailGraphics, projectileGlow, attackEvents, this.flashPool, {
       lod: this.vfxLod,
-      // Egik 3D gorunumde vuruslari 3D katman ciziyor (render3d/shot-fx); his burada kaliyor.
-      mirror: {
-        active: () => this.towerLayer3d?.shotsActive() ?? false,
-        event: (kind, input) => this.towerLayer3d?.shots.event(kind, input),
-        projectiles: (projectiles) => this.towerLayer3d?.shots.projectiles(projectiles)
-      },
       stamps: this.glowStamps,
       reducedMotion: () => this.feedback?.reducedMotion ?? false,
       // Kendi agir vurusun (Sunucu, Obsesyon, Kin; silahin hissi): yonetmenin
@@ -2271,13 +2208,11 @@ export class GameScene extends Phaser.Scene {
     // Atakan isaretleri: alan dusmanlarin altinda (7.4), bag ve ip mermilerin
     // altinda (10.4, ADD omuzlari 10.42), nisangah ve gosterge dusman ve kule
     // govdesinin ustunde, can cubugunun (16) altinda (13.2).
-    // Egik 3D gorunumde bag, ip ve isaretler 3D yuzeye (render3d/overlay-3d): bag kuleden kuleye,
-    // nisangah ve gosterge govdenin ortasinda ayakta. Alan ve karantina dolgusu zeminde kaliyor.
     this.atakanSignatures = new AtakanSignatureVfx(
       this.add.graphics().setDepth(7.4),
-      this.switchSurface(this.add.graphics().setDepth(10.4), "atakan.links", "link"),
-      this.switchSurface(this.add.graphics().setDepth(10.42).setBlendMode(Phaser.BlendModes.ADD), "atakan.glow", "link", true),
-      this.switchSurface(this.add.graphics().setDepth(13.2), "atakan.marks", "mark"),
+      this.add.graphics().setDepth(10.4),
+      this.add.graphics().setDepth(10.42).setBlendMode(Phaser.BlendModes.ADD),
+      this.add.graphics().setDepth(13.2),
       { lod: this.vfxLod, reducedMotion: () => this.feedback?.reducedMotion ?? false }
     );
     this.signatureTowers = [];
@@ -2287,9 +2222,9 @@ export class GameScene extends Phaser.Scene {
     // altinda (13.25).
     this.zeynepSignatures = new ZeynepSignatureVfx(
       this.add.graphics().setDepth(7.45),
-      this.switchSurface(this.add.graphics().setDepth(10.41), "zeynep.links", "link"),
-      this.switchSurface(this.add.graphics().setDepth(10.43).setBlendMode(Phaser.BlendModes.ADD), "zeynep.glow", "link", true),
-      this.switchSurface(this.add.graphics().setDepth(13.25), "zeynep.marks", "mark"),
+      this.add.graphics().setDepth(10.41),
+      this.add.graphics().setDepth(10.43).setBlendMode(Phaser.BlendModes.ADD),
+      this.add.graphics().setDepth(13.25),
       { lod: this.vfxLod, reducedMotion: () => this.feedback?.reducedMotion ?? false }
     );
     this.zeynepReceipt.clear();
@@ -2377,9 +2312,6 @@ export class GameScene extends Phaser.Scene {
         // Uyari gorsel: kendi bedeninde bir not, takim arkadasinda yalnizca halka.
         if (body.id === this.localSessionId && !this.matchResultShown) this.showNotice(t("scene.body.lowHp"));
       },
-      barsIn3d: () => this.towerLayer3d?.getView() === "angled",
-      // Is isini egik gorunumde 3D: modelin govdesinden yapinin ya da dusmanin govdesine.
-      beamSurface: () => this.angledOverlay("operator.beam", "link")
     });
     // Us duzeni: yeni macta usler, kenarlar ve kurma kipi bastan.
     this.playerBaseView?.destroy();
@@ -2430,7 +2362,6 @@ export class GameScene extends Phaser.Scene {
     // kamera o anki olcuden kuruldugu icin yeniden kurulmasi gerekiyor.
     this.scale.on(Phaser.Scale.Events.RESIZE, this.handleScaleResize, this);
     this.installMapPointerInput();
-    this.setupTowerLayer3d();
     // Mac kaydedicisi: sekme gizlenmesi ve WebGL kaybi kare olcusunu acikliyor.
     const onDebugVisibility = () => this.matchDebug?.noteVisibility(document.visibilityState === "hidden");
     const onDebugContextLost = () => this.matchDebug?.noteContextLost();
@@ -2696,15 +2627,12 @@ export class GameScene extends Phaser.Scene {
     graphics.fillRect(sky.left, bounds.top, Math.max(0, bounds.left - sky.left), bounds.height);
     graphics.fillRect(bounds.right, bounds.top, Math.max(0, sky.left + sky.width - bounds.right), bounds.height);
 
-    // Kurulum yasak bolgeler ve tepe/cukur isaretleri ayri grafikte: zeminin ustunde,
-    // oyun ogelerinin altinda. Egik 3D gorunum bolgeleri kendisi ciziyor (tepe
-    // bloklari, kirmizi kenarli cukurlar), orada gizli.
+    // Kurulum yasak bolgeler ve tepe/cukur isaretleri ayri grafikte: zeminin ustunde.
     const reliefs = this.buildZoneReliefGraphics ?? this.add.graphics().setDepth(1.05);
     this.buildZoneReliefGraphics = reliefs;
     reliefs.clear();
     drawBuildZones(reliefs, this.getActiveBuildZones(), { originX: origin.x, originY: origin.y, cellSize });
     drawBuildZoneReliefs(reliefs, this.getActiveBuildZones(), { originX: origin.x, originY: origin.y, cellSize });
-    this.syncBuildZoneReliefVisibility();
 
     // Arenanin siniri: izgara gidince oyun alaninin nerede bittigi baska hicbir
     // seyden okunmuyor. Uzay artik arenanin disinda da surdugu icin sinir
@@ -2730,32 +2658,6 @@ export class GameScene extends Phaser.Scene {
       graphics.lineStyle(2, 0xf9a8d4, 0.75);
       graphics.lineBetween(origin.x, origin.y + arenaHeight, origin.x + arenaWidth, origin.y + arenaHeight);
     }
-    this.syncTerrain3d();
-  }
-
-  /** Bolgeler ve tepe/cukur isaretleri 2D'de ve tepeden 3D'de; egik gorunumde 3D kendisi ciziyor. */
-  private syncBuildZoneReliefVisibility() {
-    this.buildZoneReliefGraphics?.setVisible(this.towerLayer3d?.getView() !== "angled");
-  }
-
-  /** Egik 3D gorunumun arazisi: izgara, yasak bolgeler ve zemin resmi (render3d/terrain). */
-  private syncTerrain3d() {
-    const layer = this.towerLayer3d;
-    if (!layer) return;
-    const map = this.selectedMapData;
-    const origin = getMapOrigin(map);
-    const texture = `terrain-stage-${getStage(this.roomStage ?? this.selectedStage).id}`;
-    const groundImage = this.textures.exists(texture) ? this.textures.get(texture).getSourceImage() as HTMLImageElement : undefined;
-    layer.setTerrain({
-      cols: map.cols,
-      rows: map.rows,
-      cellSize: this.getMapCellSize(),
-      originX: origin.x,
-      originY: origin.y,
-      zoneCells: this.getActiveBuildZones()?.cells ?? [],
-      groundImage,
-      stage: getStage(this.roomStage ?? this.selectedStage).id
-    });
   }
 
   /** Haritanin cizim anahtari: kareler ve yasak bolgeler; ayniysa yeniden cizilmiyor. */
@@ -4197,21 +4099,8 @@ export class GameScene extends Phaser.Scene {
     };
   }
 
-  private getTowerDragPreviewPointFromClient(rawClientX: number, rawClientY: number) {
+  private getTowerDragPreviewPointFromClient(clientX: number, clientY: number) {
     const rect = this.game.canvas.getBoundingClientRect();
-    if (this.towerLayer3d?.getView() === "angled") {
-      // Egik 3D gorunumde kamera donebiliyor: kule parmagin ekranda ustune
-      // kaldiriliyor (2D'deki pay kadar), dunyanin kuzeyine degil. O ekran
-      // noktasi egimden cozuluyor (render3d).
-      const lift = this.dragPreviewOffsetCssPx;
-      const lifted = this.untiltClient(rawClientX, rawClientY - lift);
-      const flatX = ((lifted.x - rect.left) / rect.width) * this.cameras.main.width;
-      const flatY = ((lifted.y - rect.top) / rect.height) * this.cameras.main.height;
-      const ground = this.cameras.main.getWorldPoint(flatX, flatY);
-      return { x: ground.x, y: ground.y };
-    }
-    // Egik 3D gorunumde ekran noktasi once egimden cozuluyor (render3d).
-    const { x: clientX, y: clientY } = this.untiltClient(rawClientX, rawClientY);
     const screenX = ((clientX - rect.left) / rect.width) * this.cameras.main.width;
     const screenY = ((clientY - rect.top) / rect.height) * this.cameras.main.height;
     const world = this.cameras.main.getWorldPoint(screenX, screenY);
@@ -5967,7 +5856,6 @@ export class GameScene extends Phaser.Scene {
     const cellSize = this.getMapCellSize();
     const burrowed = Boolean(view?.burrow);
     const phased = Boolean(view?.phased);
-    mover.petrifyRatio = view && view.petrify > 0 ? view.petrify / GOLEM_PETRIFY.maxStacks : 0;
     // Yer altina giris ve cikis: gorulen gecisten (toz halkasi, cikis patlamasi).
     if (burrowed !== Boolean(mover.raceBurrowed)) {
       this.raceTransients.add(burrowed ? RACE_TRANSIENT.dig : RACE_TRANSIENT.emerge, enemy.x, enemy.y, now);
@@ -6030,7 +5918,7 @@ export class GameScene extends Phaser.Scene {
       drawBurrowFurrow(graphics, enemy.x, enemy.y, size, seed, options);
       return;
     }
-    if (view!.petrify > 0 && !this.isEnemyModelAngled3d(enemy.id)) drawPetrifyPlating(graphics, enemy.x, enemy.y, size, view!.petrify, seed);
+    if (view!.petrify > 0) drawPetrifyPlating(graphics, enemy.x, enemy.y, size, view!.petrify, seed);
     if (view!.trait === "drawer") drawSoulDrawerMark(graphics, enemy.x, enemy.y, size, view!.drawer);
     if (phased) drawPhaseGhost(graphics, enemy.x, enemy.y, size, seed, options);
   }
@@ -6143,11 +6031,6 @@ export class GameScene extends Phaser.Scene {
     const cellSize = this.getMapCellSize();
     drawSpecialEnemyMarker(graphics, kind, enemy.x, enemy.y, displayedSize, getHeaterRadius(cellSize), options);
     if (kind === "harvester") {
-      mover.cargoRatio = Math.min(1, (enemy.cargo ?? 0) / HARVESTER_QUOTA);
-      mover.cargoEscaping = Boolean(enemy.escaping);
-    }
-    // Egik gorunumde yuk cubugu dik tabela (collectAngledUprights): zemine yatik cizilmiyor.
-    if (kind === "harvester" && this.towerLayer3d?.getView() !== "angled") {
       const width = displayedSize * 0.7;
       graphics.fillStyle(0x111827, 0.9).fillRect(enemy.x - width / 2, enemy.y + displayedSize * 0.6, width, 3);
       graphics.fillStyle(enemy.escaping ? 0xff725e : 0xe0ad52, 1).fillRect(enemy.x - width / 2, enemy.y + displayedSize * 0.6, width * Math.min(1, (enemy.cargo ?? 0) / HARVESTER_QUOTA), 3);
@@ -6245,16 +6128,6 @@ export class GameScene extends Phaser.Scene {
     if (!graphics) return;
     this.tickShieldGesture();
     this.tickMapSkillGesture();
-    const layer = this.towerLayer3d;
-    if (layer?.shotsActive()) {
-      // Egik gorunum: kalkan, onizleme ve yanki 3D enerji kalkani (render3d/energy-shield).
-      if (this.shieldDrawn) {
-        graphics.clear();
-        this.shieldDrawn = false;
-      }
-      layer.syncShields(this.collectShields3d(shields));
-      return;
-    }
     if (!Array.isArray(shields) || shields.length === 0) {
       if (this.shieldDrawn) {
         graphics.clear();
@@ -6419,43 +6292,11 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /**
-   * Egik gorunumun kalkanlari: sahadakiler (ilk goruluste yere oturus sesi),
-   * surukleme onizlemesi ve birakilanin yankisi; hepsi 3D enerji kalkani.
-   */
-  private collectShields3d(shields: readonly MetalShieldSnapshot[] | undefined): Shield3dInput[] {
-    const list: Shield3dInput[] = [];
-    const total = getMetalShieldWallDurationMs();
-    if (Array.isArray(shields) && shields.length > 0) {
-      for (const shield of shields) {
-        if (!isMetalShieldSnapshot(shield)) continue;
-        if (!this.shieldSeenIds.has(shield.id)) {
-          this.shieldSeenIds.add(shield.id);
-          this.announceShieldDeploy(shield);
-        }
-        list.push({ id: `shield-${shield.id}`, x1: shield.x1, y1: shield.y1, x2: shield.x2, y2: shield.y2, extent: getMetalShieldExtent(shield.ms, total), alpha: 1 });
-      }
-    } else if (this.shieldSeenIds.size > 0) {
-      this.shieldSeenIds.clear();
-    }
-    const preview = this.shieldGesture?.preview;
-    if (preview) {
-      const maxed = Math.hypot(preview.x2 - preview.x1, preview.y2 - preview.y1) >= getMetalShieldMaxLength(this.getMapCellSize()) - 0.01;
-      list.push({ id: "shield-preview", x1: preview.x1, y1: preview.y1, x2: preview.x2, y2: preview.y2, extent: 1, alpha: 0.5, maxed });
-    } else if (this.shieldEcho) {
-      const echo = this.shieldEcho.segment;
-      list.push({ id: "shield-echo", x1: echo.x1, y1: echo.y1, x2: echo.x2, y2: echo.y2, extent: 1, alpha: 0.3 });
-    }
-    return list;
-  }
-
   /** Surukleme onizlemesi; jest yokken birakilan kalkanin soluk yankisi. */
   private drawShieldPreview() {
     const graphics = this.shieldPreviewGraphics;
     if (!graphics) return;
     graphics.clear();
-    // Egik gorunumde onizleme 3D (`collectShields3d`, her karede).
-    if (this.towerLayer3d?.shotsActive()) return;
     const cellSize = this.getMapCellSize();
     const preview = this.shieldGesture?.preview;
     if (preview) {
@@ -8408,15 +8249,7 @@ export class GameScene extends Phaser.Scene {
     options.sceneNow = this.time.now;
     options.scale = this.getTowerEffectScale();
     options.reducedMotion = this.feedback?.reducedMotion ?? false;
-    const layer = this.towerLayer3d;
-    if (layer?.shotsActive()) {
-      // Egik 3D gorunum: isinlar 3D (namludan govdeye); 2D cizimi bos.
-      this.beamGraphics?.clear();
-      this.beamGlowGraphics?.clear();
-      layer.shots.beams(beams);
-    } else {
-      this.beamRenderer?.render(beams, options);
-    }
+    this.beamRenderer?.render(beams, options);
     // Isinin vurus sesi cizimle ayni karede: tek atis isini dogusunda,
     // surekli isin (lazer) nabizla, alan isini icinde dusman varken tikle.
     this.beamHitTracker.update(beams, now, enemies);
@@ -8528,9 +8361,7 @@ export class GameScene extends Phaser.Scene {
     // Usler kurulum kutusundan ve HUD'dan once: ikisi de ussu okuyor.
     this.syncPlayerBases(snapshot);
     this.renderSetupPhase(snapshot);
-    this.syncBattleCamera(Boolean(snapshot.setupPhase));
     this.zeynepCommandEffects = snapshot.zeynepCommands;
-    this.noteZeynepCommands(snapshot.zeynepCommands, snapshot.bodies);
     let sectionStart = performance.now();
     this.syncMapFromSnapshot(snapshot);
     this.arenaPlayerCount = this.selectedMapData.cols >= 23 ? 4 : this.selectedMapData.cols >= 20 ? 3 : this.selectedMapData.cols >= 15 ? 2 : 1;
@@ -9081,8 +8912,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       reducedMotion: () => this.feedback?.reducedMotion ?? false,
       playSample: (cue, key) => this.feedback?.playSampleCue(cue.family, cue.rate, cue.gain, key),
       shake: (px, durationMs) => this.feedback?.shakeCamera({ own: true, priority: 0, px, durationMs }),
-      // Zafer isini egik gorunumde nexus'tan gokyuzune dik (2D'de tahta boyunca kuzeye yatiyordu).
-      beamSurface: (layer) => this.angledOverlay(`matchEnd.beam.${layer}`, "upright", layer === "glow")
     });
     this.matchEndStage = stage;
     const cellSize = this.getMapCellSize();
@@ -11235,13 +11064,10 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       if (mover.shieldHalo && mover.shieldHalo.radius !== shieldRadius) mover.shieldHalo.setRadius(shieldRadius);
       mover.shieldHalo?.setFillStyle(0x38bdf8, hasShield ? 0.04 + shieldRatio * 0.08 : 0);
       mover.shieldHalo?.setStrokeStyle(1.5, 0x60a5fa, hasShield ? 0.42 + shieldRatio * 0.45 : 0);
-      // Egik gorunumde kalkan govdeyi saran 3D kabuk (render3d/enemy-shields), yavaslatma ayakta 3D altigen.
-      mover.shieldRatio = enemy.maxShield > 0 ? shieldRatio : undefined;
-      mover.slowTier = slowTierLevel > 0 ? slowTierLevel : undefined;
-      mover.shieldHalo?.setVisible(hasShield && !this.towerLayer3d?.shotsActive());
+      mover.shieldHalo?.setVisible(hasShield);
       this.drawEnemyBleedEffect(mover.bleedEffect, enemy, displayedEnemySize);
       this.drawEnemyFrostEffect(mover.frostEffect, enemy, displayedEnemySize);
-      mover.bar = this.drawEnemyHealthBar(mover.healthBar, enemy, displayedEnemySize);
+      this.drawEnemyHealthBar(mover.healthBar, enemy, displayedEnemySize);
       if (mover.crown) {
         // Sampiyon isareti govdenin ustunde sabit (sallanma yok).
         mover.crown.setPosition(enemy.x, enemy.y - displayedEnemySize * 0.5 - 6);
@@ -11297,11 +11123,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       mover.armorBreakIcon?.setVisible(Boolean(enemy.isArmorBroken));
     }
 
-    // Fosfor siniri: govdenin son hali (konum, yon, olcek, gorunurluk) bu
-    // karede yazildiktan sonra. Egik 3D gorunumde dusmanlar 3D'de (pano ya da
-    // model); Phaser'daki isima orada cizilmiyor.
-    const phosphorHidden = this.towerLayer3d?.shotsActive() ?? false;
-    for (const mover of this.enemies.values()) this.syncEnemyPhosphor(mover, phosphorHidden);
+    for (const mover of this.enemies.values()) this.syncEnemyPhosphor(mover);
   }
 
   /**
@@ -11311,7 +11133,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
    * gorunurlugu her karede kopyalaniyor; dusman basina kare maliyeti birkac
    * atama, cizimi toplu.
    */
-  private syncEnemyPhosphor(mover: RenderMover, hidden: boolean) {
+  private syncEnemyPhosphor(mover: RenderMover) {
     const sprite = mover.sprite;
     // Doku yalnizca govdenin dokusu degisince araniyor (ilk karede pisiriliyor).
     const source = sprite.texture.key;
@@ -11331,7 +11153,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     } else if (image.texture.key !== glow.key) {
       image.setTexture(glow.key);
     }
-    const visible = !hidden && sprite.visible && sprite.alpha > 0;
+    const visible = sprite.visible && sprite.alpha > 0;
     if (image.visible !== visible) image.setVisible(visible);
     if (!visible) return;
     // Degismeyen deger yeniden yazilmiyor: dusman basina birkac karsilastirma.
@@ -11479,7 +11301,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const activeIds = new Set(towers.map((tower) => tower.id));
     this.towerSnapshots = new Map(towers.map((tower) => [tower.id, tower]));
     this.signatureTowers = towers;
-    if (this.towerLayer3d) this.towers3dShown = this.towerLayer3d.sync(this.buildTowers3dInputs(towers));
     const cellSize = this.getMapCellSize();
     const linkRadius = Math.max(14, cellSize * 0.8);
     if (!this.towerGroundGraphics?.active) this.towerGroundGraphics = this.add.graphics().setDepth(2);
@@ -11626,11 +11447,10 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       rendered.scaleY = selectionScale * textureScale * footprintScaleY;
       this.applyTowerScale(rendered, now);
       const edgePlaced = this.isEdgePlacedDefinition(tower.definitionId);
-      rendered.base.setVisible(!edgePlaced && !this.towers3dShown.has(tower.id));
+      rendered.base.setVisible(!edgePlaced);
       rendered.base.setTint(this.getTowerTint(tower));
       rendered.base.setAlpha((tower.status === "Tukenmis" || tower.disabled ? 0.42 : tower.ownerId === this.localSessionId ? 1 : 0.78) * this.getTowerEquipAlpha(tower));
-      // Egik 3D gorunumde kule 3D ise seviye kaidenin noktalarinda; 2D kadran yatik kaliyordu.
-      rendered.halo.setVisible(!edgePlaced && tower.status !== "Tukenmis" && tower.status !== "Hararet" && !tower.disabled && !this.isTowerAngled3d(tower.id));
+      rendered.halo.setVisible(!edgePlaced && tower.status !== "Tukenmis" && tower.status !== "Hararet" && !tower.disabled);
       this.drawTowerHealthBar(rendered.healthBar, tower, bodySize);
       if (tower.id === this.selectedPlacedTowerId) {
         this.drawSelectedTowerResources(tower, discSize);
@@ -11928,653 +11748,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
    * aligned server shot look as if it left a sideways muzzle. Sprites are
    * authored pointing right (+X), matching atan2's zero.
    */
-  /**
-   * 3D kule katmani (render3d/). Varsayilan kapali; acikken modeli olan kuleleri
-   * three.js ciziyor ve onlarin 2D govdesi gizleniyor. Halka, menzil, can cubugu
-   * ve efektler Phaser'da kaliyor. Tepeden gorunumde Phaser tuvali oldugu gibi;
-   * egik gorunumde onun karesi egik tahtaya doku oluyor ve dokunma egimden geri
-   * cozuluyor (`untiltClient`). three.js yalnizca 3D acilinca ayri parca olarak
-   * yukleniyor; itch paketinde (VITE_TOWERS_3D=off) hic yok.
-   */
-  private towerLayer3d?: TowerLayer;
-  private towerLayer3dLoading = false;
-  private towers3dShown: ReadonlySet<string> = new Set();
-  private restorePointerTransform?: () => void;
-  /** Egik gorunumun efekt kamerasi: zemin alindiktan sonra mermi ve isinlari ayni tuvale yeniden ciziyor. */
-  private airCamera3d?: Phaser.Cameras.Scene2D.Camera;
-  /** Egik gorunumde ekran panellerini (`ANGLED_SCREEN_DEPTH`) en son ciziyor. */
-  private hudCamera3d?: Phaser.Cameras.Scene2D.Camera;
-  /** Dik tabela olan yazilar (cozunurlugu bir kez artiriliyor) ve nesnelerin tabela kimlikleri. */
-  private readonly uprightTexts = new WeakSet<Phaser.GameObjects.Text>();
-  private readonly uprightIds = new WeakMap<Phaser.GameObjects.GameObject, string>();
-  private uprightCount = 0;
-  /** Bu karede efekt kamerasinin cizecegi gorunur bir nesne var mi (`prepareAngledFrame`). */
-  private angledAirContent = false;
-  /** Egik gorunumun iki parmak / fare jestleri (render3d/camera-gestures). */
-  private detachCameraGestures?: () => void;
-  /**
-   * Savas kamerasinin son evresi, sunucunun son bildirdigi evre, oyuncunun
-   * kamerayi bu dalgada elle oynatip oynatmadigi ve oynattiysa son acisi (mac boyunca).
-   */
-  private battleCameraPhase?: BattlePhase;
-  private battleSetupPhase = true;
-  private battleCameraTouched = false;
-  private battleCameraPose?: CameraPose;
-  /** 3D govde carpanlari (savas kamerasinda buyuk; render3d/battle-camera `battleSizeBoost`). */
-  private sizeBoost3d = battleSizeBoost(false);
-
-  private setupTowerLayer3d() {
-    let lastView = getActiveTowerView();
-    const apply = () => {
-      const view = getActiveTowerView();
-      const layerView = towerLayerView(view);
-      this.sizeBoost3d = battleSizeBoost(view === "battle");
-      // Egik gorunume girip cikarken Phaser tuvalinin cozunurlugu degisiyor
-      // (rendering.getRenderScaleNow): olcek main.ts'in boyut dinleyicisiyle tazeleniyor.
-      if ((layerView === "angled") !== (towerLayerView(lastView) === "angled")) window.dispatchEvent(new Event("resize"));
-      const leftBattle = lastView === "battle" && view !== "battle";
-      lastView = view;
-      if (!layerView) {
-        this.disableTowerLayer3d();
-        return;
-      }
-      if (!this.towerLayer3d) {
-        void this.enableTowerLayer3d();
-        return;
-      }
-      this.applyTowerLayerView(layerView);
-      // Savas kamerasindan serbest egige: tepeden aci serbest egimin disinda, acilis acisina.
-      if (leftBattle) this.towerLayer3d.resetCamera();
-      this.battleCameraPhase = undefined;
-      this.syncBattleCamera();
-    };
-    window.addEventListener(TOWERS_3D_CHANGED_EVENT, apply);
-    const resetCamera = () => this.resetTowerCamera();
-    window.addEventListener(TOWERS_3D_CAMERA_RESET_EVENT, resetCamera);
-    this.game.events.on(Phaser.Core.Events.POST_RENDER, this.renderTowerLayer3d, this);
-    this.game.events.on(Phaser.Core.Events.PRE_RENDER, this.prepareAngledFrame, this);
-    const mainCamera = this.cameras.main;
-    mainCamera.on(Phaser.Cameras.Scene2D.Events.POST_RENDER, this.captureAngledBoard, this);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      window.removeEventListener(TOWERS_3D_CHANGED_EVENT, apply);
-      window.removeEventListener(TOWERS_3D_CAMERA_RESET_EVENT, resetCamera);
-      this.game.events.off(Phaser.Core.Events.POST_RENDER, this.renderTowerLayer3d, this);
-      this.game.events.off(Phaser.Core.Events.PRE_RENDER, this.prepareAngledFrame, this);
-      mainCamera.off(Phaser.Cameras.Scene2D.Events.POST_RENDER, this.captureAngledBoard, this);
-      this.disableTowerLayer3d();
-    });
-    apply();
-  }
-
-  private async enableTowerLayer3d() {
-    // Derlemede kapaliysa (itch) asagisi olu kod: three.js parcasi pakete hic girmiyor.
-    if (import.meta.env.VITE_TOWERS_3D === "off") return;
-    if (this.towerLayer3d || this.towerLayer3dLoading) return;
-    const host = this.game.canvas.parentElement;
-    if (!host) return;
-    this.towerLayer3dLoading = true;
-    try {
-      const { attachCameraGestures, createTowerLayer } = await import("../render3d/tower-layer");
-      const view = towerLayerView(getActiveTowerView());
-      if (!view || !this.sys.isActive()) return;
-      const layer = createTowerLayer({ host, source: this.game.canvas, view, resolveUrl: assetUrl, onModelReady: () => this.refreshTowers3d() });
-      this.towerLayer3d = layer;
-      this.syncTerrain3d();
-      // Tek parmak oyunun; iki parmak egik kameranin. Ikinci parmak inince birincinin oyun jesti geri aliniyor.
-      // Oyuncunun elle oynattigi kamera savas kamerasinda sonraki dalgaya tasiniyor.
-      const touched = () => { this.battleCameraTouched = true; };
-      this.detachCameraGestures = attachCameraGestures(host, this.game.canvas, {
-        active: () => layer.getView() === "angled",
-        onStart: (pointerId) => {
-          this.dropMapSkillGesturePointer(pointerId);
-          this.abandonMapGesture();
-        },
-        rotate: (radians, x, y) => { touched(); layer.rotateCamera(radians, x, y); },
-        tilt: (degrees) => { touched(); layer.tiltCamera(degrees); },
-        zoom: (factor, x, y) => { touched(); layer.zoomCamera(factor, x, y); },
-        pan: (fromX, fromY, toX, toY) => { touched(); layer.panCamera(fromX, fromY, toX, toY); }
-      });
-      this.applyTowerLayerView(view);
-      this.battleCameraPhase = undefined;
-      this.syncBattleCamera();
-      this.refreshTowers3d();
-    } catch (error) {
-      // Katman kurulamadi (WebGL, ag): oyun 2D devam ediyor.
-      console.warn("3D tower layer unavailable", error);
-      this.towerLayer3d = undefined;
-    } finally {
-      this.towerLayer3dLoading = false;
-    }
-  }
-
-  /**
-   * Savas kamerasi ("battle" gorunumu, render3d/battle-camera): kurulum
-   * evresinde tahta tepeden, dalga baslayinca egik aciya iniyor, dalga
-   * temizlenince kalkiyor. Evre sunucudan (`setupPhase`); katman yoksa ya da
-   * gorunum baska ise yalnizca evre aklinda tutuluyor.
-   */
-  private syncBattleCamera(setupPhase = this.battleSetupPhase) {
-    this.battleSetupPhase = setupPhase;
-    const layer = this.towerLayer3d;
-    if (!layer || getActiveTowerView() !== "battle") {
-      this.battleCameraPhase = undefined;
-      return;
-    }
-    const plan = planBattleCamera(this.battleCameraPhase, setupPhase, this.battleCameraPose, this.feedback?.reducedMotion ?? false);
-    if (!plan) return;
-    // Dalgadan cikarken oyuncu kamerayi oynattiysa acisi saklaniyor: sonraki
-    // dalga oradan basliyor. Oynatmadiysa her dalga ekrana gore yeniden doluyor.
-    if (this.battleCameraPhase === "wave" && this.battleCameraTouched) this.battleCameraPose = layer.getCameraPose();
-    if (plan.phase === "wave") this.battleCameraTouched = false;
-    this.battleCameraPhase = plan.phase;
-    layer.moveCamera(plan.pose, plan.duration);
-  }
-
-  /** Oyun ici menunun "Kamerayi sifirla"si: savas kamerasinda evrenin acilis pozu, saklanan aci unutuluyor. */
-  private resetTowerCamera() {
-    if (getActiveTowerView() !== "battle") {
-      this.towerLayer3d?.resetCamera();
-      return;
-    }
-    this.battleCameraPose = undefined;
-    this.battleCameraPhase = undefined;
-    this.syncBattleCamera();
-  }
-
-  private disableTowerLayer3d() {
-    this.battleCameraPhase = undefined;
-    this.applyTowerLayerView("top");
-    this.detachCameraGestures?.();
-    this.detachCameraGestures = undefined;
-    this.towerLayer3d?.dispose();
-    this.towerLayer3d = undefined;
-    this.towers3dShown = new Set();
-    this.applyTowers3dVisibility();
-  }
-
-  /**
-   * Egik gorunumde Phaser tuvali saydam ve 3D'nin ustunde: zemin ve efektler
-   * karede 3D'ye doku olarak alinip tuvalden siliniyor, tuvalde yalnizca ekran
-   * panelleri kaliyor. Girdiyi almaya devam ediyor; isaretci donusumu egimden
-   * geciyor (panelin ustundeki nokta haric). Tepeden gorunume ya da 2D'ye donunce eski haline.
-   */
-  private applyTowerLayerView(view: "top" | "angled") {
-    this.towerLayer3d?.setView(view);
-    this.game.canvas.style.opacity = "";
-    this.game.canvas.style.position = view === "angled" ? "relative" : "";
-    this.game.canvas.style.zIndex = view === "angled" ? "1" : "";
-    this.syncBuildZoneReliefVisibility();
-    if (view === "angled" && this.towerLayer3d && !this.airCamera3d) {
-      // Ana kameradan sonra cizen ikinci (efektler) ve ucuncu (ekran panelleri) kamera;
-      // girdi almiyorlar (isabet testi ana kamerada).
-      this.airCamera3d = this.cameras.add(0, 0, this.cameras.main.width, this.cameras.main.height, false, "air3d");
-      this.airCamera3d.inputEnabled = false;
-      this.airCamera3d.on(Phaser.Cameras.Scene2D.Events.POST_RENDER, this.captureAngledAir, this);
-      this.hudCamera3d = this.cameras.add(0, 0, this.cameras.main.width, this.cameras.main.height, false, "hud3d");
-      this.hudCamera3d.inputEnabled = false;
-    } else if (view !== "angled" && this.airCamera3d) {
-      this.resetAngledFrame();
-    }
-    if (view === "angled" && !this.restorePointerTransform) {
-      const input = this.game.input as unknown as { transformPointer: (pointer: Phaser.Input.Pointer, pageX: number, pageY: number, wasMove: boolean) => void };
-      const original = input.transformPointer;
-      input.transformPointer = (pointer, pageX, pageY, wasMove) => {
-        // Ekran panelleri 2D'deki yerinde: ham nokta birinin ustundeyse egimden gecmiyor.
-        original.call(input, pointer, pageX, pageY, wasMove);
-        if (this.isOverAngledScreenPanel(pointer)) return;
-        const flat = this.untiltClient(pageX - window.scrollX, pageY - window.scrollY);
-        original.call(input, pointer, flat.x + window.scrollX, flat.y + window.scrollY, wasMove);
-      };
-      this.restorePointerTransform = () => { input.transformPointer = original; };
-    } else if (view !== "angled" && this.restorePointerTransform) {
-      this.restorePointerTransform();
-      this.restorePointerTransform = undefined;
-    }
-  }
-
-  /** Ham isaretci egik gorunumdeki bir ekran panelinin (tiklanabilir) ustunde mi. */
-  private isOverAngledScreenPanel(pointer: Phaser.Input.Pointer) {
-    const point = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-    for (const child of this.children.list) {
-      const view = child as unknown as { depth?: number; visible?: boolean; input?: { enabled?: boolean }; getBounds?: () => Phaser.Geom.Rectangle };
-      if ((view.depth ?? 0) < ANGLED_SCREEN_DEPTH || view.visible === false || !view.input?.enabled || !view.getBounds) continue;
-      if (view.getBounds().contains(point.x, point.y)) return true;
-    }
-    return false;
-  }
-
-  /**
-   * Egik gorunumde ekran noktasi -> ayni dunya noktasinin egik olmayan Phaser
-   * tuvalindeki ekran noktasi. Haritanin butun girdisi (DOM koprusu, kule
-   * surukleme, Phaser isaretcisi) bundan geciyor; boylece dokunma kurallari ve
-   * sunucuya giden koordinatlar hic degismiyor. Diger gorunumlerde ayni nokta.
-   */
-  private untiltClient(clientX: number, clientY: number) {
-    const world = this.towerLayer3d?.clientToWorld(clientX, clientY);
-    if (!world) return { x: clientX, y: clientY };
-    const camera = this.cameras.main;
-    const rect = this.game.canvas.getBoundingClientRect();
-    const scaleX = rect.width / Math.max(1, this.scale.gameSize.width);
-    const scaleY = rect.height / Math.max(1, this.scale.gameSize.height);
-    const view = camera.worldView;
-    return {
-      x: rect.left + (camera.x + ((world.x - view.x) / view.width) * camera.width) * scaleX,
-      y: rect.top + (camera.y + ((world.y - view.y) / view.height) * camera.height) * scaleY
-    };
-  }
-
-  /**
-   * Egik gorunumde Phaser karesinden once: nesneler iki kameraya ayriliyor
-   * (zemin ana kamerada, efektler efekt kamerasinda), dusman sprite'lari
-   * ikisinde de gizli ve son halleri 3D katmana ayakta duran pano olarak
-   * gidiyor. Can cubugu ve isaretler efekt duzleminde, panonun basinin ustunde.
-   * Nesnelerin konumu ve durumu degismiyor; yalnizca hangi kameranin cizdigi.
-   */
-  private prepareAngledFrame() {
-    const layer = this.towerLayer3d;
-    const air = this.airCamera3d;
-    if (!layer || !air || layer.getView() !== "angled") return;
-    const main = this.cameras.main;
-    const hud = this.hudCamera3d;
-    for (const follower of hud ? [air, hud] : [air]) {
-      follower.setViewport(main.x, main.y, main.width, main.height);
-      follower.setZoom(main.zoom);
-      follower.setOrigin(main.originX, main.originY);
-      follower.setRoundPixels(main.roundPixels);
-      follower.setScroll(main.scrollX, main.scrollY);
-    }
-    const mainBit = main.id;
-    const airBit = air.id;
-    const hudBit = hud?.id ?? 0;
-    // Uc kameranin her birinden gizli (`cameraFilter` kamerayi disliyor).
-    const both = mainBit | airBit | hudBit;
-    // Efekt kamerasinin bu karede cizecegi bir sey var mi: yoksa ikinci kopya hic yapilmiyor.
-    let airContent = false;
-    for (const child of this.children.list) {
-      const depth = (child as unknown as { depth?: number }).depth ?? 0;
-      const screen = depth >= ANGLED_SCREEN_DEPTH;
-      const isAir = !screen && isAngledAirDepth(depth);
-      const drawnBy = screen ? hudBit : isAir ? airBit : mainBit;
-      child.cameraFilter = (child.cameraFilter & ~both) | (both & ~drawnBy);
-      if (isAir && !airContent) airContent = hasVisibleContent(child);
-    }
-    // 3D zemin hazirsa Phaser'in zemin resmi tahtaya girmiyor: tahta yalnizca isik olarak 3D zeminin ustunde.
-    if (this.terrainImage && layer.hasGround()) this.terrainImage.cameraFilter |= both;
-    const cellSize = this.getMapCellSize();
-    layer.setAirBodySize(getEnemySpriteDisplaySize({ race: "meka", type: "grunt" }, cellSize));
-    const enemies: Enemy3dInput[] = [];
-    for (const [id, mover] of this.enemies) {
-      const sprite = mover.sprite;
-      sprite.cameraFilter |= both;
-      // Can cubugu 3D'de panonun ustunde (kameraya donuk); Phaser'daki kopyasi cizilmiyor.
-      if (mover.healthBar) mover.healthBar.cameraFilter |= both;
-      for (const overhead of [mover.marker, mover.curseMarker, mover.doubtMarker, mover.armorBreakIcon, mover.crown]) {
-        if (overhead) overhead.cameraFilter = (overhead.cameraFilter & ~both) | (both & ~airBit);
-      }
-      if (!sprite.active || !sprite.visible || sprite.alpha <= 0) continue;
-      const frame = sprite.frame;
-      // Ezilme alani koruyor: ayak yuksekligi ezilmeyle sallanmasin.
-      const standeeScale = STANDEE_SIZE_SCALE * this.sizeBoost3d.unit;
-      const size = Math.sqrt(Math.abs(sprite.displayWidth * sprite.displayHeight)) * standeeScale;
-      enemies.push({
-        id,
-        textureKey: sprite.texture.key,
-        image: frame.source.image as HTMLImageElement | HTMLCanvasElement,
-        frame: { x: frame.cutX, y: frame.cutY, width: frame.cutWidth, height: frame.cutHeight, sourceWidth: frame.source.width, sourceHeight: frame.source.height },
-        x: sprite.x,
-        y: sprite.y,
-        width: Math.abs(sprite.displayWidth) * standeeScale,
-        height: Math.abs(sprite.displayHeight) * standeeScale,
-        rotation: sprite.rotation,
-        alpha: sprite.alpha,
-        tint: sprite.tintTopLeft,
-        fill: sprite.tintFill,
-        size,
-        extraLift: mover.air ? cellSize * ANGLED_AIR_ENEMY_LIFT_CELLS : 0,
-        modelSize: (size / standeeScale) * ENEMY_MODEL_SIZE_SCALE * this.sizeBoost3d.unit,
-        petrify: mover.petrifyRatio,
-        shield: mover.shieldRatio,
-        slow: mover.slowTier ? { tier: mover.slowTier, color: getZeynepSlowTint(mover.slowTier) } : undefined,
-        bar: mover.bar,
-        shadowRadius: size * (mover.air ? 0.26 : 0.34),
-        shadowAlpha: mover.air ? 0.22 : 0.38
-      });
-    }
-    for (const mover of this.enemies.values()) {
-      if (airContent) break;
-      for (const overhead of [mover.marker, mover.curseMarker, mover.doubtMarker, mover.armorBreakIcon, mover.crown]) {
-        if (overhead && hasVisibleContent(overhead)) airContent = true;
-      }
-    }
-    this.angledAirContent = airContent;
-    // Efekt yoksa ikinci kamera hic cizmiyor (kopya da yok).
-    air.setVisible(airContent);
-    this.enemyModels3d = layer.syncEnemies(enemies);
-    layer.syncGhosts(this.collectAngledGhosts(both));
-    // Madenler: modeli olan ikon 3D'de, ikonu iki kamerada da gizli; kalan miktar yazisi zeminde.
-    const mines: Mine3dInput[] = [];
-    for (const [id, sprite] of this.resourceSprites) {
-      const kind = sprite.texture.key.replace(/^resource-/, "");
-      if (!sprite.active || !MINE_KINDS.has(kind)) continue;
-      mines.push({ id, kind, x: sprite.x, y: sprite.y, cellSize, depleted: sprite.alpha < 0.5, label: this.resourceAmountLabels.get(id)?.text ?? "" });
-    }
-    // Isciler: dron modeli, rol renginde halka; yuk tasirken altinda yuku, Tamircinin ustunde arti.
-    const workers: Worker3dInput[] = [];
-    for (const drone of this.droneSnapshots3d) {
-      const sprite = this.drones.get(drone.id);
-      if (!sprite?.active) continue;
-      const lookRole = getWorkerLookRole(drone);
-      const look = lookRole ? WORKER_LOOKS[lookRole] : undefined;
-      workers.push({
-        id: drone.id,
-        x: sprite.x,
-        y: sprite.y,
-        rotation: sprite.rotation,
-        size: Math.max(cellSize * 0.34, (this.droneBodyWidths3d.get(drone.id) ?? Math.abs(sprite.displayWidth)) * 1.15) * (drone.advanced ? 1.15 : 1) * WORKER_SIZE_SCALE * this.sizeBoost3d.unit,
-        color: look ? dimWorkerColor(look.color) : drone.mode === "attack" ? 0xef4444 : 0x22d3ee,
-        role: lookRole ?? "drone",
-        carrying: (drone.cargo ?? 0) > 0
-      });
-    }
-    const workersShown = layer.syncWorkers(workers);
-    this.workers3dShown = workersShown;
-    // Operator bedenleri: 3D model; golge, iz, is isini ve can cubugu zeminde kaliyor.
-    const operatorInputs: Operator3dInput[] = [];
-    const operatorImages = new Map<string, Phaser.GameObjects.Image>();
-    for (const body of this.operatorBodyView?.bodies() ?? []) {
-      if (!body.image.active) continue;
-      operatorImages.set(body.id, body.image);
-      operatorInputs.push({ id: body.id, characterId: body.characterId, x: body.x, y: body.y, rotation: body.rotation, size: (body.width || Math.abs(body.image.displayWidth)) * this.sizeBoost3d.unit, down: body.down });
-    }
-    for (const id of layer.syncOperators(operatorInputs)) {
-      const image = operatorImages.get(id);
-      if (image) image.cameraFilter |= both;
-    }
-    for (const [id, sprite] of this.drones) if (workersShown.has(id)) sprite.cameraFilter |= both;
-    const minesShown = layer.syncMines(mines);
-    for (const [id, sprite] of this.resourceSprites) {
-      if (!minesShown.has(id)) continue;
-      sprite.cameraFilter |= both;
-      // Kalan miktar 3D'de keskin yazi olarak.
-      const label = this.resourceAmountLabels.get(id);
-      if (label) label.cameraFilter |= both;
-    }
-    layer.syncUprights(this.collectAngledUprights(both));
-  }
-
-  /**
-   * Egik gorunumde dik tabelalar: tahtaya yatik cizilen yazilar ve simgeler
-   * (dusman isaretleri, hasar sayilari, kalan dunya yazilari) 3D'de kameraya
-   * donuk; Phaser kopyalari cizilmiyor. Ekran panelleri (`ANGLED_SCREEN_DEPTH`)
-   * ve 3D'si olan yazilar (maden miktari) haric.
-   */
-  private collectAngledUprights(hidden: number) {
-    const items: Upright3dInput[] = [];
-    const taken = new Set<Phaser.GameObjects.GameObject>();
-    const add = (object: Phaser.GameObjects.Text | Phaser.GameObjects.Image, item: Omit<Upright3dInput, "id" | "source" | "version" | "width" | "height" | "alpha" | "frame">) => {
-      if (!object.active || !object.visible || object.alpha <= 0) return;
-      taken.add(object);
-      object.cameraFilter |= hidden;
-      const text = object instanceof Phaser.GameObjects.Text ? object : undefined;
-      if (text && !this.uprightTexts.has(text)) {
-        // Yatik 8 px yazi buyutulunce bulaniyordu: tuvali 3 kat cozunurlukte.
-        this.fixTextResolution(text, 3);
-        this.uprightTexts.add(text);
-      }
-      const frame = object.frame;
-      items.push({
-        ...item,
-        id: this.uprightId(object),
-        source: text ? text.canvas : (frame.source.image as HTMLImageElement | HTMLCanvasElement),
-        version: text ? `${text.text}|${text.style.color}|${text.canvas.width}x${text.canvas.height}` : frame.name,
-        frame: text ? undefined : { x: frame.cutX, y: frame.cutY, width: frame.cutWidth, height: frame.cutHeight, sourceWidth: frame.source.width, sourceHeight: frame.source.height },
-        width: Math.abs(object.displayWidth),
-        height: Math.abs(object.displayHeight),
-        alpha: object.alpha
-      });
-    };
-    for (const [id, mover] of this.enemies) {
-      const foot = mover.sprite;
-      for (const overhead of [mover.marker, mover.curseMarker, mover.doubtMarker, mover.armorBreakIcon, mover.crown]) {
-        if (overhead) add(overhead, { x: overhead.x, z: foot.y, anchor: { enemy: id }, rise: Math.max(0, foot.y - overhead.y - 18) });
-      }
-    }
-    // Isci ve operator can cubuklari (yaralida): modelin ustunde dik tabela.
-    const cellSize = this.getMapCellSize();
-    const liveBars = new Set<string>();
-    const bar = (id: string, ratio: number, x: number, y: number, width: number, rise: number) => {
-      liveBars.add(id);
-      const { canvas, key } = this.drawBarCanvas(id, ratio);
-      items.push({ id: `bar-${id}`, source: canvas, version: key, x, z: y, rise, width, height: Math.max(2.5, width * 0.16), alpha: 1 });
-    };
-    for (const drone of this.droneSnapshots3d) {
-      const maxHp = drone.maxHp ?? 0;
-      const hp = drone.hp ?? maxHp;
-      const sprite = this.drones.get(drone.id);
-      if (!sprite?.active || !this.workers3dShown.has(drone.id) || maxHp <= 0 || hp >= maxHp) continue;
-      const body = Math.max(cellSize * 0.34, this.droneBodyWidths3d.get(drone.id) ?? Math.abs(sprite.displayWidth)) * WORKER_SIZE_SCALE * this.sizeBoost3d.unit;
-      bar(`w${drone.id}`, hp / maxHp, sprite.x, sprite.y, Math.max(12, body * 1.4), body * 1.25 + 3);
-    }
-    for (const body of this.operatorBodyView?.bodies() ?? []) {
-      if (!body.image.active || body.down || body.hp >= 0.999) continue;
-      const size = (body.width || Math.abs(body.image.displayWidth)) * OPERATOR_SIZE_SCALE * this.sizeBoost3d.unit;
-      bar(`o${body.id}`, body.hp, body.x, body.y, Math.max(14, size * 1.4), size * 1.1 + 4);
-    }
-    // Yarali kulenin can cubugu: 3D modelin ustunde (2D cubuk tahtaya yatik kaliyordu).
-    for (const [id, rendered] of this.towers) {
-      const tower = this.towerSnapshots.get(id);
-      if (!tower || !this.isTowerAngled3d(id)) continue;
-      rendered.healthBar.cameraFilter |= hidden;
-      const maxHp = tower.maxHp ?? 0;
-      if (maxHp <= 0 || (tower.hp ?? maxHp) >= maxHp) continue;
-      const span = getTowerGridSpan(tower.definitionId);
-      bar(`t${id}`, (tower.hp ?? 0) / maxHp, tower.x, tower.y, Math.max(22, cellSize * span * 0.88), cellSize * span * 1.15 * this.sizeBoost3d.towerHeight);
-    }
-    // Hasatcinin yuk cubugu: can cubugunun ustunde, dusmanin basina bagli.
-    for (const [id, mover] of this.enemies) {
-      if (mover.specialKind !== "harvester" || mover.cargoRatio === undefined || !mover.sprite.active || !mover.sprite.visible) continue;
-      liveBars.add(`c${id}`);
-      const { canvas, key } = this.drawBarCanvas(`c${id}`, mover.cargoRatio, mover.cargoEscaping ? "#ff725e" : "#e0ad52");
-      const width = Math.max(14, Math.abs(mover.sprite.displayWidth) * 0.7);
-      items.push({ id: `bar-c${id}`, source: canvas, version: key, x: mover.sprite.x, z: mover.sprite.y, anchor: { enemy: id }, rise: 9, width, height: 3.5, alpha: 1 });
-    }
-    for (const id of [...this.barCanvases.keys()]) if (!liveBars.has(id)) this.barCanvases.delete(id);
-    // Hasar sayilari: dogdugu yerde govde yuksekliginde, yukari kayisi yukseklige.
-    this.damageNumbers?.forEachActive((text, bornX, bornY) => add(text, { x: text.x, z: bornY, anchor: "body", rise: Math.max(0, bornY - text.y) }));
-    for (const child of this.children.list) {
-      if (child.type !== "Text" || taken.has(child)) continue;
-      const text = child as Phaser.GameObjects.Text;
-      if (text.depth >= ANGLED_SCREEN_DEPTH || text.scrollFactorX === 0 || (text.cameraFilter & hidden) === hidden) continue;
-      add(text, { x: text.x, z: text.y, rise: this.getMapCellSize() * 0.35 });
-    }
-    return items;
-  }
-
-  /** Egik 3D gorunumun cizim yuzeyi (adli); baska gorunumde yok. */
-  private angledOverlay(name: string, mode: OverlayMode, additive = false) {
-    const layer = this.towerLayer3d;
-    return layer && layer.getView() === "angled" ? layer.overlaySurface(name, mode, additive) : undefined;
-  }
-
-  /** Phaser yuzeyi ya da (egik gorunumde) onun 3D karsiligi: cizen kod ikisine ayni cagrilari yapiyor. */
-  private switchSurface(flat: Phaser.GameObjects.Graphics, name: string, mode: OverlayMode, additive = false) {
-    return new SwitchSurface(flat, () => this.angledOverlay(name, mode, additive));
-  }
-
-  /** Dusman egik gorunumde 3D modeliyle mi cizildi (son karede). */
-  private isEnemyModelAngled3d(id: string) {
-    return this.towerLayer3d?.getView() === "angled" && this.enemyModels3d.has(id);
-  }
-
-  /**
-   * Yerlestirme hayaletleri 3D: surukleme hayaleti (yesil / kirmizi) ve yoldaki
-   * istekler (soluk, nefes alip veriyor). Kulenin kendi modeli; 2D resimleri
-   * uc kameradan da gizli. Modeli olmayan tanim 2D kaliyor.
-   */
-  private collectAngledGhosts(hidden: number): Ghost3dInput[] {
-    const ghosts: Ghost3dInput[] = [];
-    const add = (id: string, image: Phaser.GameObjects.Image, definitionId: string, valid: boolean, alpha: number) => {
-      if (!image.active || !image.visible || !hasTowerModel(definitionId)) return;
-      const snapshot = { id, definitionId, x: image.x, y: image.y, level: 1, orientation: this.getPlacementOrientation(definitionId, image.x, image.y) } as unknown as TowerSnapshot;
-      const [input] = this.buildTowers3dInputs([snapshot]);
-      if (!input) return;
-      image.cameraFilter |= hidden;
-      ghosts.push({ ...input, valid, alpha });
-    };
-    const drag = this.placementGhost;
-    if (drag && this.draggedTowerDefinition) add("ghost-drag", drag, this.draggedTowerDefinition.id, drag.tintTopLeft !== 0xf87171, 0.9);
-    this.pendingPlacements.forEach((entry, index) => add(`ghost-pending-${index}`, entry.ghost, entry.definitionId, true, Math.min(1, entry.ghost.alpha * 1.6)));
-    return ghosts;
-  }
-
-  /** Can cubugu tuvali (koyu zemin, oranda yesil-turuncu-kirmizi); oran 1/40 adimla yeniden ciziliyor. */
-  private drawBarCanvas(id: string, ratio: number, fill?: string) {
-    const clamped = Math.max(0, Math.min(1, ratio));
-    const key = `${Math.round(clamped * 40)}${fill ?? ""}`;
-    let entry = this.barCanvases.get(id);
-    if (!entry) {
-      const canvas = document.createElement("canvas");
-      canvas.width = 96;
-      canvas.height = 16;
-      entry = { canvas, key: "" };
-      this.barCanvases.set(id, entry);
-    }
-    if (entry.key !== key) {
-      entry.key = key;
-      const context = entry.canvas.getContext("2d");
-      if (context) {
-        context.clearRect(0, 0, 96, 16);
-        context.fillStyle = "rgba(2, 6, 23, 0.92)";
-        context.fillRect(0, 0, 96, 16);
-        context.fillStyle = fill ?? (clamped > 0.5 ? "#22c55e" : clamped > 0.25 ? "#f59e0b" : "#ef4444");
-        context.fillRect(3, 3, 90 * clamped, 10);
-      }
-    }
-    return entry;
-  }
-
-  /** Phaser nesnesine kalici kimlik (dik tabelanin anahtari). */
-  private uprightId(object: Phaser.GameObjects.GameObject) {
-    let id = this.uprightIds.get(object);
-    if (!id) {
-      this.uprightCount += 1;
-      id = `u${this.uprightCount}`;
-      this.uprightIds.set(object, id);
-    }
-    return id;
-  }
-
-  /**
-   * Ana kamera zemini cizdi: tuval tahtanin dokusuna aliniyor ve sonraki
-   * kameralar (efektler, ekran panelleri) bos tuvale cizsin diye temizleniyor.
-   */
-  private captureAngledBoard() {
-    const layer = this.towerLayer3d;
-    if (!layer || !this.airCamera3d || layer.getView() !== "angled") return;
-    const renderer = this.game.renderer;
-    if (!(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return;
-    renderer.flush();
-    layer.captureBoard();
-    const gl = renderer.gl;
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-  }
-
-  /** Efekt kamerasi cizdi: tuval efekt duzleminin dokusuna aliniyor, ekran panelleri icin temizleniyor. */
-  private captureAngledAir() {
-    const layer = this.towerLayer3d;
-    if (!layer || layer.getView() !== "angled" || !this.angledAirContent) return;
-    const renderer = this.game.renderer;
-    if (!(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return;
-    renderer.flush();
-    layer.captureAir();
-    const gl = renderer.gl;
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-  }
-
-  /** Egik gorunumden cikis: efekt kamerasi kalkiyor, kamera ayrimi ve cubuk kaymasi sifirlaniyor. */
-  private resetAngledFrame() {
-    const both = this.cameras.main.id | (this.airCamera3d?.id ?? 0) | (this.hudCamera3d?.id ?? 0);
-    for (const child of this.children.list) child.cameraFilter &= ~both;
-    for (const mover of this.enemies.values()) mover.sprite.cameraFilter &= ~both;
-    if (this.airCamera3d) {
-      this.airCamera3d.off(Phaser.Cameras.Scene2D.Events.POST_RENDER, this.captureAngledAir, this);
-      this.cameras.remove(this.airCamera3d, true);
-      this.airCamera3d = undefined;
-    }
-    if (this.hudCamera3d) {
-      this.cameras.remove(this.hudCamera3d, true);
-      this.hudCamera3d = undefined;
-    }
-    this.towerLayer3d?.syncEnemies([]);
-  }
-
-  /** Model yuklendiginde ya da katman acildiginda: snapshot beklemeden kuleler 3D'ye gecsin. */
-  private refreshTowers3d() {
-    if (!this.towerLayer3d) return;
-    this.towers3dShown = this.towerLayer3d.sync(this.buildTowers3dInputs([...this.towerSnapshots.values()]));
-    this.applyTowers3dVisibility();
-  }
-
-  /** Kule egik 3D gorunumde modeliyle ciziliyor mu (2D kadrani ve govdesi gizli). */
-  private isTowerAngled3d(id: string) {
-    return this.towerLayer3d?.getView() === "angled" && this.towers3dShown.has(id);
-  }
-
-  private applyTowers3dVisibility() {
-    for (const [id, rendered] of this.towers) {
-      const tower = this.towerSnapshots.get(id);
-      if (tower) rendered.base.setVisible(!this.isEdgePlacedDefinition(tower.definitionId) && !this.towers3dShown.has(id));
-      if (tower && this.isTowerAngled3d(id)) rendered.halo.setVisible(false);
-    }
-  }
-
-  private buildTowers3dInputs(towers: readonly TowerSnapshot[]): Tower3dInput[] {
-    const cellSize = this.getMapCellSize();
-    const inputs: Tower3dInput[] = [];
-    for (const tower of towers) {
-      if (!hasTowerModel(tower.definitionId)) continue;
-      // Tukenmis, devre disi ya da yikik kule 2D kaliyor: soluk govdesi durumunu anlatiyor.
-      if (tower.disabled || tower.status === "Tukenmis" || (tower.hp !== undefined && tower.hp <= 0)) continue;
-      const tier = getTowerTier(tower.level);
-      // Ikmal binalari: hucreyi kaplayan disk, yonu yok; kademe 2D resimlerdeki gibi seviye 5'te.
-      const building = buildingModelPath(tower.definitionId, tower.level);
-      if (building) {
-        inputs.push({ id: tower.id, definitionId: tower.definitionId, tier, x: tower.x, y: tower.y, scale: getTowerBodySize(tower.definitionId, cellSize), fixedYaw: 0, modelPath: building });
-        continue;
-      }
-      // Duvar: kenar boyunca tam bir hucre (parcalar birbirine degiyor); acik kapi alcak.
-      if (tower.definitionId === WALL_MODEL_ID) {
-        const edge = edgeModelTransform(cellSize, 1, tower.orientation);
-        inputs.push({ id: tower.id, definitionId: tower.definitionId, tier, x: tower.x, y: tower.y, scale: edge.scale, fixedYaw: edge.yaw, modelPath: WALL_MODEL_PATH, heightScale: tower.gate ? 0.3 : 1 });
-        continue;
-      }
-      if (EDGE_MODEL_IDS.has(tower.definitionId)) {
-        const edge = edgeModelTransform(cellSize, TOWER_VISUAL_SCALE, tower.orientation);
-        inputs.push({ id: tower.id, definitionId: tower.definitionId, tier, level: tower.level, x: tower.x, y: tower.y, scale: edge.scale, fixedYaw: edge.yaw, heightScale: this.sizeBoost3d.towerHeight });
-        continue;
-      }
-      const span = getTowerGridSpan(tower.definitionId);
-      const bodySize = getTowerBodySize(tower.definitionId, cellSize * span);
-      inputs.push({ id: tower.id, definitionId: tower.definitionId, tier, level: tower.level, x: tower.x, y: tower.y, facing: tower.facing, scale: towerModelScale(bodySize, span), heightScale: this.sizeBoost3d.towerHeight, flame: this.getTowerFlame(tower, bodySize), command: this.getTowerCommand3d(tower, bodySize) });
-    }
-    return inputs;
-  }
-
-  /** Phaser karesinden sonra: ana kameranin tuvaldeki yeri ve dunya gorunumu 3D kameraya. */
-  private renderTowerLayer3d() {
-    const layer = this.towerLayer3d;
-    if (!layer) return;
-    const camera = this.cameras.main;
-    const gameSize = this.scale.gameSize;
-    layer.render(
-      this.game.canvas.getBoundingClientRect(),
-      { x: camera.x, y: camera.y, width: camera.width, height: camera.height, gameWidth: gameSize.width, gameHeight: gameSize.height },
-      camera.worldView
-    );
-  }
-
   private applyTowerFacing(rendered: RenderTower, tower: TowerSnapshot) {
     if (typeof tower.facing !== "number") {
       return;
@@ -12810,7 +11983,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     // harciyordu (2026-10 uretim kaydi).
     if (this.isEdgePlacedDefinition(tower.definitionId)) {
       const broken = tower.disabled === true || (tower.hp !== undefined && tower.hp <= 0);
-      const key = `${tower.x}|${tower.y}|${tower.orientation ?? ""}|${tower.definitionId}|${tower.id === this.selectedPlacedTowerId}|${broken}|${tower.gate === true}|${this.getMapCellSize()}|${this.towers3dShown.has(tower.id)}`;
+      const key = `${tower.x}|${tower.y}|${tower.orientation ?? ""}|${tower.definitionId}|${tower.id === this.selectedPlacedTowerId}|${broken}|${tower.gate === true}|${this.getMapCellSize()}`;
       if (this.edgeBodyKeys.get(graphics) === key) return;
       this.edgeBodyKeys.set(graphics, key);
     }
@@ -12932,22 +12105,10 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     }
   }
 
-  /**
-   * Performans alevinin 3D girdisi (egik gorunum): 2D'deki kuralla yogunluk ve
-   * ayak izinin yaricapi; alev yoksa tanimsiz.
-   */
-  private getTowerFlame(tower: TowerSnapshot, bodySize: number) {
-    if (tower.resourceProvider || tower.performance === undefined || this.isEdgePlacedDefinition(tower.definitionId)) return undefined;
-    const intensity = getTowerPerformanceFlameIntensity(tower.performance);
-    return intensity < PERFORMANCE_FLAME_MIN_INTENSITY ? undefined : { intensity, radius: bodySize * 0.47 };
-  }
-
   private renderTowerPerformanceFlames(graphics: Phaser.GameObjects.Graphics, tower: TowerSnapshot) {
     // Performansi olmayan yapi (duvar, kenar yapisi) alev almiyor; eskiden
     // varsayilan %50 ile her duvara gorunmez bir pilot alev ciziliyordu.
     if (tower.resourceProvider || tower.performance === undefined || this.isEdgePlacedDefinition(tower.definitionId)) return;
-    // Egik gorunumde 3D modelli kulenin alevi 3D (render3d/shot-fx `flames`).
-    if (this.towerLayer3d?.shotsActive() && this.towers3dShown.has(tower.id)) return;
     const intensity = getTowerPerformanceFlameIntensity(tower.performance);
     // %50'deki pilot isik (%3 alfa) gorunmuyor ama kule basina ~225 cizim
     // komutu her karede yeniden ucgenleniyordu.
@@ -13007,7 +12168,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   }
 
   private renderAbartiEdgeBody(graphics: Phaser.GameObjects.Graphics, tower: TowerSnapshot) {
-    if (!this.isEdgePlacedDefinition(tower.definitionId) || this.towers3dShown.has(tower.id)) {
+    if (!this.isEdgePlacedDefinition(tower.definitionId)) {
       return;
     }
 
@@ -13199,48 +12360,10 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     }
   }
 
-  /**
-   * Zeynep'in suren komutlarinin 3D girdisi (egik gorunum): 2D'deki kuralla
-   * (kenar yapisi, hararetli ve tukenmis kule halesiz), kademe ve tonlar.
-   */
-  private getTowerCommand3d(tower: TowerSnapshot, bodySize: number) {
-    const commands = this.zeynepCommandEffects;
-    if ((!commands?.haste && !commands?.range) || this.isEdgePlacedDefinition(tower.definitionId) || tower.status === "Hararet" || tower.status === "Tukenmis") return undefined;
-    const look = (type: "haste" | "range", effect: NonNullable<GameSnapshot["zeynepCommands"]>["haste"]) => {
-      if (!effect) return undefined;
-      const tier = getZeynepCommandTierLevel(effect.tier);
-      return { tier, colors: getZeynepCommandPalette(type, tier) };
-    };
-    return { radius: bodySize * 0.5, haste: look("haste", commands.haste), range: look("range", commands.range) };
-  }
-
-  /**
-   * Komut verildi ya da kademesi yukseldi (egik gorunum): Zeynep'in govdesinden
-   * zeminde yayilan dalga. Govde yoksa haritanin ortasindan.
-   */
-  private noteZeynepCommands(commands: GameSnapshot["zeynepCommands"], bodies: GameSnapshot["bodies"]) {
-    const layer = this.towerLayer3d;
-    for (const kind of ["haste", "range", "slow"] as const) {
-      const effect = commands?.[kind];
-      const level = effect ? getZeynepCommandTierLevel(effect.tier) : 0;
-      const previous = this.zeynepCommandLevels.get(kind) ?? 0;
-      this.zeynepCommandLevels.set(kind, level);
-      if (level <= previous || !layer?.shotsActive()) continue;
-      const body = bodies?.find((candidate) => candidate.c === "zeynep");
-      const bounds = getMapWorldBounds(this.selectedMapData);
-      const x = body?.x ?? bounds.left + bounds.width / 2;
-      const y = body?.y ?? bounds.top + bounds.height / 2;
-      const palette = kind === "slow" ? { primary: getZeynepSlowTint(level), accent: 0xe0f2fe } : getZeynepCommandPalette(kind, level);
-      layer.shots.commandPulse({ x, z: y, color: palette.primary, accent: palette.accent, reach: this.getMapCellSize() * (3 + level) });
-    }
-  }
-
   private renderZeynepCommandTowerEffect(graphics: Phaser.GameObjects.Graphics, tower: TowerSnapshot) {
     if (this.isEdgePlacedDefinition(tower.definitionId) || tower.status === "Hararet" || tower.status === "Tukenmis") {
       return;
     }
-    // Egik gorunumde 3D modelli kulenin halesi 3D (render3d/shot-fx `auras`).
-    if (this.towerLayer3d?.shotsActive() && this.towers3dShown.has(tower.id)) return;
 
     const commands = this.zeynepCommandEffects;
     if (!commands?.haste && !commands?.range) {
@@ -13479,7 +12602,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   }
 
   private renderDrones(drones: DroneSnapshot[]) {
-    this.droneSnapshots3d = drones;
     const activeIds = new Set(drones.map((drone) => drone.id));
 
     for (const [id, sprite] of this.drones) {
@@ -13492,7 +12614,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         }
         sprite.destroy();
         this.drones.delete(id);
-        this.droneBodyWidths3d.delete(id);
       }
     }
     for (const id of this.hasarliIsciler) {
@@ -13537,7 +12658,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       // Ulti dronlari (saldiri, onarim) gorunuste 2/3 (visual-scale).
       const workerScale = isLogisticsWorker ? 0.69 * 0.75 * WORKER_VISUAL_SCALE : (drone.mode === "attack" ? ATAKAN_ATTACK_DRONE_BODY.spriteScale : 1.38) * ATAKAN_ULTIMATE_DRONE_VISUAL_SCALE;
       sprite.setScale(workerScale * mapEntityScale * pulse);
-      this.droneBodyWidths3d.set(drone.id, sprite.width * workerScale * mapEntityScale);
       // Lojistik isci %25 sonuk (`WORKER_BRIGHTNESS`): ADD dokuda alfa isigin
       // kendisi. AttackLord'un ulti dronlari eski parlakliginda.
       sprite.setAlpha(drone.mode === "attack" ? 1 : isLogisticsWorker ? 0.95 * WORKER_BRIGHTNESS : 0.95);
@@ -13550,9 +12670,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       // yerine besgen. Ayirt edici olan olcu degil siluet oldugu icin yuk
       // tasirken buyuyup kuculmesi kademeyi bulanistirmiyor.
       sprite.setVisible(!drone.advanced);
-      // Egik 3D gorunumde isci modeliyle ciziliyor: besgen govde ve can cubugu (3D'de dik tabela) yok.
-      const in3d = this.towerLayer3d?.getView() === "angled" && this.workers3dShown.has(drone.id);
-      if (drone.advanced && !in3d) {
+      if (drone.advanced) {
         this.drawAdvancedWorkerBody(govdeler, drone, tint, sprite.displayWidth * ADVANCED_WORKER_BODY_RADIUS_RATIO, sprite.rotation, look?.shape);
       }
       // Can cubugu yalnizca yaralida: her iscinin ustunde duran dolu bir
@@ -13561,7 +12679,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       const hp = drone.hp ?? maxHp;
       if (maxHp > 0 && hp < maxHp) {
         this.hasarliIsciler.add(drone.id);
-        if (!in3d) this.drawWorkerHealthBar(govdeler, drone, hp / maxHp, sprite.displayWidth);
+        this.drawWorkerHealthBar(govdeler, drone, hp / maxHp, sprite.displayWidth);
       } else {
         this.hasarliIsciler.delete(drone.id);
       }
@@ -13808,7 +12926,12 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const panelWidth = Math.max(147, Math.min(169, discSize * 1.6));
     const panelHeight = showsResources ? 98 : 0;
     const canSell = this.canSellSelectedTower(tower);
-    const sellSpace = canSell ? SELL_BUTTON_HEIGHT + 4 : 0;
+    // Harita telefona sigarken geri alma tusu da 14 px'e kadar kuculuyordu.
+    // Cizim ve dokunma ayni dikdortgeni kullansin, haritadaki komsu karelere tasmasin.
+    const undoable = canSell && this.getTowerRefundState(tower).undoable;
+    let sellHeight = undoable
+      ? Math.max(SELL_BUTTON_HEIGHT, UNDO_BUTTON_MIN_CSS_PX * this.getWorldPerCssPx())
+      : SELL_BUTTON_HEIGHT;
     // Kulenin govdesi ve ustundeki can cubugu: panel bunlari da ortmuyor.
     const towerTop = tower.y - discSize / 2 - TOWER_HEALTH_BAR_LIFT_PX - 4;
     const towerBottom = tower.y + discSize / 2 + 1;
@@ -13832,16 +12955,22 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     // panelin kenari kendi yerine bagli kalirdi.
     const sheet = this.towerSheetRect;
     const blockers = !options.ignoreSheet && sheet?.visible && view && visible ? [screenRatioRectToWorld(sheet, view)] : [];
-    const placement = placeSelectedPanel({
+    const place = (height: number) => placeSelectedPanel({
       tower: towerRect,
       width: panelWidth,
-      height: panelHeight + sellSpace,
+      height: panelHeight + (canSell ? height + 4 : 0),
       area,
       blockers,
       gap: 6,
       margin: 4,
       previous: this.selectedResourceSide?.towerId === tower.id ? this.selectedResourceSide.side : undefined
     });
+    let placement = place(sellHeight);
+    // Dar alanda buyuk tus sigmazsa paneli kaybetme.
+    if (placement.side === "hidden" && sellHeight > SELL_BUTTON_HEIGHT) {
+      sellHeight = SELL_BUTTON_HEIGHT;
+      placement = place(sellHeight);
+    }
     if (placement.side === "hidden") {
       return {
         showsResources: false, hidden: true, side: undefined, panelX: 0, panelY: 0, panelWidth, panelHeight: 0,
@@ -13850,9 +12979,9 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     }
     // Ustte satis tusu panelin ustunde (kuleden uzakta); diger yerlerde altinda.
     const panelX = placement.left;
-    const panelY = placement.side === "above" ? placement.top + sellSpace : placement.top;
+    const panelY = placement.side === "above" ? placement.top + placement.height - panelHeight : placement.top;
     const sell = canSell
-      ? { x: panelX + 10, y: placement.side === "above" ? placement.top : panelY + panelHeight + 4, width: panelWidth - 20, height: SELL_BUTTON_HEIGHT }
+      ? { x: panelX + 10, y: placement.side === "above" ? placement.top : panelY + panelHeight + 4, width: panelWidth - 20, height: sellHeight }
       : undefined;
     return {
       showsResources,
@@ -14051,7 +13180,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     this.room?.send("setTowerPerformance", pending);
   }
 
-  private drawEnemyHealthBar(graphics: Phaser.GameObjects.Graphics | undefined, enemy: EnemySnapshot, displayedSize: number): EnemyBar | undefined {
+  private drawEnemyHealthBar(graphics: Phaser.GameObjects.Graphics | undefined, enemy: EnemySnapshot, displayedSize: number) {
     if (!graphics) {
       return undefined;
     }
@@ -14075,13 +13204,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       graphics.fillStyle(0x020617, 0.92).fillRoundedRect(x - 1, shieldY - 1, width + 2, height + 2, 2);
       graphics.fillStyle(0x38bdf8, 1).fillRoundedRect(x, shieldY, width * shieldRatio, height, 1);
     }
-    return {
-      hp: hpRatio,
-      shield: enemy.maxShield > 0 ? Phaser.Math.Clamp(enemy.shield / Math.max(1, enemy.maxShield), 0, 1) : -1,
-      width,
-      row: height,
-      champion
-    };
   }
 
   private renderCrystalNodes(nodes: CrystalNodeSnapshot[]) {
@@ -14583,22 +13705,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const lastHit = this.lastEnemyHits.get(event.enemyId);
     this.lastEnemyHits.delete(event.enemyId);
     const recentHit = lastHit && now - lastHit.at <= 1500 ? lastHit : undefined;
-    // Egik 3D gorunumde patlama 3D: model cokuyor, kirintilar yere sekiyor (2D patlama yatik kaliyordu).
-    if (this.towerLayer3d?.getView() === "angled") {
-      const color = tintAccentColor(this.getEnemyAccentColor(trace.texture), trace.tint);
-      this.towerLayer3d.enemyDeath(event.enemyId, {
-        x: trace.x,
-        y: trace.y,
-        size: trace.size * this.sizeBoost3d.unit,
-        color,
-        ...getDeathColors(trace.texture, color),
-        heading: recentHit?.angle,
-        heavy: shape.heavy,
-        air: trace.air,
-        intensity: own ? 1 : TEAMMATE_DEATH_BURST_INTENSITY
-      });
-      return;
-    }
     this.combatVfx?.emitDeath({
       style: recentHit?.death,
       heading: recentHit?.angle,
@@ -16288,10 +15394,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       // haritanin baska bir yerine goturur; hicbir sey yapmamak dogrusu.
       return undefined;
     }
-    // Egik 3D gorunumde ekran noktasi once egimden cozuluyor (render3d).
-    const flat = this.untiltClient(event.clientX, event.clientY);
-    const x = (flat.x - rect.left) * (canvas.width / rect.width);
-    const y = (flat.y - rect.top) * (canvas.height / rect.height);
+    const x = (event.clientX - rect.left) * (canvas.width / rect.width);
+    const y = (event.clientY - rect.top) * (canvas.height / rect.height);
     const world = this.cameras.main.getWorldPoint(x, y);
     return { x, y, worldX: world.x, worldY: world.y, id: event.pointerId, domEvent: event } as unknown as Phaser.Input.Pointer;
   }

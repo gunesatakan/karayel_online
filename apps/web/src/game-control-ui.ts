@@ -7,7 +7,6 @@ import { AMMO_TYPE_ORDER, ammoTypeLabels, cardRarityLabels, towerAxisLabels } fr
 import { describeTowerAmmo, makeAmmoMarker } from "./tower-ammo";
 import { getLocale, numberLocale, onLocaleChange, t, tMaybe, upper, type MessageKey } from "./i18n";
 import { readTelemetrySetting, setTelemetryEnabled } from "./telemetry";
-import { parseTowerView, readTowerViewPreference, requestTowerCameraReset, setTowerViewPreference, supportsTowers3d } from "./render3d/renderer-mode";
 import { clampTreePan, exceedsTreeDragThreshold, formatTreePanTransform, type TreePan, type TreePanBounds } from "./worker-tree-pan";
 import { describeWorkerRow, formatWorkerCargo, formatWorkerReserve, formatWorkerRole, getWorkerPickHint, getWorkerRosterStructureKey, type WorkerRosterState } from "./worker-roster";
 import { buildTowerSheetModel, createTowerSheetPanel, getTowerSheetStructureKey, isTowerSheetExpanded, patchTowerSheet, renderTowerSheet, type TowerSheetInput, type TowerSheetModel } from "./tower-sheet";
@@ -3417,17 +3416,6 @@ export function setupGameHudUi(game: Phaser.Game) {
       // Gizlilik: oyuncu tercihi dogrudan depoya; sahneye gitmiyor.
       + `<label>${escapeHudText(t("menu.telemetry.label"))} <input data-toggle="telemetry" type="checkbox" aria-describedby="game-hud-telemetry-note"${readTelemetrySetting() ? " checked" : ""}></label>`
       + `<p id="game-hud-telemetry-note" class="game-hud__popup-note game-hud__popup-note--muted">${escapeHudText(t("menu.telemetry.note"))}</p>`
-      // 3D kuleler (deneme): varsayilan kapali; cihaz ya da derleme desteklemiyorsa kutu hic yok.
-      + (supportsTowers3d()
-        ? `<p class="game-hud__popup-section">${escapeHudText(t("hud.view.title"))}</p>`
-          + `<label>${escapeHudText(t("hud.view.towers3d"))} <select data-tower-view aria-describedby="game-hud-towers3d-note">`
-          + (["2d", "top", "angled", "battle"] as const).map((view) => `<option value="${view}"${readTowerViewPreference() === view ? " selected" : ""}>${escapeHudText(t(`hud.view.option.${view}`))}</option>`).join("")
-          + `</select></label>`
-          + `<p id="game-hud-towers3d-note" class="game-hud__popup-note game-hud__popup-note--muted">${escapeHudText(t("hud.view.towers3dNote"))}</p>`
-          + `<p class="game-hud__popup-note game-hud__popup-note--muted">${escapeHudText(t("hud.view.cameraHelp"))}</p>`
-          // Kabin dogrudan cocugu olan dugme kapatma dugmesinin kosesine oturuyor (`> button`): sarili.
-          + `<div><button type="button" class="game-hud__popup-button" data-tower-camera-reset>${escapeHudText(t("hud.view.cameraReset"))}</button></div>`
-        : "")
       + `</section>`;
   };
   const volumeActions: Record<string, string> = { music: "setMusicVolume", voice: "setVoiceVolume", sfx: "setSfxVolume", hit: "setHitVolume" };
@@ -3472,11 +3460,6 @@ export function setupGameHudUi(game: Phaser.Game) {
     popupsNode.querySelectorAll<HTMLInputElement>("[data-toggle=\"atlas\"]").forEach((input) => input.addEventListener("change", () => {
       dispatch("setAtlasVoice", input.checked ? 1 : 0);
     }));
-    popupsNode.querySelectorAll<HTMLSelectElement>("[data-tower-view]").forEach((select) => select.addEventListener("change", () => {
-      const view = parseTowerView(select.value);
-      if (view) setTowerViewPreference(view);
-    }));
-    popupsNode.querySelectorAll<HTMLButtonElement>("[data-tower-camera-reset]").forEach((button) => button.addEventListener("click", () => requestTowerCameraReset()));
     popupsNode.querySelectorAll<HTMLInputElement>("[data-toggle=\"telemetry\"]").forEach((input) => input.addEventListener("change", () => {
       setTelemetryEnabled(input.checked);
     }));

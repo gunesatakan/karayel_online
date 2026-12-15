@@ -95,14 +95,8 @@ export type MatchEndVfxOptions = {
   flash?: FlashSink;
   lod?: VfxLod;
   reducedMotion?: () => boolean;
-  /**
-   * Zafer isininin yuzeyleri (govde ve ADD kilif). Egik 3D gorunumde nexus'tan
-   * yukari dik (render3d/overlay-3d `upright`, taban `setAnchor`); yoksa govde ve parlama.
-   */
-  beam?: { body: BeamSurface; glow: BeamSurface };
 };
 
-type BeamSurface = VfxGraphics & { clear(): unknown; setAnchor?(x: number, y: number): void };
 
 const easeOut = (t: number) => 1 - (1 - t) * (1 - t);
 
@@ -222,8 +216,6 @@ export class MatchEndVfx {
     ground.clear();
     body.clear();
     glow.clear();
-    this.options.beam?.body.clear();
-    this.options.beam?.glow.clear();
     const still = this.still;
     const lod = this.lod;
     for (const husk of this.husks) this.drawHusk(husk, lod);
@@ -458,11 +450,8 @@ export class MatchEndVfx {
     // Yavas basliyor, sona dogru dolup tepe yapiyor.
     const p = raw * raw * (3 - 2 * raw);
     const { x, y, size, top } = beam;
-    // Isinin kendisi kendi yuzeyinde (3D'de dik); taban halkalari govdede, yerde.
-    const glow = this.options.beam?.glow ?? this.glow;
-    const body = this.options.beam?.body ?? this.body;
-    this.options.beam?.glow.setAnchor?.(x, y);
-    this.options.beam?.body.setAnchor?.(x, y);
+    const glow = this.glow;
+    const body = this.body;
     // Isin yerden yukari uzaniyor: ilk %15'te tavana ulasiyor.
     const reach = still ? 1 : clamp01(raw / 0.15);
     const topY = y + (top - y) * reach;

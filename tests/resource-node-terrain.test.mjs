@@ -4,7 +4,7 @@
  * - Kaynak dugumleri gercekten yer kapliyor: kara dusmani dugumun karesine
  *   girmiyor, dolasiyor; ucan dusman ustunden geciyor. Toplayici (hasatci)
  *   hedefledigi dugume yine ulasiyor.
- * - Yasak bolgeler 3D'de tepe ya da cukur: kara dusmani ve isci bolge
+ * - Yasak bolgeler tepe ya da cukur: kara dusmani ve isci bolge
  *   karesinden 0,66 hizla geciyor; ucan dusman etkilenmiyor.
  */
 import test from "node:test";
