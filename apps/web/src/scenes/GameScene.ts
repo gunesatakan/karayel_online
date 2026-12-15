@@ -1,5 +1,6 @@
 import { HARVESTER_QUOTA } from "@karayel/shared";
 import { BASE_MAX_HP, BASE_SIZE_CELLS, createBuildZoneLookup, getBaseCenter, getBaseEdgeMargin, isCellInBase, type ArenaEdge, type BasePlacementIssue, type BaseSnapshot } from "@karayel/shared";
+import { getSupplyOverview } from "../match-overview";
 import { buildWorkerRoster, findTappedWorker, getWorkerRosterRole, isWorkerPostTower, listResourceNodes, resolveWorkerMapTarget, type WorkerPick, type WorkerRosterState } from "../worker-roster";
 import { getTowerMaxLevel } from "@karayel/shared";
 import Phaser from "phaser";
@@ -4982,7 +4983,7 @@ export class GameScene extends Phaser.Scene {
     const hp = selectedTower.hp ?? 0;
     if (maxHp <= 0) return undefined;
     if (hp <= 0) return { label: t("scene.repair.destroyed"), enabled: false };
-    if (hp >= maxHp) return { label: t("scene.repair.intact"), enabled: false };
+    if (hp >= maxHp) return undefined;
     // Altinla onarim yalniz kurulumda; dalgada yapilari tamirciler onariyor.
     if (this.latestPerfSnapshot?.setupPhase === false) return { label: t("scene.repair.setupOnly"), enabled: false };
 
@@ -11452,7 +11453,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       rendered.base.setAlpha((tower.status === "Tukenmis" || tower.disabled ? 0.42 : tower.ownerId === this.localSessionId ? 1 : 0.78) * this.getTowerEquipAlpha(tower));
       rendered.halo.setVisible(!edgePlaced && tower.status !== "Tukenmis" && tower.status !== "Hararet" && !tower.disabled);
       this.drawTowerHealthBar(rendered.healthBar, tower, bodySize);
-      if (tower.id === this.selectedPlacedTowerId) {
+      // The sheet already shows resources, performance and sale. Keep the map clear while it is open.
+      if (tower.id === this.selectedPlacedTowerId && !this.towerSheetReport.visible) {
         this.drawSelectedTowerResources(tower, discSize);
       }
       if (tower.definitionId === "onur-1") {
@@ -14577,6 +14579,12 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     this.game.events.emit("game:controls-state", {
       visible: true,
       characterName: this.selectedCharacter.displayName,
+      stage: this.roomStage ?? this.selectedStage,
+      setup: this.latestPerfSnapshot?.setupPhase,
+      waiting: this.hudState.continueWaiting,
+      multiplayer: this.playerSnapshots.length > 1,
+      choosingCard: Boolean(this.cardChoiceRoot),
+      supply: getSupplyOverview(this.towerSnapshots.values(), this.localSessionId),
       // Kalici ipucu satiri yok: icindeki canli DPS her anlik goruntude
       // degisip paneli bastan kurduruyordu ve cizimi zaten kalkmisti.
       notice: this.getActiveNotice(),

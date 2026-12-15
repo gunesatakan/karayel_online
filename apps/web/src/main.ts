@@ -10,6 +10,7 @@ import { getCanvasSize } from "./rendering";
 import { startTelemetry } from "./telemetry-boot";
 import { arcade } from "./arcade";
 import "./style.css";
+import "./interface.css";
 
 const initialCanvas = getCanvasSize();
 

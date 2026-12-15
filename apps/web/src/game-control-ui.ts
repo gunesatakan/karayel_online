@@ -1,9 +1,10 @@
+import { buildGroupFor, getRaceMatch, type BuildGroup, type getSupplyOverview } from "./match-overview";
 import { type AmmoType, ACTIVE_WORKER_ROLES } from "@karayel/shared";
 import type { WavePatternId } from "@karayel/shared";
 import type Phaser from "phaser";
-import { getTowerMaxLevel, towerCatalog, type TowerDefinition } from "@karayel/shared";
+import { getTowerMaxLevel, towerCatalog, getStage, type EnemyRace, type TowerDefinition } from "@karayel/shared";
 import { CountUpValue, FINAL_WAVE, GOLD_COUNT_UP_MS, GOLD_GAIN_LABEL_MS, HIRABLE_WORKER_ROLES, SHOP_CATEGORY_LABELS, ULTIMATE_READY_PULSE_MS, ULTIMATE_STAMP_MS, WAVE_CLEAR_LINE_STAGGER_MS, WAVE_CLEAR_STAMP_MS, WORKER_DEVELOPMENT_CELLS, WORKER_DEVELOPMENT_XP_COSTS, WORKER_ROLE_LABELS, getWorkerSkill, isWorkerSkillForRole, type HirableWorkerRole, type WorkerSkillChoice, type WorkerSkillId, cardCatalog, getCardDefinition, getCardRarity, getShopItem, isGlobalShopItem, shopCatalog, type CardDefinition, type ShopItemCategory, type ComboHudState, type UltimateStampText, type WaveClearStampText } from "@karayel/shared";
-import { AMMO_TYPE_ORDER, ammoTypeLabels, cardRarityLabels, towerAxisLabels } from "./codex";
+import { damageTypeCodex, AMMO_TYPE_ORDER, ammoTypeLabels, cardRarityLabels, towerAxisLabels } from "./codex";
 import { describeTowerAmmo, makeAmmoMarker } from "./tower-ammo";
 import { getLocale, numberLocale, onLocaleChange, t, tMaybe, upper, type MessageKey } from "./i18n";
 import { readTelemetrySetting, setTelemetryEnabled } from "./telemetry";
@@ -153,6 +154,13 @@ export type TeamAssistToast = { text: string; color: string };
 type ControlState = {
   visible: boolean;
   characterName?: string;
+  stage?: number;
+  setup?: boolean;
+  waiting?: boolean;
+  multiplayer?: boolean;
+  tutorial?: boolean;
+  choosingCard?: boolean;
+  supply?: ReturnType<typeof getSupplyOverview>;
   /**
    * Gecici bildirim. Kimlik ayni kaldikca yeniden gosterilmez; ayni mesaj
    * ikinci kez gelirse yeni kimlikle gelir ve sayaci bastan baslatir.
@@ -867,6 +875,8 @@ export function setupGameControlUi(game: Phaser.Game) {
   let equipPickActive = false;
   /** Son cizimde haritada hedef bekleyen beceri (`ControlState.mapTargeting`). */
   let mapTargetingActive: ControlState["mapTargeting"];
+  let buildGroup: BuildGroup = "towers";
+  let skillChoiceVisible = false;
   /**
    * Isci cekmecesinin bolumu: Yonetim (atama), Ise Al, Agac. Oyuncu secene
    * kadar bos; o zaman iscisi olan Yonetim'i, olmayan Ise Al'i gorur
@@ -971,10 +981,32 @@ export function setupGameControlUi(game: Phaser.Game) {
   const buildTowersDrawer = (state: ControlState) => {
     const grid = document.createElement("div");
     grid.className = "game-controls__tower-grid";
-    for (const tower of state.towers ?? []) {
-      grid.append(makeTowerButton(tower));
+    const groups = [
+      ["towers", t("controls.drawer.towers")], ["wall", t("controls.build.wall")], ["supply", t("controls.build.supply")]
+    ] as const;
+    const tabs = groups.map(([id, label]) => {
+      const button = makeActionButton(label, "build-group", true, () => {
+        buildGroup = id;
+        render(latestState);
+      });
+      button.setAttribute("aria-pressed", String(buildGroup === id));
+      button.dataset.buildGroup = id;
+      return button;
+    });
+    const hint = document.createElement("p");
+    hint.className = "build-guide";
+    hint.textContent = t("controls.build.drag");
+    const stage = getStage(state.stage);
+    if (buildGroup === "towers") {
+      const race = document.createElement("b");
+      race.textContent = t("controls.build.race", { race: stage.raceName });
+      hint.append(race);
     }
-    return [grid];
+    for (const tower of state.towers ?? []) {
+      const definition = getTowerDefinitionById(tower.id);
+      if (definition && buildGroupFor(definition) === buildGroup) grid.append(makeTowerButton(tower, stage.race));
+    }
+    return { tabs: makeRow(tabs, "build-groups"), body: [hint, grid] };
   };
 
   const buildSkillsDrawer = (state: ControlState) => {
@@ -1835,6 +1867,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     if (state.sell) {
       actions.push(makeActionButton(state.sell.label, "game-controls__action--sell", state.sell.enabled, () => dispatch({ action: "sellTower" })));
     }
+    if (!model.readOnly && state.equippedCapacity && state.inventory?.items.length) {
+      actions.splice(1, 0, makeActionButton(t("controls.drawer.inventory"), "tower-items", true, () => toggleDrawer("inventory")));
+    }
     const footer = makeRow(actions, "tower-sheet__actions");
 
     const sheet = document.createElement("section");
@@ -1993,6 +2028,41 @@ export function setupGameControlUi(game: Phaser.Game) {
     return row;
   };
 
+  // The same commands as the full skills drawer. Gesture-only skills still show their hint.
+  const buildCombatBar = (state: ControlState) => {
+    const actions = (state.skills ?? []).map((skill) => {
+      const label = skill.gesture
+        ? skill.name + "\n" + (skill.gesture.ready ? t("controls.quick.drag") : skill.gesture.status)
+        : skill.disabled ? skill.name + "\n" + skill.label : skill.label;
+      const button = makeActionButton(label, "combat-key", Boolean(skill.gesture) || !skill.disabled, () =>
+        dispatch({ action: "useSkill", slot: skill.slot }));
+      const hint = skill.mapHint ?? skill.gesture?.hint;
+      if (hint) button.title = hint;
+      return button;
+    });
+    if (state.ultimate) {
+      const ult = state.ultimate;
+      const button = makeActionButton(t("controls.quick.ult") + " " + ult.charge + "%", "combat-key combat-ult", ult.ready,
+        () => dispatch({ action: "useUltimate" }));
+      applyUltimateReadyPulse(button, ult.readyPulseAt);
+      actions.push(button);
+    }
+    return makeRow(actions, "combat-bar");
+  };
+
+  const buildSupply = (state: ControlState) => {
+    const items: HTMLElement[] = [];
+    for (const resource of ["energy", "ammo"] as const) {
+      const level = state.supply?.[resource];
+      if (!level) continue;
+      const item = document.createElement("span");
+      item.dataset.level = level;
+      item.textContent = t(`controls.supply.${resource}`) + " · " + t(`controls.supply.${level}`);
+      items.push(item);
+    }
+    return makeRow(items, "supply-line");
+  };
+
   const buildLauncher = (state: ControlState) => {
     const makeLaunchButton = (label: string, id: DrawerId, locked = false) => {
       const button = document.createElement("button");
@@ -2006,6 +2076,21 @@ export function setupGameControlUi(game: Phaser.Game) {
       button.addEventListener("pointerup", () => {
         if (!button.disabled) toggleDrawer(id);
       });
+      button.setAttribute("aria-expanded", String(openDrawer === id));
+      const paths: Record<DrawerId, string> = {
+        towers: "M4 3v7l3 3-2 8h14l-2-8 3-3V3h-4v4h-2V3h-4v4H8V3H4ZM7 13h10M12 17v4",
+        skills: "M14 2 4 14h7l-1 8 10-13h-7Z",
+        worker: "M3 13v-2a9 9 0 0 1 18 0v2M2 13h20v3H2zM9 3v5m6-5v5M6 16a6 6 0 0 0 12 0",
+        inventory: "M4 7h16v14H4zM8 7V3h8v4M4 11l8 3 8-3M12 13v3",
+        creative: "M3 21l4-1 13-13-3-3L4 17zM14 7l3 3M5 3v6M2 6h6"
+      };
+      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      icon.setAttribute("viewBox", "0 0 24 24");
+      icon.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS(icon.namespaceURI!, "path");
+      path.setAttribute("d", paths[id]);
+      icon.append(path);
+      button.prepend(icon);
       return button;
     };
 
@@ -2022,7 +2107,7 @@ export function setupGameControlUi(game: Phaser.Game) {
       makeLaunchButton(t("controls.launch.towers"), "towers", eliminated),
       skillsButton,
       makeLaunchButton(t("controls.launch.worker"), "worker"),
-      makeLaunchButton(t("controls.launch.inventory", { count: total }), "inventory")
+      total ? makeLaunchButton(t("controls.launch.inventory", { count: total }), "inventory") : makeLaunchButton(t("controls.drawer.inventory"), "inventory")
     ];
     if (state.creative) buttons.push(makeLaunchButton(t("controls.launch.creative"), "creative"));
     if (state.defenseSummaryAvailable) buttons.push(makeActionButton(t("controls.launch.defenseSummary"), "game-controls__launch", true, () => dispatch({ action: "showDefenseSummary" })));
@@ -2080,6 +2165,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     if (state.eliminated && (openDrawer === "towers" || openDrawer === "skills")) openDrawer = undefined;
     // Bolum secimi maca ait: yeni mac varsayilandan baslar.
     if (!state.visible) workerTab = undefined;
+    const choosingSkill = Boolean(state.zeynepTier || state.ultimate?.choiceOpen);
+    if (choosingSkill && !state.eliminated && !skillChoiceVisible && !workerPickActive) openDrawer = "skills";
+    skillChoiceVisible = choosingSkill;
 
     // Model her durumda bir kez kuruluyor: hem yapi anahtari hem canli
     // sayilar ondan okunuyor.
@@ -2091,7 +2179,7 @@ export function setupGameControlUi(game: Phaser.Game) {
     // asagida erteleniyor, bildirim o dokunusun sonucunu soyluyor olabilir.
     syncNotice(state);
 
-    const key = `${buildStructureKey(state)}|${openDrawer ?? ""}`;
+    const key = `${buildStructureKey(state)}|${openDrawer ?? ""}|${buildGroup}`;
     if (key === latestKey) {
       return;
     }
@@ -2115,6 +2203,8 @@ export function setupGameControlUi(game: Phaser.Game) {
     root.classList.toggle("game-controls--hidden", !state.visible);
     root.classList.toggle("game-controls--tower-selected", Boolean(state.towerSheet));
     if (!state.visible) {
+      buildGroup = "towers";
+      openDrawer = undefined;
       clearPanel();
       return;
     }
@@ -2169,8 +2259,10 @@ export function setupGameControlUi(game: Phaser.Game) {
       drawerId = "creative";
       drawer = makeDrawer(t("controls.drawer.creative"), buildCreativeDrawer(state), () => toggleDrawer("creative"));
     } else if (openDrawer === "towers") {
-      drawerId = "towers";
-      drawer = makeDrawer(t("controls.drawer.towers"), buildTowersDrawer(state), () => toggleDrawer("towers"));
+      drawerId = "towers:" + buildGroup;
+      const build = buildTowersDrawer(state);
+      drawer = makeDrawer(build.tabs, build.body, () => toggleDrawer("towers"));
+      drawer.classList.add("build-drawer");
     } else if (openDrawer === "skills") {
       drawerId = "skills";
       drawer = makeDrawer(t("controls.drawer.skills"), buildSkillsDrawer(state), () => toggleDrawer("skills"));
@@ -2196,7 +2288,18 @@ export function setupGameControlUi(game: Phaser.Game) {
       workerTreeFocus = undefined;
     }
 
+    const waveActions = !state.eliminated && state.setup === true && !state.goldShop && !state.choosingCard;
+    panel.append(buildSupply(state));
     panel.append(buildLauncher(state));
+    if (waveActions) {
+      const label = state.waiting ? t("hud.waiting") : state.tutorial ? t("hud.continue")
+        : state.multiplayer ? t("controls.wave.ready") : t("controls.wave.start");
+      const start = makeActionButton(label, "wave-start", !state.waiting, () => dispatch({ action: "continueWave" }));
+      start.dataset.hud = "continue";
+      panel.append(start);
+    } else if (!state.eliminated && state.setup === false && !state.choosingCard && !state.goldShop && state.skills?.length) {
+      if (!drawer && !sheetElement) panel.append(buildCombatBar(state));
+    }
     root.append(panel);
     // Kule paneli alta yaslaninca cekmecenin yerinde (barin hemen ustu);
     // kule ekranin alt yarisindaysa ust cubugun altina geciyor ki kule ve
@@ -2307,7 +2410,7 @@ export function setupGameControlUi(game: Phaser.Game) {
     return button;
   };
 
-  const makeTowerButton = (tower: NonNullable<ControlState["towers"]>[number]) => {
+  const makeTowerButton = (tower: NonNullable<ControlState["towers"]>[number], race: EnemyRace) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `game-controls__tower${tower.selected ? " game-controls__tower--selected" : ""}`;
@@ -2323,14 +2426,37 @@ export function setupGameControlUi(game: Phaser.Game) {
     button.title = ammo ? `${tower.name} · ${ammo.label}` : tower.name;
     const foot = document.createElement("div");
     foot.className = "game-controls__tower-foot";
-    if (ammo) {
+    if (ammo && ammo.key !== "none") {
       const tag = document.createElement("small");
       tag.className = `game-controls__tower-ammo game-controls__tower-ammo--${ammo.key}`;
       tag.append(makeAmmoMarker(ammo.key), ammo.label);
       foot.append(tag);
     }
     foot.append(price);
-    button.append(name, foot);
+    button.append(name);
+    const match = definition && getRaceMatch(definition, race);
+    if (match) {
+      const { burst, type, bonus } = match;
+      const line = document.createElement("small");
+      line.className = "build-match";
+      const name = damageTypeCodex[type].name;
+      line.textContent = (burst ? t("controls.build.curse") + " · " : "") + name + " · " +
+        (bonus ? t("format.signedPercent", { sign: bonus > 0 ? "+" : "−", v: Math.abs(bonus) }) : t("controls.build.neutral"));
+      if (bonus > 0) {
+        button.dataset.match = "strong";
+        const badge = document.createElement("b");
+        badge.textContent = t("controls.build.strong");
+        line.append(badge);
+      } else if (bonus < 0) button.dataset.match = "weak";
+      button.append(line);
+    }
+    if (definition && buildGroupFor(definition) !== "towers") {
+      const role = document.createElement("small");
+      role.className = "build-match";
+      role.textContent = definition.role;
+      button.append(role);
+    }
+    button.append(foot);
     button.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       clearActiveTowerDrag();
@@ -2618,6 +2744,7 @@ export function setupGameHudUi(game: Phaser.Game) {
         <details class="game-hud__details" data-hud-details>
           <summary><span data-hud-details-label></span><span class="game-hud__details-ready" data-hud-details-ready hidden>★</span></summary>
           <div class="game-hud__details-panel">
+            <span class="hud-room" data-hud-room></span>
     <div class="game-hud__strip" data-hud-strip>
       <span class="game-hud__strip-group" data-hud-strip-dynamic></span>
       <span class="game-hud__chip game-hud__chip--xp" data-hud-xp><i aria-hidden="true">★</i><span class="game-hud__detail-label" data-hud-xp-label></span><b data-hud-xp-value>0</b></span>
@@ -2630,7 +2757,6 @@ export function setupGameHudUi(game: Phaser.Game) {
           </div>
         </details>
         <button class="game-hud__menu-button" data-hud="menu"><svg class="game-hud__menu-glyph" viewBox="0 0 12 10" aria-hidden="true" focusable="false"><path d="M0 1h12M0 5h12M0 9h12"/></svg></button>
-        <button class="game-hud__continue" data-hud="continue" hidden></button>
       </div>
     </div>
     <div class="game-hud__forecast" data-hud-forecast hidden>
@@ -2687,7 +2813,6 @@ export function setupGameHudUi(game: Phaser.Game) {
   const pingJitterNode = root.querySelector<HTMLElement>("[data-hud-ping-jitter]")!;
   const statusNode = root.querySelector<HTMLElement>("[data-hud-status]")!;
   const popupsNode = root.querySelector<HTMLElement>("[data-hud-popups]")!;
-  const continueButton = root.querySelector<HTMLButtonElement>(".game-hud__continue")!;
 
   const setText = (node: HTMLElement, text: string) => {
     if (node.textContent !== text) node.textContent = text;
@@ -2714,6 +2839,7 @@ export function setupGameHudUi(game: Phaser.Game) {
    * Bir kez kurulan sablonun sabit metinleri ve ipuclari. Kurulumda ve dil
    * degisince cagriliyor; durumdan gelen metinler (`render`) ayrica yaziliyor.
    */
+  const detailsRoom = root.querySelector<HTMLElement>("[data-hud-room]")!;
   const detailsNode = root.querySelector<HTMLDetailsElement>("[data-hud-details]")!;
   root.addEventListener("keydown", event => {
     if (event.key === "Escape" && detailsNode.open) {
@@ -2858,7 +2984,6 @@ export function setupGameHudUi(game: Phaser.Game) {
   root.querySelectorAll<HTMLElement>("[data-hud]").forEach((element) => element.addEventListener("pointerup", (event) => {
     event.stopPropagation();
     const action = element.dataset.hud;
-    if (action === "continue") dispatch("continueWave");
     if (action === "move-base") dispatch("moveBase");
     if (action === "surround-base") dispatch("surroundBase");
     if (action === "perf") dispatch("togglePerfHud");
@@ -3490,15 +3615,12 @@ export function setupGameHudUi(game: Phaser.Game) {
 
     // Durum satiri yalnizca soyleyecek bir sey varken yer kaplar.
     const status = state.status.trim();
-    statusNode.hidden = status.length === 0;
+    statusNode.hidden = status.length === 0 || status.startsWith("#") || (state.continueVisible && !state.continueWaiting);
     setText(statusNode, status);
+    setText(detailsRoom, statusNode.hidden ? status : "");
 
-    continueButton.hidden = !state.continueVisible;
-    // Dar cubukta "Devam" varken satir sikisiyor (CSS: Detay yazisi ve dalga bayragi cekiliyor).
-    if (root.classList.contains("has-continue") !== state.continueVisible) root.classList.toggle("has-continue", state.continueVisible);
-    continueButton.disabled = state.continueWaiting;
-    setText(continueButton, state.continueWaiting ? t("hud.waiting") : t("hud.continue"));
-
+    // Keep the extra XP counter only while the tutorial points it out.
+    xpVitalNode.hidden = !state.tutorial;
     renderPopups(state);
   };
 

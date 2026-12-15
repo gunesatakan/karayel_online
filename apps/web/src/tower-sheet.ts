@@ -1313,20 +1313,25 @@ export function renderTowerSheet(sheet: HTMLElement, model: TowerSheetModel, han
   if (model.stock) basic.append(buildStockBlock(model, model.stock, keep));
   // Canli bolge degil: sayilar saniyede birkac kez degisiyor ve ekran
   // okuyucu her birini okurdu. Oyuncu baktiginda okunuyor. Durum ve okuma
-  // tek satirda: okuma durumu zaten tekrar ediyorsa durum gizli.
+  // ayri sekmelerde. Uzun ikmal ve savunma raporu Gelismis bolumunde.
   const status = keep("status", el("p", "tower-sheet__status", model.status));
   status.setAttribute("aria-live", "off");
-  status.hidden = !model.status || isStatusInInsight(model);
+  status.hidden = !model.status;
   const insight = keep("insight", el("p", "tower-sheet__insight", model.insight));
   insight.setAttribute("aria-live", "off");
   insight.hidden = !model.insight;
-  basic.append(status, insight);
+  basic.append(status);
+  panes.advanced.append(insight);
 
   if (model.figures.length > 0) {
     const figures = el("div", "ts-figures");
-    figures.dataset.count = String(model.figures.length);
+    figures.dataset.count = String(model.figures.filter((row) => row.key !== "dps").length);
     const details: HTMLElement[] = [];
     for (const figure of model.figures) {
+      if (figure.key === "dps") {
+        panes.advanced.append(buildRow(model, figure, "ts-row", keep).row);
+        continue;
+      }
       const cell = buildRow(model, figure, "ts-fig", keep);
       figures.append(cell.row);
       if (cell.detail) details.push(cell.detail);
@@ -1417,7 +1422,18 @@ export function renderTowerSheet(sheet: HTMLElement, model: TowerSheetModel, han
       const button = el("button", "ts-tab", t(`sheet.tab.${tab}`));
       button.type = "button";
       button.setAttribute("role", "tab");
+      button.dataset.section = tab;
       button.id = domId(model, `tab-${tab}`);
+      button.addEventListener("keydown", (event) => {
+        const index = available.indexOf(tab);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? available.length - 1
+          : event.key === "ArrowRight" ? (index + 1) % available.length
+          : event.key === "ArrowLeft" ? (index + available.length - 1) % available.length : -1;
+        if (next < 0) return;
+        event.preventDefault();
+        select(available[next]);
+        buttons.get(available[next])?.focus();
+      });
       button.setAttribute("aria-controls", domId(model, `pane-${tab}`));
       onActivate(button, () => select(tab));
       buttons.set(tab, button);
@@ -1480,12 +1496,6 @@ function hasVisibleContent(pane: HTMLElement) {
     if (!(child as HTMLElement).hidden) return true;
   }
   return false;
-}
-
-/** Durum satiri okumanin icinde zaten geciyor mu ("Pasif" ve "Pasif | Yalnızlık açık"). */
-function isStatusInInsight(model: TowerSheetModel) {
-  const status = model.status.trim();
-  return Boolean(status && model.insight && model.insight.includes(status));
 }
 
 /**
@@ -1781,7 +1791,7 @@ export function patchTowerSheet(sheet: HTMLElement, model: TowerSheetModel) {
   setText(registry.get("subtitle"), model.subtitle);
   const status = registry.get("status");
   setText(status, model.status);
-  setHidden(status, !model.status || isStatusInInsight(model));
+  setHidden(status, !model.status);
   const insight = registry.get("insight");
   setText(insight, model.insight);
   setHidden(insight, !model.insight);

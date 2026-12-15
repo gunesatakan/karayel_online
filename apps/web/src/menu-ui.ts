@@ -588,6 +588,11 @@ export function setupMenuUi(game: Phaser.Game) {
   };
 
   const bindUi = (view: ViewName) => {
+    root.querySelectorAll<HTMLDetailsElement>(".home-fold").forEach((fold) => {
+      fold.addEventListener("toggle", () => {
+        if (fold.open) fold.scrollIntoView({ block: "nearest" });
+      });
+    });
     root.querySelectorAll<HTMLElement>("[data-view]").forEach((button) => {
       button.addEventListener("click", () => {
         const nextView = button.dataset.view as ViewName;
@@ -1125,6 +1130,10 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
   const mastery = getMasteryProgress(getOperatorMasteryPoints(progress.mastery, progress.badges, selectedCharacter.id));
   const title = getSelectedTitle(progress);
   // Hic oynamamis oyuncuya tek seferlik ogretici teklifi; kapatilinca cihazda bir daha yok.
+  const playable = characters.filter((character) => isPlayableOperator(character.id));
+  const current = playable.findIndex((character) => character.id === selectedCharacter.id);
+  const adjacent = (delta: number) => playable[(current + delta + playable.length) % playable.length];
+  const stage = getStage(stageState.selected);
   const offerTutorial = !readTutorialOfferDismissed() && isFreshPlayer({
     clearedStages: stageState.cleared.length,
     records: Object.keys(stageState.allRecords ?? {}).length,
@@ -1138,16 +1147,6 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
         <h1 class="brand__word">Nexhold</h1>
         <div class="brand__rule" aria-hidden="true"><i></i><span class="rule-dot"></span><i></i></div>
       </header>
-
-      ${offerTutorial ? `
-      <section class="tutorial-offer frame" data-tutorial-offer aria-label="${escapeHtml(t("menu.home.tutorialOffer.kicker"))}">
-        <p class="kicker">${t("menu.home.tutorialOffer.kicker")}</p>
-        <p class="tutorial-offer__body">${t("menu.home.tutorialOffer.body")}</p>
-        <div class="tutorial-offer__actions">
-          <button class="command command--primary" data-start-game data-replay-tutorial>${t("menu.home.tutorialOffer.play")}</button>
-          <button class="command command--ghost" data-dismiss-tutorial-offer>${t("menu.home.tutorialOffer.later")}</button>
-        </div>
-      </section>` : ""}
 
       <section class="hero frame" style="--accent: ${classColor[selectedCharacter.id]}">
         ${renderSigil(selectedCharacter.id, initials(selectedCharacter.displayName))}
@@ -1163,30 +1162,53 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
         </button>
       </section>
 
-      <section class="roster" aria-label="${t("menu.home.rosterAria")}">
-        <p class="section-label">${t("menu.home.roster")} <b>${characters.length}</b></p>
-        <div class="roster__grid">
-          ${characters.map((character) => `
-            <button class="token ${character.id === selectedCharacter.id ? "is-active" : ""} ${isPlayableOperator(character.id) ? "" : "is-operator-locked"}" data-character-id="${character.id}"${lockedOperatorAttributes(character.id)} style="--accent: ${classColor[character.id]}">
-              ${renderSigil(character.id, initials(character.displayName))}
-              <span class="token__name">${operatorNameHtml(character.displayName)}</span>
-              ${renderOperatorLock(character.id)}
-            </button>
-          `).join("")}
-        </div>
-      </section>
-
-      ${renderStageBoard(stageState)}
+      <div class="home-picker">
+        <button data-character-id="${adjacent(-1).id}" aria-label="${t("menu.home.prev")}" ${playable.length < 2 ? "disabled" : ""}>‹</button>
+        <details class="home-fold" name="home">
+          <summary>${t("menu.home.change")}</summary>
+          <section class="roster" aria-label="${t("menu.home.rosterAria")}">
+            <p class="section-label">${t("menu.home.roster")} <b>${characters.length}</b></p>
+            <div class="roster__grid">
+              ${characters.map((character) => `
+                <button class="token ${character.id === selectedCharacter.id ? "is-active" : ""} ${isPlayableOperator(character.id) ? "" : "is-operator-locked"}" data-character-id="${character.id}"${lockedOperatorAttributes(character.id)} style="--accent: ${classColor[character.id]}">
+                  ${renderSigil(character.id, initials(character.displayName))}
+                  <span class="token__name">${operatorNameHtml(character.displayName)}</span>
+                  ${renderOperatorLock(character.id)}
+                </button>
+              `).join("")}
+            </div>
+          </section>
+        </details>
+        <button data-character-id="${adjacent(1).id}" aria-label="${t("menu.home.next")}" ${playable.length < 2 ? "disabled" : ""}>›</button>
+      </div>
+      <details class="home-fold home-level" name="home">
+        <summary><span>${t("menu.home.stageLine", { n: stage.id, name: escapeHtml(stage.name) })}</span><small>${escapeHtml(stage.raceName)}</small></summary>
+        ${renderStageBoard(stageState)}
+      </details>
 
       <footer class="home-actions">
-        <button class="command command--ghost" data-start-game data-replay-tutorial>${t("menu.home.tutorial")}</button>
         <button class="command command--hero" data-start-game>
           <span>${t("menu.home.deploy")}</span>
-          <small>${t("menu.home.stageLine", { n: stageState.selected, name: escapeHtml(getStage(stageState.selected).name) })}</small>
         </button>
+        <div class="home-pair">
+          <button class="command command--ghost" data-view="online">${t("menu.home.online")}</button>
+          ${offerTutorial ? "" : `<button class="command command--ghost" data-start-game data-replay-tutorial>${t("menu.home.tutorial")}</button>`}
+        </div>
+      </footer>
+      ${offerTutorial ? `
+      <section class="tutorial-offer frame" data-tutorial-offer aria-label="${escapeHtml(t("menu.home.tutorialOffer.kicker"))}">
+        <p class="kicker">${t("menu.home.tutorialOffer.kicker")}</p>
+        <p class="tutorial-offer__body">${t("menu.home.tutorialOffer.body")}</p>
+        <div class="tutorial-offer__actions">
+          <button class="command command--primary" data-start-game data-replay-tutorial>${t("menu.home.tutorialOffer.play")}</button>
+          <button class="command command--ghost" data-dismiss-tutorial-offer>${t("menu.home.tutorialOffer.later")}</button>
+        </div>
+      </section>` : ""}
+
+      <details class="home-fold" name="home">
+        <summary>${t("menu.home.library")}</summary>
         <div class="home-actions__grid">
           ${creativeModeEnabled ? `<button class="command command--ghost" data-start-creative>${t("menu.home.creative")}</button>` : ""}
-          <button class="command command--ghost" data-view="online">Online</button>
           <button class="command command--ghost" data-view="archive">${t("menu.home.operator")}</button>
           <button class="command command--ghost command--count" data-view="cardArchive" aria-label="${t("menu.home.cardArchiveAria", { progress: cardProgress })}">
             <span>${t("menu.home.cardArchive")}</span>
@@ -1199,19 +1221,20 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
           <button class="command command--ghost${creativeModeEnabled ? "" : " command--wide"}" data-view="credits">${t("credits.menuButton")}</button>
         </div>
         <a class="home-bounty-board" href="https://www.bountyboard.gg/game/nexhold?ref=badge" target="_blank" rel="noopener noreferrer">
-          <img src="https://www.bountyboard.gg/badges/bounty-board-icon-128.png" alt="Nexhold on Bounty Board" width="64" height="64" decoding="async" />
+          Nexhold · Bounty Board ↗
         </a>
-      </footer>
-
-      <aside class="slate">
-        <span class="slate__name">${escapeHtml(getPlayerName())}</span>
-        <label class="slate__privacy" title="${escapeHtml(t("menu.telemetry.note"))}">
-          <input type="checkbox" data-telemetry-toggle aria-label="${escapeHtml(t("menu.telemetry.label"))}"${readTelemetrySetting() ? " checked" : ""} />${t("menu.home.telemetry")}
-        </label>
-        ${renderMusicToggle(readMenuMusicMuted())}
-        ${renderLocalePicker()}
-        <span class="slate__node"><i></i>Frankfurt Shard</span>
-      </aside>
+      </details>
+      <details class="home-fold home-settings" name="home">
+        <summary>${t("menu.home.settings")}</summary>
+        <aside class="slate">
+          <span class="slate__name">${escapeHtml(getPlayerName())}</span>
+          <label class="slate__privacy" title="${escapeHtml(t("menu.telemetry.note"))}">
+            <input type="checkbox" data-telemetry-toggle aria-label="${escapeHtml(t("menu.telemetry.label"))}"${readTelemetrySetting() ? " checked" : ""} />${t("menu.home.telemetry")}
+          </label>
+          ${renderMusicToggle(readMenuMusicMuted())}
+          ${renderLocalePicker()}
+        </aside>
+      </details>
     </div>
   `;
 }

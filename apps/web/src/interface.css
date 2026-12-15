@@ -1,0 +1,174 @@
+/* Keep the selected operator, stage and primary action in the first viewport. */
+.screen.screen--home {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 510px);
+  margin-inline: auto;
+  gap: clamp(7px, 1.35dvh, 14px);
+}
+.screen--home > .brand { padding-top: 0; }
+.screen--home .hero__mastery { line-height: 1.4; height: auto; }
+.screen--home > .home-actions { margin-top: 0; padding: 0; }
+.home-pair, .home-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.home-pair .command { min-height: 44px; font-size: 12px; letter-spacing: .035em; padding: 7px; }
+.home-picker { grid-template-columns: 44px 1fr 44px; align-items: start; }
+.home-picker > button, .home-fold {
+  color: #ece7da;
+  border: 1px solid #94866a66;
+  background: #0d101cec;
+}
+.home-picker > button { font: 26px/1 system-ui; min-height: 44px; cursor: pointer; }
+.home-fold { min-width: 0; }
+.home-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 7px 14px;
+  cursor: pointer;
+  font: 600 14px/1.2 var(--sans, system-ui);
+  list-style: none;
+}
+.home-fold > summary::-webkit-details-marker { display: none; }
+.home-fold > summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid #c5b896;
+  border-width: 0 1.5px 1.5px 0;
+  margin-left: auto;
+  transform: translateY(-2px) rotate(45deg);
+}
+.home-fold[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+.home-fold[open], .home-picker > button:active { border-color: #d4b875; }
+.home-fold > :not(summary) { padding: 10px; }
+.home-level summary small { color: #c2b99e; font-weight: 400; }
+.home-picker .home-fold[open] { grid-column: 1 / -1; grid-row: 1; }
+.home-picker:has([open]) > button { display: none; }
+.home-picker summary { justify-content: center; }
+.home-picker summary::after { margin-left: 4px; }
+.home-settings .slate { flex-wrap: wrap; margin: 0; }
+.screen--home .tutorial-offer { padding: 10px 12px; gap: 6px; }
+.screen--home .tutorial-offer .command { min-height: 40px; font-size: 12px; padding: 5px; }
+.screen--home .tutorial-offer .command--primary { background: #212334; color: #eee6d3; }
+@media (min-width: 680px) and (max-height: 540px) {
+  .screen.screen--home { display: grid; width: 100%; grid-template-columns: 1fr 1fr; grid-template-rows: auto; align-items: start; }
+  .screen--home > .brand, .screen--home > .hero, .screen--home > .home-picker, .screen--home > .home-level { grid-column: 1; }
+  .screen--home > .home-actions { grid-area: 1 / 2 / span 2; }
+  .screen--home > .tutorial-offer { grid-area: 3 / 2 / span 2; }
+}
+
+/* Match HUD and the two rows of commands share one safe area. */
+.game-hud__vital[hidden], .supply-line:empty { display: none; }
+.game-hud__vitals { gap: clamp(10px, 3.2vw, 18px); }
+.game-hud__row { gap: 6px; }
+.game-hud .game-hud__menu-button, .game-hud__details > summary { min-width: 38px; min-height: 38px; }
+.hud-room:not(:empty) { display: block; font: 12px monospace; color: #acbdd0; margin-bottom: 8px; }
+.game-controls__panel {
+  background: #080f1df7;
+  border-color: #273f5d;
+  padding-inline: 7px;
+  gap: 5px;
+}
+.game-controls__launcher, .combat-bar, .build-groups { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 4px; }
+.game-controls button.game-controls__launch {
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px 1px;
+  min-height: 50px;
+  border: 1px solid #293b54;
+  background: #122035;
+  border-radius: 8px;
+  font-size: clamp(10px, 3vw, 13px);
+  font-weight: 600;
+  color: #d3e2f3;
+}
+.game-controls__launch svg { width: 18px; height: 18px; color: #88c9ee; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
+.game-controls button.game-controls__launch--open, .game-controls button.build-group[aria-pressed=true] { background: #103653; color: #fff; border-color: #52bff6; }
+.game-controls button.game-controls__launch--ult-ready { border-color: #facc66; color: #facc66; }
+.game-controls button.wave-start {
+  background: #76e4c1;
+  color: #052825;
+  border: 1px solid #abfbe4;
+  border-radius: 8px;
+  font: 750 16px/1.2 system-ui;
+  min-height: 44px;
+  gap: 10px;
+}
+.wave-start:enabled::before { content: ""; border-left: 10px solid; border-block: 6px solid transparent; }
+.game-controls button.combat-key { border-radius: 7px; border-color: #404e75; background: #192440; white-space: pre-line; font-size: 12px; line-height: 1.15; overflow-wrap: anywhere; }
+.game-controls button.combat-ult { color: #ffe19a; border-color: #836537; background: #302947; }
+.supply-line { display: flex; justify-content: center; gap: 18px; padding-block: 2px; font: 600 12px/1.2 system-ui; }
+.supply-line span { display: flex; align-items: center; gap: 6px; color: #91e6c8; }
+.supply-line span::before { content:""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.supply-line [data-level=low] { color: #f8cc7c; }
+.supply-line [data-level=empty] { color: #ff93a2; }
+.build-drawer { max-height: min(51dvh, 410px); padding: 0 8px 9px; border-radius: 12px; }
+.build-drawer .game-controls__drawer-header { position: sticky; top: 0; z-index: 1; gap: 6px; padding-block: 7px; background: #071121; }
+.build-groups { flex: 1; }
+.game-controls button.build-group, .build-drawer button.game-controls__drawer-close { border-radius: 7px; font-size: 13px; }
+.build-drawer button.game-controls__drawer-close { font-size: 21px; }
+.build-guide { margin: 0 2px 6px; display: flex; gap: 6px; flex-wrap: wrap; justify-content: space-between; color: #b7cadf; font: 12px/1.25 system-ui; }
+.build-guide b { color: #94dcff; font-weight: 600; }
+.build-drawer button.game-controls__tower { gap: 5px; padding: 9px; grid-template-rows: auto 1fr auto; }
+.build-drawer .game-controls__tower-foot { grid-row: 3; }
+.build-match { display: block; color: #aabbd1; font: 500 12px/1.3 system-ui; white-space: normal; }
+.build-match b { display: block; font-size: 11px; }
+[data-match=strong] .build-match { color: #89efc8; }
+[data-match=weak] .build-match { color: #ffaab2; }
+.build-drawer button[data-match=strong] { background: #103533; }
+@media (max-width: 360px) {
+  .game-hud__vitals { gap: 7px; }
+  .game-controls button.game-controls__launch { font-size: 10px; }
+  .game-controls button.build-group { padding: 3px; font-size: 12px; }
+}
+@media (max-height: 540px) {
+  .game-controls__launcher button.game-controls__launch { min-height: 36px; }
+  .game-controls__launch svg { display: none; }
+  .game-controls__panel { padding-block: 3px; gap: 3px; }
+  .game-controls button.wave-start, .game-controls button.combat-key { min-height: 36px; font-size: 12px; }
+}
+
+.home-pair > :only-child { grid-column: 1 / -1; }
+#menu-root .screen--home .command--hero {
+  background: linear-gradient(110deg, #ffe2a3, #ecc374);
+  color: #21190e;
+  border-color: #ffdfa2;
+  box-shadow: none;
+}
+.screen--home .command--hero span { font-size: 17px; letter-spacing: .075em; }
+.home-fold .home-actions__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.home-fold .home-actions__grid :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.home-fold .home-actions__grid .command { min-height: 48px; font-size: 12px; }
+.home-fold .home-actions__grid .command--wide { grid-column: auto; }
+body:has(.telemetry-notice:not([hidden])) .screen--home { padding-top: calc(env(safe-area-inset-top) + 120px); }
+.game-controls .tower-sheet { border-radius: 10px; }
+.game-controls .tower-sheet button.ts-tab { text-transform: none; font-size: 13px; letter-spacing: 0; min-height: 38px; color: #a5b8d0; }
+.game-controls .tower-sheet button.ts-tab[aria-selected=true] { background: #182741; color: white; }
+.game-controls .tower-sheet .tower-sheet__actions button { border-radius: 7px; font-size: 13px; white-space: normal; line-height: 1.2; }
+.game-controls .tower-sheet button.game-controls__action--upgrade:enabled { color: #062621; background: #76e4c1; border-color: #97f2d7; }
+.game-controls .tower-sheet button.game-controls__action--sell { background: #301b2b; color: #ffc0cb; border-color: #744051; }
+.game-controls .tower-sheet .ts-fig__label { letter-spacing: .015em; text-transform: none; font-size: 12px; }
+.game-controls .tower-sheet .ts-pane--advanced > .ts-row { padding: 9px; background: #101e32; }
+.game-controls .tower-sheet .tower-sheet__status { color: #e4f5ff; font-size: 13px; }
+
+@media (max-width: 360px) {
+  .screen--home .hero { grid-template-columns: 80px minmax(0,1fr) 52px; gap: 6px; padding: 9px; }
+  .screen--home .operator-stage--hero { width: 80px; }
+  .screen--home .hero__cta { min-width: 0; padding-inline: 3px; }
+  .screen--home .hero__copy h2 { font-size: 15px; }
+  .home-pair .command { white-space: normal; overflow-wrap: anywhere; }
+}
+
+.home-fold .home-bounty-board { width: auto; height: auto; margin: 0; text-align: center; color: #b7c9de; font-size: 13px; }
+#menu-root .home-picker > button { font: 24px/1 system-ui; }
+#menu-root .hero__mastery { font-size: 12px; line-height: 1.55; }
+#menu-root .home-settings .slate { font-size: 12px; gap: 10px; justify-content: space-between; }
+#menu-root .home-settings button { min-height: 38px; min-width: 38px; }
+.game-controls .tower-sheet .tower-sheet__actions button:disabled, .game-controls button.combat-key:disabled {
+  opacity: 1; color: #aabbd0; background: #121e31; border-color: #2b3a51;
+}
+.game-controls .tower-sheet .tower-sheet__actions:has(> :nth-child(4)) { grid-template-columns: 1fr 1fr; grid-auto-flow: row; }
+@media (max-height: 630px) {
+  .game-controls .tower-sheet[data-tab=basic]:not(.tower-sheet--expanded) { max-height: min(52dvh, var(--tower-sheet-room)); }
+}

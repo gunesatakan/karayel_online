@@ -254,9 +254,9 @@ export const trScene = {
   "scene.repair.setupOnly": "Kurulumda onar",
   "scene.repair.action": "Onar {cost}g",
   "scene.upgrade.max": "Max",
-  "scene.upgrade.action": "Gelistir {price}",
+  "scene.upgrade.action": "Yükselt · {price}",
   "scene.upgrade.price": "{xp} XP + {gold}g",
-  "scene.upgrade.noTower": "Kule sec",
+  "scene.upgrade.noTower": "Kule seç",
 
   // ------------------------------------------------------------ Kule paneli notlari
   "scene.sheet.mood": "Ruh hali — {zone}: {effect}",
