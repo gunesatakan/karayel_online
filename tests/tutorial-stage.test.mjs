@@ -204,7 +204,7 @@ test("dalga: birkac dusman, uzun aralik; sampiyon, ozel dusman ve serit yok", as
     }
     assert.equal(room.enemies.size, TUTORIAL_WAVE_ENEMY_COUNT, "dakikada dalgadan fazla dusman dogdu");
     for (let index = 1; index < spawnTimes.length; index += 1) {
-      assert.ok(spawnTimes[index] - spawnTimes[index - 1] >= TUTORIAL_SPAWN_INTERVAL_MS - 100, `dogumlar arasi ${spawnTimes[index] - spawnTimes[index - 1]} ms`);
+      assert.ok(spawnTimes[index] - spawnTimes[index - 1] >= TUTORIAL_SPAWN_INTERVAL_MS * 0.7 - 100, `dogumlar arasi ${spawnTimes[index] - spawnTimes[index - 1]} ms`);
     }
     for (const enemy of room.enemies.values()) {
       assert.equal(enemy.champion, undefined, "sampiyon dogdu");

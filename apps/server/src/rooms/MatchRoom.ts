@@ -900,7 +900,9 @@ const ENEMY_SHOT_BEAM_ID = "enemy-shot";
  * Duvar saati cinsinden: oyuncunun bekledigi sure oyun hizindan bagimsiz olmali.
  */
 const WAVE_CLEAR_PAUSE_MS = 2000;
-const ENEMY_MOVEMENT_SPEED_MULTIPLIER = 0.5;
+const ENEMY_MOVEMENT_SPEED_MULTIPLIER = 0.35;
+// Only advance the wave's entry timeline faster, including its initial wait.
+const WAVE_ENTRY_DURATION_RATIO = 0.7;
 /** Kule ozeti (`insight`) bu siklikta yeniden kuruluyor. */
 const TOWER_INSIGHT_REFRESH_MS = 1000;
 /** Ardisik kurulan kulelerin ozet evreleri arasindaki kayma; ~bir snapshot araligi. */
@@ -7172,27 +7174,18 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
 
-    this.spawnCooldownMs -= deltaTime;
-    if (this.spawnCooldownMs > 0) {
-      return;
-    }
-
-    // Sampiyon orijinal sirada kendi dogumuna gelince doguyor.
-    const slot = this.waveSpawned + this.waveSlotOffset;
-    const champion = this.spawnNextWaveEnemy();
-    // Formul paylasilan pakette: istemcinin kombo penceresi ayni aralikla sayiyor.
-    //
-    // Sampiyon eskiden yerine gectigi dogumlarin araliklarini bosaltiyordu
-    // (dalga suresi ayni, sampiyon bir sure tek basina). Sahibinin istegiyle
-    // dalga icinde bekleme yok: sampiyondan sonra akis hemen suruyor.
-    void champion;
-    const slots = 1;
-    // Dalga paterni ritmi verdiyse (aralik, yiginlar arasi sessizlik) onun
-    // beklemeleri; plan yoksa taban aralik.
+    // Keep the original pattern clock. Carry excess time across entries so
+    // rounding to server ticks cannot accumulate over the whole wave.
+    this.spawnCooldownMs -= deltaTime / WAVE_ENTRY_DURATION_RATIO;
     const pattern = this.getActiveWavePattern();
-    this.spawnCooldownMs = this.tutorialMode
-      ? TUTORIAL_SPAWN_INTERVAL_MS
-      : pattern ? getWavePatternDelayMs(pattern, slot, slots) : getWaveSpawnIntervalMs(this.wave) * slots;
+    while (this.waveSpawned < this.waveTarget && this.spawnCooldownMs <= 1e-8) {
+      const slot = this.waveSpawned + this.waveSlotOffset;
+      this.spawnNextWaveEnemy();
+      // Champions replace multiple slots but only consume one delay.
+      this.spawnCooldownMs += this.tutorialMode
+        ? TUTORIAL_SPAWN_INTERVAL_MS
+        : pattern ? getWavePatternDelayMs(pattern, slot, 1) : getWaveSpawnIntervalMs(this.wave);
+    }
   }
 
   /**
