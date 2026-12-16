@@ -250,8 +250,7 @@ export class ReactionVfx {
     this.caption(reactionName(kind), reactionColors[kind], x, y, now, cell);
   }
 
-  // Transfer and reaction labels share one collision check and a four-label budget.
-  caption(title: string, color: number, x: number, y: number, now: number, cell: number) {
+  private caption(title: string, color: number, x: number, y: number, now: number, cell: number) {
     if (!this.scene.cameras.main.worldView.contains(x, y)) return;
     let slot = this.captionUntil.findIndex(end => end <= now);
     if (slot < 0) {

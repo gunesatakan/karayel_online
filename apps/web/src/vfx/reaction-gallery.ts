@@ -59,7 +59,7 @@ export class ReactionGallery {
       if (isTransfer(kind)) {
         const pair = TRANSFERS[kind];
         const center = top + (h - 68 * pixel) / 2;
-        const size = Math.min((h - 83 * pixel) / 2.5, w * 0.28, 72 * pixel);
+        const size = Math.min((h - 83 * pixel) / 3.8, w / 10.4, 40 * pixel);
         this.cells.push({ kind, x, y: center, size });
         label(x, top + h - 64 * pixel, t(`transfer.${kind}`), 16, "#" + color.toString(16), true);
         label(x, top + h - 43 * pixel, t(`transfer.${pair.field}`) + " + " + damageTypeCodex[pair.shot].name, 13, "#f2f6ff");
@@ -79,8 +79,13 @@ export class ReactionGallery {
     this.ink.clear();
     for (const { kind, x, y, size } of this.cells) {
       const phase = still ? 0.45 : 0.07 + 0.76 * ((now % 1700) / 1700);
-      if (kind in TRANSFERS) drawTransfer(this.ink, kind as TransferId, x, y, size, phase, still, false);
-      else drawReaction(this.ink, kind as ReactionId, x, y, size, phase, still, false);
+      if (kind in TRANSFERS) {
+        const flight = still ? 0.5 : (now % 1700) / 1700;
+        const offset = size * (2.5 + (flight - 0.5) * 1.9);
+        const opacity = Math.min(1, flight * 10, (1 - flight) * 10);
+        drawTransfer(this.ink, kind as TransferId, x + offset, y - offset * 0.14,
+          size, now / 820, still, false, -0.14, 1, opacity);
+      } else drawReaction(this.ink, kind as ReactionId, x, y, size, phase, still, false);
     }
   }
 }

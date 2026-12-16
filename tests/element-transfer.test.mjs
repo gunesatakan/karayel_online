@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { SHIELD_DAMAGE_TAKEN_MULTIPLIER, TRANSFERS, TRANSFER_IDS, getTransfer, towerCatalog, getMapGridSize, GAME_SPEED_MULTIPLIER, getTowerAttackProfiles } from "../packages/shared/dist/index.js";
 import { transferBand, transferEntry } from "../apps/server/dist/rooms/transfer-fields.js";
 import { createRoom, findBuildableSpot, syncEnemyBodies } from "./helpers/match-room-harness.mjs";
+import { createGeometryRecorder } from "./helpers/geometry-recorder.mjs";
 import { importWebModule } from "./helpers/web-module.mjs";
 
 const ids = { physical: "warrior-1", psychic: "warrior-4", electric: "warrior-6", light: "archer-2" };
@@ -167,19 +168,66 @@ test("Finite beam, rotated beam, triangular spread and high speed geometry", () 
   assert.ok(transferEntry(diagonal, 0, 10, 10, 0, 0) < 0.5);
 });
 
+function transferPen() {
+  const calls = [];
+  const pen = new Proxy({}, { get: (_, name) => (...args) => {
+    assert.ok(args.every(Number.isFinite));
+    if (name === "clear") calls.length = 0;
+    else if (!["lineStyle", "fillStyle", "setDepth"].includes(name)) calls.push([name, ...args]);
+    return pen;
+  } });
+  return { pen, calls };
+}
+
 test("Eight different still silhouettes in low detail without color cues", async () => {
   const { drawTransfer } = await importWebModule("apps/web/src/vfx/transfers.ts");
   const forms = new Set();
   for (const kind of TRANSFER_IDS) {
-    const calls = [];
-    const pen = new Proxy({}, { get: (_, name) => (...args) => {
-      assert.ok(args.every(Number.isFinite));
-      if (!["lineStyle", "fillStyle"].includes(name)) calls.push([name, ...args]);
-      return pen;
-    } });
+    const { pen, calls } = transferPen();
     drawTransfer(pen, kind, 0, 0, 34, 0.45, true, true);
-    assert.ok(calls.length > 0);
+    assert.ok(calls.some(([op, x]) => op === "fillTriangle" && x < -4), kind);
     forms.add(JSON.stringify(calls));
+    const frame = calls.splice(0);
+    drawTransfer(pen, kind, 0, 0, 34, 0.9, true, true);
+    assert.deepEqual(calls, frame, kind);
   }
   assert.equal(forms.size, TRANSFER_IDS.length);
+});
+
+test("Transfer replaces the normal trail at the crossing, follows the shot and ends on first contact", async () => {
+  const { TransferVfx } = await importWebModule("apps/web/src/vfx/transfers.ts");
+  const { AttackVfx } = await importWebModule("apps/web/src/vfx/attack-vfx.ts");
+  const { VfxLod } = await importWebModule("apps/web/src/vfx/lod.ts");
+  const { pen, calls } = transferPen();
+  const transfers = new TransferVfx({ add: { graphics: () => pen } });
+  const attack = new AttackVfx(createGeometryRecorder(), createGeometryRecorder(), createGeometryRecorder(),
+    undefined, { lod: new VfxLod(), transfers });
+  const shot = { id: "p", source: "tower", definitionId: "warrior-1", x: 12, y: 27, vx: 0, vy: 90 };
+  transfers.charge({ id: shot.id, kind: "prism", x: 12, y: 30, angle: Math.PI / 2 }, 0);
+  attack.renderProjectiles([shot], 10, 1);
+  assert.deepEqual(calls, []);
+  assert.equal(attack.trailCount, 1);
+  for (const y of [32, 70]) {
+    attack.renderProjectiles([{ ...shot, y }], y, 1);
+    assert.equal(attack.trailCount, 0);
+    assert.deepEqual(calls.filter(([op]) => op === "translateCanvas"), [["translateCanvas", 12, y]]);
+    assert.deepEqual(calls.find(([op]) => op === "rotateCanvas"), ["rotateCanvas", Math.PI / 2]);
+  }
+  transfers.contact(shot.id, 12, 90, 180);
+  attack.renderProjectiles([{ ...shot, y: 100 }], 190, 1);
+  assert.deepEqual(calls, []);
+  assert.equal(attack.trailCount, 1);
+});
+
+test("Same-frame contact keeps just one short directional trace, then clears", async () => {
+  const { TransferVfx } = await importWebModule("apps/web/src/vfx/transfers.ts");
+  const { pen, calls } = transferPen();
+  const transfers = new TransferVfx({ add: { graphics: () => pen } });
+  transfers.charge({ id: "q", kind: "arc", x: 40, y: 50, angle: Math.PI }, 100);
+  transfers.contact("q", 28, 50, 100);
+  transfers.beginFrame(120, 1, true, true);
+  assert.deepEqual(calls.filter(([op]) => op === "translateCanvas"), [["translateCanvas", 28, 50]]);
+  assert.deepEqual(calls.find(([op]) => op === "rotateCanvas"), ["rotateCanvas", Math.PI]);
+  transfers.beginFrame(220, 1, true, true);
+  assert.deepEqual(calls, []);
 });
