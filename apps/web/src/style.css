@@ -790,9 +790,7 @@ button.wave-report:active { transform: scale(0.99); }
 }
 /* "zaten açık": kilidi kartlardan zaten gelen esya; YENİ ile ayni sessiz etiket, soluk. */
 .gold-shop__unlocked { color: #94a3b8; border-color: rgba(148, 163, 184, .4); text-transform: none; letter-spacing: 0; }
-.gold-shop__reroll { min-height: 28px !important; color: #fde68a !important; background: rgba(113, 63, 18, .45) !important; }
 .gold-shop__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.gold-shop__close { min-height: 34px !important; color: #dbeafe !important; background: rgba(30, 64, 175, .35) !important; }
 .game-controls__targeting { width: 100%; min-height: 30px; padding: 0 8px; border: 1px solid rgba(125, 211, 252, .35); border-radius: 7px; color: #e0f2fe; background: #111827; }
 
 .inventory__empty { margin: 0; padding: 10px 4px; font-size: 11px; color: #94a3b8; text-align: center; }
@@ -880,7 +878,6 @@ button.wave-report:active { transform: scale(0.99); }
   }
 
   .gold-shop__actions { gap: 6px; }
-  .gold-shop__actions button { min-height: 32px !important; font-size: 10px; }
 
   .gold-shop__offers { max-height: none; }
   .game-controls .gold-shop__offers button.gold-shop__item { padding: 8px 10px; }

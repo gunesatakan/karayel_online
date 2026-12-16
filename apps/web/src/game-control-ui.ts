@@ -566,6 +566,7 @@ export function setupGameControlUi(game: Phaser.Game) {
     window.clearTimeout(noticeTimer);
     noticeTimer = undefined;
     notice.classList.remove("game-controls__notice--visible");
+    root.style.removeProperty("--shop-notice-height");
     // Bos birakiliyor ki ekran okuyucu gorunmeyen eski mesaji okumasin.
     notice.textContent = "";
   };
@@ -581,7 +582,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     if (!notice.classList.contains("game-controls__notice--visible")) {
       return;
     }
-    const anchor = root.querySelector<HTMLElement>(".game-controls__drawer, .tower-sheet--bottom")
+    const shopActions = root.querySelector<HTMLElement>(".gold-shop__actions");
+    if (shopActions) root.style.setProperty("--shop-notice-height", notice.offsetHeight + "px");
+    const anchor = shopActions ?? root.querySelector<HTMLElement>(".game-controls__drawer, .tower-sheet--bottom")
       ?? root.querySelector<HTMLElement>(".game-controls__panel");
     if (!anchor) {
       notice.style.removeProperty("bottom");
@@ -884,6 +887,8 @@ export function setupGameControlUi(game: Phaser.Game) {
    */
   type WorkerTab = "manage" | "hire" | "tree";
   let workerTab: WorkerTab | undefined;
+  type InventoryTab = "items" | "cards" | "tools";
+  let inventoryTab: InventoryTab = "items";
   /**
    * Hedef secimi bitince hangi cekmece (sahibin istegi 2026-11-24: atamadan
    * sonra isci paneli acilmasin). Atama yapilinca (ya da isci kaybolunca)
@@ -919,6 +924,7 @@ export function setupGameControlUi(game: Phaser.Game) {
 
   const toggleDrawer = (next: DrawerId) => {
     openDrawer = openDrawer === next ? undefined : next;
+    if (openDrawer === "inventory") inventoryTab = "items";
     // Esya seciliyken bir cekmece acmak secimi birakiyor: serit cekmecenin
     // yerinde, ikisi birlikte duramaz. Envanter'e donmek baska esya secmek.
     if (latestState?.inventory?.pendingItemId) dispatch({ action: "cancelEquip" });
@@ -1039,17 +1045,18 @@ export function setupGameControlUi(game: Phaser.Game) {
       }
       button.className = `game-controls__skill${state.zeynepChain?.ready && !skill.disabled ? " game-controls__skill--chain-ready" : ""}${skill.mapHint ? " game-controls__skill--map-hint" : ""}`;
       button.disabled = skill.disabled;
+      const skillLabel = skill.disabled ? skill.name + "\n" + skill.label : skill.label;
       if (skill.mapHint) {
         // Dugme etiketi ustte, haritadaki jest altta soluk tek satir.
         const label = document.createElement("span");
         label.className = "game-controls__skill-label";
-        label.textContent = skill.label;
+        label.textContent = skillLabel;
         const hint = document.createElement("span");
         hint.className = "game-controls__skill-hint";
         hint.textContent = skill.mapHint;
         button.append(label, hint);
       } else {
-        button.textContent = skill.label;
+        button.textContent = skillLabel;
       }
       button.addEventListener("pointerup", () => dispatch({ action: "useSkill", slot: skill.slot }));
       return button;
@@ -1473,7 +1480,37 @@ export function setupGameControlUi(game: Phaser.Game) {
   };
 
   const buildInventoryDrawer = (state: ControlState) => {
-    const body: HTMLElement[] = [];
+    const hasActions = Boolean(state.inventory?.repairAll || state.workerBan || state.ultimate);
+    if (inventoryTab === "tools" && !hasActions) inventoryTab = "items";
+    const tabs = document.createElement("div");
+    tabs.className = "inventory-tabs";
+    tabs.setAttribute("role", "group");
+    tabs.setAttribute("aria-label", t("controls.drawer.inventory"));
+    const addTab = (id: InventoryTab, label: string, count?: number) => {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.dataset.inventoryTab = id;
+      tab.textContent = count ? `${label} · ${count}` : label;
+      tab.setAttribute("aria-pressed", String(id === inventoryTab));
+      tab.addEventListener("click", () => {
+        if (inventoryTab === id) return;
+        inventoryTab = id;
+        latestKey = "";
+        render(latestState);
+      });
+      tabs.append(tab);
+    };
+    addTab("items", t("controls.towerEffects.items"), state.inventory?.items.reduce((sum, item) => sum + item.count, 0));
+    addTab("cards", t("controls.towerEffects.cards"), state.ownedCardIds?.length);
+    if (hasActions) addTab("tools", t("controls.inventory.tools"));
+    const body = inventoryTab === "cards" ? [buildOwnedCards(state)]
+      : inventoryTab === "tools" ? [buildInventoryActions(state)] : [buildInventoryList(state)];
+    const drawer = makeDrawer(tabs, body, () => toggleDrawer("inventory"));
+    drawer.classList.add("inventory-drawer");
+    return drawer;
+  };
+
+  const buildInventoryList = (state: ControlState) => {
     const items = state.inventory?.items ?? [];
 
     const list = document.createElement("div");
@@ -1493,8 +1530,10 @@ export function setupGameControlUi(game: Phaser.Game) {
       button.addEventListener("pointerup", () => dispatch({ action: "selectInventoryItem", itemId: item.id }));
       list.append(button);
     }
-    body.push(list);
+    return list;
+  };
 
+  const buildInventoryActions = (state: ControlState) => {
     const actions: HTMLElement[] = [];
     // Tumunu Onar: kac yapi ve ne kadar altin, dokunmadan once dugmede.
     if (state.inventory?.repairAll) {
@@ -1523,12 +1562,7 @@ export function setupGameControlUi(game: Phaser.Game) {
         () => dispatch({ action: "upgradeUltimatePower" })
       ));
     }
-    if (actions.length > 0) {
-      body.push(makeRow(actions));
-    }
-    // Kartlar en sonda: liste uzayabiliyor ve ustteki dugmeleri asagi itmemeli.
-    body.push(buildOwnedCards(state));
-    return body;
+    return makeRow(actions, "inventory-actions");
   };
 
   /**
@@ -1898,6 +1932,7 @@ export function setupGameControlUi(game: Phaser.Game) {
       button.type = "button";
       button.className = `creative__tab${creativeTab === id ? " creative__tab--active" : ""}`;
       button.textContent = label;
+      button.setAttribute("aria-pressed", String(creativeTab === id));
       button.addEventListener("pointerup", () => {
         creativeTab = id;
         latestKey = "";
@@ -2002,18 +2037,23 @@ export function setupGameControlUi(game: Phaser.Game) {
     row.className = `creative__row${options.count > 0 ? " creative__row--owned" : ""}`;
     row.title = options.disabled ? options.disabledHint : options.detail;
 
-    const text = document.createElement("span");
+    const text = document.createElement("details");
     text.className = "creative__row-text";
+    const summary = document.createElement("summary");
     const name = document.createElement("strong");
     name.textContent = options.count > 1 ? `${options.name} ×${options.count}` : options.name;
     const badge = document.createElement("small");
     badge.textContent = options.badge;
-    text.append(name, badge);
+    summary.append(name, badge);
+    const description = document.createElement("span");
+    description.textContent = options.detail;
+    text.append(summary, description);
 
     const makeStep = (label: string, on: boolean, enabled: boolean) => {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "creative__step";
+      button.setAttribute("aria-label", `${label} ${options.name}`);
       button.disabled = !enabled;
       button.textContent = label;
       button.addEventListener("pointerup", () => options.onToggle(on));
@@ -2209,6 +2249,10 @@ export function setupGameControlUi(game: Phaser.Game) {
       return;
     }
 
+    // Keep the reading position on live updates, start a fresh roll at the top.
+    const previousOffers = state.goldShop ? root.querySelector<HTMLElement>(".gold-shop__offers") : null;
+    const offerIds = state.goldShop?.offers.map((item) => item.id).join(",") ?? "";
+    const shopScroll = previousOffers && previousOffers.dataset.offers === offerIds ? previousOffers.scrollTop : 0;
     clearPanel();
 
     // Tam ekran cekmeceler kendi kapatma dugmeleriyle geliyor; alt barla
@@ -2236,6 +2280,10 @@ export function setupGameControlUi(game: Phaser.Game) {
       actions.append(reroll, close);
       drawer.append(actions);
       root.append(drawer);
+      if (offers) {
+        offers.dataset.offers = offerIds;
+        offers.scrollTop = shopScroll;
+      }
     }
 
     const panel = document.createElement("section");
@@ -2256,7 +2304,7 @@ export function setupGameControlUi(game: Phaser.Game) {
       drawerId = "equip:pick";
       drawer = buildEquipPickStrip(state.inventory);
     } else if (openDrawer === "creative" && state.creative) {
-      drawerId = "creative";
+      drawerId = "creative:" + creativeTab;
       drawer = makeDrawer(t("controls.drawer.creative"), buildCreativeDrawer(state), () => toggleDrawer("creative"));
     } else if (openDrawer === "towers") {
       drawerId = "towers:" + buildGroup;
@@ -2267,8 +2315,8 @@ export function setupGameControlUi(game: Phaser.Game) {
       drawerId = "skills";
       drawer = makeDrawer(t("controls.drawer.skills"), buildSkillsDrawer(state), () => toggleDrawer("skills"));
     } else if (openDrawer === "inventory") {
-      drawerId = "inventory";
-      drawer = makeDrawer(t("controls.drawer.inventory"), buildInventoryDrawer(state), () => toggleDrawer("inventory"));
+      drawer = buildInventoryDrawer(state);
+      drawerId = "inventory:" + inventoryTab;
     } else if (openDrawer === "worker") {
       const built = buildWorkerDrawer(state);
       drawerId = built.id;
@@ -3492,7 +3540,7 @@ export function setupGameHudUi(game: Phaser.Game) {
   const renderStatsPopup = (next: HudState) => {
     if (!next.statsOpen) return "";
     const tab = (id: string, label: string, active: boolean) =>
-      `<button data-hud="stats-${id}" class="${active ? "is-active" : ""}">${escapeHudText(label)}</button>`;
+      `<button data-hud="stats-${id}" aria-pressed="${active}" class="${active ? "is-active" : ""}">${escapeHudText(label)}</button>`;
     return `<section class="game-hud__popup game-hud__popup--stats"><button data-hud="stats">×</button>`
       + `<strong>${escapeHudText(t("hud.stats.title"))}</strong>`
       + `<nav class="game-hud__stats-tabs">`
@@ -3520,7 +3568,7 @@ export function setupGameHudUi(game: Phaser.Game) {
    */
   const canVibrate = typeof navigator !== "undefined" && typeof navigator.vibrate === "function";
   const volumeSlider = (label: string, channel: string, value: number, extra = "") =>
-    `<label>${escapeHudText(label)} <input data-volume="${channel}" type="range" min="0" max="1" step="0.01" value="${value}"${extra}></label>`;
+    `<label>${escapeHudText(label)} <input data-volume="${channel}" type="range" min="0" max="1" step="0.01" value="${value}"${extra}><output>${Math.round(value * 100)}%</output></label>`;
   const renderAudioPopup = (next: HudState) => {
     if (!next.audioOpen) return "";
     return `<section class="game-hud__popup game-hud__popup--audio"><button data-hud="menu">×</button><strong>${escapeHudText(t("hud.menu.title"))}</strong>`
@@ -3556,11 +3604,19 @@ export function setupGameHudUi(game: Phaser.Game) {
     const key = `${next.perfOpen ? `perf:${next.perfText}` : ""}|${audioKey}|${statsKey}`;
     if (key === lastPopupKey) return;
     lastPopupKey = key;
+    const audioTop = popupsNode.querySelector(".game-hud__popup--audio")?.scrollTop ?? 0;
+    const statsTop = popupsNode.querySelector(`[data-hud="stats-${next.statsTab}"].is-active`)
+      ? popupsNode.querySelector(".game-hud__stats-list")?.scrollTop : 0;
     popupsNode.innerHTML = `
       ${next.perfOpen ? `<section class="game-hud__popup game-hud__popup--perf"><button data-hud="perf">×</button><strong>${escapeHudText(t("hud.perf.title"))}</strong><pre>${escapeHudText(next.perfText)}</pre></section>` : ""}
       ${renderAudioPopup(next)}
       ${renderStatsPopup(next)}
     `;
+    if (audioTop) popupsNode.querySelector(".game-hud__popup--audio")?.scrollTo(0, audioTop);
+    if (statsTop) popupsNode.querySelector(".game-hud__stats-list")?.scrollTo(0, statsTop);
+    popupsNode.querySelectorAll(".game-hud__popup > button:first-child").forEach((button) => {
+      button.setAttribute("aria-label", t("controls.drawer.close"));
+    });
     popupsNode.querySelectorAll<HTMLElement>("[data-hud]").forEach((element) => element.addEventListener("pointerup", (event) => {
       event.stopPropagation();
       const action = element.dataset.hud;
@@ -3574,6 +3630,8 @@ export function setupGameHudUi(game: Phaser.Game) {
     }));
     const hitNote = popupsNode.querySelector<HTMLElement>("[data-hit-note]");
     popupsNode.querySelectorAll<HTMLInputElement>("[data-volume]").forEach((input) => input.addEventListener("input", () => {
+      const output = input.parentElement?.querySelector("output");
+      if (output) output.value = `${Math.round(input.valueAsNumber * 100)}%`;
       const action = volumeActions[input.dataset.volume ?? ""];
       if (action) dispatch(action, Number(input.value));
       // Surukleme sirasinda panel yeniden cizilmiyor; not burada canli.

@@ -13,8 +13,10 @@ export function openDefenseDialog(title: string, lines: string[], confirm?: () =
   document.querySelector("#defense-dialog")?.remove();
   const dialog = document.createElement("dialog");
   dialog.id = "defense-dialog";
-  dialog.style.cssText = "color:#e2e8f0;background:#101c2b;border:1px solid #4b708e;border-radius:16px;padding:24px;width:min(640px,85vw);max-height:80vh;overflow:auto;box-shadow:0 20px 80px #000b;font:15px/1.6 system-ui";
+  dialog.className = "defense-dialog";
   const heading = document.createElement("h2");
+  heading.id = "defense-dialog-heading";
+  dialog.setAttribute("aria-labelledby", heading.id);
   heading.textContent = title;
   const content = document.createElement("div");
   content.style.whiteSpace = "pre-wrap";
@@ -32,11 +34,11 @@ export function openDefenseDialog(title: string, lines: string[], confirm?: () =
   const actions = document.createElement("div");
   // Satir kaydirilmali: tasan sag yasli satir sola, kaydirilamayan alana
   // itiliyordu ve telefonda Kapat ile ilk secenekler hic gorunmuyordu.
-  actions.style.cssText = "display:flex;flex-wrap:wrap;gap:12px;margin-top:20px;justify-content:flex-end";
+  actions.className = "defense-dialog__actions";
   const button = (label: string, action: () => void) => {
     const element = document.createElement("button");
     element.textContent = label;
-    element.style.cssText = "padding:10px 18px;color:#fff;background:#244664;border:1px solid #5c8dad;border-radius:8px;cursor:pointer";
+    element.className = "defense-dialog__action";
     element.onclick = action;
     actions.append(element);
   };
@@ -92,15 +94,14 @@ export function openChoiceDialog<T extends string>(
   const dialog = openDefenseDialog(title, lines);
   let chosen = false;
   const list = document.createElement("div");
-  list.style.cssText = "display:grid;gap:8px;margin-top:16px";
+  list.className = "defense-dialog__choices";
   for (const option of options) {
     const button = document.createElement("button");
     button.type = "button";
-    button.style.cssText = "display:grid;gap:2px;width:100%;padding:12px 14px;text-align:left;color:#fff;background:#244664;border:1px solid #5c8dad;border-radius:8px;cursor:pointer";
+    button.className = "defense-dialog__choice";
     const name = document.createElement("strong");
     name.textContent = option.name;
     const description = document.createElement("small");
-    description.style.cssText = "color:#bcd0e2;font-size:13px;line-height:1.4";
     description.textContent = option.description;
     button.append(name, description);
     button.onclick = () => {

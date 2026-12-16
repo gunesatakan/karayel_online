@@ -646,6 +646,7 @@ export function setupMenuUi(game: Phaser.Game) {
         selectedCharacter = character;
         selectedDetail = getDetailItems(character)[0];
         render(view);
+        if (view === "archive") root.querySelector(".selected-dossier")?.scrollIntoView({ block: "nearest" });
       });
     });
 
@@ -657,6 +658,7 @@ export function setupMenuUi(game: Phaser.Game) {
         }
         selectedDetail = detail;
         render("detail");
+        root.querySelector(".intel-panel")?.scrollIntoView({ block: "start" });
       });
     });
 
@@ -1291,8 +1293,8 @@ function renderOnline(
       </header>
 
       <section class="online-tabs" aria-label="${t("menu.online.tabsAria")}">
-        <button class="command ${onlineTab === "create" ? "command--primary" : "command--ghost"}" data-online-tab="create">${t("menu.online.create")}</button>
-        <button class="command ${onlineTab === "join" ? "command--primary" : "command--ghost"}" data-online-tab="join">${t("menu.online.join")}</button>
+        <button class="command ${onlineTab === "create" ? "command--primary" : "command--ghost"}" data-online-tab="create" aria-pressed="${onlineTab === "create"}">${t("menu.online.create")}</button>
+        <button class="command ${onlineTab === "join" ? "command--primary" : "command--ghost"}" data-online-tab="join" aria-pressed="${onlineTab === "join"}">${t("menu.online.join")}</button>
       </section>
 
       ${lobbyError ? `<p class="online-error">${escapeHtml(lobbyError)}</p>` : ""}
@@ -1791,8 +1793,7 @@ function renderArchiveGroup(kind: ArchiveKind, group: ArchiveGroupView) {
       </article>
     `
     : "").join("");
-  // Siluetler tek bir resim gibi okunuyor: ekran okuyucu her birini tek tek
-  // "Nadir" diye saymasin, grubun sayisini bir kez soylesin.
+  // Okuyucu her silueti tekrarlamak yerine gruptaki toplam sayiyi okur.
   const silhouettes = group.entries.map((entry) => entry.seen
     ? ""
     : `<span class="card-archive__silhouette"><b>?</b><small>${escapeHtml(entry.tag)}</small></span>`).join("");
@@ -1800,7 +1801,11 @@ function renderArchiveGroup(kind: ArchiveKind, group: ArchiveGroupView) {
     <section class="card-archive__group card-archive__group--${group.key}">
       <p class="section-label">${escapeHtml(group.label)} <b>${group.seen}/${group.total}</b></p>
       ${entries}
-      ${locked > 0 ? `<div class="card-archive__locked" role="img" aria-label="${escapeHtml(t(lockedKey, { group: group.label, n: locked }))}">${silhouettes}</div>` : ""}
+      ${locked > 0 ? `
+        <details class="card-archive__unseen">
+          <summary>${escapeHtml(t(lockedKey, { group: group.label, n: locked }))}</summary>
+          <div class="card-archive__locked" aria-hidden="true">${silhouettes}</div>
+        </details>` : ""}
     </section>
   `;
 }
@@ -2020,7 +2025,7 @@ function renderDetail(character: CharacterDefinition, selectedDetail: DetailItem
 
       <section class="loadout-grid">
         ${details.map((item) => `
-          <button class="loadout-chip ${item.key === selectedDetail.key ? "is-active" : ""}" data-detail-key="${item.key}" style="--item: ${item.color}">
+          <button class="loadout-chip ${item.key === selectedDetail.key ? "is-active" : ""}" aria-pressed="${item.key === selectedDetail.key}" data-detail-key="${item.key}" style="--item: ${item.color}">
             <span>${detailTypeLabel(item.type)}</span>
             <strong>${escapeHtml(item.title)}</strong>
           </button>

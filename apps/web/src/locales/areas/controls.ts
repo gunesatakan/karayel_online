@@ -10,6 +10,7 @@ export const trControls = {
   "controls.drawer.towers": "Kuleler",
   "controls.drawer.skills": "Beceriler",
   "controls.drawer.inventory": "Envanter",
+  "controls.inventory.tools": "İşlemler",
   "controls.drawer.worker": "İşçi",
   "controls.launch.towers": "Kuleler",
   "controls.launch.skills": "Beceriler",
@@ -67,7 +68,7 @@ export const trControls = {
   "controls.roster.cancel": "İptal",
 
   // ------------------------------------------------------------ Isci agaci
-  "controls.workerTree.intro": "Ortak işçi ağacı · {xp} XP. Açılan hücreler o işi yapan tüm işçilere uygulanır.",
+  "controls.workerTree.intro": "{xp} XP · Seçim aynı işi yapan tüm işçilere uygulanır.",
   "controls.workerTree.pan": "Ağacı sürükleyerek gez",
   "controls.workerTree.originTop": "İŞÇİ",
   "controls.workerTree.originBottom": "AĞACI",
@@ -81,7 +82,7 @@ export const trControls = {
   "controls.workerTree.detailTitle": "{role} · {n}. hücre · {name}",
   "controls.workerTree.closeDetail": "Ayrıntıyı kapat",
   "controls.workerTree.unlock": "Aç · {cost} XP",
-  "controls.workerTree.hint": "Ağacı sürükleyerek gez, seçeneğe dokunup oku · hücreler sırayla açılır, her hücreden bir seçim · 3 / 6 / 9 gamechanger hücreleri",
+  "controls.workerTree.hint": "Sürükle ve ayrıntı için dokun. Her sıradan birini seç. 3, 6 ve 9. sıralar özel.",
 
   // ------------------------------------------------------------ Envanter ve kartlar
   "controls.inventory.empty": "Envanterin boş. Mağazadan aldığın eşyalar burada birikir.",
@@ -162,12 +163,12 @@ export const trControls = {
 
   // ------------------------------------------------------------ Magaza ve isci alimi (Isci cekmecesinin "Ise Al" bolumu)
   "controls.shop.title": "ALTIN MAĞAZASI",
-  "controls.shop.intro": "Kurulumunu genişletmek için bir geliştirme seç.",
+  "controls.shop.intro": "Satın almak için eşyaya dokun. Kule eşyalarını envanterden takabilirsin.",
   "controls.shop.new": "YENİ",
   "controls.shop.reroll": "Yenile {price}g",
   "controls.shop.close": "Mağazayı Kapat",
   "controls.workerHire.button": "İşçi Al {cost}g",
-  "controls.workerHire.intro": "Tek tip işçi alırsın; işini atadığın yer belirler. Alınan işçi: {hired}. Kademe farketmez, her alım sonrakini pahalılaştırır.",
+  "controls.workerHire.intro": "Alınan işçi: {hired}. Her alım iki kademenin de fiyatını artırır.",
   "controls.workerHire.tierNormal": "Normal {cost}g",
   "controls.workerHire.tierAdvanced": "Gelişmiş {cost}g",
   "controls.workerHire.description": "Alınan işçi seçili gelir: bir kaynağa ya da binaya dokunarak işini ver.",
@@ -284,6 +285,7 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   "controls.drawer.towers": "Towers",
   "controls.drawer.skills": "Skills",
   "controls.drawer.inventory": "Inventory",
+  "controls.inventory.tools": "Actions",
   "controls.drawer.worker": "Worker",
   "controls.launch.towers": "Towers",
   "controls.launch.skills": "Skills",
@@ -341,7 +343,7 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   "controls.roster.cancel": "Cancel",
 
   // ------------------------------------------------------------ Worker tree
-  "controls.workerTree.intro": "Shared worker tree · {xp} XP. Unlocked cells apply to every worker doing that job.",
+  "controls.workerTree.intro": "{xp} XP · Choices apply to all workers in that role.",
   "controls.workerTree.pan": "Drag to pan the tree",
   "controls.workerTree.originTop": "WORKER",
   "controls.workerTree.originBottom": "TREE",
@@ -355,7 +357,7 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   "controls.workerTree.detailTitle": "{role} · Cell {n} · {name}",
   "controls.workerTree.closeDetail": "Close details",
   "controls.workerTree.unlock": "Unlock · {cost} XP",
-  "controls.workerTree.hint": "Drag to pan the tree, tap an option to read it · cells unlock in order, one pick per cell · cells 3 / 6 / 9 are gamechangers",
+  "controls.workerTree.hint": "Drag to pan, tap for details. Pick one per row in order. Rows 3, 6 and 9 are special.",
 
   // ------------------------------------------------------------ Inventory and cards
   "controls.inventory.empty": "Inventory empty. Items bought in the shop collect here.",
@@ -434,12 +436,12 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
 
   // ------------------------------------------------------------ Shop and worker hire
   "controls.shop.title": "GOLD SHOP",
-  "controls.shop.intro": "Pick an upgrade to expand your build.",
+  "controls.shop.intro": "Tap an item to buy it. Equip tower items from your inventory.",
   "controls.shop.new": "NEW",
   "controls.shop.reroll": "Reroll {price}g",
   "controls.shop.close": "Close Shop",
   "controls.workerHire.button": "Hire Worker {cost}g",
-  "controls.workerHire.intro": "You hire a single kind of worker; where you assign it sets its job. Workers hired: {hired}. Either tier, each hire raises the next price.",
+  "controls.workerHire.intro": "Workers hired: {hired}. Each hire raises the price of both tiers.",
   "controls.workerHire.tierNormal": "Standard {cost}g",
   "controls.workerHire.tierAdvanced": "Advanced {cost}g",
   "controls.workerHire.description": "The new worker comes selected: tap a resource or building to give it a job.",

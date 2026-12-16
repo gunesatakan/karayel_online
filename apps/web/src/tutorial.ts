@@ -632,6 +632,7 @@ export function setupTutorial(game: Phaser.Game) {
   });
 
   const hide = () => {
+    if (!root.hidden) document.body.style.removeProperty("--tutorial-overlay-top");
     root.hidden = true;
     box.hidden = true;
     frame.hidden = true;
@@ -725,6 +726,13 @@ export function setupTutorial(game: Phaser.Game) {
     const avoidRect = avoid ? measure(avoid) : undefined;
     if (avoidRect) {
       top = pickTutorialBoxTop({ viewportHeight: viewport.height, boxHeight, preferred: top, avoid: [avoidRect] });
+    }
+    // Keep the whole first offer reachable, even on a short phone.
+    if (controls.goldShop || document.querySelector("#card-root.card-draft--visible:not(.card-draft--map-pick)")) {
+      top = 8;
+      document.body.style.setProperty("--tutorial-overlay-top", `${boxHeight + 16}px`);
+    } else {
+      document.body.style.removeProperty("--tutorial-overlay-top");
     }
     box.style.transform = `translateY(${Math.round(top)}px)`;
   };
