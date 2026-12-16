@@ -117,11 +117,11 @@ test("Every seal triangle selects its own form, independent of the dormant base 
   }
 });
 
-test("Both languages identify inactive transfer roles, without an activation control", () => {
+test("Both languages identify active transfer roles and preserve ammo names", () => {
   try {
     for (const [locale, expected] of [
-      ["tr", ["Işın", "Işık", "Tek hedef", "Verici (kapalı)"]],
-      ["en", ["Beam", "Light", "Single target", "Giver (off)"]]
+      ["tr", ["Işın", "Işık", "Tek hedef", "Verici"]],
+      ["en", ["Beam", "Light", "Single target", "Giver"]]
     ]) {
       web.setLocaleForTest(locale);
       assert.deepEqual(model("warrior-5", {}).attackProfile.map(r => r.value), expected);

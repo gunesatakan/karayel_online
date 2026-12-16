@@ -816,6 +816,7 @@ export type ProjectileSnapshot = {
 export type ServerRelayWire = { serverId: string; towerId: string; partnerId: string };
 
 export type ProjectileSpawnSnapshot = ProjectileSnapshot & { spawnedAt: number; relay?: ServerRelayWire };
+export * from "./transfers.js";
 export type ProjectileHitSnapshot = { id: string; x: number; y: number; tier?: TowerTier };
 /**
  * Every physical contact, including intermediate pierces; removal is a separate event.
@@ -823,7 +824,7 @@ export type ProjectileHitSnapshot = { id: string; x: number; y: number; tier?: T
  * `r`: alan hasarinin gercek yaricapi (dunya birimi, yuvarlanmis); alani
  * olmayan mermide anahtar hic yazilmiyor.
  */
-export type ProjectileContactSnapshot = ProjectileHitSnapshot & { definitionId: string; angle: number; r?: number };
+export type ProjectileContactSnapshot = ProjectileHitSnapshot & { definitionId: string; angle: number; r?: number; tx?: import("./transfers.js").TransferId };
 
 export * from "./resource-economy.js";
 export * from "./resource-layout.js";

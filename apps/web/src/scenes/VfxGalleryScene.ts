@@ -161,7 +161,7 @@ const MECHANIC_LABELS: Record<VfxMechanic, string> = {
   "stack-gauge": "yığın göstergesi"
 };
 
-type Mode = "grid" | "stress" | "surge" | "races" | "ending" | "legendary" | "reactions";
+type Mode = "grid" | "stress" | "surge" | "races" | "ending" | "legendary" | "reactions" | "transfers";
 
 /** Karsi atak sayfalari: cesit, yon, serit ve galerideki dongu (ms). */
 type SurgePage = { kind: CounterSurgeKind; travel: CounterSurgeTravel; lane: number; width: number; crossMs: number; label: string; cut?: boolean };
@@ -372,7 +372,8 @@ export class VfxGalleryScene extends Phaser.Scene {
     });
     installCatalogLocale();
     this.reactionGallery = new ReactionGallery(this);
-    if (new URLSearchParams(location.search).get("vfx-gallery") === "reactions") this.mode = "reactions";
+    const gallery = new URLSearchParams(location.search).get("vfx-gallery");
+    if (gallery === "reactions" || gallery === "transfers") this.mode = gallery;
     this.createControls();
     this.buildScene();
     this.scale.on(Phaser.Scale.Events.RESIZE, this.resizeReactions, this);
@@ -395,7 +396,7 @@ export class VfxGalleryScene extends Phaser.Scene {
     this.now += step;
     const frameMs = this.lastFrameAt > 0 ? time - this.lastFrameAt : 16.7;
     this.lastFrameAt = time;
-    if (this.mode === "reactions") {
+    if (this.mode === "reactions" || this.mode === "transfers") {
       this.reactionGallery?.render(this.now, this.feedback?.reducedMotion ?? false);
       return;
     }
@@ -507,12 +508,12 @@ export class VfxGalleryScene extends Phaser.Scene {
     this.legendaryStatus = undefined;
     this.clearEndingPage();
     this.reactionGallery?.clear();
-    if (this.controls) this.controls.classList.toggle("show-reactions", this.mode === "reactions");
-    if (this.mode === "reactions") {
+    if (this.controls) this.controls.classList.toggle("show-reactions", this.mode === "reactions" || this.mode === "transfers");
+    if (this.mode === "reactions" || this.mode === "transfers") {
       this.scenario = undefined;
       for (const surface of this.surfaces) surface.clear();
       this.perfText?.setVisible(false);
-      this.reactionGallery?.build(this.controls?.offsetHeight ?? FOOTER);
+      this.reactionGallery?.build(this.controls?.offsetHeight ?? FOOTER, this.mode === "transfers");
       this.refreshControls();
       return;
     }
@@ -993,6 +994,10 @@ export class VfxGalleryScene extends Phaser.Scene {
       this.mode = this.mode === "races" ? "grid" : "races";
       this.buildScene();
     }, "races");
+    button("Aktarımlar", () => {
+      this.mode = this.mode === "transfers" ? "grid" : "transfers";
+      this.buildScene();
+    }, "transfers");
     button("Reaksiyonlar", () => {
       this.mode = this.mode === "reactions" ? "grid" : "reactions";
       this.buildScene();
@@ -1043,13 +1048,13 @@ export class VfxGalleryScene extends Phaser.Scene {
   }
 
   private resizeReactions() {
-    if (this.mode !== "reactions") return;
+    if (this.mode !== "reactions" && this.mode !== "transfers") return;
     configureHiDpiCamera(this);
     this.buildScene();
   }
 
   private changePage(delta: number) {
-    if (this.mode === "reactions" && this.reactionGallery) {
+    if ((this.mode === "reactions" || this.mode === "transfers") && this.reactionGallery) {
       const gallery = this.reactionGallery;
       gallery.page = (gallery.page + delta + gallery.pageCount) % gallery.pageCount;
       this.buildScene();
@@ -1360,8 +1365,9 @@ export class VfxGalleryScene extends Phaser.Scene {
     };
     const page = bar.querySelector<HTMLElement>('[data-vfx="page"]');
     if (page) page.textContent = this.mode === "grid" ? `${this.page + 1} / ${this.pageCount}` : this.mode === "surge" ? `${this.surgePage + 1} / ${SURGE_PAGES.length}` : this.mode === "races" ? `${this.racePage + 1} / ${this.raceGallery?.pageCount ?? 1}` : this.mode === "ending" ? `${this.endingPage + 1} / 2` : this.mode === "legendary" ? `${this.legendaryPage + 1} / ${this.legendaryGallery?.pageCount ?? 1}` : "—";
-    if (page && this.mode === "reactions" && this.reactionGallery) page.textContent = (this.reactionGallery.page + 1) + " / " + this.reactionGallery.pageCount;
+    if (page && (this.mode === "reactions" || this.mode === "transfers") && this.reactionGallery) page.textContent = (this.reactionGallery.page + 1) + " / " + this.reactionGallery.pageCount;
     set("reactions", this.mode === "reactions");
+    set("transfers", this.mode === "transfers");
     set("slow", this.slow);
     set("pause", this.paused, this.paused ? "Oynat" : "Duraklat");
     set("mate", this.teammate);

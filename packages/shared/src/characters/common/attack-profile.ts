@@ -2,7 +2,7 @@ import type { DamageType } from "../../combat.js";
 import type { TowerDefinition } from "./types.js";
 
 /** Delivery is independent of the hit type used by resistances, heat and cards.
- * Transfer is descriptive only. It does not enable any combat interaction. */
+ * Transfer roles gate field emission and projectile charging independently. */
 export type TowerAttackProfile = Readonly<{
   delivery: "projectile" | "beam" | "spray" | "wave" | "aura" | "direct" | "orbit" | "none";
   damageType: DamageType;

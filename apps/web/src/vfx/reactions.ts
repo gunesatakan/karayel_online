@@ -247,6 +247,11 @@ export class ReactionVfx {
       this.active.splice(index, 1);
     }
     this.active.push({ kind, x, y, start: now, duration: reactionDuration(kind) });
+    this.caption(reactionName(kind), reactionColors[kind], x, y, now, cell);
+  }
+
+  // Transfer and reaction labels share one collision check and a four-label budget.
+  caption(title: string, color: number, x: number, y: number, now: number, cell: number) {
     if (!this.scene.cameras.main.worldView.contains(x, y)) return;
     let slot = this.captionUntil.findIndex(end => end <= now);
     if (slot < 0) {
@@ -259,13 +264,13 @@ export class ReactionVfx {
     }
     const scale = this.scene.scale.gameSize.width / this.scene.scale.displaySize.width / this.scene.cameras.main.zoom;
     const view = this.scene.cameras.main.worldView;
-    const label = this.captions[slot].setVisible(false).setText(reactionName(kind)).setScale(scale);
+    const label = this.captions[slot].setVisible(false).setText(title).setScale(scale);
     const inset = label.displayWidth / 2 + 3 * scale;
     const center = Math.max(view.left + inset, Math.min(view.right - inset, x));
     const top = Math.max(view.top + label.displayHeight + 3 * scale, y - cell * 0.8 - 6 * scale);
     if (this.captions.some((text, i) => this.captionUntil[i] > now && Math.abs(center - text.x) < (label.displayWidth + text.displayWidth) / 2 + 4 * scale && Math.abs(top - text.y) < 22 * scale)) return;
     label.setPosition(center, top)
-      .setColor("#" + reactionColors[kind].toString(16).padStart(6, "0")).setVisible(true).setAlpha(1);
+      .setColor("#" + color.toString(16).padStart(6, "0")).setVisible(true).setAlpha(1);
     this.captionUntil[slot] = now + 800;
   }
 

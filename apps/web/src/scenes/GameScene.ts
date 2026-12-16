@@ -1,3 +1,5 @@
+import { TransferVfx, transferColors } from "../vfx/transfers";
+import type { ProjectileTransferEvent } from "@karayel/shared";
 import { drawTrace, ReactionVfx } from "../vfx/reactions";
 import { HARVESTER_QUOTA } from "@karayel/shared";
 import { BASE_MAX_HP, BASE_SIZE_CELLS, createBuildZoneLookup, getBaseCenter, getBaseEdgeMargin, isCellInBase, type ArenaEdge, type BasePlacementIssue, type BaseSnapshot } from "@karayel/shared";
@@ -1494,6 +1496,7 @@ export class GameScene extends Phaser.Scene {
     reducedMotion: false
   };
   private readonly projectileOwnResolver = (projectile: ProjectileSnapshot) => this.projectileOwnership.get(projectile.id) ?? true;
+  private transferVfx?: TransferVfx;
   private reactionVfx?: ReactionVfx;
   private combatVfx?: CombatVfx;
   /** Efsanevi vurus etkileri (`legendary:procs`): zincir, patlama, dondurma cercevesi, bag... */
@@ -2236,6 +2239,7 @@ export class GameScene extends Phaser.Scene {
     this.projectileOwnership.clear();
     // Olumun yer izi (yanik, leke, toz) dusmanlarin altinda; govde, kirinti
     // ve duman ustlerinde. Kivilcim, duman ve iz efektlerin LOD'uyla dusuyor.
+    this.transferVfx = new TransferVfx(this);
     this.reactionVfx = new ReactionVfx(this);
     this.combatVfx = new CombatVfx(this.add.graphics().setDepth(11.7), this.add.graphics().setDepth(7.35), this.vfxLod);
     // Efsanevi etkiler: cekim halkalari dusmanlarin altinda (7.38), geri
@@ -2480,6 +2484,7 @@ export class GameScene extends Phaser.Scene {
       this.lastProjectileContact.clear();
       this.beamInterpolator.clear();
       this.projectileOwnership.clear();
+      this.transferVfx = undefined;
       this.reactionVfx = undefined;
       this.damageNumbers?.destroy();
       this.damageNumbers = undefined;
@@ -2513,6 +2518,7 @@ export class GameScene extends Phaser.Scene {
     this.vfxFrameCost = 0;
     this.renderPlaybackFrame(now);
     const vfxStart = performance.now();
+    this.transferVfx?.render(now, this.getMapCellSize(), this.feedback?.reducedMotion ?? false, this.vfxLod.level >= 2);
     this.reactionVfx?.render(now, this.getMapCellSize(), this.feedback?.reducedMotion ?? false, this.vfxLod.level >= 2);
     this.combatVfx?.render(now, this.getTowerEffectScale());
     this.attackVfx?.render(now, this.getTowerEffectScale());
@@ -8531,6 +8537,14 @@ export class GameScene extends Phaser.Scene {
     // profil kulenin carpma dilini, kademesini ve rengini veriyor. Eskiden
     // yalnizca alti kulenin temasi ciziliyordu, gerisi kaldirma mesajinda
     // ortak bir halka aliyordu.
+    room.onMessage("projectile:transfer", (message: ProjectileTransferEvent) => {
+      this.queueDelayedEffect(() => {
+        const now = performance.now();
+        this.transferVfx?.emit(message, now);
+        this.reactionVfx?.caption("+ " + t(`transfer.${message.kind}`), transferColors[message.kind],
+          message.x, message.y, now, this.getMapCellSize());
+      });
+    });
     room.onMessage("projectile:contact", (message: ProjectileContactSnapshot) => {
       const own = this.projectileOwnership.get(message.id) ?? true;
       const key = `${message.id}@${message.x}:${message.y}`;
@@ -8549,6 +8563,9 @@ export class GameScene extends Phaser.Scene {
       const size = anchor ? this.getEnemyBodySize(this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot.enemies.find((enemy) => enemy.id === anchor.enemyId)) : undefined;
       this.queueDelayedEffect(() => {
         const at = this.getAnchoredHitPoint(anchor, message.x, message.y);
+        if (message.tx) this.transferVfx?.emit({
+          id: message.id, x: at.x, y: at.y, angle: message.angle, kind: message.tx
+        }, performance.now(), true);
         this.attackVfx?.emitImpact({
           x: at.x,
           y: at.y,
@@ -12531,6 +12548,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const projectiles = this.applyProjectileEnds(input, performance.now());
     // Govde, iz ve kademe eklentileri profilden (attack-vfx). Kendi cizilmis
     // dokusu olan Melis mermileri disinda sprite gizli: siluet profilden.
+    this.transferVfx?.track(projectiles);
     this.attackVfx?.renderProjectiles(projectiles, performance.now(), scale, this.projectileOwnResolver);
     const activeIds = this.activeProjectileIds;
     activeIds.clear();

@@ -81,7 +81,7 @@ import {
   type TowerDefinition
 } from "@karayel/shared";
 import { CHARACTER_CLASS_COLORS } from "./character-colors";
-import { archiveAttackRows } from "./tower-attack-profile";
+import { archiveAttackRows, transferGuide } from "./tower-attack-profile";
 import { classTypeCodex, damageTypeCodex, hitTypeCodex } from "./codex";
 import { describeTowerAmmo } from "./tower-ammo";
 import { getClearedStages, getDefaultStage } from "./stage-progress";
@@ -2336,6 +2336,9 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
       ]
     });
   }
+
+  const transfers = transferGuide(tower);
+  if (transfers.length) blocks.push({ kind: "stats", label: t("profile.transfer"), rows: transfers });
 
   const balanceNote = tMaybe(`menu.tower.balance.${tower.id}`);
   if (balanceNote) {

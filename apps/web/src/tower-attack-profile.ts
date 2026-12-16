@@ -1,4 +1,4 @@
-import { getTowerAttackProfile, getTowerAttackProfiles, type TowerAttackProfile, type TowerDefinition, type TowerStatsWire } from "@karayel/shared";
+import { TRANSFERS, TRANSFER_IDS, getTowerAttackProfile, getTowerAttackProfiles, type TowerAttackProfile, type TowerDefinition, type TowerStatsWire } from "@karayel/shared";
 import { damageTypeCodex } from "./codex";
 import { t, type MessageKey } from "./i18n";
 
@@ -21,9 +21,21 @@ function rows(profiles: TowerAttackProfile[], modeHint?: string): Row[] {
       hint: profiles.length === 1 && profiles[0].damageType !== "none" ? damageTypeCodex[profiles[0].damageType].text : undefined },
     { key: "scope", label: t("profile.scope"),
       value: names(p => p.scope === "none" ? t("profile.none") : t(`profile.scope.${p.scope}`)) },
-    { key: "transfer", label: t("profile.transfer"), value: hasRole ? t("profile.off", { role: transfer }) : transfer,
-      hint: hasRole ? t("profile.disabled") : undefined }
+    { key: "transfer", label: t("profile.transfer"), value: transfer,
+      hint: hasRole ? t("profile.transferRule") : undefined }
   ];
+}
+
+export function transferGuide(tower: TowerDefinition) {
+  const profiles = getTowerAttackProfiles(tower);
+  return TRANSFER_IDS.flatMap(kind => {
+    const pair = TRANSFERS[kind];
+    const gives = profiles.some(p => p.transfer === "giver" && (pair.field === "rail" ? tower.id === "zeynep-8" : p.damageType === pair.field));
+    const receives = profiles.some(p => p.transfer === "receiver" && p.damageType === pair.shot);
+    if (!gives && !receives) return [];
+    return [{ label: t(`transfer.${pair.field}`) + " + " + damageTypeCodex[pair.shot].name,
+      value: t(`transfer.${kind}`), hint: t(`transfer.${kind}.effect`) }];
+  });
 }
 
 export function archiveAttackRows(tower: TowerDefinition) {

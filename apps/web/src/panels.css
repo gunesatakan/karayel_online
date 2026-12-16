@@ -515,4 +515,4 @@
   .game-controls__drawer .worker-development__hint { font-size: 12px; }
 }
 
-#vfx-gallery-controls.show-reactions [data-vfx]:not([data-vfx="reactions"], [data-vfx="prev"], [data-vfx="page"], [data-vfx="next"], [data-vfx="pause"], [data-vfx="slow"]) { display: none; }
+#vfx-gallery-controls.show-reactions [data-vfx]:not([data-vfx="transfers"], [data-vfx="reactions"], [data-vfx="prev"], [data-vfx="page"], [data-vfx="next"], [data-vfx="pause"], [data-vfx="slow"]) { display: none; }
