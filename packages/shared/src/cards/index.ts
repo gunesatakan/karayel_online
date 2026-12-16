@@ -1,3 +1,4 @@
+import { towerCatalog } from "../characters/index.js";
 import type { DamageType, HitType } from "../combat.js";
 import type { AmmoType, TowerAttackShape, TowerAxis, TowerDefinition } from "../characters/common/types.js";
 import type { TowerGrant } from "../grants/index.js";
@@ -872,6 +873,15 @@ export const cardCatalog: CardDefinition[] = [
   ...legendaryCards()
 ];
 
+// Keep archived choices addressable by ID, but never offer a damage type absent
+// from the roster. A new tower of that type reactivates the choices automatically.
+const towerDamageTypes = new Set(Object.values(towerCatalog).flat().map(tower => tower.damageType));
+
+export function hasAvailableDamageType(scope: CardScope) {
+  return scope.kind !== "tagged" || !scope.damageTypes?.length
+    || scope.damageTypes.some(type => towerDamageTypes.has(type));
+}
+
 const cardsById = new Map(cardCatalog.map((card) => [card.id, card]));
 
 /** Kimlikten kart. Katalog buyudugu ve cozumleme sicak yolda oldugu icin lineer arama degil. */
@@ -1212,7 +1222,8 @@ export function drawCards(options: { count?: number; preferredAxes: TowerAxis[];
   const random = options.random ?? Math.random;
   const ownedCounts = new Map<string, number>();
   for (const id of options.ownedCardIds) ownedCounts.set(id, (ownedCounts.get(id) ?? 0) + 1);
-  const available = cardCatalog.filter((card) => card.stackable ? (ownedCounts.get(card.id) ?? 0) < (card.maxStacks ?? Infinity) : !ownedCounts.has(card.id));
+  const available = cardCatalog.filter((card) => hasAvailableDamageType(card.scope)
+    && (card.stackable ? (ownedCounts.get(card.id) ?? 0) < (card.maxStacks ?? Infinity) : !ownedCounts.has(card.id)));
   const excluded = new Set(options.excludeCardIds ?? []);
   const pool = excluded.size > 0 ? available.filter((card) => !excluded.has(card.id)) : available;
   const reserve = excluded.size > 0 ? available.filter((card) => excluded.has(card.id)) : [];

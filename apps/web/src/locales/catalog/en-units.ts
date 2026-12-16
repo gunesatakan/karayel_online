@@ -56,7 +56,7 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   "warrior-5": {
     name: "Debug Laser",
     role: "Sustained damage",
-    description: "A focus laser that hits very often for small amounts; weak alone, devastating alongside Tracker. Prioritizes Tracked enemies. Overdrive unlocks at level 5; at level 10 it splits into two beams. When it kills a marked enemy it enters overdrive for 3 seconds and becomes a beam reaching to the map edge: starting from the direction of the enemy it killed, it makes a full clockwise turn; it starts slow, speeds up, slows down again and ends where it started, hitting everyone it passes twice as often as its normal fire rate. At level 10, overdrive lasts 4 seconds and two beams replace the single beam: both start from the same direction, one turns clockwise and the other counterclockwise, and each makes a full turn back to where they started. An enemy under more than one beam is hit once per tick. It heats up under continuous fire: if it fills 10 seconds within a 20-second window, it overheats and goes quiet for 5 seconds. Cannot hit air targets."
+    description: "Deals small amounts of light damage in rapid pulses. Hitting the same target as Tracker can trigger Splinter. Prioritizes Tracked enemies. Overdrive unlocks at level 5; at level 10 it splits into two beams. When it kills a marked enemy it enters overdrive for 3 seconds and becomes a beam reaching to the map edge: starting from the direction of the enemy it killed, it makes a full clockwise turn; it starts slow, speeds up, slows down again and ends where it started, hitting everyone it passes twice as often as its normal fire rate. At level 10, overdrive lasts 4 seconds and two beams replace the single beam: both start from the same direction, one turns clockwise and the other counterclockwise, and each makes a full turn back to where they started. An enemy under more than one beam is hit once per tick. It heats up under continuous fire: if it fills 10 seconds within a 20-second window, it overheats and goes quiet for 5 seconds. Cannot hit air targets."
   },
   "warrior-6": {
     name: "Ucube",
@@ -114,7 +114,7 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   "zeynep-3": {
     name: "Throne Seal",
     role: "Synthesis link",
-    description: "Has no damage or hit type of its own; what it does depends on the towers beside it. In a valid triangle formation with two Alignment Orders, it fires a double piercing projectile. With two Spectacle Towers, it leaves an area that burns with light impacts. With one Alignment Order and one Spectacle Tower, it fires a piercing beam of mixed physical and light that ricochets off the map edge. The center of ZentaX's formation game."
+    description: "Has no damage or hit type of its own; what it does depends on the towers beside it. In a valid triangle formation with two Alignment Orders, it fires a double piercing projectile. With two Spectacle Towers, it leaves an area that burns with light impacts. With one Alignment Order and one Spectacle Tower, it fires a piercing beam that deals light damage and ricochets off the map edge. The center of ZentaX's formation game."
   },
   "zeynep-6": {
     name: "Grudge Tower",

@@ -137,12 +137,7 @@ test("deste kurali: hedefli kart sayilmaz, genel kart her yapiya, etiketli uyana
 });
 
 test("sunucu motoru ayni kuralla cozuyor: etiketli kart yalnizca uyan kuleye isliyor", () => {
-  // Ateşleyici yalnizca ates hasarli kulelere uyuyor: Atakan'da warrior-5
-  // uyuyor, warrior-1 uymuyor. Motor `ownedCardAppliesToTower` okuyor;
-  // arayuzun listesi onun alt kumesi `cardReachesTower`, yani motorun
-  // islemedigi bir karti hicbir zaman gostermiyor.
-  const card = kart("atesleyici");
-  const [unlock] = card.unlocks;
+  const card = kart("prizma-kesiti");
   const uyan = towerCatalog.warrior.find((tower) => tower.id === "warrior-5");
   const uymayan = towerCatalog.warrior.find((tower) => tower.id === "warrior-1");
   assert.equal(ownedCardAppliesToTower(card, uyan), true);
@@ -155,7 +150,12 @@ test("sunucu motoru ayni kuralla cozuyor: etiketli kart yalnizca uyan kuleye isl
   const uyanKule = [...room.towers.values()].at(-1);
   assert.equal(uyanKule.definition.id, "warrior-5");
 
+  const laser = room.getTowerDamage(uyanKule);
+  const tracker = room.getTowerDamage(uymayanKule);
+  assert.equal(ownedCardAppliesToTower(kart("yanici-karisim"), uyan), false);
+  sec(room, "atesleyici");
+  assert.equal(room.towerHasUnlock(uyanKule, "status:burn"), false);
   sec(room, card.id);
-  assert.equal(room.towerHasUnlock(uyanKule, unlock), true, "kart uyan kuleye islemedi");
-  assert.equal(room.towerHasUnlock(uymayanKule, unlock), false, "kart uymayan kuleye islendi");
+  assert.ok(room.getTowerDamage(uyanKule) > laser);
+  assert.equal(room.getTowerDamage(uymayanKule), tracker);
 });

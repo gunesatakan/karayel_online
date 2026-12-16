@@ -1,3 +1,4 @@
+import { baseTowerAttackProfile } from "./attack-profile.js";
 import type { CharacterId } from "../../index.js";
 import type { SkillDefinition, TowerDefinition } from "./types.js";
 import { getTowerFuelCostMultiplier } from "../../tower-rules.js";
@@ -11,6 +12,7 @@ export function makeTowers(
   return names.map(([name, role], index) => ({
     id: `${characterId}-${index + 1}`,
     characterId,
+    attackProfile: baseTowerAttackProfile({ id: `${characterId}-${index + 1}`, aoeRadius: base.aoeRadius }),
     name,
     role,
     cost: base.cost + index * 18,

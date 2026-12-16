@@ -149,6 +149,7 @@ export type TowerEngineConfig = {
 };
 
 export type TowerDefinition = {
+  readonly attackProfile?: import("./attack-profile.js").TowerAttackProfile;
   id: string;
   characterId: CharacterId;
   name: string;

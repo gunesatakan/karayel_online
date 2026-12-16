@@ -81,6 +81,7 @@ import {
   type TowerDefinition
 } from "@karayel/shared";
 import { CHARACTER_CLASS_COLORS } from "./character-colors";
+import { archiveAttackRows } from "./tower-attack-profile";
 import { classTypeCodex, damageTypeCodex, hitTypeCodex } from "./codex";
 import { describeTowerAmmo } from "./tower-ammo";
 import { getClearedStages, getDefaultStage } from "./stage-progress";
@@ -2235,8 +2236,8 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
   const neverAttacks = towerNeverAttacks(tower);
   const isPassiveTower = neverAttacks || (tower.fireIntervalMs ?? 0) > 100000;
   const classType = tower.classType ?? "hybrid";
-  const damageType = tower.damageType ?? "none";
-  const hitType = tower.hitType ?? "impact";
+  const profile = archiveAttackRows(tower);
+  const hitType = tower.hitType;
   const blocks: DetailBlock[] = [{ kind: "brief", text: tower.description ?? tower.role }];
   // Hangi mühimmat: cekmece ve kule paneliyle ayni kaynak (sunucunun ikmal hatti).
   const ammo = describeTowerAmmo(tower);
@@ -2252,10 +2253,10 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
     label: t("menu.tower.profile"),
     rows: [
       { label: t("menu.tower.class"), value: classTypeCodex[classType]?.name ?? classType, hint: classTypeCodex[classType]?.text },
-      ...(neverAttacks ? [] : [
-        { label: t("menu.tower.damageType"), value: damageTypeCodex[damageType]?.name ?? damageType, hint: damageTypeCodex[damageType]?.text },
-        { label: t("menu.tower.hitType"), value: hitTypeCodex[hitType]?.name ?? hitType, hint: hitTypeCodex[hitType]?.text }
-      ]),
+      ...profile,
+      ...(!neverAttacks && hitType && hitType !== "none" ? [
+        { label: t("menu.tower.hitType"), value: hitTypeCodex[hitType].name, hint: hitTypeCodex[hitType].text }
+      ] : []),
       {
         label: t("menu.tower.ammo"),
         value: ammo.label,
@@ -2285,7 +2286,7 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
             hint: t("menu.tower.airHint")
           }]
         : []),
-      ...(!neverAttacks && getTowerAttackRadius(tower) > 0 ? [{ label: t("menu.tower.area"), value: String(getTowerAttackRadius(tower)) }] : []),
+      ...(!neverAttacks && tower.attackProfile?.scope === "area" && getTowerAttackRadius(tower) > 0 ? [{ label: t("menu.tower.area"), value: String(getTowerAttackRadius(tower)) }] : []),
       ...(getTowerSlowDurationMs(tower) > 0 ? [{ label: t("menu.tower.slow"), value: t("menu.common.seconds", { v: (getTowerSlowDurationMs(tower) / 1000).toFixed(2) }) }] : []),
       ...formatSlowStrengthRow(tower)
     ]

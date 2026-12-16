@@ -1,3 +1,4 @@
+import { drawTrace, ReactionVfx } from "../vfx/reactions";
 import { HARVESTER_QUOTA } from "@karayel/shared";
 import { BASE_MAX_HP, BASE_SIZE_CELLS, createBuildZoneLookup, getBaseCenter, getBaseEdgeMargin, isCellInBase, type ArenaEdge, type BasePlacementIssue, type BaseSnapshot } from "@karayel/shared";
 import { getSupplyOverview } from "../match-overview";
@@ -1493,6 +1494,7 @@ export class GameScene extends Phaser.Scene {
     reducedMotion: false
   };
   private readonly projectileOwnResolver = (projectile: ProjectileSnapshot) => this.projectileOwnership.get(projectile.id) ?? true;
+  private reactionVfx?: ReactionVfx;
   private combatVfx?: CombatVfx;
   /** Efsanevi vurus etkileri (`legendary:procs`): zincir, patlama, dondurma cercevesi, bag... */
   private legendaryProcs?: LegendaryProcVfx;
@@ -2234,6 +2236,7 @@ export class GameScene extends Phaser.Scene {
     this.projectileOwnership.clear();
     // Olumun yer izi (yanik, leke, toz) dusmanlarin altinda; govde, kirinti
     // ve duman ustlerinde. Kivilcim, duman ve iz efektlerin LOD'uyla dusuyor.
+    this.reactionVfx = new ReactionVfx(this);
     this.combatVfx = new CombatVfx(this.add.graphics().setDepth(11.7), this.add.graphics().setDepth(7.35), this.vfxLod);
     // Efsanevi etkiler: cekim halkalari dusmanlarin altinda (7.38), geri
     // kalani dusman ve kule govdesinin ustunde, can cubugunun (16) altinda (13.3).
@@ -2477,6 +2480,7 @@ export class GameScene extends Phaser.Scene {
       this.lastProjectileContact.clear();
       this.beamInterpolator.clear();
       this.projectileOwnership.clear();
+      this.reactionVfx = undefined;
       this.damageNumbers?.destroy();
       this.damageNumbers = undefined;
       this.levelLabels?.destroy();
@@ -2509,6 +2513,7 @@ export class GameScene extends Phaser.Scene {
     this.vfxFrameCost = 0;
     this.renderPlaybackFrame(now);
     const vfxStart = performance.now();
+    this.reactionVfx?.render(now, this.getMapCellSize(), this.feedback?.reducedMotion ?? false, this.vfxLod.level >= 2);
     this.combatVfx?.render(now, this.getTowerEffectScale());
     this.attackVfx?.render(now, this.getTowerEffectScale());
     this.legendaryProcs?.render(now, this.legendaryLookup);
@@ -13200,6 +13205,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     graphics.fillStyle(0x020617, 0.92).fillRoundedRect(x - 1, y - 1, width + 2, height + 2, 2);
     if (champion) graphics.lineStyle(1, CHAMPION_BAR_FRAME, 0.95).strokeRoundedRect(x - 1.5, y - 1.5, width + 3, height + 3, 2);
     graphics.fillStyle(0xef4444, 1).fillRoundedRect(x, y, width * hpRatio, height, 1);
+    if (enemy.et) drawTrace(graphics, enemy.et, x - 6, y + height / 2);
     if (enemy.maxShield > 0) {
       const shieldRatio = Phaser.Math.Clamp(enemy.shield / Math.max(1, enemy.maxShield), 0, 1);
       const shieldY = y + height + 2;
@@ -13263,7 +13269,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         }
       }
 
-      this.showDamageNumber(event, localSlot, now);
+      if (event.rx) this.reactionVfx?.emit(event.id, event.rx.kind, event.rx.x, event.rx.y, now, this.getMapCellSize());
+      if (event.amount > 0) this.showDamageNumber(event, localSlot, now);
       if (event.b === 1) {
         this.playBladeHitSound(event, snapshot, localSlot);
       }

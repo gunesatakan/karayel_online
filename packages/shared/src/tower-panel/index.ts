@@ -86,6 +86,8 @@ export type TowerStatsWire = {
   rg?: 1;
   /** Hasar tipi ve vurus tipi. */
   dt?: string;
+  /** Only sent for a non-default attack mode of the inspected tower. */
+  attackMode?: import("../characters/common/attack-profile.js").TowerAttackMode;
   ht?: string;
   /** Alan yaricapi (dunya birimi). */
   a?: number;

@@ -1,6 +1,7 @@
+import { baseTowerAttackProfile } from "./attack-profile.js";
 import type { TowerDefinition, TowerEngineConfig } from "./types.js";
 import { ZEYNEP_PALACE_AURA_RADIUS } from "../../zeynep-palace/index.js";
-import { ISOLATION_SLOW_CURVE, PASSIVE_AURA_TICK_INTERVAL_MS, TRACKING_MARK_DAMAGE_PER_STACK, getTowerFuelCostMultiplier, getTowerOperatingEnergyPerSecond, getTowerShotFuel } from "../../tower-rules.js";
+import { TOWER_HEAT_DAMAGE_TYPE_MULTIPLIER, ISOLATION_SLOW_CURVE, PASSIVE_AURA_TICK_INTERVAL_MS, TRACKING_MARK_DAMAGE_PER_STACK, getTowerFuelCostMultiplier, getTowerOperatingEnergyPerSecond, getTowerShotFuel } from "../../tower-rules.js";
 
 const towerAxes: Record<string, NonNullable<TowerDefinition["axes"]>> = {
   "wall-1": ["barricade"],
@@ -67,6 +68,9 @@ const DAMAGE_PER_LEVEL = 0.5;
  */
 export const UCUBE_HEAT_MULTIPLIER = 0.35;
 
+// Işık hasarına geçiş, lazerin önceki atış başına ısı maliyetini değiştirmesin.
+const DEBUG_LASER_HEAT_MULTIPLIER = 1.6 / TOWER_HEAT_DAMAGE_TYPE_MULTIPLIER.light;
+
 const defaultEngine: TowerEngineConfig = {
   targeting: "first",
   attack: { shape: "single", pierceCount: 1 },
@@ -115,7 +119,7 @@ const profiles: Record<string, EngineProfile> = {
   "warrior-4": { targeting: "strongest", attack: { shape: "single", pierceCount: 1, muzzleOffset: 0.97 }, canHitAir: true, stacks: [{ id: "obsession", trigger: "sameTarget", stat: "damage", perStack: 0.2, max: 10, resetOn: "targetChange" }] },
   // Debug Lazer: nozul ucu boyali resimde (tower-warrior-5-*.webp) yari cercevenin
   // ~%89'unda. Normal isin oradan cikiyor; asiri yuklemenin kirisleri ortadaki prizmadan.
-  "warrior-5": { targeting: "marked", attack: { shape: "beam", executor: "debug-laser", muzzleOffset: 0.89 }, canHitAir: false, triggers: [{ event: "overheat", effect: "disable" }, { event: "kill", effect: "marked-overdrive", condition: "targetMarked" }] , resources: { ammoType: "powerCrystal" } },
+  "warrior-5": { targeting: "marked", attack: { shape: "beam", executor: "debug-laser", muzzleOffset: 0.89 }, canHitAir: false, triggers: [{ event: "overheat", effect: "disable" }, { event: "kill", effect: "marked-overdrive", condition: "targetMarked" }] , resources: { ammoType: "powerCrystal", heatMultiplier: DEBUG_LASER_HEAT_MULTIPLIER } },
   // Ucube 2x2: dort kare kaplar. Topun agzi boyali resimde diskin kenarinda
   // (tower-warrior-6-*.webp, yari cercevenin ~%97'si); mermi oradan cikiyor.
   "warrior-6": { targeting: "first", attack: { shape: "single", pierceCount: 1, muzzleOffset: 0.97 }, canHitAir: true, resources: { heatMultiplier: UCUBE_HEAT_MULTIPLIER }, stacks: [{ id: "ucube-fire-rate", trigger: "activeSecond", stat: "fireIntervalReduction", perStack: 0.04539007092198582, resetOn: "noTarget" }], triggers: [{ event: "overheat", effect: "disable" }], placement: { footprintSpan: 2 } },
@@ -166,6 +170,7 @@ export function attachTowerEngine(definition: Omit<TowerDefinition, "engine">): 
   }
   return {
     ...definition,
+    attackProfile: baseTowerAttackProfile(definition),
     axes: towerAxes[definition.id] ?? definition.axes ?? ["dps"],
     engine: {
       ...defaultEngine,

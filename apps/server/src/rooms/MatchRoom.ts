@@ -1,3 +1,4 @@
+import { type ZeynepSynthesisMode, getActiveStatusMagnitude, registerReactionHit, REACTIONS, SOLAR_MS, type ReactionId, type ReactionState } from "@karayel/shared";
 import { HARVESTER_BASE_MAX_HP, HARVESTER_QUOTA, HARVESTER_GATHER_PER_SECOND, getHarvesterRaidCount } from "@karayel/shared";
 import {
   ENEMY_BREAK_HP_PER_CELL,
@@ -1617,7 +1618,18 @@ type TowerModeMessage = {
   mode?: "approval" | "stress" | "standby";
 };
 
+type ReactionSource = { sourceOwnerId: string; sourceTowerId: string };
+type EnemyReactions = ReactionState & {
+  melt?: number;
+  fracture?: number;
+  neural?: number;
+  stun?: number;
+  panic?: { until: number; dx: number; dy: number };
+  bleed?: ReactionSource & { until: number; x: number; y: number; distance: number; damage: number };
+};
+
 type EnemyModel = {
+  reactions?: EnemyReactions;
   id: string;
   type: EnemyType;
   race: EnemyRace;
@@ -3101,7 +3113,6 @@ type RuntimePath = {
 
 type ZeynepCommandTier = "small" | "medium" | "big";
 type ZeynepCommandType = "haste" | "range" | "slow";
-type ZeynepSynthesisMode = "dual-projectile" | "mirror-beam" | "burn-impact" | "copy-projectile" | "copy-showcase" | "kin-wave" | "kin-projectile" | "kin-showcase";
 type ZeynepSynthesisComposition = {
   mode?: ZeynepSynthesisMode;
   hizaCount: number;
@@ -3353,6 +3364,7 @@ export class MatchRoom extends Room<MatchState> {
   private crystalTrapKeys = new Set<string>();
   private zeynepRays = new Map<string, ZeynepRayModel>();
   private kinWaves = new Map<string, KinWaveModel>();
+  private readonly solarZones: Array<ReactionSource & { x: number; y: number; damage: number; next: number; ticks: number; end: number }> = [];
   private burnZones = new Map<string, BurnZoneModel>();
   private melisCursePools = new Map<string, MelisCursePoolModel>();
   private damageEvents = new Map<string, DamageEventModel>();
@@ -6673,6 +6685,7 @@ export class MatchRoom extends Room<MatchState> {
     this.updateZeynepRays(seconds);
     this.updateKinWaves(seconds);
     this.updateBurnZones();
+    this.updateSolarZones();
     this.updateMelisCursePools();
     this.updateDrones(gameDeltaTime, seconds);
     this.updateBeams(gameDeltaTime);
@@ -11411,6 +11424,10 @@ export class MatchRoom extends Room<MatchState> {
     for (const [id, enemy] of this.enemies) {
       // Hiz her tik yeniden yaziliyor; yurumeyen dal sifir birakiyor.
       if (enemy.moveVx || enemy.moveVy) enemy.moveVx = enemy.moveVy = 0;
+      if (enemy.reactions?.bleed) {
+        this.tickMovementBleed(enemy, now);
+        if (!this.enemies.has(id)) continue;
+      }
       if (!this.updateEnemyEngineStatusOutcomes(enemy, now)) {
         continue;
       }
@@ -11532,7 +11549,18 @@ export class MatchRoom extends Room<MatchState> {
       } else if (speedMultiplier < 1) {
         this.addEffectStat("slowed", (1 - speedMultiplier) * seconds);
       }
-      enemy.towerAttackCooldownMs = Math.max(0, enemy.towerAttackCooldownMs - seconds * 1000);
+      const panic = enemy.reactions?.panic;
+      if (panic && panic.until > now) {
+        const step = Math.min(getMapGridSize(this.activeMap) * 0.4, enemy.speed * speedMultiplier * seconds);
+        if (step > 0 && (panic.dx || panic.dy)) {
+          const share = this.tryDisplaceEnemy(enemy, panic.dx * step, panic.dy * step);
+          enemy.pathDistance = Math.max(0, enemy.pathDistance - step * share);
+        }
+        continue;
+      }
+      if ((enemy.reactions?.stun ?? 0) > now) continue;
+      const attackRate = (enemy.reactions?.neural ?? 0) > now ? 0.7 : 1;
+      enemy.towerAttackCooldownMs = Math.max(0, enemy.towerAttackCooldownMs - seconds * 1000 * attackRate);
       // Avci ve yiyici kendi yol alanindan; hedef kalmadiysa normal yola dusuyor.
       const special = enemy.special;
       if (special?.kind === "harvester") {
@@ -17001,6 +17029,29 @@ export class MatchRoom extends Room<MatchState> {
     if (executor !== "orbit") block.tm = tower.targetingMode;
     if (definition.damageType) block.dt = definition.damageType;
     if (definition.hitType) block.ht = definition.hitType;
+    // The catalog holds the profile. Send only the selected tower's current mode.
+    switch (definition.id) {
+      case "warrior-3":
+        if (this.getActiveTowerAuras(tower).length) block.attackMode = "isolated";
+        break;
+      case "warrior-5":
+        if (tower.debugOverdriveUntil > now) block.attackMode = "overdrive";
+        break;
+      case "warrior-6":
+        if (hasUcubePerk(tower, "chain")) block.attackMode = "chain";
+        break;
+      case "zeynep-3": {
+        const { mode } = this.getZeynepSynthesisComposition(tower);
+        if (mode) block.attackMode = mode;
+        break;
+      }
+      case "archer-4":
+        if (tower.melisEvolutionLevel >= 2) block.attackMode = "links";
+        break;
+      case "archer-5":
+        if (tower.melisMirrorCharge >= this.getMelisBrokenMirrorCapacity(tower)) block.attackMode = "release";
+        break;
+    }
 
     // Menzil. Sunucu ve asiri yuklenmis Debug Lazer haritanin kosegeni: tek sayi degil.
     const range = this.getTowerRange(tower);
@@ -21111,6 +21162,153 @@ export class MatchRoom extends Room<MatchState> {
     return enemy.dominatedUntil > now && sourceDefinitionId !== "archer-skill-bully" && !sourceDefinitionId.startsWith("status:");
   }
 
+  /** Yalnız doğrudan kule vuruşları iz bırakır. İz düşmana aittir, takımdaki her kule tamamlayabilir. */
+  private tryReaction(enemy: EnemyModel, tower: TowerModel, source: string, type: DamageType, power: number, now: number) {
+    if (type === "true" || type === "none" || enemy.hp <= 0) return;
+    const sealCopy = tower.definition.id === "zeynep-3" && (source === "zeynep-1" || source === "zeynep-3-kin-projectile");
+    if (source !== tower.definition.id && !sealCopy) return;
+    const state = enemy.reactions ??= {};
+    return registerReactionHit(state, { type, tower: tower.id, power }, now * GAME_SPEED_MULTIPLIER);
+  }
+
+  private getEffectiveArmor(enemy: EnemyModel, now: number) {
+    return (enemy.reactions?.melt ?? 0) > now && enemy.armor > 0 ? enemy.armor * 0.7 : enemy.armor;
+  }
+
+  private reactionTargets(enemy: EnemyModel, kind: ReactionId, limit: number, now: number) {
+    const radius = getMapGridSize(this.activeMap) * REACTIONS[kind].radius;
+    return this.getEnemiesNear(enemy.x, enemy.y, radius)
+      .filter((other) => other !== enemy && this.canReceiveReaction(other, now))
+      .sort((a, b) => distanceSq(a.x, a.y, enemy.x, enemy.y) - distanceSq(b.x, b.y, enemy.x, enemy.y))
+      .slice(0, limit);
+  }
+
+  private canReceiveReaction(enemy: EnemyModel, now: number) {
+    return enemy.hp > 0 && !enemy.untargetable && !(enemy.dominatedUntil > now
+      || enemy.melisWhisperTurnedUntil > now || enemy.melisUndeadUntil > now);
+  }
+
+  private reactionDamage(enemy: EnemyModel, amount: number, kind: ReactionId, type: DamageType, source: ReactionSource) {
+    // Use the ordinary resistances, damage ledger and kill handling. Status packets
+    // cannot crit, create more traces or start another item splash.
+    if (amount > 0 && this.canReceiveReaction(enemy, this.runtime.now())) {
+      this.damageEnemy(enemy, amount, 0, "status:rx." + kind, source.sourceOwnerId, type, 0, 1, source.sourceTowerId);
+    }
+  }
+
+  private triggerReaction(enemy: EnemyModel, tower: TowerModel, kind: ReactionId, power: number, now: number, shieldBroken: boolean) {
+    const source = { sourceTowerId: tower.id, sourceOwnerId: tower.ownerId };
+    const control = enemy.champion ? 0.4 : 1;
+    const state = enemy.reactions!;
+    // Area hits still resolve when the triggering shot kills the primary target.
+    if (kind === "shatter" || kind === "plasma" || kind === "overload") {
+      if (kind === "overload" && !shieldBroken) return;
+      const seal = kind === "shatter" && tower.characterId === "zeynep"
+        ? this.getZeynepFormationGroup(tower).find((t) => t.definition.id === "zeynep-3") : undefined;
+      const shards = seal && this.getZeynepSynthesisComposition(seal).mode === "mirror-beam" ? 5 : 3;
+      const type = kind === "shatter" ? "physical" : kind === "plasma" ? "fire" : "electric";
+      for (const target of this.reactionTargets(enemy, kind, kind === "shatter" ? shards : 6, now)) {
+        this.reactionDamage(target, power * (kind === "plasma" ? 0.55 : 0.45), kind, type, source);
+      }
+      return;
+    }
+    if (kind === "solar") {
+      if (this.solarZones.length >= 24) this.solarZones.shift();
+      this.solarZones.push({ ...source, x: enemy.x, y: enemy.y, damage: power * 0.2, next: now, ticks: 4, end: now + scaleGameDuration(SOLAR_MS) });
+      return;
+    }
+    if (kind === "mutation") {
+      // Copy harmful states only. No mind control, kill marks or recursive spread.
+      for (const other of this.reactionTargets(enemy, kind, 3, now)) {
+        for (const debuff of ["melt", "fracture"] as const) {
+          const until = state[debuff] ?? 0;
+          if (until <= now) continue;
+          const affected = other.reactions ??= {} as EnemyReactions;
+          affected[debuff] = Math.max(affected[debuff] ?? 0, Math.min(until, now + scaleGameDuration(1800)));
+        }
+        for (const type of ["burn", "bleed", "chill", "slow", "fear", "stun", "freeze"] as const) {
+          const effect = enemy.statusEffects[type];
+          if (!effect || !isStatusEffectActive(effect, now) || isStatusEffectActive(other.statusEffects[type], now)) continue;
+          const hard = type === "stun" || type === "fear" || type === "freeze";
+          const durationMs = Math.min(hard ? 500 : 1800, effect.expiresAt ? (effect.expiresAt - now) * GAME_SPEED_MULTIPLIER : 1800)
+            * (other.champion && hard ? 0.4 : 1);
+          const magnitude = getActiveStatusMagnitude(effect, now);
+          this.applyEnemyStatusEffect(other, { type, durationMs, magnitude }, now, { ...source, slowFraction: Math.min(magnitude, 0.35) });
+        }
+      }
+      return;
+    }
+    if (enemy.hp <= 0) return;
+    switch (kind) {
+      case "melt": state.melt = now + scaleGameDuration(3000); break;
+      case "fracture": state.fracture = now + scaleGameDuration(2400); break;
+      case "magnetic": {
+        const durationMs = 450 * control;
+        this.applyEnemyStatusEffect(enemy, { type: "stun", durationMs, magnitude: 1 }, now, source);
+        state.stun = now + applyStatusResistance(scaleGameDuration(durationMs), enemy.statusResistances.stun);
+        break;
+      }
+      case "neural": {
+        const durationMs = 2000 * control;
+        this.applyEnemyStatusEffect(enemy, { type: "slow", durationMs, magnitude: 0.3 }, now,
+          { ...source, slowFraction: 0.3, slowKind: "reaction:neural" });
+        state.neural = now + applyStatusResistance(scaleGameDuration(durationMs), enemy.statusResistances.slow);
+        break;
+      }
+      case "panic": {
+        const durationMs = 650 * control;
+        const until = this.applyEnemyStatusEffect(enemy, { type: "fear", durationMs, magnitude: 1 }, now, source).expiresAt;
+        const moving = enemy.moveVx || enemy.moveVy;
+        const dx = moving ? -(enemy.moveVx ?? 0) : enemy.x - tower.x;
+        const dy = moving ? -(enemy.moveVy ?? 0) : enemy.y - tower.y;
+        const len = Math.hypot(dx, dy);
+        state.panic = { until: Math.min(until, now + scaleGameDuration(durationMs)), dx: len ? dx / len : 0, dy: len ? dy / len : 0 };
+        break;
+      }
+      case "overheat":
+      case "combustion": {
+        const ratio = kind === "combustion" ? 0.025 : 0.012;
+        this.applyEnemyStatusEffect(enemy, { type: "burn", magnitude: ratio, durationMs: 2400, stacking: "strongest", effectKey: "reaction" }, now, source);
+        break;
+      }
+      case "hemorrhage":
+        state.bleed = { ...source, until: now + scaleGameDuration(applyStatusResistance(3200, enemy.statusResistances.bleed)),
+          x: enemy.x, y: enemy.y, distance: 0, damage: Math.min(power * 0.35, enemy.maxHp * 0.015) };
+        break;
+    }
+  }
+
+  private tickMovementBleed(enemy: EnemyModel, now: number) {
+    const bleed = enemy.reactions?.bleed;
+    if (!bleed || bleed.until <= now) return;
+    const cell = getMapGridSize(this.activeMap);
+    bleed.distance += Math.min(cell, Math.hypot(enemy.x - bleed.x, enemy.y - bleed.y));
+    bleed.x = enemy.x;
+    bleed.y = enemy.y;
+    if (bleed.distance >= cell * 0.5) {
+      bleed.distance -= cell * 0.5;
+      this.reactionDamage(enemy, bleed.damage, "hemorrhage", "physical", bleed);
+    }
+  }
+
+  private updateSolarZones() {
+    if (!this.solarZones.length) return;
+    const now = this.runtime.now();
+    const radius = getMapGridSize(this.activeMap) * REACTIONS.solar.radius;
+    for (let i = this.solarZones.length - 1; i >= 0; i--) {
+      const zone = this.solarZones[i];
+      if (zone.end <= now || this.setupPhase || !zone.ticks) {
+        this.solarZones.splice(i, 1);
+      } else if (zone.next <= now) {
+        zone.next += scaleGameDuration(SOLAR_MS / 4);
+        zone.ticks--;
+        for (const target of this.getEnemiesNear(zone.x, zone.y, radius)) {
+          this.reactionDamage(target, zone.damage, "solar", "fire", zone);
+        }
+      }
+    }
+  }
+
   private damageEnemy(enemy: EnemyModel, damage: number, slowMs: number, sourceDefinitionId = "", sourceOwnerId = "", damageType: DamageType = "true", maxHealthDamageRatio = 0, sourceTowerLevel = 1, sourceTowerId = "", hitType?: HitType, luckMultiplier?: number) {
     if (!this.enemies.has(enemy.id)) {
       return false;
@@ -21239,16 +21437,23 @@ export class MatchRoom extends Room<MatchState> {
       damageSourceTower!.lastHitAt = now;
     }
     const legendaryHit = directHit && Boolean(this.getTowerGrantState(damageSourceTower!).legendaryChances);
+    const prevTrace = enemy.reactions?.trace;
+    const prevReadyAt = enemy.reactions?.readyAt;
+    const reaction = directHit ? this.tryReaction(enemy, damageSourceTower!, sourceDefinitionId, damageType, damage, now) : undefined;
+    const shieldBefore = enemy.shield;
+    const shieldDamageMultiplier = reaction?.kind === "overload" ? 3 : reaction?.kind === "overheat" ? 2 : 1;
+    const armor = this.getEffectiveArmor(enemy, now);
+    const vulnerability = (enemy.reactions?.fracture ?? 0) > now && !isSyntheticKillSource(sourceDefinitionId) ? 1.18 : 1;
     const result = calculateDamageTaken(
-      { amount: damage * markMultiplier * Math.max(0, 1 + shopDamageAdd + critAdd), damageType, hitType },
+      { amount: damage * vulnerability * markMultiplier * Math.max(0, 1 + shopDamageAdd + critAdd), damageType, hitType },
       {
-        armor: enemy.armor,
+        armor,
         shield: enemy.shield,
         damageResistances: enemy.damageResistances,
         hitTypeResistances: enemy.hitTypeResistances
       },
       {
-        resistancePierce: getModifierAdd(damageModifiers, "resistancePierce"),
+        shieldDamageMultiplier, resistancePierce: getModifierAdd(damageModifiers, "resistancePierce"),
         weaknessBonus: getModifierAdd(damageModifiers, "weaknessBonus")
       }
     );
@@ -21258,9 +21463,9 @@ export class MatchRoom extends Room<MatchState> {
       ? this.towers.get(enemy.trackingSourceTowerId) : undefined;
     if (assistTower && !this.setupPhase) {
       const withoutMark = calculateDamageTaken(
-        { amount: damage * Math.max(0, 1 + shopDamageAdd + critAdd), damageType, hitType },
-        { armor: enemy.armor, shield: enemy.shield, damageResistances: enemy.damageResistances, hitTypeResistances: enemy.hitTypeResistances },
-        { resistancePierce: getModifierAdd(damageModifiers, "resistancePierce"), weaknessBonus: getModifierAdd(damageModifiers, "weaknessBonus") }
+        { amount: damage * vulnerability * Math.max(0, 1 + shopDamageAdd + critAdd), damageType, hitType },
+        { armor, shield: enemy.shield, damageResistances: enemy.damageResistances, hitTypeResistances: enemy.hitTypeResistances },
+        { shieldDamageMultiplier, resistancePierce: getModifierAdd(damageModifiers, "resistancePierce"), weaknessBonus: getModifierAdd(damageModifiers, "weaknessBonus") }
       );
       const actual = result.shieldDamage + Math.min(enemy.hp, result.hpDamage + (result.remainingShield <= 0 ? enemy.maxHp * maxHealthDamageRatio : 0));
       const baseline = withoutMark.shieldDamage + Math.min(enemy.hp, withoutMark.hpDamage + (withoutMark.remainingShield <= 0 ? enemy.maxHp * maxHealthDamageRatio : 0));
@@ -21276,6 +21481,11 @@ export class MatchRoom extends Room<MatchState> {
     // Vurus basina dusmanin azami caniyla sinirli: tek dev vurus zayif bir
     // hedefte dalga tavanini doldurmasin. Yapay hasarli oldurmeler (Oluler
     // Bagi'nin infazi: "can + kalkan + azami can + 1") tasan hasar sayilmiyor.
+    // An immune target keeps its original trace and cooldown.
+    if (directHit && dealtAmount <= 0 && enemy.reactions) {
+      enemy.reactions.trace = prevTrace;
+      enemy.reactions.readyAt = prevReadyAt;
+    }
     const overkill = isSyntheticKillSource(sourceDefinitionId)
       ? 0
       : Math.min(enemy.maxHp, Math.max(0, hpDamage - Math.max(0, enemy.hp)));
@@ -21317,7 +21527,7 @@ export class MatchRoom extends Room<MatchState> {
       && pendingOrbitHit.enemyId === enemy.id
       && !sourceDefinitionId.startsWith("status:"));
     if (orbit) this.pendingOrbitHit = undefined;
-    this.addDamageEvent(enemy, dealtAmount, { crit: critAdd > 0, killingBlow: enemy.hp <= 0, ownerId: sourceOwnerId, luck, orbit });
+    this.addDamageEvent(enemy, dealtAmount, { reaction: dealtAmount > 0 ? reaction?.kind : undefined, crit: critAdd > 0, killingBlow: enemy.hp <= 0, ownerId: sourceOwnerId, luck, orbit });
     // Co-op asisti oldurucu vurusun kendi yazimlarindan once okunuyor: asagidaki
     // takip, isaret ve yavaslatma yazimlari kaynagi oldurenle degistiriyor ve
     // takim arkadasinin yavaslatma / isaret asistini siliyordu. Oyuna etkisi yok.
@@ -21399,6 +21609,9 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     // Dehset Zirhi: zarin doldurdugu vurus korkutuyor (alanindaki her dusman dahil).
+    if (reaction && dealtAmount > 0) {
+      this.triggerReaction(enemy, damageSourceTower!, reaction.kind, reaction.power, now, shieldBefore > 0 && enemy.shield <= 0);
+    }
     if (directHit) this.applyArmorFearHit(damageSourceTower!, enemy, now);
 
     // Ek Bicak Yuvasi ve Infilak Basligi: vurus komsulara sicriyor. Sicrama
@@ -22171,25 +22384,24 @@ export class MatchRoom extends Room<MatchState> {
     }
   }
 
-  private addDamageEvent(enemy: EnemyModel, amount: number, flags: { crit?: boolean; killingBlow?: boolean; ownerId?: string; luck?: number; orbit?: boolean } = {}) {
-    if (amount <= 0) {
-      return;
-    }
+  private addDamageEvent(enemy: EnemyModel, amount: number, flags: { reaction?: ReactionId; crit?: boolean; killingBlow?: boolean; ownerId?: string; luck?: number; orbit?: boolean } = {}) {
+    if (amount <= 0 && !flags.reaction) return;
 
     const id = `d${this.nextDamageEventId++}`;
     // Floating combat text must not claim more damage than was actually
     // applied. Rounding every hit up can accumulate into a visible total
     // larger than the enemy's real shield/HP loss.
-    const shownAmount = Math.max(1, Math.floor(amount));
+    const shownAmount = amount > 0 ? Math.max(1, Math.floor(amount)) : 0;
     const event: DamageEventModel = {
       id,
-      x: enemy.x + (this.runtime.random() - 0.5) * 14,
-      y: enemy.y - 16 + (this.runtime.random() - 0.5) * 8,
+      x: shownAmount ? enemy.x + (this.runtime.random() - 0.5) * 14 : enemy.x,
+      y: shownAmount ? enemy.y - 16 + (this.runtime.random() - 0.5) * 8 : enemy.y,
       amount: shownAmount,
       ttlMs: 900
     };
     // Varsayilanlar kayda hic yazilmiyor: telde anahtar olarak da gitmesinler
     // (bkz. `toDamageEventWire`).
+    if (flags.reaction) event.rx = { kind: flags.reaction, x: roundNetworkNumber(enemy.x), y: roundNetworkNumber(enemy.y) };
     if (flags.crit) {
       event.c = 1;
     }
@@ -22270,6 +22482,13 @@ export class MatchRoom extends Room<MatchState> {
     for (const enemy of targets) {
       this.perfCounters.aoeChecks += 1;
       this.applyMelisCurseLoad(enemy, tower.ownerId, tower.id, tower.melisEvolutionLevel, burstDamage, expiresAt);
+      // Lanetin doğrudan teması hücresel. Yerdeki havuz ve ölüm patlaması iz bırakmaz.
+      if (!this.canReceiveReaction(enemy, now)) continue;
+      const reaction = this.tryReaction(enemy, tower, tower.definition.id, "cellular", burstDamage, now);
+      if (reaction) {
+        this.addDamageEvent(enemy, 0, { reaction: reaction.kind, ownerId: tower.ownerId });
+        this.triggerReaction(enemy, tower, reaction.kind, reaction.power, now, false);
+      }
     }
 
     this.beams.set(`melis-curse-${tower.id}`, {
@@ -23255,7 +23474,7 @@ export class MatchRoom extends Room<MatchState> {
         x: roundNetworkNumber(enemy.x),
         y: roundNetworkNumber(enemy.y),
         hp: roundNetworkNumber(Math.max(0, enemy.hp)),
-        armor: enemy.armor,
+        armor: this.getEffectiveArmor(enemy, now),
         shield: roundNetworkNumber(Math.max(0, enemy.shield)),
         pathDistance: roundNetworkNumber(enemy.pathDistance),
         trackingStacks: this.getTrackingStackCount(enemy, now),
@@ -23265,14 +23484,15 @@ export class MatchRoom extends Room<MatchState> {
         // delta yuzunden yalnizca isaretleyen kule degisince telde.
         ...this.getTrackingSourceWire(enemy, now)
       }, {
+        ...(enemy.reactions?.trace && enemy.reactions.trace.expires > now * GAME_SPEED_MULTIPLIER ? { et: enemy.reactions.trace.type } : {}),
         isFeared: enemy.fearUntil > now,
-        isArmorBroken: enemy.armorBrokenUntil > now,
+        isArmorBroken: enemy.armorBrokenUntil > now || (enemy.reactions?.melt ?? 0) > now,
         isDominated: enemy.dominatedUntil > now,
         isWhisperTurned: enemy.melisWhisperTurnedUntil > now,
         curseLoad: enemy.melisCurseUntil > now ? Math.round(enemy.melisCurseLoad) : 0,
         doubtStacks: enemy.melisDoubtUntil > now ? enemy.melisDoubtStacks : 0,
         isHesitating: enemy.melisDoubtHesitateUntil > now,
-        isBleeding: isStatusEffectActive(enemy.statusEffects.bleed, now),
+        isBleeding: isStatusEffectActive(enemy.statusEffects.bleed, now) || (enemy.reactions?.bleed?.until ?? 0) > now,
         isChilled: enemy.coolantSlowUntil > now,
         isFrozen: isStatusEffectActive(enemy.statusEffects.freeze, now),
         isUnderworldLinked: underworldLinkedEnemyIds.has(enemy.id),
@@ -26318,7 +26538,7 @@ export class MatchRoom extends Room<MatchState> {
       bodies: this.operatorBodies.size,
       damageEvents: this.damageEvents.size,
       killEvents: this.killEvents.size,
-      zones: this.zeynepRays.size + this.kinWaves.size + this.burnZones.size + this.melisCursePools.size,
+      zones: this.zeynepRays.size + this.kinWaves.size + this.burnZones.size + this.solarZones.length + this.melisCursePools.size,
       shields: this.metalShields.length + this.mekaShields.length,
       surges: this.counterSurges.length,
       teamHealth: this.getTeamHealthTotals().health,
@@ -27073,6 +27293,7 @@ export function toDamageEventWire(event: DamageEventSnapshot): DamageEventSnapsh
   if (event.r) wire.r = event.r;
   if (event.j) wire.j = event.j;
   if (event.b) wire.b = 1;
+  if (event.rx) wire.rx = event.rx;
   return wire;
 }
 

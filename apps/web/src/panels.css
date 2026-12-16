@@ -514,3 +514,5 @@
   .worker-development__detail { padding: 7px 44px 7px 9px; }
   .game-controls__drawer .worker-development__hint { font-size: 12px; }
 }
+
+#vfx-gallery-controls.show-reactions [data-vfx]:not([data-vfx="reactions"], [data-vfx="prev"], [data-vfx="page"], [data-vfx="next"], [data-vfx="pause"], [data-vfx="slow"]) { display: none; }

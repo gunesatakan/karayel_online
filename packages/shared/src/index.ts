@@ -1,3 +1,4 @@
+export * from "./reactions.js";
 import type { EditableMapData, MapScale } from "./map.js";
 import type { BuildZoneMap } from "./build-zones.js";
 import { getMapWorldBounds } from "./map.js";
@@ -493,6 +494,8 @@ export type RoomListingSnapshot = {
 export const WIRE_DELTA_PROTOCOL = 2;
 
 export type EnemySnapshot = {
+  /** Active elemental trace, independent from the tracking mark. */
+  et?: import("./reactions.js").ReactionElement;
   id: string;
   type: EnemyType;
   race: EnemyRace;
@@ -923,6 +926,8 @@ export type BeamSnapshot = {
  * bile yazilmiyor, cunku msgpack anahtari yine tasiyor.
  */
 export type DamageEventSnapshot = {
+  /** Exact impact point before the damage number jitter. */
+  rx?: { kind: import("./reactions.js").ReactionId; x: number; y: number };
   id: string;
   x: number;
   y: number;
@@ -1678,6 +1683,7 @@ export {
   summarizeRunProgress
 } from "./progress/run-progress.js";
 export type { RunProgressSummary } from "./progress/run-progress.js";
+export { getTowerAttackProfile, getTowerAttackProfiles, type TowerAttackProfile, type TowerAttackMode, type ZeynepSynthesisMode } from "./characters/common/attack-profile.js";
 export type { CharacterDefinition, SkillDefinition, TowerDefinition } from "./characters/index.js";
 export { ATAKAN_EXECUTE_SLOT, ATAKAN_EXECUTE_SOURCE_ID, getExecuteRejectText, isExecuteImmune, isExecuteTeamSide, pickExecuteTapTarget } from "./characters/atakan/skills/index.js";
 export type { ExecuteRejectReason, ExecuteTapCandidate, SkillExecuteMessage, SkillRejectedMessage } from "./characters/atakan/skills/index.js";

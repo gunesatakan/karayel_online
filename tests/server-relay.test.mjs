@@ -289,6 +289,7 @@ test("Debug Lazer'in normal isini aktariliyor (B'nin merkezinden, x guc); aktari
     beam = [...room.beams.values()].find((candidate) => candidate.relay);
   }
   assert.ok(beam, "lazer aktarmadi");
+  assert.equal(enemy.reactions?.trace?.type, "light");
   assert.deepEqual(beam.relay, { serverId: server.id, towerId: shooter.id, partnerId: host.id });
   assert.equal(beam.id, `beam-${shooter.id}`);
   assert.ok(Math.abs(beam.x1 - host.x) < 1e-6 && Math.abs(beam.y1 - host.y) < 1e-6, "isin B'nin merkezinden cikmiyor");

@@ -2,6 +2,7 @@ import { enConsent } from "./areas/consent";
 import { enControls } from "./areas/controls";
 import { enCredits } from "./areas/credits";
 import { enMenu } from "./areas/menu";
+import { enProfile } from "./areas/profile";
 import { enReports } from "./areas/reports";
 import { enScene } from "./areas/scene";
 import { enServer } from "./areas/server";
@@ -334,4 +335,4 @@ const enCore: Partial<Record<MessageKey, string>> = {
   "sheet.relay.hostSummary": "this tower does not relay"
 };
 
-export const en: Partial<Record<MessageKey, string>> = { ...enCore, ...enMenu, ...enControls, ...enScene, ...enReports, ...enConsent, ...enCredits, ...enServer };
+export const en: Partial<Record<MessageKey, string>> = { ...enCore, ...enMenu, ...enControls, ...enScene, ...enProfile, ...enReports, ...enConsent, ...enCredits, ...enServer };

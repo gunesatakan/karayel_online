@@ -1,5 +1,5 @@
 import type { CardDrawOwnedUnlocks, CardScope, CardTowerProfile, Unlock } from "../cards/index.js";
-import { describeLegendaryEffect, getCardDefinition, ownedCardAppliesToTower } from "../cards/index.js";
+import { describeLegendaryEffect, getCardDefinition, hasAvailableDamageType, ownedCardAppliesToTower } from "../cards/index.js";
 import { LEGENDARY_CHANCE_STATS, LEGENDARY_EFFECTS, LEGENDARY_ITEM_CHANCE, type LegendaryEffect } from "../legendary/index.js";
 import { isMarkOnlyChoice } from "../marks/index.js";
 import { getShopItemTowerMismatch, isShopItemUsefulOnTower, type ShopItemNeed } from "./compatibility.js";
@@ -275,6 +275,7 @@ export function getShopItemLastOfferWave(item: ShopItem) {
  * verilmezse `ownedItemIds` tek bir kulenin yuku gibi okunur.
  */
 export function isShopItemAvailable(item: ShopItem, wave: number, ownedItemIds: readonly string[], loadout?: ShopItemLoadout) {
+  if (!hasAvailableDamageType(item.scope)) return false;
   if (wave < (item.unlockWave ?? 1)) return false;
   if (wave > (getShopItemLastOfferWave(item) ?? Infinity)) return false;
   if (item.target === "tower" && loadout) {

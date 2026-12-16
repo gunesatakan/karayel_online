@@ -638,8 +638,7 @@ test("kilidi kartlardan zaten gelen esya taninir; kilit vermeyen esya hicbir zam
 test("etiketli kart kilidi yalnizca uydugu kulelerde sayiliyor", () => {
   // Atesleyici yalnizca ates kulelerinde yakiyor; Termal Funye de yalnizca
   // ates kulelerine takiliyor, yani ikisi ust uste biniyor.
-  const atesKulesi = allTowers.find((tower) => tower.damageType === "fire" && !tower.resourceProvider);
-  assert.ok(atesKulesi);
+  const atesKulesi = { ...kule("warrior-1"), damageType: "fire" };
   assert.equal(isShopItemAlreadyUnlocked(getShopItem("termal-funye"), ["atesleyici"], [atesKulesi]), true);
   // Jiroskop takilabilecegi kule yokken etiketli kart sayilmiyor: sonra
   // kurulacak kulenin nisan alip almayacagi belli degil.

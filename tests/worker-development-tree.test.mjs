@@ -191,7 +191,7 @@ test("isaret koruma vurulan isaretli dusmanin isaretini bastan baslatiyor; yigin
   const now = Date.now();
   // Iki yuva, ikisi de bitmek uzere; ucuncu yuva bos.
   room.applyTrackingStacks(marked, now + 500, 2);
-  const hit = (enemy) => room.damageEnemy(enemy, 1, 0, "warrior-5", laser.ownerId, "fire", 0, laser.level, laser.id, "focus");
+  const hit = (enemy) => room.damageEnemy(enemy, 1, 0, "warrior-5", laser.ownerId, laser.definition.damageType, 0, laser.level, laser.id, "focus");
 
   // Korumasiz vurus suresine dokunmuyor (vurus isareti tuketmiyor da).
   hit(marked);

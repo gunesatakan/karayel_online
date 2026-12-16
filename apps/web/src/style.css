@@ -7862,6 +7862,34 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
 
 /* Gelismis: kaynak kartlari. Isi tam genislikte (dort olcu), enerji ve
    mühimmat yan yana. Renk yalnizca cubukta ve basligin isaretinde. */
+.ts-attack-profile {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 8px 0;
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--ts-line);
+  border-radius: 8px;
+  background: var(--ts-line);
+}
+.ts-attack-profile__field {
+  padding: 7px 10px;
+  background: var(--ts-surface);
+  overflow-wrap: anywhere;
+}
+.ts-attack-profile dt {
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ts-ink-2);
+}
+.ts-attack-profile dd {
+  margin: 2px 0 0;
+  color: var(--ts-ink);
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 650;
+}
+
 .ts-specs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

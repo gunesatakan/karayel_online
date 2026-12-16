@@ -1,5 +1,7 @@
 # Kuruluş karşılaştırması
 
+> Bu ölçümler Debug Lazer ateş hasarı verirken yapıldı. Lazer artık ışık hasarı verdiği için ırk dirençlerine bağlı sonuçlar değişebilir.
+
 Gerçek `MatchRoom`, tam aşama (20 dalga), aynı bot (`tools/sim/`, politika `standard`). Her hücre 20 tohumun ortalamasıdır; kuruluşlar aynı tohumlarla (aynı harita, yasak bölgeler, kaynak düğümleri, dalga paternleri) eşleşiktir. Irk zaafı/direnci (±%40), Debug Lazer dahil bütün kuleler, işçi/mermi/enerji lojistiği, özel düşmanlar, karşı ataklar ve ırk mekanikleri oyunun kendisinden gelir; hiçbir şey sıfırlanmaz ya da yapay olarak doldurulmaz.
 
 Oluşturma: `node tools/compare-builds.mjs --seeds 20 --stages 1,3,5` (2026-10-14, 960 maç, 7.2 dk, 15 iş parçacığı). Ölçülen oyun kodu: commit `ffdba16` (çalışma ağacında o sırada başka bir çalışmanın yarım kalmış değişiklikleri vardı; ölçüm onların dışında, `git archive HEAD` ile derlenen kopyada yapıldı). Koşu başına özet: `build-comparison-results.json`. Yöntem ve doğrulama: `docs/simulator.md`.
@@ -32,7 +34,7 @@ Hücre: **ulaşılan ortalama dalga (medyan) · zafer oranı**; ⏸ = donmuş d�
 - **Irk etkisi görünüyor.** Aşama 5'te (fiziksel −%40) fiziksel kuruluşlar (Takipçi, Hiza) ilk dalgada düşüyor; psişik Obsesyon ve ateş lazeri 2–3 dalgaya kadar dayanıyor. Aşama 3'te lazerli kuruluşlar (2,5) saf Takipçi'den (1,7) uzun dayanıyor; Ucube ve Sunucu tutmuyor.
 - Hiçbir kuruluş bu botla bir aşamayı bitiremiyor (zafer %0). Aşama 3 ve 5'in ilk dalgaları (kalabalık sürü, özel düşmanlar, ırk mekanikleri) botun açılışını aşıyor. Bu tablo bir zorluk hedefi değil, aynı oyuncu altında kuruluşların sırası.
 
-Aşama ırkları: 1: Golem (fiziksel +%40, hücresel -%40); 3: Uzay Böceği (hücresel +%40, ateş -%40); 5: Dördüncü Boyut (psişik +%40, fiziksel -%40). Atakan'ın hasar türleri: Takipçi fiziksel, Obsesyon psişik, Debug Lazer ateş, Ucube/Sunucu elektrik; Zeynep: Hiza fiziksel, Gösteri ışık.
+Aşama ırkları: 1: Golem (fiziksel +%40, hücresel -%40); 3: Uzay Böceği (hücresel +%40, ateş -%40); 5: Dördüncü Boyut (psişik +%40, fiziksel -%40). Ölçüm sırasındaki Atakan hasar türleri: Takipçi fiziksel, Obsesyon psişik, Debug Lazer ateş, Ucube/Sunucu elektrik; Zeynep: Hiza fiziksel, Gösteri ışık.
 
 ## Bot sınırları (sonuçları okurken)
 

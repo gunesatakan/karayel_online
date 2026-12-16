@@ -224,7 +224,7 @@ Obsesyon Kulesi ayni hedefe odaklandikca guclenir. Tank dusmanlara oncelik verir
 
 **Rol:** Hasar, AOE  
 **Sinif:** Hasar  
-**Hasar turu:** Ates  
+**Hasar turu:** Işık
 **Vurus turu:** Odaklanma
 
 Debug Lazer, dusmana mermi firlatmak yerine kule ile hedef arasinda lazer baglantisi kurar. Kucuk ama cok sik hasar vererek isaretli hedefleri eritmek icin tasarlanmistir.

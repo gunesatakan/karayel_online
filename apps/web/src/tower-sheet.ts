@@ -16,15 +16,14 @@ import {
   towerDealsDamage,
   towerFiresProjectiles,
   towerNeverAttacks,
-  type DamageType,
-  type HitType,
   type TowerDefinition,
   type TowerSlowCurve,
   type TowerStatSource,
   type TowerStatValue,
   type TowerStatsWire
 } from "@karayel/shared";
-import { ammoTypeLabels, damageTypeCodex, hitTypeCodex } from "./codex";
+import { describeLiveAttack } from "./tower-attack-profile";
+import { ammoTypeLabels, hitTypeCodex } from "./codex";
 import { describeTowerAmmo, makeAmmoMarker, type TowerAmmoKey } from "./tower-ammo";
 import { assetUrl } from "./asset-url";
 import { lower, numberLocale, t, tMaybe, upper } from "./i18n";
@@ -224,6 +223,7 @@ export type TowerSheetModel = {
   towerId: string;
   title: string;
   subtitle: string;
+  attackProfile: ReturnType<typeof describeLiveAttack>["rows"];
   owner?: string;
   readOnly: boolean;
   color: string;
@@ -442,12 +442,9 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
   const tiles = (world: number) => t("sheet.unit.tiles", { v: formatNumber(world / cell, world / cell >= 1 ? 1 : 2) });
   const notesFor = (section: TowerSheetNote["section"]) => input.notes.filter((note) => note.section === section).map((note) => note.text);
 
-  const damageType = (stats?.dt ?? definition?.damageType) as DamageType | undefined;
-  const hitType = (stats?.ht ?? definition?.hitType) as HitType | undefined;
-  // Saldirmayan kulenin (Sunucu) vurus ve hasar tipi yok: "Elektrik carpma" yaniltirdi.
   const neverAttacks = towerNeverAttacks({ id: input.definitionId });
-  const typeText = neverAttacks ? "" : [damageType && damageType !== "none" ? damageTypeCodex[damageType]?.name : undefined, hitType && hitType !== "none" ? lower(hitTypeCodex[hitType]?.name ?? "") : undefined]
-    .filter(Boolean).join(" ");
+  const { rows: attackProfile, summary: typeText } = definition
+    ? describeLiveAttack(definition, stats) : { rows: [], summary: "" };
   const tier = getTowerTier(input.level);
   const ownerText = input.ownerName ? t("sheet.ownerReadOnly", { owner: input.ownerName }) : input.readOnly ? t("sheet.readOnly") : undefined;
   const subtitle = [ownerText, t("sheet.level", { level: input.level, max: getTowerMaxLevel(definition ?? { id: input.definitionId }) }), t("sheet.tier", { tier: tierNames[tier - 1] }), typeText].filter(Boolean).join(" · ");
@@ -540,7 +537,10 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
         detail: []
       });
     }
-    if (typeText) rows.push({ key: "type", label: t("sheet.damageType"), value: typeText, detail: [] });
+    const hit = definition?.hitType;
+    if (hit && hit !== "none" && !neverAttacks) {
+      rows.push({ key: "hitType", label: t("menu.tower.hitType"), value: hitTypeCodex[hit].name, detail: [] });
+    }
     if (stats?.a) rows.push({ key: "aoe", label: t("sheet.aoe"), value: tiles(stats.a), detail: [] });
     if (stats?.pl) rows.push({ key: "pierce", label: t("sheet.pierce"), value: t("sheet.targets", { n: stats.pl }), detail: [] });
     if (stats?.ca) rows.push({ key: "cone", label: t("sheet.cone"), value: `${formatNumber(stats.ca, 0)}°`, detail: [] });
@@ -848,6 +848,7 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
     towerId: input.towerId,
     title: input.name,
     subtitle,
+    attackProfile,
     owner: input.ownerName,
     readOnly: Boolean(input.readOnly ?? stats?.ro),
     color: input.color,
@@ -1322,6 +1323,15 @@ export function renderTowerSheet(sheet: HTMLElement, model: TowerSheetModel, han
   insight.hidden = !model.insight;
   basic.append(status);
   panes.advanced.append(insight);
+  if (model.attackProfile.length) {
+    const profile = el("dl", "ts-attack-profile");
+    for (const row of model.attackProfile) {
+      const field = el("div", "ts-attack-profile__field");
+      field.append(el("dt", "", row.label), keep("profile:" + row.key, el("dd", "", row.value)));
+      profile.append(field);
+    }
+    panes.advanced.append(profile);
+  }
 
   if (model.figures.length > 0) {
     const figures = el("div", "ts-figures");
@@ -1381,7 +1391,6 @@ export function renderTowerSheet(sheet: HTMLElement, model: TowerSheetModel, han
     let title = section.title;
     if (section.id === "attack") {
       // Hasar tipi basligin alt satirinda zaten yaziyor.
-      rows = rows.filter((row) => row.key !== "type");
       const aim = model.sections.find((other) => other.id === "aim");
       if (aim) {
         rows = [...rows, ...aim.rows];
@@ -1789,6 +1798,7 @@ export function patchTowerSheet(sheet: HTMLElement, model: TowerSheetModel) {
   const registry = registries.get(sheet);
   if (!registry) return;
   setText(registry.get("subtitle"), model.subtitle);
+  for (const row of model.attackProfile) setText(registry.get("profile:" + row.key), row.value);
   const status = registry.get("status");
   setText(status, model.status);
   setHidden(status, !model.status);

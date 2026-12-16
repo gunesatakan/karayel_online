@@ -18,7 +18,7 @@ const expectedProfiles = {
     ["warrior-2", "impact", "electric", "bullet", 28.6, 0, 0, null],
     ["warrior-3", "aura", "none", "auraCrystal", 1, 0, 0, null],
     ["warrior-4", "impact", "psychic", "auraCrystal", 8.8, 54, 297, null],
-    ["warrior-5", "focus", "fire", "powerCrystal", 1.6, 10, 55, null],
+    ["warrior-5", "focus", "light", "powerCrystal", 1.6, 10, 55, null],
     ["warrior-6", "impact", "electric", "bullet", 10.01, 27, 148.5, null],
     ["warrior-7", "none", "none", "auraCrystal", 0, 0, 0, "ammunition"],
     ["warrior-8", "none", "none", "auraCrystal", 0, 0, 0, "energy"]

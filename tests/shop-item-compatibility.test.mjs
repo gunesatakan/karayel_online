@@ -206,7 +206,7 @@ const EXPECTED_FIT = {
   "yanki-odasi": ["warrior-3", "zeynep-6"],
   "buz-cekirdegi": ["warrior-3", "zeynep-6"],
   "koni-yayici": ["zeynep-6"],
-  "termal-funye": ["warrior-5"],
+  "termal-funye": [],
   "ucaksavar-kiti": DAMAGE,
   "kan-bankasi": DAMAGE,
   "avci-protokolu": ATTACKS,
@@ -569,12 +569,14 @@ test("Uzun Fitil Takipci isaretini uzatiyor", () => {
 test("Termal Funye yanmasi sure ve guc carpanlarini aliyor", () => {
   const yanma = (items) => {
     const { room, client } = oda("warrior");
-    const tower = kur(room, client, "warrior-5");
+    const tower = kur(room, client, "warrior-1");
+    // Test the fire-only item without changing the live tower catalog.
+    tower.definition = { ...tower.definition, damageType: "fire" };
     for (const itemId of items) assert.ok(esyaTak(room, client, tower, itemId), itemId);
     const enemy = dusman(room, tower);
     return sabitSaat((now) => {
       room.towerCriticalRandom = () => 1;
-      room.damageEnemy(enemy, 1, 0, "warrior-5", "p1", "fire", 0, tower.level, tower.id);
+      room.damageEnemyFromTower(tower, enemy, 1, 0);
       const burn = enemy.statusEffects.burn;
       assert.ok(burn, "yanma yazilmadi");
       return { sure: burn.expiresAt - now, guc: burn.magnitude };
