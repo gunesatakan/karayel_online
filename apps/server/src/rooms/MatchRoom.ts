@@ -34,6 +34,7 @@ import { MapSchema, Schema, type } from "@colyseus/schema";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { FixedWindowRateLimiter, ipRateKey, readClientIp } from "../rate-limit.js";
+import type { CheckpointStore } from "./checkpoint-store.js";
 import { LIVE_ROOM_RUNTIME, type RoomRuntime } from "../debug/room-runtime.js";
 import type { MatchRecorderHooks } from "../debug/hooks.js";
 import { DEBUG_CLIENT_SAMPLE_FIELDS } from "@karayel/shared";
@@ -1427,6 +1428,9 @@ type JoinOptions = {
    * Pencereden sonra kimlikle geri donus bunu gostermek zorunda.
    */
   ownerSecret?: string;
+  resumeCheckpoint?: boolean;
+  resumeSeat?: boolean;
+  resumeRoomId?: string;
 };
 
 type PlaceTowerMessage = {
@@ -2728,6 +2732,7 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   "card:reroll": { phase: "match", fields: {}, rate: { burst: 3, perSecond: 1 } },
   // Tam statik kayit butun haritayi tasiyor; istemci kendisi saniyede birden sik istemiyor.
   "snapshot:requestFull": { phase: "any", fields: {}, rate: { burst: 3, perSecond: 1 } },
+  "match:end": { phase: "any", fields: {}, rate: { burst: 1, perSecond: 1 } },
   "card:sync": { phase: "any", fields: {}, rate: { burst: 5, perSecond: 1 } },
   "run:sync": { phase: "any", fields: {}, rate: { burst: 5, perSecond: 1 } },
   "shop:buy": { phase: "match", fields: { itemId: "string" } },
@@ -4254,6 +4259,9 @@ export class MatchRoom extends Room<MatchState> {
    * Sir yalnizca bu alanda; snapshot'a, listeye ya da lobi durumuna girmiyor.
    */
   private soloOwnerSecretHash?: Buffer;
+  static checkpoints?: CheckpointStore;
+  private endedByOwner = false;
+  private seatOwners = new Map<string, Buffer>();
   /** Odaya en az bir istemci kabul edildi mi; hic girilmemis yeni oda yerinden edilmiyor. */
   private everJoined = false;
   /** Odanin kuruldugu an (`onCreate`). */
@@ -4384,6 +4392,115 @@ export class MatchRoom extends Room<MatchState> {
     }
   }
 
+  // Only at a setup boundary. Keep simulation data, never sockets, pending
+  // messages, spatial indexes or a partially resolved combat tick.
+  private checkpointData() {
+    return {
+      players: Array.from(this.state.players, ([id, player]) => ({ id, data: { ...player, ...player.toJSON() } })),
+      seatOwners: this.seatOwners, ledger: this.runLedger,
+      bases: Array.from(this.bases.values(), ({ goal, ...base }) => base),
+      world: {
+        hostSessionId: this.hostSessionId, lobbyRoomName: this.lobbyRoomName,
+        runId: this.runId, wave: this.wave, kills: this.kills, setupSession: this.setupSession,
+        stage: this.stage, mapScale: this.mapScale, activeMap: this.activeMap,
+        creativeMode: this.creativeMode, tutorialMode: this.tutorialMode, championsEnabled: this.championsEnabled,
+        wavePatternSeed: this.wavePatternSeed, specialSeed: this.specialSeed,
+        arenaBuilt: this.arenaBuilt, basesLocked: this.basesLocked, teamPool: this.teamPool,
+        resourceLayout: this.resourceLayout, resourceLayoutSeed: this.resourceLayoutSeed,
+        requestedResourceNodes: this.requestedResourceNodes, resourceNodeRemaining: this.resourceNodeRemaining,
+        buildZones: this.buildZones, tarredCells: this.tarredCells, debrisCells: this.debrisCells,
+        towers: this.towers, drones: this.drones, operatorBodies: this.operatorBodies,
+        nextEnemyId: this.nextEnemyId, nextTowerId: this.nextTowerId, nextDroneId: this.nextDroneId,
+        nextHiredWorkerId: this.nextHiredWorkerId, workerAssignments: this.workerAssignments,
+        workerRespawnAt: this.workerRespawnAt, logisticsClock: this.logisticsClock,
+        deliveryWaitingSince: this.deliveryWaitingSince, melisFavoriteTowerIds: this.melisFavoriteTowerIds,
+        shopPlacementCharges: this.shopPlacementCharges, pendingCardChoices: this.pendingCardChoices,
+        cardRerollsUsed: this.cardRerollsUsed, lastDefenseSummary: this.lastDefenseSummary,
+        destroyedWaveExperience: this.destroyedWaveExperience, effectStats: this.effectStats
+      }
+    };
+  }
+
+  private saveCheckpoint() {
+    if (!MatchRoom.checkpoints || !this.gameStarted || !this.setupPhase || this.matchResult || this.endedByOwner) return;
+    if (!this.soloRoom && this.seatOwners.size === 0) return;
+    const key = this.soloRoom ? this.soloOwnerSecretHash : partyKey(this.roomId);
+    if (!key) return;
+    try {
+      MatchRoom.checkpoints.save(key, this.checkpointData());
+    } catch (error) {
+      this.reportRoomError("checkpoint:save", error);
+      this.broadcast("checkpoint:error", {});
+    }
+  }
+
+  private restoreCheckpoint(options: JoinOptions) {
+    const id = options.resumeRoomId;
+    const party = !this.soloRoom && options.resumeSeat === true && typeof id === "string" && /^[\w-]{1,64}$/.test(id);
+    if (party && MatchRoom.rooms.has(id)) throw new Error("MATCH_ACTIVE");
+    const key = party ? partyKey(id) : this.soloOwnerSecretHash;
+    const data = key && MatchRoom.checkpoints?.load(key) as ReturnType<MatchRoom["checkpointData"]> | undefined;
+    if (!data) throw new Error("CHECKPOINT_MISSING");
+    if (party) {
+      // Only an original seat can reopen the party. Reuse its server-assigned
+      // room id so the other players join this instance, never a parallel copy.
+      if (!this.findSeat(options.ownerSecret, data.seatOwners)) throw new Error("SEAT_UNAVAILABLE");
+      MatchRoom.rooms.delete(this.roomId);
+      this.roomId = id;
+      MatchRoom.rooms.set(this.roomId, this);
+      this.seatOwners = data.seatOwners;
+    }
+    Object.assign(this, data.world);
+    for (const base of data.bases) {
+      this.bases.set(base.ownerId, { ...base, goal: createBlindRectGoal(getBaseRect(base)) });
+    }
+    Object.assign(this.runLedger, data.ledger);
+    for (const entry of data.players) {
+      this.state.players.set(entry.id, Object.assign(new Player(), entry.data, { connected: false }));
+    }
+    this.activePaths = buildRuntimePaths(this.activeMap);
+    this.markNavigationDirty();
+    this.gameStarted = true;
+    this.planWaveSpawns(this.wave);
+  }
+
+  private findSeat(secret: unknown, owners = this.seatOwners) {
+    const key = hashOwnerSecret(secret);
+    return key && [...owners].find(([, hash]) => timingSafeEqual(hash, key))?.[0];
+  }
+
+  private releaseSeat(sessionId: string) {
+    const owner = this.seatOwners.get(sessionId);
+    if (!owner) return;
+    this.seatOwners.delete(sessionId);
+    if (!MatchRoom.checkpoints || this.matchResult) return;
+    // If a seat is relinquished mid-wave, revoke just its credential without
+    // overwriting the team's pre-combat checkpoint with a partial battle.
+    try {
+      const key = partyKey(this.roomId);
+      const data = MatchRoom.checkpoints.load(key) as ReturnType<MatchRoom["checkpointData"]> | undefined;
+      if (!data) return;
+      for (const [id, hash] of data.seatOwners) {
+        if (timingSafeEqual(owner, hash)) data.seatOwners.delete(id);
+      }
+      if (data.seatOwners.size) MatchRoom.checkpoints.save(key, data);
+      else MatchRoom.checkpoints.remove(key);
+    } catch (error) {
+      this.reportRoomError("checkpoint:release", error);
+    }
+  }
+
+  private removeCheckpoint() {
+    if (!MatchRoom.checkpoints) return;
+    const key = this.soloRoom ? this.soloOwnerSecretHash : partyKey(this.roomId);
+    if (!key) return;
+    try {
+      MatchRoom.checkpoints.remove(key);
+    } catch (error) {
+      this.reportRoomError("checkpoint:remove", error);
+    }
+  }
+
   private setupRoom(options: JoinOptions) {
     this.setState(new MatchState());
     this.lobbyRoomName = this.getRoomName(options.roomName);
@@ -4407,6 +4524,11 @@ export class MatchRoom extends Room<MatchState> {
       this.hideFromMatchmaking();
       // Sirsiz kurulan solo odaya (eski istemci) pencereden sonra donus yok.
       this.soloOwnerSecretHash = hashOwnerSecret(options.ownerSecret);
+      if (this.soloOwnerSecretHash && MatchRoom.checkpoints) {
+        for (const room of MatchRoom.rooms.values()) {
+          if (room !== this && room.isSoloOwner(options)) throw new Error("MATCH_ACTIVE");
+        }
+      }
     }
     // Gecersiz kimlik ilk asamaya duser; eksik veri odanin kurulmasini
     // engellememeli. Ogretici her zaman ilk asamada.
@@ -4423,6 +4545,7 @@ export class MatchRoom extends Room<MatchState> {
     this.activePaths = buildRuntimePaths(this.activeMap);
     this.markNavigationDirty();
     this.planWaveSpawns(this.wave);
+    if (options.resumeCheckpoint === true) this.restoreCheckpoint(options);
     this.abandonCheckEnabled = true;
     this.abandonedSince = this.runtime.now();
     // Tik paylasilan pakette (`SERVER_TICK_MS`, Colyseus'un varsayilaniyla ayni):
@@ -4545,6 +4668,12 @@ export class MatchRoom extends Room<MatchState> {
       // kayit yalnizca ona: isteyen herkese tam kare yollatamasin.
       this.markTowerWireStale(client.sessionId);
       this.sendFullStaticSnapshot(client);
+    });
+    this.onMessage("match:end", (client) => {
+      if (!this.soloRoom) return this.releaseSeat(client.sessionId);
+      if (client.sessionId !== this.hostSessionId) return;
+      this.endedByOwner = true;
+      this.removeCheckpoint();
     });
     this.onMessage("card:sync", (client) => this.sendPendingCardChoices(client));
     this.onMessage("run:sync", (client) => this.sendRunState(client));
@@ -4929,6 +5058,10 @@ export class MatchRoom extends Room<MatchState> {
     else this.baseAwareSessionIds.delete(client.sessionId);
     try {
       this.admitClient(client, options);
+      if (!this.soloRoom) {
+        const key = hashOwnerSecret(options.ownerSecret);
+        if (key) this.seatOwners.set(client.sessionId, key);
+      }
     } catch (error) {
       this.baseAwareSessionIds.delete(client.sessionId);
       // Red odaya dokunmadan firlatiyor: kayitta govdesiz iz.
@@ -4947,6 +5080,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private admitClient(client: Client, options: JoinOptions) {
+    if (!this.gameStarted && options.resumeSeat === true) throw new Error("SEAT_UNAVAILABLE");
     if (this.gameStarted) {
       this.joinStartedMatch(client, options);
       return;
@@ -4976,6 +5110,7 @@ export class MatchRoom extends Room<MatchState> {
       this.configureArenaForScale();
       this.gameStarted = true;
       this.placeLegacyClientBases();
+      this.saveCheckpoint();
       client.send("match:map", this.activeMap);
       this.syncRoomRegistry();
       return;
@@ -4996,7 +5131,8 @@ export class MatchRoom extends Room<MatchState> {
       player.connected = false;
       // Kopan oyuncunun bedeni hasar almiyor; kuyrugu da yurumesin (iade).
       this.releaseOperatorBodyFor(client.sessionId);
-      // Oyuncu menuye dondu: herkes boyle ciktiysa oda beklemeden kapanacak
+      this.saveCheckpoint();
+      // Oyuncu oyunu bitirdi: herkes boyle ciktiysa oda beklemeden kapanacak
       // (`checkAbandoned`, `isLeftByEveryone`).
       if (consented) this.consentedLeaveSessionIds.add(client.sessionId);
 
@@ -5040,6 +5176,7 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     this.forgetSession(client.sessionId);
+    this.seatOwners.delete(client.sessionId);
     this.state.players.delete(client.sessionId);
     if (this.hostSessionId === client.sessionId) {
       this.hostSessionId = this.state.players.keys().next().value ?? "";
@@ -5467,6 +5604,17 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     // Sayfasi yenilenen oyuncu once kendi (penceresi suren) yuvasina.
+    if (this.endedByOwner) throw new Error("CHECKPOINT_MISSING");
+    if (options.resumeSeat === true) {
+      const seat = this.findSeat(options.ownerSecret);
+      const player = seat && this.state.players.get(seat);
+      if (!seat || !player || player.connected || this.reconnectingSessionIds.has(seat)
+        || this.isPlayerEliminated(seat)) throw new Error("SEAT_UNAVAILABLE");
+      this.transferPlayerSession(seat, client.sessionId, player);
+      this.sendMatchResumeState(client);
+      this.syncRoomRegistry();
+      return;
+    }
     if (this.reclaimReconnectingSlot(client, options)) {
       return;
     }
@@ -5481,7 +5629,8 @@ export class MatchRoom extends Room<MatchState> {
     const soloOwner = this.soloRoom && this.isSoloOwner(options);
     // Elenmis oyuncunun yuvasi devralinmiyor: yeni gelen izleyici olarak baslardi.
     const takeoverCandidates = Array.from(this.state.players.entries())
-      .filter(([sessionId, player]) => !player.connected && !this.reconnectingSessionIds.has(sessionId) && !this.isPlayerEliminated(sessionId))
+      .filter(([sessionId, player]) => !player.connected && !this.seatOwners.has(sessionId)
+        && !this.reconnectingSessionIds.has(sessionId) && !this.isPlayerEliminated(sessionId))
       .filter(() => !this.soloRoom || soloOwner);
     const disconnectedEntry = takeoverCandidates.find(([, player]) => player.characterId === options.characterId)
       ?? takeoverCandidates[0];
@@ -5542,7 +5691,7 @@ export class MatchRoom extends Room<MatchState> {
     // Solo odada ad ve operator yetmiyor; sahip sirri sart (`joinStartedMatch`).
     if (this.soloRoom && !this.isSoloOwner(options)) return false;
     const entry = Array.from(this.state.players.entries()).find(([sessionId, player]) =>
-      this.reconnectingSessionIds.has(sessionId) && !player.connected
+      !this.seatOwners.has(sessionId) && this.reconnectingSessionIds.has(sessionId) && !player.connected
       && player.characterId === options.characterId && player.name === name);
     if (!entry) return false;
     const [previousSessionId, player] = entry;
@@ -5564,6 +5713,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private transferPlayerSession(previousSessionId: string, nextSessionId: string, player: Player, playerName?: string) {
+    this.transferMapKey(this.seatOwners, previousSessionId, nextSessionId);
     this.state.players.delete(previousSessionId);
     player.connected = true;
     player.name = getJoinPlayerName(playerName) || player.name;
@@ -5828,6 +5978,7 @@ export class MatchRoom extends Room<MatchState> {
     this.setupPhase = true;
     this.setupSession += 1;
     this.setupReadyPlayerIds.clear();
+    this.saveCheckpoint();
     this.syncRoomRegistry();
     this.broadcastLobbyState();
     this.broadcast("match:map", this.activeMap);
@@ -5923,7 +6074,8 @@ export class MatchRoom extends Room<MatchState> {
 
     // Penceresi suren yuva sahibinin; listede bos koltuk sayilmiyor.
     return this.state.players.size < this.maxClients || Array.from(this.state.players.entries())
-      .some(([sessionId, player]) => !player.connected && !this.reconnectingSessionIds.has(sessionId) && !this.isPlayerEliminated(sessionId));
+      .some(([sessionId, player]) => !player.connected && !this.seatOwners.has(sessionId)
+        && !this.reconnectingSessionIds.has(sessionId) && !this.isPlayerEliminated(sessionId));
   }
 
   private transferMapKey<T>(map: Map<string, T>, previousKey: string, nextKey: string) {
@@ -6544,6 +6696,7 @@ export class MatchRoom extends Room<MatchState> {
   private stepRoom(deltaTime: number) {
     const now = this.runtime.now();
     this.checkAbandoned(now);
+    if (this.endedByOwner || (this.abandonCheckEnabled && this.gameStarted && this.clients.length === 0)) return;
     if (this.abandonDisposing || now < this.tickBackoffUntil) {
       return;
     }
@@ -7179,6 +7332,7 @@ export class MatchRoom extends Room<MatchState> {
       this.setupReadyPlayerIds.clear();
       for (const player of this.state.players.values()) player.shopOffers = [];
       this.offerWaveCards();
+      this.saveCheckpoint();
       return;
     }
 
@@ -7591,6 +7745,8 @@ export class MatchRoom extends Room<MatchState> {
       // Dalga ussuz baslamaz: bagli herkesin ussu var (hazir diyen zaten kurdu,
       // bu emniyet). Ilk dalgayla usler yerine oturuyor, artik tasinmiyor.
       for (const playerId of connectedPlayerIds) this.ensurePlayerBase(playerId);
+      // Restore into setup before one-off wave costs and healing are applied.
+      this.saveCheckpoint();
       if (this.bases.size > 0) this.basesLocked = true;
       this.setupPhase = false;
       this.dropQueuedStructureRepairs();
@@ -7662,6 +7818,7 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
     this.matchResult = result;
+    this.removeCheckpoint();
     // Yolda kalan bedenin bedeli iade; kuyruklar bos (beden artik is yapmiyor).
     this.releaseOperatorBodies();
     // Sirasi gelmemis ulti drone'u sonuctan sonra cikmiyor; karnesi havadakilerle kapaniyor.
@@ -27012,6 +27169,11 @@ function isRoomCreateRequest(url: string | undefined) {
 }
 
 /** Sahip sirrinin ozeti; sir kendisi saklanmiyor. Bicimi tutmayan sir yok sayiliyor. */
+function partyKey(roomId: string) {
+  // Separate namespace from the UTF-8 solo keys.
+  return createHash("sha256").update(Buffer.from([0xff])).update(roomId).digest();
+}
+
 function hashOwnerSecret(secret: unknown) {
   if (typeof secret !== "string" || secret.length < 16 || secret.length > 128) return undefined;
   return createHash("sha256").update(secret).digest();

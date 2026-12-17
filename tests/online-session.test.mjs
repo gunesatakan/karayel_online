@@ -162,13 +162,13 @@ test("sahne: solo kurulum sirri uretip kaydediyor; menuye donus once odadan ciki
   const connect = scene.slice(scene.indexOf("private async connect()"), scene.indexOf("this.localSessionId = this.room.sessionId;"));
   assert.ok(connect.indexOf("createOwnerSecret()") < connect.indexOf("retryExpiredSeatReservation("), "sir her denemede yeniden uretiliyor");
   assert.match(connect, /ownerSecret\n\s*\}\)\)\);/);
-  assert.match(connect, /this\.soloOwnerSecret = resumed\.ownerSecret;/);
+  assert.match(connect, /this\.matchOwnerSecret = resumed\.ownerSecret;/);
   const remember = scene.slice(scene.indexOf("private rememberMatchReconnect("), scene.indexOf("private async reconnectRoom("));
-  assert.match(remember, /ownerSecret: this\.startedFromLobby \? undefined : this\.soloOwnerSecret/);
+  assert.match(remember, /ownerSecret: this\.matchOwnerSecret/);
 
   const choose = scene.slice(scene.indexOf("private chooseRunReportAction("), scene.indexOf("private showCardChoices("));
   assert.equal(/window\.location\.reload\(\)/.test(choose), false, "sahne odadan cikmadan yukluyor");
-  // Rapor dugmeleri ve mac icindeki "Menüye dön" ayni yoldan cikiyor.
+  // Rapor dugmeleri ve "Oyunu Bitir" ayni yoldan cikiyor.
   const helper = choose.slice(choose.indexOf("private reloadAfterLeavingRoom("), choose.indexOf("private confirmQuitMatch("));
   assert.ok(helper.indexOf("runTelemetry.leave(\"menu\")") < helper.indexOf("leaveMatchAndReload(this.room)"), "kosu izi yuklemeden once kapanmiyor");
   const quit = choose.slice(choose.indexOf("private confirmQuitMatch("));
@@ -185,6 +185,36 @@ test("sahne: solo kurulum sirri uretip kaydediyor; menuye donus once odadan ciki
   assert.match(menu, /setResumedMatch\(room, savedMatch\.mode, savedMatch\.ownerSecret\)/);
   const online = read("apps/web/src/online-session.ts");
   const resume = online.slice(online.indexOf("export async function resumeSavedMatch("));
-  assert.match(resume, /record\.mode === "solo" && record\.playerName && record\.ownerSecret/);
+  assert.match(resume, /if \(!record\.ownerSecret\) return undefined/);
+  assert.match(resume, /resumeCheckpoint: true, resumeRoomId: record\.roomId/);
   assert.match(resume, /ownerSecret: record\.ownerSecret/);
+});
+
+test("menu suspension survives closing the tab, while ending removes both copies", async () => {
+  function storage() {
+    const items = new Map();
+    return {
+      getItem: key => items.get(key) ?? null,
+      setItem: (key, value) => items.set(key, value),
+      removeItem: key => items.delete(key)
+    };
+  }
+  globalThis.window = { sessionStorage: storage(), localStorage: storage(), setTimeout };
+  const calls = [];
+  const room = { roomId: "party", reconnectionToken: "party:token", leave: async consent => calls.push(consent) };
+  try {
+    session.saveMatchReconnect(room, { mode: "online", characterId: "warrior", ownerSecret: "a".repeat(48), mapScale: 1, stage: 1, wave: 6 });
+    assert.equal(session.loadMatchReconnect().suspended, false);
+    await session.suspendMatchAndReload(room, () => calls.push("reload"));
+    assert.deepEqual(calls, [false, "reload"]);
+    assert.equal(session.loadMatchReconnect().suspended, true);
+    window.sessionStorage = storage();
+    assert.equal(session.loadMatchReconnect().wave, 6);
+    assert.equal(session.loadMatchReconnect().suspended, true);
+    await session.leaveMatchAndReload(room, () => calls.push("reload"));
+    assert.equal(session.loadMatchReconnect(), undefined);
+    assert.deepEqual(calls, [false, "reload", true, "reload"]);
+  } finally {
+    delete globalThis.window;
+  }
 });

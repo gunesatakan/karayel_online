@@ -2,6 +2,7 @@ import cors from "cors";
 import express from "express";
 import { createServer } from "node:http";
 import { Server } from "colyseus";
+import { CheckpointStore } from "./rooms/checkpoint-store.js";
 import { MatchRoom } from "./rooms/MatchRoom.js";
 import { installTelemetry } from "./telemetry.js";
 import { installDebugRecorder } from "./debug/index.js";
@@ -34,6 +35,10 @@ const gameServer = new Server({
   server: httpServer
 });
 
+const checkpoints = MatchRoom.checkpoints = new CheckpointStore();
+const pruneCheckpoints = () => checkpoints.prune().catch((error) => console.warn("Checkpoint cleanup failed", error));
+void pruneCheckpoints();
+setInterval(pruneCheckpoints, 24 * 60 * 60 * 1000).unref();
 gameServer.define("match", MatchRoom);
 
 httpServer.listen(port, () => {

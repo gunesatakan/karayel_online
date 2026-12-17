@@ -55,7 +55,7 @@ import {
   type CounterSurgeSnapshot,
   type SpecialEnemyKind
 } from "@karayel/shared";
-import { Room } from "colyseus.js";
+import { ErrorCode, Room } from "colyseus.js";
 import { CombatVfx, readTextureAccent } from "../vfx/combat-vfx";
 import { ENEMY_PHOSPHOR_ALPHA, ENEMY_PHOSPHOR_TONE, getEnemyPhosphorTexture, type EnemyPhosphorTexture } from "../vfx/enemy-phosphor";
 import { AtakanSignatureVfx, type SignatureFrame } from "../vfx/atakan-signatures";
@@ -367,11 +367,13 @@ import {
   clearMatchReconnect,
   createOwnerSecret,
   getActiveLobbyRoom,
+  getLobbySecret,
   getSharedClient,
   isServerFullError,
   leaveMatchAndReload,
   retryExpiredSeatReservation,
   saveMatchReconnect,
+  suspendMatchAndReload,
   setActiveLobbyRoom,
   takeResumedMatch,
   withWireCaps
@@ -617,6 +619,7 @@ type ControlActionDetail = {
     | "setHitVolume"
     | "setVibration"
     | "setAtlasVoice"
+    | "returnToMenu"
     | "quitMatch"
     | "openInventory"
     | "closeInventory"
@@ -1892,10 +1895,11 @@ export class GameScene extends Phaser.Scene {
   private currentUltimateCharge = 0;
   /** Menude yaratici mod secildi mi; odayi kurarken sunucuya gidiyor. */
   private creativeRequested = false;
-  /** Solo odanin sahip sirri; yeniden baglanma kaydina yaziliyor (`rememberMatchReconnect`). */
-  private soloOwnerSecret?: string;
+  /** Solo oda veya takimdaki koltuk icin devam anahtari. */
+  private matchOwnerSecret?: string;
   /** Oyuncu menuye donuyor: odadan izinli cikildi, kopma sanilip yeniden baglanilmasin. */
   private leavingRoom = false;
+  private savedWave = 0;
   /** Oynanan asama; dusman irki sunucuda buradan cikiyor. */
   private selectedStage = 1;
   /** Sunucu bayragi acti mi; panel ve bedava yerlestirme buna bakiyor. */
@@ -4193,6 +4197,9 @@ export class GameScene extends Phaser.Scene {
         break;
       case "setAtlasVoice":
         this.setAtlasVoiceEnabled(detail.value === 1);
+        break;
+      case "returnToMenu":
+        this.returnToMenu();
         break;
       case "quitMatch":
         this.confirmQuitMatch();
@@ -7365,9 +7372,10 @@ export class GameScene extends Phaser.Scene {
         // Sayfa yenilendi ve kayitli anahtarla suren maca donuldu.
         this.room = resumed.room;
         this.startedFromLobby = resumed.mode === "online";
-        this.soloOwnerSecret = resumed.ownerSecret;
+        this.matchOwnerSecret = resumed.ownerSecret;
       } else if (existingRoom) {
         this.room = existingRoom;
+        this.matchOwnerSecret = getLobbySecret(existingRoom);
         this.startedFromLobby = true;
       } else {
         const client = getSharedClient(gameServerUrl);
@@ -7377,7 +7385,7 @@ export class GameScene extends Phaser.Scene {
         // goruyordu.
         // Sahip sirri bir kez: yeniden denemeler ayni sirla kuruyor.
         const ownerSecret = createOwnerSecret();
-        this.soloOwnerSecret = ownerSecret;
+        this.matchOwnerSecret = ownerSecret;
         this.room = await retryExpiredSeatReservation(() => client.create("match", withWireCaps({
           playerName: this.selectedCharacter.displayName,
           characterId: this.selectedCharacterId,
@@ -8732,9 +8740,9 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       if (this.latestPerfSnapshot) this.latestPerfSnapshot.perf = perf;
     });
     // Sunucu bozulan odayi kapatiyor: yeniden baglanmayi denemenin anlami yok.
+    room.onMessage("checkpoint:error", () => this.showNotice(t("hud.save.error"), 6000));
     room.onMessage("room:error", (message: { message?: string; key?: string }) => {
       this.roomAbortedId = room.roomId;
-      clearMatchReconnect(room.roomId);
       // Sunucunun metni Turkce; anahtari varsa secili dilde, yedek dile bakiyor.
       const text = localizeServerText(message?.message, message?.key) ?? t("scene.room.serverError");
       this.showNotice(text, 8000);
@@ -8744,6 +8752,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       if (this.room !== room) return;
       // Oyuncu menuye donuyor: kendi istegiyle ciktik, yeniden baglanma yok.
       if (this.leavingRoom) return;
+      this.pingTimer?.remove(false);
+      this.towerStatsTimer?.remove(false);
       if (this.roomAbortedId === room.roomId) {
         clearActiveLobbyRoom(room.roomId);
         return;
@@ -8786,14 +8796,15 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
    * menu once bu anahtarla ayni yuvaya donmeyi deniyor (bkz. `menu-ui`).
    */
   private rememberMatchReconnect(room: Room) {
-    if (this.matchResultShown) return;
+    if (this.matchResultShown || this.leavingRoom) return;
     saveMatchReconnect(room, {
+      wave: this.savedWave || 1,
       mode: this.startedFromLobby ? "online" : "solo",
       characterId: this.selectedCharacterId,
       // Solo odaya `create`te verilen ad ve sahip sirri; pencereden sonra
       // donuste sunucu yuvayi yalnizca sirri gosterene veriyor.
       playerName: this.startedFromLobby ? undefined : this.selectedCharacter.displayName,
-      ownerSecret: this.startedFromLobby ? undefined : this.soloOwnerSecret,
+      ownerSecret: this.matchOwnerSecret,
       mapScale: this.runMapScale,
       stage: this.selectedStage
     });
@@ -8807,9 +8818,13 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const client = getSharedClient(gameServerUrl);
     const deadline = Date.now() + 18_000;
 
-    while (Date.now() < deadline) {
+    while (!this.leavingRoom && Date.now() < deadline) {
       try {
         const room = await client.reconnect(disconnectedRoom.reconnectionToken);
+        if (this.leavingRoom) {
+          void room.leave(false);
+          return;
+        }
         this.room = room;
         this.localSessionId = room.sessionId;
         setActiveLobbyRoom(room);
@@ -8817,20 +8832,38 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         room.send("snapshot:requestFull");
         room.send("card:sync");
         this.rememberMatchReconnect(room);
+        this.startPingLoop();
+        this.startTowerStatsLoop();
         this.reconnecting = false;
         this.setCardChoicePending(false, t("scene.reconnect.renewed"));
         this.emitHudState({ status: `#${room.roomId}` });
         return;
-      } catch {
+      } catch (error) {
+        if ((error as { code?: number } | undefined)?.code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID) break;
         await new Promise((resolve) => window.setTimeout(resolve, 1200));
       }
     }
 
     this.reconnecting = false;
     clearActiveLobbyRoom(disconnectedRoom.roomId);
-    clearMatchReconnect(disconnectedRoom.roomId);
+    if (this.leavingRoom) return;
     this.setCardChoicePending(false, t("scene.reconnect.failed"));
     this.emitHudState({ status: t("scene.status.disconnected", { code }) });
+    // Reload through the normal restore path once the server is reachable.
+    // A failed connection must never discard the last wave.
+    while (!this.leavingRoom && this.room === disconnectedRoom) {
+      try {
+        await this.checkServerHealth();
+        if (!this.leavingRoom) {
+          runTelemetry.reset();
+          window.location.reload();
+        }
+        return;
+      } catch {
+        // A server restart does not necessarily fire a browser "online" event.
+        await new Promise((resolve) => window.setTimeout(resolve, 5000));
+      }
+    }
   }
 
   /**
@@ -9312,30 +9345,28 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     this.reloadAfterLeavingRoom();
   }
 
-  /**
-   * Odadan izinli cikip sayfayi yeniden yukler: raporun dugmeleri ve mac
-   * icindeki "Menüye dön" (`leaveMatchAndReload`).
-   *
-   * Kosu izi yuklemeden once kapaniyor: suren kosu `abandon` (menu) ve
-   * `run_end` (abandoned) aliyor, bekleyen sonuc varsa o gidiyor. Kosu
-   * bittigi icin yuklemedeki `pagehide` ("closed") ikinci kez saymiyor.
-   */
+  /** Keep the run id and resume credentials. This is not an abandonment. */
+  private returnToMenu() {
+    if (this.leavingRoom) return;
+    this.leavingRoom = true;
+    runTelemetry.reset();
+    void suspendMatchAndReload(this.room);
+  }
+
   private reloadAfterLeavingRoom() {
     if (this.leavingRoom) return;
     this.leavingRoom = true;
     runTelemetry.leave("menu");
+    if (!this.matchResultShown) {
+      try { this.room?.send("match:end", {}); } catch { /* Already disconnected. */ }
+    }
     void leaveMatchAndReload(this.room);
   }
 
-  /**
-   * Mac icinde menuye donus (ayarlar ve menu panelinin en ustundeki dugme). Once oyun ici
-   * onay: solo kosu kayboluyor, co-op'ta takim sensiz devam ediyor (kuleler
-   * ve isciler sahada kaliyor). Onayda raporun dugmeleriyle ayni yol.
-   */
   private confirmQuitMatch() {
     this.hideAudioSettingsPanel();
     if (this.leavingRoom) return;
-    const coop = this.startedFromLobby && (this.latestPerfSnapshot?.players.length ?? 0) > 1;
+    const coop = this.startedFromLobby;
     openConfirmDialog(
       t("hud.quit.title"),
       [t(coop ? "hud.quit.coop" : "hud.quit.solo")],
@@ -15202,6 +15233,10 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   private recordClientPerf(snapshot: GameSnapshot, renderMs: number) {
     snapshot.perf = this.latestServerPerf;
     this.latestPerfSnapshot = snapshot;
+    if (this.room && snapshot.team.wave !== this.savedWave) {
+      this.savedWave = snapshot.team.wave;
+      this.rememberMatchReconnect(this.room);
+    }
     // Bayrak sunucudan geliyor; istemcinin istegi tek basina yetmiyor ki
     // reddedilen bir istek panelin acik gorunmesine yol acmasin.
     if (Boolean(snapshot.creative) !== this.creativeMode) {

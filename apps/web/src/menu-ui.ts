@@ -86,6 +86,7 @@ import { classTypeCodex, damageTypeCodex, hitTypeCodex } from "./codex";
 import { describeTowerAmmo } from "./tower-ammo";
 import { getClearedStages, getDefaultStage } from "./stage-progress";
 import { getRecordBook, getStageRecord } from "./run-records";
+import { openConfirmDialog, openDefenseDialog } from "./defense-ui";
 import { takeQuickStartIntent } from "./quick-start";
 import { readCardArchive } from "./card-archive";
 import { getCosmeticFacts, getOperatorMasteryPoints, isProgressStorageAvailable, readBadgeBook, readCosmeticSelection, readMasteryBook, saveCosmeticSelection } from "./progress-store";
@@ -94,6 +95,7 @@ import { readTelemetrySetting, setTelemetryEnabled } from "./telemetry";
 import { getLocale, onLocaleChange, setLocale, t, tMaybe, type Locale, type MessageKey, type MessageParams } from "./i18n";
 import {
   clearMatchReconnect,
+  createOwnerSecret,
   getSharedClient,
   isServerFullError,
   leaveRoomAndForget,
@@ -465,9 +467,9 @@ export function setupMenuUi(game: Phaser.Game) {
     creativeRequested = false;
   };
 
-  const bindLobbyRoom = (room: Room) => {
+  const bindLobbyRoom = (room: Room, ownerSecret: string) => {
     currentLobbyRoom = room;
-    setActiveLobbyRoom(room);
+    setActiveLobbyRoom(room, ownerSecret);
     lobbyError = noText;
     // Birakilan odanin gec gelen mesaji oyuncuyu lobiye geri cekmesin.
     room.onMessage("lobby:state", (state: LobbyStateSnapshot) => {
@@ -546,7 +548,9 @@ export function setupMenuUi(game: Phaser.Game) {
       const roomNameInput = root.querySelector<HTMLInputElement>("[data-room-name-input]");
       const roomName = roomNameInput?.value.trim() || t("menu.online.defaultRoomName", { name: selectedCharacter.displayName });
       const client = getSharedClient(gameServerUrl);
+      const ownerSecret = createOwnerSecret();
       const room = await retryExpiredSeatReservation(() => client.create("match", withWireCaps({
+        ownerSecret,
         playerName: getPlayerName(),
         characterId: ensurePlayableSelection(),
         roomName,
@@ -556,7 +560,7 @@ export function setupMenuUi(game: Phaser.Game) {
         // asamayi isaretliyordu; kurucunun sectigi asama odanin asamasi.
         stage: stageState.selected
       })));
-      bindLobbyRoom(room);
+      bindLobbyRoom(room, ownerSecret);
       render("lobby");
     } catch (error) {
       // Dolu sunucu: oda kurulamadi ama listedeki odalara katilmak hala mumkun.
@@ -574,11 +578,13 @@ export function setupMenuUi(game: Phaser.Game) {
     try {
       lobbyError = noText;
       const client = getSharedClient(gameServerUrl);
+      const ownerSecret = createOwnerSecret();
       const room = await retryExpiredSeatReservation(() => client.joinById(roomId, withWireCaps({
+        ownerSecret,
         playerName: getPlayerName(),
         characterId: ensurePlayableSelection()
       })));
-      bindLobbyRoom(room);
+      bindLobbyRoom(room, ownerSecret);
       render("lobby");
     } catch (error) {
       lobbyError = formatUiError(error, "menu.online.error.join");
@@ -588,7 +594,18 @@ export function setupMenuUi(game: Phaser.Game) {
     }
   };
 
+  const confirmNewGame = (start: () => void) => {
+    if (!loadMatchReconnect()) return start();
+    openConfirmDialog(t("menu.home.new"), [t("menu.home.replace")],
+      { confirm: t("menu.home.new"), cancel: t("hud.quit.cancel") }, start);
+  };
+
   const bindUi = (view: ViewName) => {
+    root.querySelector("[data-continue-game]")?.addEventListener("click", () => {
+      const record = loadMatchReconnect();
+      if (record) void continueGame(record);
+      else render("home");
+    });
     root.querySelectorAll<HTMLDetailsElement>(".home-fold").forEach((fold) => {
       fold.addEventListener("toggle", () => {
         if (fold.open) fold.scrollIntoView({ block: "nearest" });
@@ -674,8 +691,10 @@ export function setupMenuUi(game: Phaser.Game) {
 
     root.querySelectorAll<HTMLElement>("[data-start-creative]").forEach((button) => {
       button.addEventListener("click", () => {
-        creativeRequested = true;
-        startGame("solo");
+        confirmNewGame(() => {
+          creativeRequested = true;
+          startGame("solo");
+        });
       });
     });
 
@@ -702,12 +721,13 @@ export function setupMenuUi(game: Phaser.Game) {
 
     root.querySelectorAll<HTMLElement>("[data-start-game]").forEach((button) => {
       button.addEventListener("click", () => {
-        // Egitim (ve ilk kez gelen oyuncunun teklif karti): ayri ogretici asamasi.
-        if (button.hasAttribute("data-replay-tutorial")) {
-          startTutorial();
-          return;
-        }
-        startGame("solo");
+        confirmNewGame(() => {
+          if (button.hasAttribute("data-replay-tutorial")) {
+            startTutorial();
+            return;
+          }
+          startGame("solo");
+        });
       });
     });
 
@@ -828,7 +848,7 @@ export function setupMenuUi(game: Phaser.Game) {
 
     root.querySelectorAll<HTMLElement>("[data-create-room]").forEach((button) => {
       button.addEventListener("click", () => {
-        void createRoom();
+        confirmNewGame(() => void createRoom());
       });
     });
 
@@ -844,7 +864,7 @@ export function setupMenuUi(game: Phaser.Game) {
         if (!roomId) {
           return;
         }
-        void joinRoom(roomId);
+        confirmNewGame(() => void joinRoom(roomId));
       });
     });
 
@@ -897,36 +917,36 @@ export function setupMenuUi(game: Phaser.Game) {
   // ayarlarla oda kurma ekraninda aciliyor. Solo ve yaratici hemen basliyor --
   // Phaser hazir oldugunda, normal "Başla" yoluyla (yukaridaki dinleyiciden
   // sonra kayitli, yani hazir bayragi o an acik).
-  render(quickStart?.mode === "online" ? "online" : "home");
+  const continueGame = async (savedMatch: MatchReconnectRecord) => {
+    if (onlineGameStarting || currentLobbyRoom || root.inert) return;
+    root.inert = true;
+    const label = root.querySelector("[data-continue-game] span");
+    if (label) label.textContent = t("menu.home.resumePending");
+    const room = await resumeSavedMatch(gameServerUrl, savedMatch);
+    root.inert = false;
+    if (!room) {
+      render("home");
+      openDefenseDialog(t("hud.menu.title"), [t(loadMatchReconnect() ? "menu.home.resumeFailed" : "menu.home.resumeMissing")]);
+      return;
+    }
+    setResumedMatch(room, savedMatch.mode, savedMatch.ownerSecret);
+    const launchResumed = () => {
+      if (currentLobbyRoom || onlineGameStarting) {
+        takeResumedMatch();
+        void room.leave(false);
+        return;
+      }
+      startGame(savedMatch.mode, savedMatch);
+    };
+    if (phaserReady) launchResumed();
+    else window.addEventListener("karayel:phaser-ready", launchResumed, { once: true });
+  };
 
-  // Yeniden yuklenen sekmede suren bir mac varsa once ona donmeyi dene.
-  // Basarisizsa (pencere doldu, mac bitti) normal menu akisi suruyor. Oyuncu
-  // bu arada kendisi bir oda kurduysa ya da oyuna girdiyse donulen oda birakiliyor.
-  // Kilitli operatorle kaydedilmis mac (kilitten onceki surum) geri acilmiyor:
-  // kayit siliniyor, menu normal aciliyor.
   const storedMatch = quickStart ? undefined : loadMatchReconnect();
   if (storedMatch && !isPlayableCharacterId(storedMatch.characterId)) clearMatchReconnect(storedMatch.roomId);
   const savedMatch = storedMatch && isPlayableCharacterId(storedMatch.characterId) ? storedMatch : undefined;
-  if (savedMatch) {
-    void resumeSavedMatch(gameServerUrl, savedMatch).then((room) => {
-      if (!room) return;
-      if (currentLobbyRoom || onlineGameStarting) {
-        void room.leave(true);
-        return;
-      }
-      setResumedMatch(room, savedMatch.mode, savedMatch.ownerSecret);
-      const launchResumed = () => {
-        if (currentLobbyRoom || onlineGameStarting) {
-          takeResumedMatch();
-          void room.leave(true);
-          return;
-        }
-        startGame(savedMatch.mode, savedMatch);
-      };
-      if (phaserReady) launchResumed();
-      else window.addEventListener("karayel:phaser-ready", launchResumed, { once: true });
-    });
-  }
+  render(quickStart?.mode === "online" ? "online" : "home");
+  if (savedMatch && !savedMatch.suspended) void continueGame(savedMatch);
 
   if (quickStart && quickStart.mode !== "online") {
     // Oyuncu Phaser hazir olmadan menuye dokunursa kontrol onda: gec gelen
@@ -1137,7 +1157,8 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
   const current = playable.findIndex((character) => character.id === selectedCharacter.id);
   const adjacent = (delta: number) => playable[(current + delta + playable.length) % playable.length];
   const stage = getStage(stageState.selected);
-  const offerTutorial = !readTutorialOfferDismissed() && isFreshPlayer({
+  const saved = loadMatchReconnect();
+  const offerTutorial = !saved && !readTutorialOfferDismissed() && isFreshPlayer({
     clearedStages: stageState.cleared.length,
     records: Object.keys(stageState.allRecords ?? {}).length,
     archiveEntries: cardArchive.cards.length + cardArchive.items.length + cardArchive.runs.length,
@@ -1190,9 +1211,13 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
       </details>
 
       <footer class="home-actions">
-        <button class="command command--hero" data-start-game>
-          <span>${t("menu.home.deploy")}</span>
+        ${saved ? `<button class="command command--hero" data-continue-game>
+          <span>${t("menu.home.continue", { wave: saved.wave ?? 1 })}</span>
         </button>
+        <button class="command command--ghost" data-start-game>${t("menu.home.new")}</button>` :
+        `<button class="command command--hero" data-start-game>
+          <span>${t("menu.home.deploy")}</span>
+        </button>`}
         <div class="home-pair">
           <button class="command command--ghost" data-view="online">${t("menu.home.online")}</button>
           ${offerTutorial ? "" : `<button class="command command--ghost" data-start-game data-replay-tutorial>${t("menu.home.tutorial")}</button>`}

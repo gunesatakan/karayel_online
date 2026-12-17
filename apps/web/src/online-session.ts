@@ -3,6 +3,11 @@ import { BASE_PROTOCOL, SERVER_FULL_MESSAGE, WIRE_DELTA_PROTOCOL } from "@karaye
 
 let sharedClient: Client | undefined;
 let activeLobbyRoom: Room | undefined;
+const lobbySecrets = new WeakMap<Room, string>();
+
+export function getLobbySecret(room: Room) {
+  return lobbySecrets.get(room);
+}
 
 /**
  * Odaya giris seceneklerine istemcinin tel surumunu ekler.
@@ -20,7 +25,7 @@ export function withWireCaps<T extends object>(options: T): T & { wireDelta: num
 }
 
 /**
- * Solo odanin sahip sirri: kurulumda bir kez uretiliyor, yeniden baglanma
+ * Oda veya koltuk sirri: kurulumda bir kez uretiliyor, yeniden baglanma
  * kaydinda saklaniyor. Pencereden sonra oda kimligiyle donus bunu gostermek
  * zorunda; oda kimligi HUD'da yaziyor, ad ve operator kimseyi kanitlamiyor.
  */
@@ -37,7 +42,7 @@ export const ROOM_LEAVE_TIMEOUT_MS = 400;
  * Odadan kendi istegiyle cikar (en iyi caba, kisa sureli).
  *
  * Sekme kapanmasi izinsiz cikis: sunucu yuvayi yeniden baglanma icin tutuyor
- * ve oda sinirda yer kapliyor. Oyuncu menuye kendisi donerken izinli cikis
+ * ve oda sinirda yer kapliyor. Oyuncu oyunu bitirirken izinli cikis
  * yollaniyor; herkes boyle cikinca sunucu odayi beklemeden kapatiyor. Soket
  * olu ya da yavassa zaman asimi bekliyor ve devam ediliyor.
  */
@@ -53,17 +58,7 @@ export async function leaveRoomQuietly(room: Room | undefined, timeoutMs = ROOM_
   }
 }
 
-/**
- * Suren ya da biten bir mactan menuye doner: kosu raporunun dugmeleri ve
- * mac icindeki "Menüye dön" ayni yoldan.
- *
- * Yalnizca yeniden yukleme izinsiz cikis sayiliyordu: sunucu yuvayi yeniden
- * baglanma icin tutuyor, oda sinirda yer kapliyordu. Izinli cikista bitmis ya
- * da herkesin biraktigi oda beklemeden kapaniyor; co-op'ta kalanlar oynamaya
- * devam ediyor. Kayitlar once siliniyor ki yeni sayfa bu odaya donmeyi
- * denemesin. Cikis en iyi caba ve kisa (`leaveRoomQuietly`): olu soket
- * yuklemeyi bekletmiyor, yukleme her durumda oluyor.
- */
+/** Explicit end and run report only. Menu suspension keeps the resume token. */
 export function leaveMatchAndReload(
   room: Room | undefined,
   reload: () => void = () => window.location.reload(),
@@ -75,7 +70,7 @@ export function leaveMatchAndReload(
 /**
  * Odadan izinli cikar ve o odanin kayitlarini siler (yeniden baglanma kaydi,
  * etkin lobi odasi). Kayitlar cikistan once siliniyor: yeni sayfa ya da menu
- * bu odaya donmeyi denemesin. Menuye donus (`leaveMatchAndReload`) ve bekleme
+ * bu odaya donmeyi denemesin. Oyunu bitirme (`leaveMatchAndReload`) ve bekleme
  * odasindaki "Odadan ayrıl" ayni yoldan; ikincisi sayfayi yuklemiyor.
  */
 export function leaveRoomAndForget(room: Room | undefined, timeoutMs = ROOM_LEAVE_TIMEOUT_MS) {
@@ -135,7 +130,8 @@ export function getSharedClient(serverUrl: string) {
   return sharedClient;
 }
 
-export function setActiveLobbyRoom(room: Room | undefined) {
+export function setActiveLobbyRoom(room: Room | undefined, secret?: string) {
+  if (room && secret) lobbySecrets.set(room, secret);
   activeLobbyRoom = room;
 }
 
@@ -160,13 +156,12 @@ export function clearActiveLobbyRoom(expectedRoomId?: string) {
  * ve yeniden baglanma anahtari kayboluyordu; geri donmenin tek yolu oda
  * listesiydi. Sunucu kopan oyuncunun yuvasini pencere boyunca ona ayiriyor,
  * yani anahtari olmayan oyuncu kendi yuvasina bu sure icinde donemiyordu.
- * Kayit sekmeye bagli (`sessionStorage`): ayni sekmede yeniden yuklemede
- * duruyor, baska sekmeye ya da cihaza tasinmiyor.
+ * Sekme kopyasi otomatik donus, cihaz kopyasi menuden devam icin.
  */
 export type MatchReconnectRecord = {
   roomId: string;
   token: string;
-  /** Solo ve co-op kayitlari ayri anahtarlarda: sahne kipi buradan. */
+  /** Kayitli macin kipi. */
   mode: "solo" | "online";
   characterId: string;
   /**
@@ -175,70 +170,82 @@ export type MatchReconnectRecord = {
    * giriyor. Eski kayitlarda yok.
    */
   playerName?: string;
-  /**
-   * Solo odanin sahip sirri (`createOwnerSecret`). Pencere kapandiktan sonra
-   * sunucu yuvayi yalnizca bunu gosterene veriyor. Co-op kayitlarinda ve
-   * eski kayitlarda yok.
-   */
+  /** Random credential for this solo game or co-op seat. */
   ownerSecret?: string;
   mapScale: number;
   stage: number;
   savedAt: number;
+  wave?: number;
+  suspended?: boolean;
 };
 
 const MATCH_RECONNECT_KEY = "karayel:match-reconnect";
-/** Sunucu terk edilmis odayi bundan once kapatmiyor; daha eski kayit denenmiyor. */
-const MATCH_RECONNECT_MAX_AGE_MS = 15 * 60 * 1000;
+const MATCH_RECONNECT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+function storeReconnect(record: MatchReconnectRecord) {
+  try {
+    window.sessionStorage.setItem(MATCH_RECONNECT_KEY, JSON.stringify(record));
+  } catch { /* Private browsing can block storage. */ }
+  try {
+    // Another tab must never automatically take over a running game.
+    window.localStorage.setItem(MATCH_RECONNECT_KEY, JSON.stringify({ ...record, suspended: true }));
+  } catch { /* The session copy still supports reloads. */ }
+}
 
 export function saveMatchReconnect(room: Room, info: Omit<MatchReconnectRecord, "roomId" | "token" | "savedAt">) {
   if (!room.reconnectionToken) return;
-  const record: MatchReconnectRecord = { ...info, roomId: room.roomId, token: room.reconnectionToken, savedAt: Date.now() };
-  try {
-    window.sessionStorage.setItem(MATCH_RECONNECT_KEY, JSON.stringify(record));
-  } catch {
-    // Gizli pencere ya da kapali depolama: yeniden baglanma yalnizca listeden.
-  }
+  storeReconnect({ ...info, roomId: room.roomId, token: room.reconnectionToken, savedAt: Date.now() });
 }
 
 export function loadMatchReconnect(): MatchReconnectRecord | undefined {
-  try {
-    const raw = window.sessionStorage.getItem(MATCH_RECONNECT_KEY);
-    if (!raw) return undefined;
-    const record = JSON.parse(raw) as Partial<MatchReconnectRecord>;
-    if (typeof record.token !== "string" || typeof record.roomId !== "string" || typeof record.characterId !== "string"
-      || (record.mode !== "solo" && record.mode !== "online") || typeof record.savedAt !== "number"
-      || Date.now() - record.savedAt > MATCH_RECONNECT_MAX_AGE_MS) {
-      clearMatchReconnect();
-      return undefined;
-    }
-    return {
-      roomId: record.roomId,
-      token: record.token,
-      mode: record.mode,
-      characterId: record.characterId,
-      playerName: typeof record.playerName === "string" ? record.playerName : undefined,
-      ownerSecret: typeof record.ownerSecret === "string" ? record.ownerSecret : undefined,
-      mapScale: typeof record.mapScale === "number" ? record.mapScale : 1,
-      stage: typeof record.stage === "number" ? record.stage : 1,
-      savedAt: record.savedAt
-    };
-  } catch {
-    return undefined;
+  for (const source of ["sessionStorage", "localStorage"] as const) {
+    try {
+      const raw = window[source]?.getItem(MATCH_RECONNECT_KEY);
+      if (!raw) continue;
+      const record = JSON.parse(raw) as Partial<MatchReconnectRecord>;
+      if (typeof record.token !== "string" || typeof record.roomId !== "string" || typeof record.characterId !== "string"
+        || (record.mode !== "solo" && record.mode !== "online") || typeof record.savedAt !== "number"
+        || Date.now() - record.savedAt > MATCH_RECONNECT_MAX_AGE_MS) {
+        window[source].removeItem(MATCH_RECONNECT_KEY);
+        continue;
+      }
+      return {
+        roomId: record.roomId, token: record.token, mode: record.mode, characterId: record.characterId,
+        playerName: typeof record.playerName === "string" ? record.playerName : undefined,
+        ownerSecret: typeof record.ownerSecret === "string" ? record.ownerSecret : undefined,
+        mapScale: typeof record.mapScale === "number" ? record.mapScale : 1,
+        stage: typeof record.stage === "number" ? record.stage : 1,
+        savedAt: record.savedAt,
+        suspended: record.suspended === true,
+        wave: Number.isSafeInteger(record.wave) && record.wave! > 0 ? record.wave : 1
+      };
+    } catch { /* Try the other copy. */ }
   }
 }
 
-/** Kaydi siler; oda verilirse yalnizca o odanin kaydini. */
 export function clearMatchReconnect(expectedRoomId?: string) {
-  try {
-    if (expectedRoomId) {
-      const raw = window.sessionStorage.getItem(MATCH_RECONNECT_KEY);
-      const record = raw ? JSON.parse(raw) as Partial<MatchReconnectRecord> : undefined;
-      if (record?.roomId !== expectedRoomId) return;
-    }
-    window.sessionStorage.removeItem(MATCH_RECONNECT_KEY);
-  } catch {
-    // Depolama yoksa silinecek bir sey de yok.
+  for (const source of ["sessionStorage", "localStorage"] as const) {
+    try {
+      const storage = window[source];
+      if (expectedRoomId) {
+        const raw = storage.getItem(MATCH_RECONNECT_KEY);
+        if (!raw || JSON.parse(raw)?.roomId !== expectedRoomId) continue;
+      }
+      storage.removeItem(MATCH_RECONNECT_KEY);
+    } catch { /* Storage unavailable. */ }
   }
+}
+
+export async function suspendMatchAndReload(room?: Room, reload = () => window.location.reload()) {
+  const record = loadMatchReconnect();
+  if (record && room?.roomId === record.roomId) storeReconnect({ ...record, suspended: true });
+  try {
+    if (room) {
+      clearActiveLobbyRoom(room.roomId);
+      await Promise.race([room.leave(false), delay(ROOM_LEAVE_TIMEOUT_MS)]);
+    }
+  } catch { /* A dropped socket is already disconnected. */ }
+  reload();
 }
 
 /**
@@ -258,31 +265,31 @@ export function takeResumedMatch() {
   return match;
 }
 
-/**
- * Kayitli anahtarla odaya donmeyi dener; olmazsa kaydi silip `undefined` doner.
- *
- * Anahtar yalnizca yeniden baglanma penceresinde gecerli. Co-op odasina
- * pencereden sonra listeden donuluyor; solo oda listede olmadigi icin oraya
- * kayitli oda kimligi ve sahip sirriyla donuluyor (sunucu yuvayi yalnizca
- * sirri gosterene veriyor).
- */
+/** Try the live session before asking for a new room from a server checkpoint. */
 export async function resumeSavedMatch(serverUrl: string, record: MatchReconnectRecord) {
   const client = getSharedClient(serverUrl);
   try {
     return await client.reconnect(record.token);
   } catch {
-    if (record.mode === "solo" && record.playerName && record.ownerSecret) {
+    if (!record.ownerSecret) return undefined;
+    const solo = record.mode === "solo";
+    const options = {
+      playerName: record.playerName, characterId: record.characterId,
+      ownerSecret: record.ownerSecret, resumeSeat: !solo
+    };
+    try {
+      return await client.joinById(record.roomId, withWireCaps(options));
+    } catch {
       try {
-        return await client.joinById(record.roomId, withWireCaps({
-          playerName: record.playerName,
-          characterId: record.characterId,
-          ownerSecret: record.ownerSecret
+        return await client.create("match", withWireCaps({
+          ...options, autoStart: solo, resumeCheckpoint: true, resumeRoomId: record.roomId
         }));
-      } catch {
-        // Oda kapandi, mac bitti ya da yuva baskasinin: normal menu akisi.
+      } catch (error) {
+        if (error instanceof Error && /CHECKPOINT_MISSING|SEAT_UNAVAILABLE/.test(error.message)) {
+          clearMatchReconnect(record.roomId);
+        }
+        return undefined;
       }
     }
-    clearMatchReconnect(record.roomId);
-    return undefined;
   }
 }

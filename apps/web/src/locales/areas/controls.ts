@@ -268,11 +268,13 @@ export const trControls = {
   // ATLAS-VESAYET konusmasi: dusman yapay zekanin satirinda ayni gostergenin adi.
   "hud.vesayet.speaking": "Düşman yapay zekâ VESAYET telsize sızdı",
   // Mac icinden menuye donus: menu panelinin en ustundeki dugme ve onayi.
-  "hud.quit.button": "Menüye dön",
-  "hud.quit.title": "Menüye dön",
-  "hud.quit.solo": "Maçtan çık? İlerleme kaybolur.",
-  "hud.quit.coop": "Maçtan çık? Takım sensiz devam eder; kulelerin ve işçilerin sahada kalır.",
-  "hud.quit.confirm": "Maçtan çık",
+  "hud.menu.return": "Menüye dön",
+  "hud.save.error": "Oyun kaydedilemedi. Son başarılı kayıt korunuyor.",
+  "hud.quit.button": "Oyunu Bitir",
+  "hud.quit.title": "Oyun bitirilsin mi?",
+  "hud.quit.solo": "Bu oyunun kaydı silinecek. Daha sonra devam etmek için Menüye dön seçeneğini kullan.",
+  "hud.quit.coop": "Bu maçtan ayrılacaksın. Takımın oynamaya devam edebilir.",
+  "hud.quit.confirm": "Oyunu Bitir",
   "hud.quit.cancel": "Vazgeç"
 } as const;
 
@@ -532,10 +534,12 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   "hud.audio.atlas": "ATLAS voice",
   "hud.atlas.speaking": "ATLAS is speaking on the radio",
   "hud.vesayet.speaking": "Enemy AI VESAYET has breached the radio",
-  "hud.quit.button": "Quit to menu",
-  "hud.quit.title": "Quit to menu",
-  "hud.quit.solo": "Quit the match? Progress will be lost.",
-  "hud.quit.coop": "Quit the match? The team carries on without you; your towers and workers stay on the field.",
-  "hud.quit.confirm": "Quit match",
+  "hud.menu.return": "Return to menu",
+  "hud.save.error": "Couldn’t save the game. The previous checkpoint is still available.",
+  "hud.quit.button": "End game",
+  "hud.quit.title": "End this game?",
+  "hud.quit.solo": "This save will be deleted. To continue later, choose Return to menu.",
+  "hud.quit.coop": "You’ll leave the match. Your team can keep playing.",
+  "hud.quit.confirm": "End game",
   "hud.quit.cancel": "Cancel"
 };

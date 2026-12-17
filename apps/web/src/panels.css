@@ -187,20 +187,28 @@
   margin: -8px -8px 0 0;
   z-index: 2;
 }
-.game-hud__popup > .game-hud__popup-quit { min-height: 44px; font-size: 14px; }
+.game-hud__popup > .game-hud__popup-quit { min-height: 44px; font-size: 14px; margin-top: 10px; }
+.game-hud__popup > .game-hud__popup-resume,
 .game-hud__popup > .game-hud__fullscreen {
   position: static;
+  width: 100%;
+  min-height: 44px;
+  font-size: 14px;
+}
+.game-hud__popup > .game-hud__popup-resume {
+  color: #b8f9e1;
+  background: #113c39;
+  border-color: #35927c;
+}
+.game-hud__popup > .game-hud__fullscreen {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  width: 100%;
-  min-height: 44px;
   margin-top: 10px;
   border-color: #32678d;
   background: #112e47;
   color: #c2eaff;
-  font-size: 14px;
 }
 .game-hud__fullscreen svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
 .game-hud__fullscreen[data-mode="exit"] path { d: path("M8 3v5H3m14 0h-5V3m0 14v-5h5M3 12h5v5"); }

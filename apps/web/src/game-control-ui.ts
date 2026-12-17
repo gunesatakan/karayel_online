@@ -3566,7 +3566,7 @@ export function setupGameHudUi(game: Phaser.Game) {
   const renderAudioPopup = (next: HudState) => {
     if (!next.audioOpen) return "";
     return `<section class="game-hud__popup game-hud__popup--audio"><button data-hud="menu">×</button><strong>${escapeHudText(t("hud.menu.title"))}</strong>`
-      // Mactan cikis: cubukta ayri dugme yok (dar ekranda yer yok); sahne once onay soruyor.
+      + `<button type="button" class="game-hud__popup-resume" data-hud="suspend">${escapeHudText(t("hud.menu.return"))}</button>`
       + `<button type="button" class="game-hud__popup-quit" data-hud="quit">${escapeHudText(t("hud.quit.button"))}</button>`
       + `<button type="button" class="game-hud__fullscreen" data-hud="fullscreen">`
       + `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg><span></span></button>`
@@ -3630,6 +3630,7 @@ export function setupGameHudUi(game: Phaser.Game) {
       const action = element.dataset.hud;
       if (action === "perf") dispatch("togglePerfHud");
       if (action === "menu") dispatch("toggleAudioHud");
+      if (action === "suspend") dispatch("returnToMenu");
       if (action === "quit") dispatch("quitMatch");
       if (action === "stats") dispatch("toggleStatsHud");
       if (action === "stats-damage") dispatch("setStatsTab", 0);

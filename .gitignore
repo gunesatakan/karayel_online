@@ -15,6 +15,7 @@ pnpm-debug.log*
 **/data/telemetry/
 # Mac kayitlari (yerel calistirma; Fly'da /data/debug)
 **/data/debug/
+**/data/checkpoints/
 
 # Ses adaylari (yalnizca dinleme; tools/build-portal-death-candidates.mjs uretiyor)
 ses-adaylari/

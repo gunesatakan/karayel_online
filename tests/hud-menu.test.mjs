@@ -41,8 +41,9 @@ test("panel: baslik Menü, Menüye dön en ustte, ayarlar altinda", () => {
   const popup = hud.slice(hud.indexOf("const renderAudioPopup = "), hud.indexOf("const volumeActions"));
   assert.match(popup, /<button data-hud="menu">×<\/button><strong>\$\{escapeHudText\(t\("hud\.menu\.title"\)\)\}<\/strong>`/);
   const quit = popup.indexOf("data-hud=\"quit\"");
-  assert.ok(quit > 0, "menuye donus dugmesi yok");
-  assert.ok(quit < popup.indexOf("hud.menu.title") + 200, "menuye donus basligin hemen altinda degil");
+  const suspend = popup.indexOf('data-hud="suspend"');
+  assert.ok(suspend > 0 && suspend < popup.indexOf("hud.menu.title") + 200);
+  assert.ok(quit > suspend, "oyunu bitir, menuye donus dugmesinden sonra olmali");
   for (const marker of ["hud.audio.title", "volumeSlider(t(\"hud.audio.music\")", "data-toggle=\"vibration\"", "data-toggle=\"telemetry\""]) {
     const at = popup.indexOf(marker);
     assert.ok(at > quit, `${marker} menuye donusten once ya da yok`);
