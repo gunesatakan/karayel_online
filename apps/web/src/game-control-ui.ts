@@ -1,3 +1,4 @@
+import { fullscreenState, onFullscreenChange, toggleGameFullscreen } from "./game-fullscreen";
 import { buildGroupFor, getRaceMatch, type BuildGroup, type getSupplyOverview } from "./match-overview";
 import { type AmmoType, ACTIVE_WORKER_ROLES } from "@karayel/shared";
 import type { WavePatternId } from "@karayel/shared";
@@ -3567,6 +3568,9 @@ export function setupGameHudUi(game: Phaser.Game) {
     return `<section class="game-hud__popup game-hud__popup--audio"><button data-hud="menu">×</button><strong>${escapeHudText(t("hud.menu.title"))}</strong>`
       // Mactan cikis: cubukta ayri dugme yok (dar ekranda yer yok); sahne once onay soruyor.
       + `<button type="button" class="game-hud__popup-quit" data-hud="quit">${escapeHudText(t("hud.quit.button"))}</button>`
+      + `<button type="button" class="game-hud__fullscreen" data-hud="fullscreen">`
+      + `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg><span></span></button>`
+      + `<p class="game-hud__popup-note" data-fullscreen-error role="status" hidden>${escapeHudText(t("hud.fullscreen.error"))}</p>`
       + `<p class="game-hud__popup-section">${escapeHudText(t("hud.audio.title"))}</p>`
       + volumeSlider(t("hud.audio.music"), "music", next.musicVolume)
       + volumeSlider(t("hud.audio.voice"), "voice", next.voiceVolume)
@@ -3585,6 +3589,17 @@ export function setupGameHudUi(game: Phaser.Game) {
       + `</section>`;
   };
   const volumeActions: Record<string, string> = { music: "setMusicVolume", voice: "setVoiceVolume", sfx: "setSfxVolume", hit: "setHitVolume" };
+
+  const syncFullscreenButton = () => {
+    const button = popupsNode.querySelector<HTMLButtonElement>('[data-hud="fullscreen"]');
+    if (!button) return;
+    const mode = fullscreenState();
+    button.disabled = mode === "unavailable";
+    button.dataset.mode = mode;
+    button.querySelector("span")!.textContent = t(`hud.fullscreen.${mode}`);
+    popupsNode.querySelector<HTMLElement>("[data-fullscreen-error]")!.hidden = true;
+  };
+  onFullscreenChange(syncFullscreenButton);
 
   let lastPopupKey = "";
   const renderPopups = (next: HudState) => {
@@ -3621,6 +3636,16 @@ export function setupGameHudUi(game: Phaser.Game) {
       if (action === "stats-dps") dispatch("setStatsTab", 1);
       if (action === "stats-effects") dispatch("setStatsTab", 2);
     }));
+    syncFullscreenButton();
+    popupsNode.querySelector<HTMLButtonElement>('[data-hud="fullscreen"]')?.addEventListener("click", async () => {
+      const note = popupsNode.querySelector<HTMLElement>("[data-fullscreen-error]")!;
+      note.hidden = true;
+      try {
+        await toggleGameFullscreen();
+      } catch {
+        note.hidden = false;
+      }
+    });
     const hitNote = popupsNode.querySelector<HTMLElement>("[data-hit-note]");
     popupsNode.querySelectorAll<HTMLInputElement>("[data-volume]").forEach((input) => input.addEventListener("input", () => {
       const output = input.parentElement?.querySelector("output");

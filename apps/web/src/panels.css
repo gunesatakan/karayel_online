@@ -188,6 +188,22 @@
   z-index: 2;
 }
 .game-hud__popup > .game-hud__popup-quit { min-height: 44px; font-size: 14px; }
+.game-hud__popup > .game-hud__fullscreen {
+  position: static;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  border-color: #32678d;
+  background: #112e47;
+  color: #c2eaff;
+  font-size: 14px;
+}
+.game-hud__fullscreen svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
+.game-hud__fullscreen[data-mode="exit"] path { d: path("M8 3v5H3m14 0h-5V3m0 14v-5h5M3 12h5v5"); }
 .game-hud__popup-section { color: #90d7ff; font: 700 13px/1.4 system-ui; letter-spacing: .035em; }
 .game-hud__popup label {
   grid-template-columns: 1fr auto;
