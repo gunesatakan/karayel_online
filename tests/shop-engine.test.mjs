@@ -4,6 +4,16 @@ import { drawShopOffers, getShopItemPrice, getShopRerollPrice, isShopItemAvailab
 
 const item = { id: "x", name: "X", description: "+1 test.", category: "power", price: 100, axes: [], scope: { kind: "tagged", hitTypes: ["projectile"] }, repeatable: true, maxStacks: 2, effects: [] };
 
+test("Prices compound from wave two and round up once, including repeats and reroll discounts", () => {
+  assert.equal(getShopItemPrice(item, [], undefined, 2), 110);
+  assert.equal(getShopItemPrice(item, [], undefined, 3), 121);
+  assert.equal(getShopItemPrice(item, ["x"], undefined, 3), 194);
+  assert.equal(getShopRerollPrice(0, 2), 44);
+  assert.equal(getShopRerollPrice(0, 3), 49);
+  assert.equal(getShopRerollPrice(1, 3, 0.8), 59);
+  assert.equal(getShopRerollPrice(0, 20), 245);
+});
+
 test("shop prices grow additively by purchase count", () => {
   assert.equal(getShopItemPrice(item, []), 100);
   assert.equal(getShopItemPrice(item, ["x"]), 160);

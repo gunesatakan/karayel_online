@@ -284,8 +284,6 @@ type ControlState = {
     pendingItemName?: string;
     /** Secili esyanin takilabilecegi kule sayisi (haritada halkali). */
     pendingTargets?: number;
-    /** "Tumunu Onar": metin yapi sayisi ve bedelle; onarilacak ya da karsilanacak yapi yoksa kapali. */
-    repairAll?: { label: string; enabled: boolean };
     /** `alreadyUnlocked`: kilidi kartlardan zaten geliyor (`isShopItemAlreadyUnlocked`). */
     items: Array<{ id: string; name: string; description: string; category: string; count: number; alreadyUnlocked?: boolean }>;
   };
@@ -1480,7 +1478,7 @@ export function setupGameControlUi(game: Phaser.Game) {
   };
 
   const buildInventoryDrawer = (state: ControlState) => {
-    const hasActions = Boolean(state.inventory?.repairAll || state.workerBan || state.ultimate);
+    const hasActions = Boolean(state.workerBan || state.ultimate);
     if (inventoryTab === "tools" && !hasActions) inventoryTab = "items";
     const tabs = document.createElement("div");
     tabs.className = "inventory-tabs";
@@ -1535,11 +1533,6 @@ export function setupGameControlUi(game: Phaser.Game) {
 
   const buildInventoryActions = (state: ControlState) => {
     const actions: HTMLElement[] = [];
-    // Tumunu Onar: kac yapi ve ne kadar altin, dokunmadan once dugmede.
-    if (state.inventory?.repairAll) {
-      const repairAll = state.inventory.repairAll;
-      actions.push(makeActionButton(repairAll.label, "game-controls__repair-all", repairAll.enabled, () => dispatch({ action: "repairAll" })));
-    }
     if (state.workerBan) {
       const ban = state.workerBan;
       actions.push(makeActionButton(

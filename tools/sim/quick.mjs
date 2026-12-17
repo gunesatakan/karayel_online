@@ -214,7 +214,7 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
     let shopSafety = SHOP_OFFER_COUNT;
     while (shopSafety-- > 0) {
       const purchase = remainingOffers
-        .map((item) => ({ item, price: getShopItemPrice(item, ownedShopItemIds, shopLoadout()), score: shopItemScore(item) }))
+        .map((item) => ({ item, price: getShopItemPrice(item, ownedShopItemIds, shopLoadout(), wave), score: shopItemScore(item) }))
         .filter(({ price, score }) => price <= gold && score > 0)
         .sort((a, b) => b.score / Math.max(1, b.price) - a.score / Math.max(1, a.price))[0];
       if (!purchase) break;

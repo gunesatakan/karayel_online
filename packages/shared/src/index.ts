@@ -716,6 +716,8 @@ export type TowerSnapshot = import("./resource-economy.js").EconomyStock & {
   maxRawAmmo?: number;
   status?: string;
   damageDealt?: number;
+  /** Present only on towers that participated in the previous wave, during setup. */
+  lastWaveDamage?: number;
   currentDps?: number;
   melisEvolutionLevel?: number;
   isMelisFavorite?: boolean;

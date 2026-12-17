@@ -1112,23 +1112,21 @@ test("Kelle Defteri yalnizca takildigi kulenin oldurmesine isliyor", () => {
   assert.equal(altin(takili, 0) - altin(takili, 1), CRIT_KILL_GOLD);
 });
 
-test("Vadeli Mevduat: 600 altin baglaniyor, 4 dalga tamamlaninca 1760 donuyor", () => {
-  // Kuresel esyalarin fiyati 4 kat (2026-12-11); getirisi de 4 kat, yoksa
-  // fiyatinin altinda kalirdi.
+test("Vadeli Mevduat: 5. dalgada 879 altın, dört dalga sonunda 1760 altın ödeme", () => {
   const room = oda();
   const player = room.state.players.get("p1");
   room.wave = 5;
   player.gold = 2000;
   assert.ok(satinAl(room, "vadeli-mevduat"));
-  assert.equal(player.gold, 1400);
+  assert.equal(player.gold, 1121);
   assert.deepEqual(player.goldDeposits, [{ dueWave: 8, amount: 1760 }]);
   room.awardWaveEndBonusGold(7, false);
-  assert.equal(player.gold, 1400, "erken odendi");
+  assert.equal(player.gold, 1121, "erken odendi");
   room.awardWaveEndBonusGold(8, false);
-  assert.equal(player.gold, 3160);
+  assert.equal(player.gold, 2881);
   assert.deepEqual(player.goldDeposits, []);
   room.awardWaveEndBonusGold(9, false);
-  assert.equal(player.gold, 3160, "iki kez odendi");
+  assert.equal(player.gold, 2881, "iki kez odendi");
 });
 
 test("Vadeli Mevduat gercek dalga kapanisinda odeniyor", () => {

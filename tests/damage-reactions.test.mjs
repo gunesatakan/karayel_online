@@ -5,6 +5,16 @@ import { toDamageEventWire } from "../apps/server/dist/rooms/MatchRoom.js";
 import { createRoom, findBuildableSpot, syncEnemyBodies } from "./helpers/match-room-harness.mjs";
 import { importWebModule } from "./helpers/web-module.mjs";
 
+test("In-match reaction bursts render without creating text labels", async () => {
+  const { ReactionVfx } = await importWebModule("apps/web/src/vfx/reactions.ts");
+  const calls = [];
+  const pen = new Proxy({}, { get: (_, op) => () => { calls.push(op); return pen; } });
+  const vfx = new ReactionVfx({ add: { graphics: () => pen } });
+  vfx.emit("first", "combustion", 20, 10, 0, 34);
+  vfx.render(80, 34, false, false);
+  assert.ok(calls.includes("fillStyle"));
+});
+
 const ids = { physical: "warrior-1", light: "warrior-5", electric: "warrior-6", psychic: "warrior-4", fire: "zeynep-2", cellular: "archer-3" };
 
 function setup(first, second, shield = 0, towers = [ids[first], ids[second]]) {

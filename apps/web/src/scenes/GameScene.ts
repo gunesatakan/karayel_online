@@ -1,4 +1,5 @@
 import { TransferVfx } from "../vfx/transfers";
+import { WaveDamageLabel, waveDamageRank, waveLeader } from "../vfx/wave-damage";
 import type { ProjectileTransferEvent } from "@karayel/shared";
 import { drawTrace, ReactionVfx } from "../vfx/reactions";
 import { HARVESTER_QUOTA } from "@karayel/shared";
@@ -146,6 +147,7 @@ import {
   getTowerPerformanceFlameIntensity,
   getShopItem,
   getShopItemPrice,
+  getShopRerollPrice,
   getTowerGrantedUnlocks,
   isShopItemAlreadyUnlocked,
   isShopItemUnlockRedundant,
@@ -286,7 +288,6 @@ import {
   type ShopPurchasedMessage,
   type StructureRepairedMessage,
   type StructureRepairedAllMessage,
-  type RepairAllCandidate,
   type UltimateUpgradedMessage,
   type WorkerDevelopmentUnlockedMessage,
   type CardRarity,
@@ -309,8 +310,6 @@ import {
   DEBUG_LASER_OVERDRIVE_UNLOCK_LEVEL,
   DEBUG_LASER_TWIN_OVERDRIVE_LEVEL,
   getStructureRepairCostWithModifiers,
-  planRepairAll,
-  getRepairAllButtonState,
   WALL_TOWER_ID,
   WALL_LINE_HANDLE_DRAG_PX,
   WALL_LINE_HANDLE_TOUCH_PX,
@@ -387,7 +386,7 @@ import { readResolvedCosmetics, recordRunProgress, recordWaveBadges, resolveRoom
 import { createWaveReportElement, getWaveReportKey } from "../wave-report-ui";
 import { ammoTypeLabels, attackShapeLabels, cardRarityLabels, damageTypeCodex, hitTypeCodex, towerAxisLabels } from "../codex";
 import type { HudState, TeamAssistToast, TeamNoticeToast, TeamStreakToast, TeamUltimateChip, UltimateStampEvent } from "../game-control-ui";
-import { EMPTY_HUD_STATS } from "../game-control-ui";
+import { EMPTY_HUD_STATS, formatHudCompactNumber } from "../game-control-ui";
 import { FeedbackDirector, type FeedbackKind } from "../feedback-director";
 import {
   ATLAS_DUCK_GAIN,
@@ -584,7 +583,6 @@ type ControlActionDetail = {
     | "sellTower"
     | "clearTowerSelection"
     | "repairStructure"
-    | "repairAll"
     | "setUnderworldMode"
     | "toggleAmmoLogistics"
     | "setFactoryProduction"
@@ -685,6 +683,7 @@ type RenderTower = {
   deadZone: Phaser.GameObjects.Arc;
   isolation: Phaser.GameObjects.Graphics;
   healthBar: Phaser.GameObjects.Graphics;
+  waveDamage?: WaveDamageLabel;
   key: string;
 };
 
@@ -4308,11 +4307,6 @@ export class GameScene extends Phaser.Scene {
           this.room?.send("structure:repair", { towerId: this.selectedPlacedTowerId });
         }
         return;
-      case "repairAll":
-        // Liste ve bedel sunucuda yeniden hesaplaniyor; istemci sayi yollamiyor.
-        this.feedback?.unlockAudio();
-        this.room?.send("structure:repairAll", {});
-        return;
       case "clearTowerSelection":
         this.clearPlacedTowerSelection();
         break;
@@ -4996,7 +4990,7 @@ export class GameScene extends Phaser.Scene {
     if (hp <= 0) return { label: t("scene.repair.destroyed"), enabled: false };
     if (hp >= maxHp) return undefined;
     // Altinla onarim yalniz kurulumda; dalgada yapilari tamirciler onariyor.
-    if (this.latestPerfSnapshot?.setupPhase === false) return { label: t("scene.repair.setupOnly"), enabled: false };
+    if (this.latestPerfSnapshot?.setupPhase === false) return undefined;
 
     // Carpan sunucudan geliyor: onu doguran kart ve esya listesi tele
     // cikmiyor, yani istemci indirimi kendi bulamaz. Eksikse 1.
@@ -5007,30 +5001,6 @@ export class GameScene extends Phaser.Scene {
     );
     const affordable = (this.localPlayerSnapshot?.gold ?? 0) >= cost;
     return { label: t("scene.repair.action", { cost }), enabled: affordable && cost > 0 };
-  }
-
-  /**
-   * "Tumunu Onar" dugmesi. Plan sunucunun kullandigi `planRepairAll` ile ve
-   * tekli onarim dugmesinin bedel girdileriyle (tanim bedeli, sunucudan gelen
-   * carpan): dugmedeki sayi dokununca odenecek olan. Sunucu yine son sozu
-   * soyluyor; bedene verilmis onarimlari o ayikliyor.
-   */
-  private getRepairAllState() {
-    const candidates: RepairAllCandidate[] = [];
-    for (const tower of this.towerSnapshots.values()) {
-      if (tower.ownerId !== this.localSessionId) continue;
-      const definition = towerCatalog[tower.characterId]?.find((entry) => entry.id === tower.definitionId);
-      if (!definition) continue;
-      candidates.push({
-        id: tower.id,
-        hp: tower.hp ?? 0,
-        maxHp: tower.maxHp ?? 0,
-        buildCost: getTowerBuildCost(definition.cost),
-        costMultiplier: tower.repairCostMultiplier ?? 1
-      });
-    }
-    const button = getRepairAllButtonState(planRepairAll(candidates, this.localPlayerSnapshot?.gold ?? 0), { setupPhase: this.latestPerfSnapshot?.setupPhase });
-    return { label: t(`controls.repairAll.${button.key}`, button.params), enabled: button.enabled };
   }
 
   /**
@@ -8538,7 +8508,8 @@ export class GameScene extends Phaser.Scene {
     // yalnizca alti kulenin temasi ciziliyordu, gerisi kaldirma mesajinda
     // ortak bir halka aliyordu.
     room.onMessage("projectile:transfer", (message: ProjectileTransferEvent) => {
-      this.queueDelayedEffect(() => this.transferVfx?.charge(message, performance.now()));
+      const own = this.projectileOwnership.get(message.id) ?? true;
+      this.queueDelayedEffect(() => this.transferVfx?.charge(message, performance.now(), own));
     });
     room.onMessage("projectile:contact", (message: ProjectileContactSnapshot) => {
       const own = this.projectileOwnership.get(message.id) ?? true;
@@ -8558,7 +8529,7 @@ export class GameScene extends Phaser.Scene {
       const size = anchor ? this.getEnemyBodySize(this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot.enemies.find((enemy) => enemy.id === anchor.enemyId)) : undefined;
       this.queueDelayedEffect(() => {
         const at = this.getAnchoredHitPoint(anchor, message.x, message.y);
-        if (message.tx) this.transferVfx?.contact(message.id, at.x, at.y, performance.now());
+        if (message.tx) this.transferVfx?.contact(message.id, at.x, at.y, performance.now(), own);
         this.attackVfx?.emitImpact({
           x: at.x,
           y: at.y,
@@ -11317,6 +11288,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const activeIds = new Set(towers.map((tower) => tower.id));
     this.towerSnapshots = new Map(towers.map((tower) => [tower.id, tower]));
     this.signatureTowers = towers;
+    const leader = waveLeader(towers);
     const cellSize = this.getMapCellSize();
     const linkRadius = Math.max(14, cellSize * 0.8);
     if (!this.towerGroundGraphics?.active) this.towerGroundGraphics = this.add.graphics().setDepth(2);
@@ -11356,6 +11328,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         tower.deadZone.destroy();
         tower.isolation.destroy();
         tower.healthBar.destroy();
+        tower.waveDamage?.destroy();
         this.towers.delete(id);
         this.bladeAngles.delete(id);
         // Seviye kaydi da gitmeli: ayni kimlik yeniden kullanilirsa eski seviye
@@ -11433,10 +11406,12 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       // Durum anahtarda yok: asagidaki blok onu okumuyor, "Isı freni %X" ise
       // savasta neredeyse her anlik goruntude degisip halkayi ve izgarayi
       // bosuna yeniden ciziyordu. Durumu okuyan gorseller blogun disinda.
-      const key = `${tower.x}|${tower.y}|${tower.orientation ?? "horizontal"}|${tower.color}|${tower.ownerId}|${tower.name}|${tower.level}|${tower.range}|${tower.ucubePerks?.join(",") ?? ""}|${tower.zeynepFormationSize ?? 0}|${tower.zeynepFormationLevel ?? 0}|${texture}|${discSize}`;
+      const rank = waveDamageRank(tower, leader);
+      const showCrown = rank !== "leader" && this.shouldDrawTowerCrown(tower);
+      const key = `${showCrown}|${tower.x}|${tower.y}|${tower.orientation ?? "horizontal"}|${tower.color}|${tower.ownerId}|${tower.name}|${tower.level}|${tower.range}|${tower.ucubePerks?.join(",") ?? ""}|${tower.zeynepFormationSize ?? 0}|${tower.zeynepFormationLevel ?? 0}|${texture}|${discSize}`;
       if (rendered.key !== key) {
         this.drawTowerLevelRing(rendered.halo, tower.x, tower.y, tower.level, bodySize / 2, this.getTowerTierColor(tower, getTowerTier(tower.level)));
-        if (this.shouldDrawTowerCrown(tower)) this.drawTowerCrown(rendered.halo, tower.x, tower.y, bodySize / 2);
+        if (showCrown) this.drawTowerCrown(rendered.halo, tower.x, tower.y, bodySize / 2);
         rendered.linkHighlight.setPosition(tower.x, tower.y);
         rendered.base.setPosition(tower.x, tower.y).setTexture(texture);
         rendered.homeX = tower.x;
@@ -11468,6 +11443,16 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       rendered.base.setAlpha((tower.status === "Tukenmis" || tower.disabled ? 0.42 : tower.ownerId === this.localSessionId ? 1 : 0.78) * this.getTowerEquipAlpha(tower));
       rendered.halo.setVisible(!edgePlaced && tower.status !== "Tukenmis" && tower.status !== "Hararet" && !tower.disabled);
       this.drawTowerHealthBar(rendered.healthBar, tower, bodySize);
+      if (rank) {
+        const crowded = rank === "leader" && towers.some(other =>
+          other.y < tower.y && Math.abs(other.x - tower.x) < cellSize * 0.9 &&
+          tower.y - other.y < (discSize + cellSize * getTowerGridSpan(other.definitionId)) / 2 + cellSize * 0.25);
+        rendered.waveDamage ??= new WaveDamageLabel(this);
+        rendered.waveDamage.show(tower.x, tower.y, discSize, formatHudCompactNumber(tower.lastWaveDamage!), rank,
+          this.feedback?.reducedMotion ?? false, crowded);
+      } else {
+        rendered.waveDamage?.hide();
+      }
       // The sheet already shows resources, performance and sale. Keep the map clear while it is open.
       if (tower.id === this.selectedPlacedTowerId && !this.towerSheetReport.visible) {
         this.drawSelectedTowerResources(tower, discSize);
@@ -14709,9 +14694,9 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         : undefined,
       goldShop: goldShopOpen && this.localPlayerSnapshot ? {
         gold: Math.floor(this.localPlayerSnapshot.gold),
-        rerollPrice: this.localPlayerSnapshot.shopRerollPrice ?? 40,
+        rerollPrice: this.localPlayerSnapshot.shopRerollPrice ?? getShopRerollPrice(0, this.hudState.stats.wave),
         offers: (this.localPlayerSnapshot.shopOffers ?? []).map((item) => {
-          const price = getShopItemPrice(item, ownedShopItems, shopLoadout);
+          const price = getShopItemPrice(item, ownedShopItems, shopLoadout, this.hudState.stats.wave);
           // Teklif sunucunun kopyasi (Turkce metin); ad ve aciklama katalogdan, dile gore.
           const local = getShopItem(item.id);
           return { id: item.id, name: local?.name ?? item.name, description: local?.description ?? item.description, price, category: item.category, affordable: this.localPlayerSnapshot!.gold >= price, fresh: shopFresh?.has(item.id) === true, alreadyUnlocked: this.isShopItemAlreadyUnlockedLocally(item.id) };
@@ -14733,7 +14718,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         // Seridin metni: esyanin adi ve kac kuleye takilabildigi (haritada halkali).
         pendingItemName: this.pendingEquipItemId ? getShopItem(this.pendingEquipItemId)?.name : undefined,
         pendingTargets: this.pendingEquipItemId ? this.getEquipTargetTowers().length : undefined,
-        repairAll: this.getRepairAllState(),
         // Ayni esyadan birden fazla olabilir; listede tek satirda sayilir.
         items: Object.values(
           (this.localPlayerSnapshot?.inventoryItemIds ?? []).reduce<Record<string, { id: string; name: string; description: string; category: string; count: number; alreadyUnlocked: boolean }>>((grouped, itemId) => {

@@ -81,7 +81,7 @@ export class ReactionGallery {
       const phase = still ? 0.45 : 0.07 + 0.76 * ((now % 1700) / 1700);
       if (kind in TRANSFERS) {
         const flight = still ? 0.5 : (now % 1700) / 1700;
-        const offset = size * (2.5 + (flight - 0.5) * 1.9);
+        const offset = size * (1.75 + (flight - 0.5) * 2.8);
         const opacity = Math.min(1, flight * 10, (1 - flight) * 10);
         drawTransfer(this.ink, kind as TransferId, x + offset, y - offset * 0.14,
           size, now / 820, still, false, -0.14, 1, opacity);

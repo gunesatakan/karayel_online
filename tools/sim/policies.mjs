@@ -946,7 +946,7 @@ export function createBot(ctx, rawOptions = {}) {
     for (let guard = 0; guard < 8; guard += 1) {
       const offers = (player().shopOffers ?? []).filter((item) => !SKIPPED_ITEMS.has(item.id));
       const loadout = room.getPlayerShopLoadout(playerId, player());
-      const priced = offers.map((item) => ({ item, price: getShopItemPrice(item, player().ownedShopItemIds, loadout), score: shopItemScore(item) }))
+      const priced = offers.map((item) => ({ item, price: getShopItemPrice(item, player().ownedShopItemIds, loadout, room.wave), score: shopItemScore(item) }))
         .filter((entry) => entry.price <= Math.min(player().gold, budget - spent) && (isGlobalShopItem(entry.item) || equipTarget(entry.item)));
       if (priced.length === 0) break;
       let pick;

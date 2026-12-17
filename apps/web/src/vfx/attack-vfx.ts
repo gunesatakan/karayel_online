@@ -303,7 +303,7 @@ export class AttackVfx {
     const lod = this.options.lod;
     const still = this.still;
     const transfers = this.options.transfers;
-    transfers?.beginFrame(now, sceneScale, still, lod.level >= 2);
+    transfers?.beginFrame(now, sceneScale, still, lod.level >= 2, projectiles);
     for (const projectile of projectiles) {
       if (projectile.source !== "tower") continue;
       const profile = getVfxProfile(projectile.definitionId);
@@ -322,8 +322,8 @@ export class AttackVfx {
       // Zeynep: govde ve iz mizragin kipinin tonunda.
       // Obsesyon ve Ucube: kademe boyu degil tonu degistiriyor (atakan-shots).
       const bodyRadius = (recipe.silhouette / 2) * scale;
-      const tint = transfers?.drawShot(projectile, bodyRadius, sink, moving ? angle : undefined);
-      const hue = tint ?? (profile.court
+      const transfer = transfers?.drawShot(projectile, bodyRadius, sink, moving ? angle : undefined, own);
+      const hue = transfer?.tint ?? (profile.court
         ? getZeynepBodyColor(projectile.definitionId, recipe.color, tier)
         : profile.silhouette === "gaze" || profile.silhouette === "arc"
           ? getAtakanShotHue(profile.silhouette, tier, recipe.color)
@@ -331,7 +331,7 @@ export class AttackVfx {
 
       // Iz: kisa ve sert; LOD'da en son kisalan (en az iki nokta). Obsesyon ve
       // Ucube kendi izlerini ciziyor (bakis kamasi, simsek); kayit yine tutuluyor.
-      const entry = tint === undefined ? this.trails.record(projectile.id, projectile.x, projectile.y) : undefined;
+      const entry = transfer === undefined ? this.trails.record(projectile.id, projectile.x, projectile.y) : undefined;
       if (entry && moving && profile.silhouette !== "sprite" && profile.silhouette !== "gaze" && profile.silhouette !== "arc") {
         // Cift Hiza mizragi: iz kademeyle uzuyor (5'te 1,5, 10'da 2 kat), 10'da altin.
         const dualTrail = projectile.definitionId === "zeynep-3" ? (tier >= 3 ? 2 : tier >= 2 ? 1.5 : 1) : 1;
@@ -391,7 +391,7 @@ export class AttackVfx {
         ? getAtakanShotGlowBase(profile.silhouette, radius, recipe.thickness)
         : radius * Math.sqrt(recipe.thickness);
       const tone = getPhosphorTone(hue);
-      const fade = extra * sink;
+      const fade = (transfer?.glowAlpha ?? extra) * sink;
       this.stampGlow(projectile.x, projectile.y, tone, span * phosphor.halo.size, phosphor.halo.alpha * fade);
       if (phosphor.bloom) this.stampGlow(projectile.x, projectile.y, tone, span * phosphor.bloom.size, phosphor.bloom.alpha * fade);
     }

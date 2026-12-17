@@ -2408,6 +2408,7 @@ type TowerModel = EconomyStock & {
   streakHasteMultiplier: number;
   /** Savas Tazminati'nin saydigi, bu dalga verilen hasar; dalga sonunda okunup sifirlaniyor. */
   waveDamageDealt?: number;
+  lastWaveDamage?: number;
   /** Ikmal Senedi: tam birime ulasmamis teslimatin altin kesri. */
   deliveryGoldCarry?: number;
   /** Terfi Ikramiyesi: bu kulenin gelistirmelerinden odenen prim; ayni hazirlikta geri alinirsa geri aliniyor. */
@@ -4657,7 +4658,7 @@ export class MatchRoom extends Room<MatchState> {
     this.spawnCooldownMs = TUTORIAL_SPAWN_INTERVAL_MS;
     this.teamHealth = MAX_TEAM_HEALTH;
     for (const base of this.bases.values()) if (!base.destroyed) base.hp = base.maxHp;
-    this.resetTowerHeatAfterWave();
+    this.resetTowersAfterWave();
   }
 
   /**
@@ -7152,7 +7153,7 @@ export class MatchRoom extends Room<MatchState> {
       this.finishDefenseSummary();
       const waveRecord = this.closeRunWave(false);
       this.advanceWaveGrowth();
-      this.resetTowerHeatAfterWave();
+      this.resetTowersAfterWave();
       // Nexus Kalkani "bu dalgadaki" sizintilari tutuyor: kullanilmayan
       // haklar dalgayla birlikte bitiyor, sonraki dalgaya tasinmiyor.
       for (const player of this.state.players.values()) player.nexusShieldCharges = 0;
@@ -7642,10 +7643,17 @@ export class MatchRoom extends Room<MatchState> {
     return !this.setupPhase && tower.bloodBankIdleWave === this.wave;
   }
 
-  private resetTowerHeatAfterWave() {
+  private resetTowersAfterWave() {
     for (const tower of this.towers.values()) {
       tower.temperature = 0;
       tower.heatLocked = false;
+      if (tower.hp <= 0) continue;
+      tower.hp = tower.maxHp;
+      tower.breachAnnounced = false;
+      // Preserve the completed wave before reward accounting clears its counter.
+      const dealt = tower.waveDamageDealt ?? 0;
+      tower.lastWaveDamage = dealt > 0 || (countsAsTower(tower.definition) && !getWorkerPostKind(tower.definition))
+        ? Math.round(dealt) : undefined;
     }
   }
 
@@ -13566,11 +13574,25 @@ export class MatchRoom extends Room<MatchState> {
     // ayni sirada tek geciste uyguluyor (ayni elemanlar, ayni sira).
     const owned = (tower: TowerModel) => tower.ownerId === worker.ownerId && tower.hp > 0;
     if (gatherer) {
-      const node = this.getEconomyNodes().find((entry) => entry.id === assignment.nodeId);
+      const nodes = this.getEconomyNodes();
+      let node = nodes.find((entry) => entry.id === assignment.nodeId);
       if (!node) return;
+      // Deliver the last partial load and honour pending player orders first.
       if ((worker.cargo ?? 0) <= 0 && node.remaining <= 0) {
         worker.extractionRemainingMs = undefined;
-        return;
+        const kind = node.kind;
+        const next = nodes.filter(entry => entry.kind === kind && entry.remaining > 0)
+          .sort((a, b) => distanceSq(worker.x, worker.y, a.x, a.y) - distanceSq(worker.x, worker.y, b.x, b.y))
+          .find(entry => this.getWorkerApproachPoint(worker, entry.x, entry.y));
+        if (!next) {
+          worker.targetTowerId = undefined;
+          return;
+        }
+        const replacement = { nodeId: next.id };
+        // Only explicit assignments are persisted. Keep automatic workers marked as such.
+        if (this.workerAssignments.has(worker.id)) this.workerAssignments.set(worker.id, replacement);
+        this.applyWorkerAssignment(worker, replacement);
+        node = next;
       }
       const kind = worker.cargoResource ?? node.kind;
       const stock = (tower: TowerModel) => kind === "energy" ? tower.energy : tower.materials?.[kind] ?? 0;
@@ -14753,7 +14775,7 @@ export class MatchRoom extends Room<MatchState> {
     const player = this.state.players.get(client.sessionId);
     // Ogreticide magaza dalga icinde aciliyor (adim istedigi an); kurulum yok.
     if (!player || !(this.setupPhase || this.tutorialMode)) return;
-    const price = Math.ceil(getShopRerollPrice(player.shopRerolls) * getModifierMultiplier(player.runModifiers, "shopRerollCost"));
+    const price = getShopRerollPrice(player.shopRerolls, this.wave, getModifierMultiplier(player.runModifiers, "shopRerollCost"));
     if (player.gold < price) return;
     player.gold -= price;
     player.goldSpent += price;
@@ -14768,7 +14790,7 @@ export class MatchRoom extends Room<MatchState> {
     // Bedel alanin ussunden (us duzeni); eski kuralda takim canindan.
     const riskPool = this.getHealthPoolFor(client.sessionId);
     if (item.id === "riskli-yatirim" && (!riskPool || riskPool.hp <= RISKY_INVESTMENT_NEXUS_COST || this.riskyInvestmentWave === this.wave)) return;
-    const price = getShopItemPrice(item, player.ownedShopItemIds, this.getPlayerShopLoadout(client.sessionId, player));
+    const price = getShopItemPrice(item, player.ownedShopItemIds, this.getPlayerShopLoadout(client.sessionId, player), this.wave);
     if (player.gold < price) return;
     player.gold -= price;
     player.goldSpent += price;
@@ -23553,7 +23575,7 @@ export class MatchRoom extends Room<MatchState> {
         // Kopya: delta tabani bu kaydi tutuyor; dizi bir gun yerinde
         // degisirse taban da degisir ve fark hic gorulmezdi.
         shopOffers: player.shopOffers ? [...player.shopOffers] : player.shopOffers,
-        shopRerollPrice: Math.ceil(getShopRerollPrice(player.shopRerolls) * getModifierMultiplier(player.runModifiers, "shopRerollCost")),
+        shopRerollPrice: getShopRerollPrice(player.shopRerolls, this.wave, getModifierMultiplier(player.runModifiers, "shopRerollCost")),
         towersBuilt: player.towersBuilt,
         towerLimit: this.getPlayerTowerLimit(player),
         // Tabana: telde 100 "sunucu atisi kabul eder" demek. Yuvarlamada 99.5
@@ -23687,6 +23709,7 @@ export class MatchRoom extends Room<MatchState> {
         maxRawAmmo: tower.maxRawAmmo,
         status: this.getTowerStatus(tower),
         damageDealt: Math.round(tower.damageDealt),
+        lastWaveDamage: this.setupPhase ? tower.lastWaveDamage : undefined,
         currentDps: roundMetric(this.getTowerCurrentDps(tower, now)),
         melisEvolutionLevel: tower.characterId === "archer" ? tower.melisEvolutionLevel : undefined,
         isMelisFavorite: tower.characterId === "archer" ? this.isMelisFavoriteTower(tower) : undefined,

@@ -169,14 +169,15 @@ test("Finite beam, rotated beam, triangular spread and high speed geometry", () 
 });
 
 function transferPen() {
-  const calls = [];
+  const calls = [], alphas = [];
   const pen = new Proxy({}, { get: (_, name) => (...args) => {
     assert.ok(args.every(Number.isFinite));
-    if (name === "clear") calls.length = 0;
-    else if (!["lineStyle", "fillStyle", "setDepth"].includes(name)) calls.push([name, ...args]);
+    if (name === "clear") calls.length = alphas.length = 0;
+    else if (name === "lineStyle" || name === "fillStyle") alphas.push(args.at(-1));
+    else if (name !== "setDepth") calls.push([name, ...args]);
     return pen;
   } });
-  return { pen, calls };
+  return { pen, calls, alphas };
 }
 
 test("Eight different still silhouettes in low detail without color cues", async () => {
@@ -192,6 +193,69 @@ test("Eight different still silhouettes in low detail without color cues", async
     assert.deepEqual(calls, frame, kind);
   }
   assert.equal(forms.size, TRANSFER_IDS.length);
+});
+
+test("Every transfer keeps a distinct compact silhouette with reduced motion and no color cues", async () => {
+  const { drawTransfer } = await importWebModule("apps/web/src/vfx/transfers.ts");
+  const forms = new Set();
+  for (const kind of TRANSFER_IDS) {
+    const { pen, calls, alphas } = transferPen();
+    drawTransfer(pen, kind, 0, 0, 5, 0.45, true, false);
+    assert.deepEqual(calls.filter(([op]) => op === "scaleCanvas").slice(0, 2),
+      [["scaleCanvas", 5, 5], ["scaleCanvas", 0.75, 1]]);
+    assert.equal(Math.max(...alphas), 0.8);
+    const full = calls.splice(0);
+    drawTransfer(pen, kind, 0, 0, 5, 0.45, true, true, 0, 1, 1, 1);
+    assert.ok(calls.length < full.length, kind);
+    forms.add(JSON.stringify(calls));
+  }
+  assert.equal(forms.size, TRANSFER_IDS.length);
+});
+
+test("Crowding dims only nearby transfers and recovers as shots separate, regardless of draw order", async () => {
+  const { TransferVfx } = await importWebModule("apps/web/src/vfx/transfers.ts");
+  const { AttackVfx } = await importWebModule("apps/web/src/vfx/attack-vfx.ts");
+  const { VfxLod } = await importWebModule("apps/web/src/vfx/lod.ts");
+  const { pen, calls } = transferPen();
+  const transfers = new TransferVfx({ add: { graphics: () => pen } });
+  const glow = new Map();
+  const stamps = { beginFrame() { glow.clear(); }, endFrame() {},
+    stamp(x, y, tint, size, alpha) { glow.set(x, (glow.get(x) ?? 0) + alpha); } };
+  const attack = new AttackVfx(createGeometryRecorder(), createGeometryRecorder(), createGeometryRecorder(),
+    undefined, { lod: new VfxLod(), transfers, stamps });
+  const shots = [100, 101, 102, 103, 104, 105, 106, 400].map(x =>
+    ({ id: String(x), source: "tower", definitionId: "warrior-1", x, y: 40, vx: 90, vy: 0 }));
+  for (const p of shots) transfers.charge({ ...p, kind: "halo", x: p.x - 80, angle: 0 }, 0);
+  const ringCount = () => calls.filter(([op]) => op === "strokeEllipse").length;
+  for (const order of [shots, [...shots].reverse()]) {
+    attack.renderProjectiles(order, 60, 1);
+    assert.equal(ringCount(), 7 * 2 + 3);
+    assert.ok(glow.get(100) > 0 && glow.get(100) < glow.get(400));
+  }
+  const full = glow.get(400);
+  attack.renderProjectiles([shots[0], shots[7]], 80, 1);
+  assert.equal(ringCount(), 6);
+  assert.equal(glow.get(100), full);
+  assert.equal(glow.get(400), full);
+});
+
+test("Teammate attenuation applies to the moving shot, glow and same-tick trace", async () => {
+  const { TransferVfx } = await importWebModule("apps/web/src/vfx/transfers.ts");
+  const { TEAMMATE_EXTRA_ALPHA } = await importWebModule("apps/web/src/vfx/kit.ts");
+  const { pen, alphas } = transferPen();
+  const transfers = new TransferVfx({ add: { graphics: () => pen } });
+  const event = { id: "mate", kind: "arc", x: 0, y: 0, angle: 0 };
+  const expected = 0.8 * TEAMMATE_EXTRA_ALPHA;
+  transfers.charge(event, 0);
+  transfers.beginFrame(10, 1, false, false);
+  const style = transfers.drawShot({ id: event.id, x: 42, y: 0 }, 5, 1, 0, false);
+  assert.equal(style.glowAlpha, expected);
+  assert.equal(Math.max(...alphas), expected);
+  transfers.contact(event.id, 42, 0, 110);
+  transfers.charge(event, 120, false);
+  transfers.contact(event.id, 43, 0, 120);
+  transfers.beginFrame(120, 1, false, true);
+  assert.equal(Math.max(...alphas), expected);
 });
 
 test("Transfer replaces the normal trail at the crossing, follows the shot and ends on first contact", async () => {

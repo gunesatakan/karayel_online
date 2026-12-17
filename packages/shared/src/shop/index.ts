@@ -242,15 +242,23 @@ function getTowerItemPriceCount(item: ShopItem, loadout: ShopItemLoadout) {
  * esyalari `loadout` ile kule basina sayilir (`getTowerItemPriceCount`);
  * `loadout` verilmezse `ownedItemIds` tek bir kulenin yuku gibi okunur.
  */
-export function getShopItemPrice(item: ShopItem, ownedItemIds: readonly string[], loadout?: ShopItemLoadout) {
+// Wave one uses catalogue prices. Round only after stacking and discounts,
+// ignoring floating-point noise at whole-gold boundaries (100 * 1.1).
+function wavePrice(amount: number, wave: number) {
+  const price = amount * 1.1 ** Math.max(0, wave - 1);
+  return Math.ceil(price - price * Number.EPSILON * 4);
+}
+
+export function getShopItemPrice(item: ShopItem, ownedItemIds: readonly string[], loadout?: ShopItemLoadout, wave = 1) {
   const count = item.target === "tower" && loadout
     ? getTowerItemPriceCount(item, loadout)
     : getShopItemCount(ownedItemIds, item.id);
-  return Math.ceil(item.price * (item.priceGrowth ?? DEFAULT_SHOP_PRICE_GROWTH) ** count);
+  return wavePrice(item.price * (item.priceGrowth ?? DEFAULT_SHOP_PRICE_GROWTH) ** count, wave);
 }
 
-export function getShopRerollPrice(rerolls: number) {
-  return SHOP_REROLL_BASE_PRICE + Math.max(0, rerolls) * SHOP_REROLL_PRICE_STEP;
+export function getShopRerollPrice(rerolls: number, wave = 1, costMultiplier = 1) {
+  const base = SHOP_REROLL_BASE_PRICE + Math.max(0, rerolls) * SHOP_REROLL_PRICE_STEP;
+  return wavePrice(base * costMultiplier, wave);
 }
 
 /**
