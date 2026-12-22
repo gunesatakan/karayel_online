@@ -263,6 +263,7 @@ import {
   endSkillGesture,
   getSkillGestureHoldProgress,
   getSkillGestureTargets,
+  usesSkillWheel,
   getSkillGestureThresholds,
   getSkillGestureTier,
   getSkillGestureTierLabel,
@@ -482,7 +483,7 @@ const WALL_RECT_PENDING_MS = 30_000;
 function getWallRectKey(rect: { from: WallCorner; to: WallCorner }) {
   return `${Math.min(rect.from.col, rect.to.col)}:${Math.min(rect.from.row, rect.to.row)}:${Math.max(rect.from.col, rect.to.col)}:${Math.max(rect.from.row, rect.to.row)}`;
 }
-import { SkillGestureView } from "../vfx/skill-gesture";
+import { SkillGestureView, type SkillWheelBounds } from "../vfx/skill-gesture";
 import { MatchEndStage } from "../vfx/match-end-stage";
 import { MATCH_END_HUSK_TINT, MATCH_END_POWERED_DOWN_TINT } from "../vfx/match-end-vfx";
 import { MATCH_END_TIMING, getAtlasLineSeconds, shouldPlayMatchEndSequence, type MatchEndStructure } from "../match-end-sequence";
@@ -6378,12 +6379,16 @@ export class GameScene extends Phaser.Scene {
       inside: pointer ? this.isBattlePointer(pointer) : true,
       gridSize: this.getMapCellSize(),
       worldPerScreenPx: canvasPerCssPx / Math.max(0.0001, this.cameras.main.zoom),
-      slots: targets.map((target, slot) => ({ enabled: target !== "none", cooldownSeconds: cooldowns[slot] ?? 0, external: target === "shield" }))
+      slots: targets.map((target, slot) => ({ enabled: target !== "none", cooldownSeconds: cooldowns[slot] ?? 0, external: target === "shield" })),
+      wheel: usesSkillWheel(this.getSkillGestureCharacterId())
     };
   }
 
   /** Yuvanin harita jesti, tek satir (farede 3. beceri sag tusla da suruklenebiliyor). */
   private getSkillMapHint(slot: number) {
+    if (usesSkillWheel(this.getSkillGestureCharacterId())) {
+      return t(slot === 0 ? "scene.skill.mapHintLeft" : slot === 1 ? "scene.skill.mapHintUp" : "scene.skill.mapHintRight");
+    }
     if (slot === SKILL_GESTURE_SLOT.hold) return t("scene.skill.mapHintHold");
     if (slot === SKILL_GESTURE_SLOT.drag) return t("scene.skill.mapHintDrag");
     return t("scene.skill.mapHintDown");
@@ -6539,7 +6544,14 @@ export class GameScene extends Phaser.Scene {
   private drawMapSkillGestureInto(view: SkillGestureView, gesture: SkillGesture) {
     const context = this.getSkillGestureContext(undefined);
     const cell = this.getMapCellSize();
+    const view2d = this.cameras.main.worldView;
+    const bounds = { left: view2d.left, right: view2d.right, top: view2d.top, bottom: view2d.bottom };
+    if (context.wheel && gesture.phase !== "dead" && gesture.phase !== "pending") {
+      this.drawSkillWheel(view, gesture, context, bounds);
+    }
     if (gesture.phase === "pending" || gesture.phase === "held") {
+      // Pastada tutma jesti yok: halka dolmuyor, bekleyen parmak pastayi goruyor.
+      if (context.wheel) return undefined;
       const hold = context.slots[SKILL_GESTURE_SLOT.hold];
       const down = context.slots[SKILL_GESTURE_SLOT.down];
       const progress = getSkillGestureHoldProgress(gesture, performance.now());
@@ -6575,13 +6587,13 @@ export class GameScene extends Phaser.Scene {
       const affordable = (this.localPlayerSnapshot?.reputation ?? 0) >= cost;
       view.drawTierBar({ startX: gesture.startX, startY: gesture.startY, endX: gesture.endX, endY: gesture.endY, thresholds, tier, affordable, ready }, cell);
       if (!ready) {
-        view.setLabel(cooldownText, labelX, labelY, { warn: true });
+        view.setLabel(cooldownText, labelX, labelY, { warn: true, bounds });
       } else if (!tier) {
-        view.setLabel(`${name} · ${t("scene.skill.gestureCancelHint")}`, labelX, labelY);
+        view.setLabel(`${name} · ${t("scene.skill.gestureCancelHint")}`, labelX, labelY, { bounds });
       } else {
         // Ad basta: 1. ve 3. komut ayni cubugu ciziyor, hangisinin secildigi buradan okunuyor.
         const text = `${name} · ${t("scene.skill.gestureTierCost", { tier: getSkillGestureTierLabel(tier), cost })}`;
-        view.setLabel(affordable ? text : `${text} · ${t("scene.skill.gestureNotEnough")}`, labelX, labelY, affordable ? { tier } : { warn: true });
+        view.setLabel(affordable ? text : `${text} · ${t("scene.skill.gestureNotEnough")}`, labelX, labelY, affordable ? { tier, bounds } : { warn: true, bounds });
       }
       return undefined;
     }
@@ -6611,6 +6623,29 @@ export class GameScene extends Phaser.Scene {
     }
     view.setLabel(name, labelX, labelY);
     return undefined;
+  }
+
+  /** ZentaX'in uc dilimli pastasi; kademe cubugu ve parmagin etiketi ustune ciziliyor. */
+  private drawSkillWheel(view: SkillGestureView, gesture: SkillGesture, context: SkillGestureContext, bounds: SkillWheelBounds) {
+    const thresholds = getSkillGestureThresholds(context.gridSize, context.worldPerScreenPx);
+    const selected = gesture.phase === "hold" || gesture.phase === "drag" || gesture.phase === "down" ? SKILL_GESTURE_SLOT[gesture.phase] : undefined;
+    const ready = (slot: number) => (context.slots[slot]?.cooldownSeconds ?? 0) <= 0;
+    const tier = selected !== undefined && gesture.active && ready(selected) ? getSkillGestureTier(gesture.length, thresholds) : undefined;
+    const affordable = tier !== undefined && (this.localPlayerSnapshot?.reputation ?? 0) >= ZEYNEP_COMMAND_TIER_COST[tier];
+    view.drawWheel({
+      x: gesture.startX,
+      y: gesture.startY,
+      thresholds,
+      selected,
+      tier: affordable ? tier : undefined,
+      slices: context.slots.map((state, slot) => {
+        const name = this.selectedCharacter.skills[slot]?.name ?? "";
+        return ready(slot)
+          ? { text: name, ready: true }
+          : { text: `${name} · ${t("scene.skill.gestureCooldown", { seconds: Math.max(1, Math.ceil(state.cooldownSeconds)) })}`, ready: false };
+      }),
+      bounds
+    });
   }
 
   /**

@@ -83,7 +83,7 @@ export const trCore = {
   "tutorial.shop.body": "Bir eşyaya dokun, sonra haritada halkalı bir kulene dokunup onayla: eşya hemen takılır. Kule başına en fazla 10.",
   "tutorial.shop.reopen": "MAĞAZAYI AÇ",
   "tutorial.skill.title": "BECERİ",
-  "tutorial.skill.body": "Komutlar İtibar harcar. Haritada: basılı tut+sürükle 1., sürükle 2., basılı tut+aşağı 3. komut; uzunluk kademeyi seçer: mavi düşük, sarı orta, kırmızı yüksek.",
+  "tutorial.skill.body": "Komutlar İtibar harcar. Haritada basıp sola çek 1., yukarı 2., sağa 3. komut; uzunluk kademeyi seçer: mavi düşük, sarı orta, kırmızı yüksek.",
   "tutorial.ultimate.title": "ULTİ",
   "tutorial.ultimate.body": "Ulti dolu. Beceriler'de Ulti'ye bas, sonra haritada bir sütuna dokun: Kurucu Fermanı o sütunu baştan aşağı yakar.",
   "tutorial.done.title": "EĞİTİM TAMAM",

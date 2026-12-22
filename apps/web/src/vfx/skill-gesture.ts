@@ -1,5 +1,5 @@
 import type Phaser from "phaser";
-import type { SkillGestureThresholds, SkillGestureTier } from "@karayel/shared";
+import { SKILL_WHEEL_CENTER_DEG, SKILL_WHEEL_SLICE_DEG, type SkillGestureThresholds, type SkillGestureTier } from "@karayel/shared";
 import { strokeDwellRing } from "./wall-line";
 
 /**
@@ -50,14 +50,33 @@ export type SkillTierBar = {
   ready: boolean;
 };
 
+export type SkillWheelBounds = { left: number; right: number; top: number; bottom: number };
+
+export type SkillWheel = {
+  x: number;
+  y: number;
+  thresholds: SkillGestureThresholds;
+  /** Parmagin dilimi; henuz yon yoksa undefined. */
+  selected?: number;
+  /** Secili dilimin kademesi; atilamayacaksa (iptal, bekleme, bedel) undefined. */
+  tier?: SkillGestureTier;
+  /** Yuva sirasiyla: dilimin yazisi ve hazir mi. */
+  slices: readonly { text: string; ready: boolean }[];
+  /** Yazilar gorunen alanda kalsin. */
+  bounds: SkillWheelBounds;
+};
+
+const toRad = (deg: number) => deg * Math.PI / 180;
+
 export class SkillGestureView {
   private readonly gfx: Phaser.GameObjects.Graphics;
   private readonly label: Phaser.GameObjects.Text;
+  private readonly sliceLabels: Phaser.GameObjects.Text[];
   private drawn = false;
 
   constructor(scene: Phaser.Scene, depth: number) {
     this.gfx = scene.add.graphics().setDepth(depth);
-    this.label = scene.add.text(0, 0, "", {
+    const makeLabel = () => scene.add.text(0, 0, "", {
       color: TEXT_OK,
       fontFamily: "Arial",
       fontSize: "12px",
@@ -65,17 +84,21 @@ export class SkillGestureView {
       backgroundColor: "#0b1220e6",
       padding: { x: 5, y: 3 }
     }).setOrigin(0.5, 1).setDepth(depth + 0.1).setVisible(false);
+    this.sliceLabels = SKILL_WHEEL_CENTER_DEG.map(() => makeLabel().setOrigin(0.5, 0.5));
+    this.label = makeLabel();
   }
 
   destroy() {
     this.gfx.destroy();
     this.label.destroy();
+    for (const label of this.sliceLabels) label.destroy();
   }
 
   clear() {
     if (!this.drawn) return;
     this.gfx.clear();
     this.label.setVisible(false);
+    for (const label of this.sliceLabels) label.setVisible(false);
     this.drawn = false;
   }
 
@@ -96,6 +119,63 @@ export class SkillGestureView {
     this.gfx.lineBetween(x, y - size, x, y + size);
     this.gfx.lineBetween(x - size * 0.7, y + size * 0.3, x, y + size);
     this.gfx.lineBetween(x + size * 0.7, y + size * 0.3, x, y + size);
+  }
+
+  /**
+   * Uc dilimli pasta (ZentaX): ince ayraclar, dolgusuz kademe yaylari, secili
+   * dilimde soluk dolgu. Ortadaki halka iptal siniri. Secilmeyen dilimlerde
+   * becerinin adi; secilenin adi parmagin etiketinde.
+   */
+  drawWheel(wheel: SkillWheel) {
+    this.drawn = true;
+    const { x, y, thresholds } = wheel;
+    const radius = thresholds.barMax;
+    this.gfx.fillStyle(DIM, 0.42);
+    this.gfx.fillCircle(x, y, radius);
+    const accent = getSkillTierColor(wheel.tier);
+    const half = SKILL_WHEEL_SLICE_DEG / 2;
+    if (wheel.selected !== undefined) {
+      const center = SKILL_WHEEL_CENTER_DEG[wheel.selected] ?? 0;
+      this.gfx.fillStyle(accent, 0.16);
+      this.gfx.slice(x, y, radius, toRad(center - half), toRad(center + half), false);
+      this.gfx.fillPath();
+    }
+    SKILL_WHEEL_CENTER_DEG.forEach((center, slot) => {
+      const chosen = slot === wheel.selected;
+      for (const distance of [thresholds.medium, thresholds.high, radius]) {
+        this.gfx.lineStyle(chosen ? 1.5 : 1, chosen ? accent : SKILL_GESTURE_IDLE_COLOR, chosen ? 0.9 : 0.45);
+        this.gfx.beginPath();
+        this.gfx.arc(x, y, distance, toRad(center - half), toRad(center + half), false);
+        this.gfx.strokePath();
+      }
+    });
+    this.gfx.lineStyle(1.5, 0x94a3b8, 0.6);
+    for (const center of SKILL_WHEEL_CENTER_DEG) {
+      const edge = toRad(center + half);
+      this.gfx.lineBetween(x + Math.cos(edge) * thresholds.min, y + Math.sin(edge) * thresholds.min, x + Math.cos(edge) * radius, y + Math.sin(edge) * radius);
+    }
+    this.gfx.strokeCircle(x, y, thresholds.min);
+    this.sliceLabels.forEach((label, slot) => {
+      const slice = wheel.slices[slot];
+      if (!slice || slot === wheel.selected) {
+        label.setVisible(false);
+        return;
+      }
+      const angle = toRad(SKILL_WHEEL_CENTER_DEG[slot] ?? 0);
+      const distance = (thresholds.medium + thresholds.high) / 2;
+      label.setText(slice.text).setColor(slice.ready ? TEXT_OK : TEXT_WARN).setVisible(true);
+      this.placeInside(label, x + Math.cos(angle) * distance, y + Math.sin(angle) * distance, wheel.bounds);
+    });
+  }
+
+  /** Yaziyi gorunen alanin icine kaydirarak koyar. */
+  private placeInside(label: Phaser.GameObjects.Text, x: number, y: number, bounds: SkillWheelBounds) {
+    const halfWidth = (label.width || 0) / 2 + 4;
+    const height = (label.height || 0) + 4;
+    label.setPosition(
+      Math.max(bounds.left + halfWidth, Math.min(bounds.right - halfWidth, x)),
+      Math.max(bounds.top + height, Math.min(bounds.bottom - height, y))
+    );
   }
 
   /** Cizginin basi: kucuk dolgusuz halka ve koyu ic. */
@@ -183,9 +263,10 @@ export class SkillGestureView {
   }
 
   /** Parmagin ustundeki etiket; `tier` rengi verir, `warn` kirmizi (yetmiyor / beklemede). */
-  setLabel(text: string, x: number, y: number, options: { tier?: SkillGestureTier; warn?: boolean } = {}) {
+  setLabel(text: string, x: number, y: number, options: { tier?: SkillGestureTier; warn?: boolean; bounds?: SkillWheelBounds } = {}) {
     this.drawn = true;
     const color = options.warn ? TEXT_WARN : options.tier ? TEXT_TIER[options.tier] : TEXT_OK;
     this.label.setText(text).setPosition(x, y).setColor(color).setVisible(true);
+    if (options.bounds) this.placeInside(this.label, x, y, options.bounds);
   }
 }

@@ -83,7 +83,7 @@ const enCore: Partial<Record<MessageKey, string>> = {
   "tutorial.shop.body": "Tap an item, then tap a ringed tower on the map and confirm: it is equipped right away. Up to 10 per tower.",
   "tutorial.shop.reopen": "OPEN SHOP",
   "tutorial.skill.title": "SKILL",
-  "tutorial.skill.body": "Commands spend Prestige. On the map: hold+drag is command 1, drag is 2, hold+drag down is 3; length sets the tier: blue low, amber medium, red high.",
+  "tutorial.skill.body": "Commands spend Prestige. On the map, press and drag: left is command 1, up is 2, right is 3; length sets the tier: blue low, amber medium, red high.",
   "tutorial.ultimate.title": "ULTIMATE",
   "tutorial.ultimate.body": "Ultimate charged. Press Ultimate in Skills, then tap a column on the map: Founder's Decree burns that whole column top to bottom.",
   "tutorial.done.title": "TRAINING COMPLETE",
