@@ -142,8 +142,8 @@ export const trControls = {
   "controls.tower.upgrade": "Yükselt",
   "controls.performance.label": "Performans {v}",
   "controls.performance.aria": "Performans kolu",
-  "controls.throttle.label": "Gaz",
-  "controls.throttle.aria": "Gaz: basılı tutup yukarı çek, bütün kulelerin hızlansın",
+  "controls.throttle.label": "Boost",
+  "controls.throttle.aria": "Boost: basılı tutup yukarı çek, bütün kulelerin hızlansın",
 
   // ------------------------------------------------------------ Yaratici mod
   "controls.creative.selected": "Seçili kule: {id} · seviye {level}",
@@ -415,8 +415,8 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   "controls.tower.upgrade": "Upgrade",
   "controls.performance.label": "Performance {v}",
   "controls.performance.aria": "Performance lever",
-  "controls.throttle.label": "Gas",
-  "controls.throttle.aria": "Gas: hold and pull up to speed up all your towers",
+  "controls.throttle.label": "Boost",
+  "controls.throttle.aria": "Boost: hold and pull up to speed up all your towers",
 
   // ------------------------------------------------------------ Creative mode
   "controls.creative.selected": "Selected tower: {id} · level {level}",
