@@ -352,11 +352,12 @@ test("sunucu kule esyasini alacak kuledeki fiyattan satar", () => {
 
 test("global esyalarin sinirlari oyuncu basina kaldi", () => {
   const towers = loadout([["warrior-5"], ["warrior-5"]]);
-  const elek = getShopItem("altin-elek");
-  assert.equal(elek.target, "global");
-  assert.equal(isShopItemAvailable(elek, 5, Array(2).fill(elek.id), towers), true);
-  assert.equal(isShopItemAvailable(elek, 5, Array(3).fill(elek.id), towers), false);
-  assert.equal(getShopItemPrice(elek, Array(2).fill(elek.id), towers), Math.ceil(elek.price * elek.priceGrowth ** 2));
+  // Fiyati kopya basina buyuyen, sinirli herhangi bir kuresel esya.
+  const katli = shopCatalog.find((entry) => entry.target === "global" && entry.price > 0 && entry.repeatable && entry.maxStacks >= 2 && entry.priceGrowth > 1);
+  assert.ok(katli);
+  assert.equal(isShopItemAvailable(katli, 5, Array(katli.maxStacks - 1).fill(katli.id), towers), true);
+  assert.equal(isShopItemAvailable(katli, 5, Array(katli.maxStacks).fill(katli.id), towers), false);
+  assert.equal(getShopItemPrice(katli, [katli.id], towers), Math.ceil(katli.price * katli.priceGrowth));
   const mevduat = getShopItem("vadeli-mevduat");
   assert.equal(isShopItemAvailable(mevduat, 5, Array(2).fill(mevduat.id), towers), false);
   assert.equal(isShopItemAvailable(getShopItem("ek-yuva-magaza"), 5, ["ek-yuva-magaza", "ek-yuva-magaza"], towers), false);

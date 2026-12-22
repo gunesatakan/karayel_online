@@ -15098,10 +15098,9 @@ export class MatchRoom extends Room<MatchState> {
 
   /**
    * `sourceTower`: olduren kule. Ona takili esyanin ya da hedefli kartin
-   * tecrube bonusu (Egitim Sahasi) yalnizca kulenin sahibinin payina ve
-   * yalnizca kulenin **kendi** listesinden ekleniyor -- oyuncunun listesi
-   * zaten okunuyor, `getTowerRunModifiers` onu ikinci kez sayardi. Bir donem
-   * bu yol yoktu ve Egitim Sahasi takildigi kulede hicbir sey yapmiyordu.
+   * tecrube bonusu yalnizca kulenin sahibinin payina ve yalnizca kulenin
+   * **kendi** listesinden ekleniyor -- oyuncunun listesi zaten okunuyor,
+   * `getTowerRunModifiers` onu ikinci kez sayardi.
    */
   private awardEnemyExperience(enemy: EnemyModel, sourceTower?: TowerModel) {
     // Ayrilan oyuncu pay almiyor: tecrube kalanlar arasinda bolunuyor.
@@ -15121,12 +15120,7 @@ export class MatchRoom extends Room<MatchState> {
       const modifiers = player === killer && sourceTower
         ? [...(player.runModifiers ?? []), ...(sourceTower.runModifiers ?? [])]
         : player.runModifiers ?? [];
-      // Zor Ders: olduren kulenin agir hedefi (brute, kusatma, sampiyon, ozel)
-      // tecrubesine ek pay, ayni `1 + toplam` havuzunda.
-      const elite = player === killer && sourceTower && (enemy.type === "brute" || enemy.type === "siege" || enemy.champion || enemy.special)
-        ? getModifierAdd(sourceTower.runModifiers ?? [], "eliteKillExperience")
-        : 0;
-      player.experience = (player.experience ?? 0) + share * Math.max(0, getModifierMultiplier(modifiers, "experienceGain") + elite);
+      player.experience = (player.experience ?? 0) + share * Math.max(0, getModifierMultiplier(modifiers, "experienceGain"));
     }
   }
 

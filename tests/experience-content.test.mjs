@@ -70,21 +70,19 @@ function oldurTecrube(room, tower, type = "grunt", extra = {}) {
   return player.experience;
 }
 
-test("katalog: 5 kart ve 3 esya, Turkce ve Ingilizce metinli, kart ve esya kurallarina uygun", () => {
+test("katalog: 5 kart ve 1 esya, Turkce ve Ingilizce metinli, kart ve esya kurallarina uygun", () => {
   for (const id of ["hizli-ogrenme", "ogrenci-bursu", "harp-akademisi", "temiz-ders", "tecrube-aktarimi"]) {
     assert.ok(card(id), id);
     assert.ok(enCards[id]?.name && enCards[id]?.description, `${id}: Ingilizce metin`);
   }
-  for (const id of ["egitim-kilavuzu", "ders-defteri", "zor-ders"]) {
+  for (const id of ["ders-defteri"]) {
     assert.ok(item(id), id);
     assert.ok(enShopItems[id]?.name && enShopItems[id]?.description, `${id}: Ingilizce metin`);
   }
-  assert.equal(item("egitim-kilavuzu").target, "global");
   assert.equal(item("ders-defteri").target, "tower");
-  assert.equal(item("zor-ders").target, "tower");
 });
 
-test("yuzeysel: Hizli Ogrenme +%20 (uc kez), Ogrenci Bursu +%80 tecrube -%15 altin, Egitim Kilavuzu +%30", () => {
+test("yuzeysel: Hizli Ogrenme +%20 (uc kez), Ogrenci Bursu +%80 tecrube -%15 altin", () => {
   const room = oda();
   const tower = kur(room);
   const base = oldurTecrube(room, tower);
@@ -93,8 +91,6 @@ test("yuzeysel: Hizli Ogrenme +%20 (uc kez), Ogrenci Bursu +%80 tecrube -%15 alt
   assert.ok(Math.abs(oldurTecrube(room, tower) - base * 1.2) < 1e-9);
   kartAl(room, "ogrenci-bursu");
   assert.ok(Math.abs(oldurTecrube(room, tower) - base * 2.0) < 1e-9);
-  assert.ok(satinAl(room, "egitim-kilavuzu"));
-  assert.ok(Math.abs(oldurTecrube(room, tower) - base * 2.3) < 1e-9);
   // Ogrenci Bursu altini da kesiyor.
   const player = room.state.players.get("p1");
   room.spawnEnemy();
@@ -163,17 +159,4 @@ test("Ders Defteri: takildigi kule dalga sonunda o dalga verdigi her 1000 hasar 
   // Altin primi ayni dalgada sayaci sifirliyor; tecrube ondan once okunuyor.
   room.awardWaveEndBonusGold(room.wave, false);
   assert.equal(tower.waveDamageDealt, 0);
-});
-
-test("Zor Ders: takildigi kulenin oldurdugu agir hedeften tecrube +%100, siradan dusmanda ve baska kulede degisiklik yok", () => {
-  const room = oda();
-  const tower = kur(room);
-  const other = kur(room);
-  const brute = oldurTecrube(room, tower, "brute");
-  const grunt = oldurTecrube(room, tower, "grunt");
-  assert.ok(esyaTak(room, tower, "zor-ders"));
-  assert.ok(Math.abs(oldurTecrube(room, tower, "brute") - brute * 2) < 1e-9, "brute");
-  assert.ok(Math.abs(oldurTecrube(room, tower, "siege") / oldurTecrube(room, other, "siege") - 2) < 1e-9, "kusatma");
-  assert.ok(Math.abs(oldurTecrube(room, tower, "grunt") - grunt) < 1e-9, "siradan dusman degismez");
-  assert.ok(Math.abs(oldurTecrube(room, other, "brute") - brute) < 1e-9, "baska kule degismez");
 });

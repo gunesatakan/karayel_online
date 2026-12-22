@@ -21,9 +21,9 @@ test("shop prices grow additively by purchase count", () => {
   assert.equal(getShopRerollPrice(2), 80);
 });
 
-test("catalog contains 164 valid, unique and numeric single-line items", () => {
-  assert.equal(shopCatalog.length, 164);
-  assert.equal(new Set(shopCatalog.map(({ id }) => id)).size, 164);
+test("catalog contains 159 valid, unique and numeric single-line items", () => {
+  assert.equal(shopCatalog.length, 159);
+  assert.equal(new Set(shopCatalog.map(({ id }) => id)).size, 159);
   for (const entry of shopCatalog) {
     assert.match(entry.description, /\d/);
     assert.equal(entry.description.includes("\n"), false);

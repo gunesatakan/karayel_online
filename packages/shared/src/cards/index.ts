@@ -1037,7 +1037,7 @@ const MODIFIER_STAT_REACH: Record<ModifierStat, CardTowerReach> = {
   // Altin primleri kulenin yaptigi bir seyi degistirmiyor, yalnizca oyuncunun altinini.
   championGold: "none", airKillGold: "none", damageGold: "none", multiKillGold: "none", overkillGold: "none",
   garrisonGold: "none", upgradeGold: "none", heavyKillGold: "none", statusKillGold: "none",
-  garrisonExperience: "none", cleanWaveExperience: "none", upgradeExperienceRefund: "none", damageExperience: "none", eliteKillExperience: "none",
+  garrisonExperience: "none", cleanWaveExperience: "none", upgradeExperienceRefund: "none", damageExperience: "none",
   hotKillGold: "none", slowedKillGold: "none", deliveryGold: "none", longRangeKillGold: "none",
   // Isi, atis hizi ve nisan, ikinci tur: hepsi kulenin vurusuna ya da isisine
   // isliyor. Bitisik kulelerin sogumasi ve isi aktarimi ates etmeyen bir

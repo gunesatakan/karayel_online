@@ -612,11 +612,9 @@ test("Ucaksavar Kiti: havayi vurmayan kuleye hava atisi ve -%50, vuran kuleye +%
 // ------------------------------------------------------------ 9. Altin
 
 test("S kademesindeki altin esyalari yariya indi; kuresel olanlarin fiyati 4 kat; Temiz Sicil karti ayni", () => {
-  // Ganimet Kesesi, Altin Elek, Odul Fermani ve Sigorta Policesi kuresel:
+  // Odul Fermani ve Sigorta Policesi kuresel:
   // fiyatlari 2026-12-11'de 4 kat oldu (sahibin istegi).
   const table = [
-    ["ganimet-kesesi", "goldGain", 0.8, 440],
-    ["altin-elek", "goldGain", 0.48, 340],
     ["artik-enerji-toplayici", "overkillGold", 0.1, 70],
     ["savas-tazminati", "damageGold", 20, 90],
     ["odul-fermani", "championGold", 300, 480],
@@ -630,6 +628,4 @@ test("S kademesindeki altin esyalari yariya indi; kuresel olanlarin fiyati 4 kat
   assert.equal(CLEAN_WAVE_GOLD, 360, "Temiz Sicil karti degismemeli");
   assert.equal(item("sigorta-policesi").price, 480);
   assert.equal(item("sigorta-policesi").description, "Sızıntısız biten her dalga sonunda +180 altın.");
-  assert.equal(item("ganimet-kesesi").description, "Düşman altını +%80.");
-  assert.ok(item("altin-elek").description.startsWith("Düşman altını +%48;"));
 });
