@@ -57,7 +57,7 @@ test("kuleye dokunmayan genel kart hicbir kuleyi saymiyor", () => {
   // Altin, isci, beceri ve magaza kartlari kuleye degil oyuncuya isliyor.
   // Onarim bedeli kule basina cozuluyor ama kulenin yaptigi bir seyi
   // degistirmiyor, o da burada.
-  for (const id of ["ganimet-payi", "zirhli-tulum", "genis-arama", "nexus-tamiri", "tamir-takimi", "sarj-devresi", "ek-yuva-plani"]) {
+  for (const id of ["muharebe-odenegi", "zirhli-tulum", "genis-arama", "nexus-tamiri", "tamir-takimi", "sarj-devresi", "ek-yuva-plani"]) {
     const card = kart(id);
     assert.equal(getCardTowerReach(card), "none", `${id} kuleye dokunuyor sayildi`);
     for (const tower of benzersizKuleler()) {
@@ -150,7 +150,7 @@ test("kart secimi etkilenen kuleleri istemciye bildiriyor", () => {
 
   assert.deepEqual(sec("namlu-asinmasi"), [ids["warrior-1"]]);
   assert.deepEqual(sec("kalin-zirh"), [ids["warrior-1"], ids["warrior-7"], ids[REPAIR_DEPOT_TOWER_ID]].sort());
-  assert.deepEqual(sec("ganimet-payi"), []);
+  assert.deepEqual(sec("muharebe-odenegi"), []);
   // Hedefli kartta liste yalnizca secilen kule.
   assert.deepEqual(sec("kalibre-artisi", ids["warrior-1"]), [ids["warrior-1"]]);
 });

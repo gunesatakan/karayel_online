@@ -7,37 +7,41 @@ import { getPhosphorTone } from "./phosphor";
  * Sahibin istegi (2026-12-13): "Dusman gorsellerinin sinirlarina onlari
  * cevreleyecek sekilde bir fosforlu efekt koyalim ki belli olsunlar.
  * Dusmanlarin fosforlu efekti mermilere gore daha dusuk olsun ve oyunu
- * kastirmasin." Govdenin silueti boyunca, disinda ince bir ADD isima; ici
- * bos (govde ustunu ortuyor). Mermilerin fosforu gibi yalnizca isik:
+ * kastirmasin." 2026-12-22: "Vuruslar ile dusmanlar ... birbirinden ayirmak
+ * guc": ADD isima parlak bir isinin ustunde kayboluyordu; artik duz karisimli
+ * ince kizil cizgi ve disinda koyu golge. Ici bos (govde ustunu ortuyor);
  * kivilcim, titresim ya da yanip sonme yok.
  *
  * Ucuz: her dusman dokusu icin bir kez, kucuk bir tuvalde siluetten isima
  * dokusu pisiriliyor (tarayici filtresi yok: siluet cevresinde halkalar
- * halinde damgalanip ici oyuluyor). Karede dusman basina tek bir ADD
+ * halinde damgalanip ici oyuluyor). Karede dusman basina tek bir
  * goruntu, hepsi ayni derinlikte toplu ciziliyor; kare basina filtre ya da
  * shader yok.
  */
 
-/** Isimanin saydamligi: mermilerin en sonuk halesinden (seviye 1) belirgin asagi. */
-export const ENEMY_PHOSPHOR_ALPHA = 0.36;
+/** Konturun saydamligi. */
+export const ENEMY_PHOSPHOR_ALPHA = 0.95;
 /**
  * Siluetin isima dokusundaki kenari (piksel). Ekranda dusman ~30-90 piksel;
  * isima yumusak oldugu icin bu kadari yetiyor (kaynak doku 512).
  */
 export const ENEMY_PHOSPHOR_TEXTURE_SIZE = 128;
-/** Isimanin siluetten disari tastigi: siluet kenarinin orani. */
-export const ENEMY_PHOSPHOR_SPREAD = 0.09;
+/** Konturun siluetten disari tastigi: siluet kenarinin orani. */
+export const ENEMY_PHOSPHOR_SPREAD = 0.085;
 /**
- * Isimanin tonu: dusmani "dusman" diye okutan, yere indirilmis bir kizil
- * (`getPhosphorTone`: doygunluk sinirli, seker renk degil).
+ * Konturun tonu: yere indirilmis sicak kizil (`getPhosphorTone`: doygunluk
+ * sinirli). Kalabalikta atislar soguk tona cekiliyor (`clarity`); sicak kenar
+ * yalnizca dusmanda kaliyor.
  */
 export const ENEMY_PHOSPHOR_TONE = getPhosphorTone(0xc2413b);
+/** Dis kenarin koyu golgesi: arkadaki parlak isindan ayiriyor. */
+export const ENEMY_CONTOUR_SHADE = 0x05070c;
 
-/** Halkalar: siluete yakin olan koyu, distaki sonuk; her halkada esit aralikli damga. */
-const RINGS: readonly { radius: number; alpha: number }[] = [
-  { radius: 0.34, alpha: 0.45 },
-  { radius: 0.67, alpha: 0.24 },
-  { radius: 1, alpha: 0.1 }
+/** Halkalar distan ice: once koyu golge, ustune ince kizil cizgi. */
+const RINGS: readonly { radius: number; alpha: number; color: number }[] = [
+  { radius: 1, alpha: 0.4, color: ENEMY_CONTOUR_SHADE },
+  { radius: 0.7, alpha: 0.6, color: ENEMY_CONTOUR_SHADE },
+  { radius: 0.4, alpha: 0.9, color: ENEMY_PHOSPHOR_TONE }
 ];
 const STAMPS_PER_RING = 12;
 
@@ -79,16 +83,13 @@ function bakeEnemyPhosphor(scene: Phaser.Scene, textureKey: string): EnemyPhosph
   const size = ENEMY_PHOSPHOR_TEXTURE_SIZE;
   const spread = Math.max(2, Math.round(size * ENEMY_PHOSPHOR_SPREAD));
   const pad = spread + 2;
-  // Siluet: dokunun alfasi, beyaz.
+  // Siluet: dokunun alfasi.
   const silhouette = document.createElement("canvas");
   silhouette.width = size;
   silhouette.height = size;
   const shape = silhouette.getContext("2d");
   if (!shape) return undefined;
   shape.drawImage(source, 0, 0, size, size);
-  shape.globalCompositeOperation = "source-in";
-  shape.fillStyle = "#ffffff";
-  shape.fillRect(0, 0, size, size);
 
   const key = getEnemyPhosphorTextureKey(textureKey);
   if (scene.textures.exists(key)) scene.textures.remove(key);
@@ -98,6 +99,10 @@ function bakeEnemyPhosphor(scene: Phaser.Scene, textureKey: string): EnemyPhosph
   // Siluetin cevresinde halkalar: ust uste binen damgalar kenarda koyu,
   // disa dogru sonen yumusak bir isima birakiyor.
   for (const ring of RINGS) {
+    // Siluet halkanin rengine boyaniyor (alfa ayni kaliyor).
+    shape.globalCompositeOperation = "source-in";
+    shape.fillStyle = `#${ring.color.toString(16).padStart(6, "0")}`;
+    shape.fillRect(0, 0, size, size);
     context.globalAlpha = ring.alpha;
     for (let index = 0; index < STAMPS_PER_RING; index += 1) {
       const angle = (index / STAMPS_PER_RING) * Math.PI * 2 + ring.radius;

@@ -390,7 +390,6 @@ import {
   INSURANCE_CLEAN_WAVE_GOLD,
   BLOOD_BANK_NEXUS_COST,
   getShopItemTowerEffects,
-  GOLD_INTEREST_RATE,
   RISKY_INVESTMENT_GOLD,
   RISKY_INVESTMENT_NEXUS_COST,
   CRIT_KILL_GOLD,
@@ -7320,10 +7319,6 @@ export class MatchRoom extends Room<MatchState> {
       this.planWaveSpawns(this.wave);
       this.spawnCooldownMs = 950;
       this.awardGoldToPlayers(getWaveCompletionGold(completedWave));
-      for (const [playerId, player] of this.state.players.entries()) {
-        if (this.playerHasUnlock(playerId, "goldInterest")) player.gold += Math.floor(player.gold * GOLD_INTEREST_RATE);
-      }
-      // Faizden sonra: duz primler faizin tabanina girmesin.
       // Tecrube primleri altindan once: altin primi kulelerin dalga hasar sayacini sifirliyor.
       this.awardWaveEndBonusExperience(isCleanWave(waveRecord));
       this.awardWaveEndBonusGold(completedWave, isCleanWave(waveRecord));

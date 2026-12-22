@@ -1,6 +1,6 @@
 # Eşya güç sınıflandırması
 
-> **Güncelleme 2026-12-22:** altını ya da tecrübeyi yüzdeyle artıran beş eşya kaldırıldı (sahibin isteği, fazla güçlüydüler): Ganimet Kesesi, Altın Elek, Eğitim Kılavuzu, Eğitim Sahası, Zor Ders. Aşağıda geçen satırları tarihseldir. Kartlar aynı kaldı.
+> **Güncelleme 2026-12-22:** altını ya da tecrübeyi yüzdeyle artıran beş eşya kaldırıldı (sahibin isteği, fazla güçlüydüler): Ganimet Kesesi, Altın Elek, Eğitim Kılavuzu, Eğitim Sahası, Zor Ders. Aynı gün Faiz Hesabı da kalktı. Aşağıda geçen satırları tarihseldir. Kartlar aynı kaldı.
 
 > **Güncelleme 2026-12-11:** küresel ("genel") eşyaların 20'sinden 19'unun fiyatı 4 kat oldu (sahibin isteği; Riskli Yatırım'ın altın bedeli yok). Vadeli Mevduat'ın geri ödemesi de 4 kat (440 → 1760). Aşağıdaki tablolarda bu eşyaların fiyatları ve fiyata bağlı puanları (%/100g) eski fiyatlarla.
 

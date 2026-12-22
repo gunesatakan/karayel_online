@@ -57,7 +57,8 @@ import {
 } from "@karayel/shared";
 import { ErrorCode, Room } from "colyseus.js";
 import { CombatVfx, readTextureAccent } from "../vfx/combat-vfx";
-import { ENEMY_PHOSPHOR_ALPHA, ENEMY_PHOSPHOR_TONE, getEnemyPhosphorTexture, type EnemyPhosphorTexture } from "../vfx/enemy-phosphor";
+import { ENEMY_PHOSPHOR_ALPHA, getEnemyPhosphorTexture, type EnemyPhosphorTexture } from "../vfx/enemy-phosphor";
+import { CombatClarity, CROWD_IMPACT_DEPTH, ENEMY_GROUND_DEPTH, getEnemyDepth } from "../vfx/clarity";
 import { AtakanSignatureVfx, type SignatureFrame } from "../vfx/atakan-signatures";
 import { TAHT_COPY_ID, ZeynepReceiptTracker, ZeynepSignatureVfx, type CourtEventInput, type CourtFrame, type ReceiptContext } from "../vfx/zeynep-signatures";
 import { getTowerBodySize, getTowerSpriteSize, getTowerTextureKey, TOWER_VISUAL_SCALE } from "../tower-art";
@@ -706,6 +707,8 @@ type RenderMover = {
   phosphor?: Phaser.GameObjects.Image;
   /** Isimanin dokusu ve hangi govde dokusundan pisirildigi (karede arama yok). */
   phosphorTexture?: EnemyPhosphorTexture;
+  /** Vurus flasi govdede degil konturda (kalabalik sahne, `clarity`). */
+  contourFlash?: boolean;
   phosphorSource?: string;
   /** Son karede cizilen tur ve hareket bicimi; kaldirilinca olum patlamasina iz oluyor. */
   type?: EnemyType;
@@ -1287,6 +1290,10 @@ const DEFAULT_HIT_VOLUME = 0.5;
 /** Uzatma tutamaci: ilk bos kenarin merkezi, tutamacin baktigi eksen ve yon. */
 type WallHandleTarget = { x: number; y: number; axis: WallLineAxis; direction: 1 | -1 };
 
+/** Namlu ve carpma cizimi, ADD parlamalar: sakin sahnede kulelerin (12) ustunde. */
+const ATTACK_EVENT_DEPTH = 12.45;
+const FLASH_DEPTH = 12.5;
+
 export class GameScene extends Phaser.Scene {
   private room?: Room;
   private localSessionId = "";
@@ -1517,6 +1524,10 @@ export class GameScene extends Phaser.Scene {
   };
   /** Yuzen hasar sayilarinin sabit havuzu; kac tanesinin gorunecegini yonetmen soyluyor. */
   private damageNumbers?: DamageNumberPool;
+  /** Kalabalikta okunurluk: efektleri kisan ve dusmani one alan olcu (`vfx/clarity`). */
+  private readonly clarity = new CombatClarity();
+  private attackEventGraphics?: Phaser.GameObjects.Graphics;
+  private combatVfxGraphics?: Phaser.GameObjects.Graphics;
   /** "SV 3", "SV 5 · KADEME 2" etiketlerinin havuzu; yonetmenin etiket butcesi kadar. */
   private levelLabels?: WorldLabelPool;
   /** Yalnizlik ve dizilim: surukleme onizlemesi, kalici isaret ve damga verisi. */
@@ -2197,14 +2208,17 @@ export class GameScene extends Phaser.Scene {
     const projectileGlow = this.add.graphics().setDepth(10.85).setBlendMode(Phaser.BlendModes.ADD);
     // Namlu ve carpma kule govdesinin (12) ustunde, seviye halkasinin (12.6)
     // altinda: namlu cakmasi eskiden kulenin altinda kaliyordu.
-    const attackEvents = this.add.graphics().setDepth(12.45);
-    this.flashPool = new FlashPool(this, 12.5);
+    const attackEvents = this.add.graphics().setDepth(ATTACK_EVENT_DEPTH);
+    this.attackEventGraphics = attackEvents;
+    this.clarity.reset();
+    this.flashPool = new FlashPool(this, FLASH_DEPTH);
     this.glowStamps = new GlowStampPool(this, 10.86);
     this.transferVfx = new TransferVfx(this);
     this.attackVfx = new AttackVfx(this.projectileTrailGraphics, projectileGlow, attackEvents, this.flashPool, {
       transfers: this.transferVfx,
       lod: this.vfxLod,
       stamps: this.glowStamps,
+      tone: () => this.clarity.tone,
       reducedMotion: () => this.feedback?.reducedMotion ?? false,
       // Kendi agir vurusun (Sunucu, Obsesyon, Kin; silahin hissi): yonetmenin
       // mikro sarsintisi. Aralik, ust sinir ve hareket azaltma orada.
@@ -2246,7 +2260,8 @@ export class GameScene extends Phaser.Scene {
     // Olumun yer izi (yanik, leke, toz) dusmanlarin altinda; govde, kirinti
     // ve duman ustlerinde. Kivilcim, duman ve iz efektlerin LOD'uyla dusuyor.
     this.reactionVfx = new ReactionVfx(this);
-    this.combatVfx = new CombatVfx(this.add.graphics().setDepth(11.7), this.add.graphics().setDepth(7.35), this.vfxLod);
+    this.combatVfxGraphics = this.add.graphics().setDepth(11.7);
+    this.combatVfx = new CombatVfx(this.combatVfxGraphics, this.add.graphics().setDepth(7.35), this.vfxLod);
     // Efsanevi etkiler: cekim halkalari dusmanlarin altinda (7.38), geri
     // kalani dusman ve kule govdesinin ustunde, can cubugunun (16) altinda (13.3).
     this.legendaryProcs = new LegendaryProcVfx(this.add.graphics().setDepth(13.3), this.add.graphics().setDepth(7.38), {
@@ -2523,6 +2538,7 @@ export class GameScene extends Phaser.Scene {
     this.vfxFrameCost = 0;
     this.renderPlaybackFrame(now);
     const vfxStart = performance.now();
+    this.applyCombatClarity(now);
     this.reactionVfx?.render(now, this.getMapCellSize(), this.feedback?.reducedMotion ?? false, this.vfxLod.level >= 2);
     this.combatVfx?.render(now, this.getTowerEffectScale());
     this.attackVfx?.render(now, this.getTowerEffectScale());
@@ -2549,6 +2565,26 @@ export class GameScene extends Phaser.Scene {
     this.renderWorkerPickMarks(now);
     this.renderEquipPickMarks(now);
     this.tickPlayerBases(now);
+  }
+
+  /**
+   * Kalabalik arttikca efekt katmanlari topluca soluyor; carpma ve parlamalar
+   * dusmanin altina iniyor. Katman basina tek alfa: cizim maliyeti ayni.
+   */
+  private applyCombatClarity(now: number) {
+    const clarity = this.clarity;
+    clarity.note(this.enemies.size, this.activeProjectileIds.size, now);
+    this.beamGraphics?.setAlpha(clarity.shot);
+    this.beamGlowGraphics?.setAlpha(clarity.glow);
+    this.projectileTrailGraphics?.setAlpha(clarity.shot);
+    this.attackEventGraphics?.setAlpha(clarity.impact);
+    this.combatVfxGraphics?.setAlpha(clarity.impact);
+    if (this.glowStamps) this.glowStamps.dim = clarity.glow;
+    if (this.flashPool) this.flashPool.dim = clarity.glow;
+    this.transferVfx?.setCrowd(clarity.level, clarity.tone);
+    this.reactionVfx?.setCrowd(clarity.reaction, clarity.tone, clarity.busy);
+    if (this.attackEventGraphics) setDepthIfChanged(this.attackEventGraphics, clarity.busy ? CROWD_IMPACT_DEPTH : ATTACK_EVENT_DEPTH);
+    this.flashPool?.setDepth(clarity.busy ? CROWD_IMPACT_DEPTH + 0.01 : FLASH_DEPTH);
   }
 
   /**
@@ -5901,7 +5937,7 @@ export class GameScene extends Phaser.Scene {
     }
     if (!mover.raceEffect) mover.raceEffect = this.add.graphics();
     const graphics = mover.raceEffect;
-    setDepthIfChanged(graphics, enemy.movementKind === "air" ? 9.12 : 8.12);
+    setDepthIfChanged(graphics, getEnemyDepth(enemy.movementKind === "air") + 0.12);
     graphics.clear().setVisible(true);
     const options = { now, reducedMotion };
     if (burrowed) {
@@ -6013,7 +6049,7 @@ export class GameScene extends Phaser.Scene {
     if (!mover.specialEffect) mover.specialEffect = this.add.graphics();
     const graphics = mover.specialEffect;
     // Emme hatti ve isi halkasi govdenin altinda kalmasin diye govdenin hemen ustunde.
-    setDepthIfChanged(graphics, air ? 9.15 : 8.15);
+    setDepthIfChanged(graphics, getEnemyDepth(air) + 0.15);
     graphics.clear();
     const options = this.specialDrawOptions;
     options.now = now;
@@ -10950,7 +10986,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
           sprite = this.physics.add.sprite(enemy.x, enemy.y, texture);
           this.enemyGroup?.add(sprite);
         }
-        sprite.setActive(true).setVisible(true).setDepth(8);
+        sprite.setActive(true).setVisible(true).setDepth(ENEMY_GROUND_DEPTH);
         if (sprite.body) {
           sprite.body.enable = false;
         }
@@ -10961,11 +10997,11 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         sprite.setRotation(0);
         mover.shieldHalo = this.add.circle(enemy.x, enemy.y, 18, 0x38bdf8, 0.08)
           .setStrokeStyle(2, 0x60a5fa, 0.86)
-          .setDepth(7.6)
+          .setDepth(ENEMY_GROUND_DEPTH - 0.08)
           .setVisible(false);
         mover.healthBar = this.add.graphics().setDepth(16);
-        mover.bleedEffect = this.add.graphics().setDepth(7.9).setVisible(false);
-        mover.frostEffect = this.add.graphics().setDepth(8.1).setVisible(false);
+        mover.bleedEffect = this.add.graphics().setDepth(ENEMY_GROUND_DEPTH - 0.06).setVisible(false);
+        mover.frostEffect = this.add.graphics().setDepth(ENEMY_GROUND_DEPTH + 0.1).setVisible(false);
         mover.marker = this.add.text(enemy.x, enemy.y - 22, "T", {
           color: "#fde047",
           fontFamily: "Arial",
@@ -11028,7 +11064,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       mover.sprite.setPosition(drawX + mover.knockDx, drawY + mover.knockDy);
       // Karede degismeyen derinlik yeniden yazilmiyor: her `setDepth` sahnenin
       // siralamasini kuyruga sokuyor ve bu dongu her karede her dusmanda donuyor.
-      setDepthIfChanged(mover.sprite, enemy.movementKind === "air" ? 9 : 8);
+      setDepthIfChanged(mover.sprite, getEnemyDepth(enemy.movementKind === "air"));
       mover.sprite.setRotation(this.getEnemySpriteRotation(enemy, mover.sprite.rotation));
       const slowPulse = slowTierLevel > 0 ? Math.sin(performance.now() / 120) * 0.05 : 0;
       // Sampiyon govdesi ceyrek buyuk: kalabalikta ilk bakista secilsin. Ruh
@@ -11048,7 +11084,9 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         mover.squashAt = undefined;
         mover.sprite.setScale(spriteScale);
       }
-      mover.sprite.setAlpha(enemy.movementKind === "air" ? 0.98 : 0.68 + 0.32 * (enemy.hp / enemy.maxHp));
+      // Yarali govde soluyor; kalabalikta altindaki atislar icinden gorunmesin diye opak.
+      const bodyAlpha = enemy.movementKind === "air" ? 0.98 : 0.68 + 0.32 * (enemy.hp / enemy.maxHp);
+      mover.sprite.setAlpha(bodyAlpha + (1 - bodyAlpha) * this.clarity.level);
       const baseTint = enemy.isDominated ? 0xf0abfc : enemy.isWhisperTurned ? 0xa78bfa : slowTierLevel > 0 ? getZeynepSlowTint(slowTierLevel) : enemy.shield > 0 ? 0xbfdbfe : enemy.movementKind === "air" ? 0x67e8f9 : 0xffffff;
       // Vurus flasi burada, tonun her karede yeniden yazildigi yerde: baska
       // bir yerde verilse bir sonraki kare onu silerdi. Kaynak dusmanin kendi
@@ -11065,7 +11103,11 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       // Debug Lazer'in isisi: isin uzerinde kaldikca govde koyu turuncuya
       // kiziyor, birakinca soguyor. Patlamanin rengi taban tondan (kizginsiz).
       const heat = this.getEnemyBeamHeat(mover, now);
-      if (isEnemyHitFlashActive(mover.hitFlashAt, now)) {
+      // Kalabalikta onlarca dusman ayni anda bembeyaz bir lekeye donuyordu: orada
+      // govde yerinde kaliyor, vurusu konturun beyazlamasi soyluyor (`syncEnemyPhosphor`).
+      const flashing = isEnemyHitFlashActive(mover.hitFlashAt, now);
+      mover.contourFlash = flashing && this.clarity.busy;
+      if (flashing && !this.clarity.busy) {
         mover.sprite.setTintFill(ENEMY_HIT_FLASH_COLOR);
       } else {
         mover.sprite.setTint(heat > 0 ? mixColor(baseTint, BEAM_HEAT_COLOR, heat * BEAM_HEAT_MAX_MIX) : baseTint);
@@ -11080,7 +11122,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       const shieldRadius = displayedEnemySize * 0.48;
       const statusYOffset = Math.max(18, displayedEnemySize * 0.42);
       mover.shieldHalo?.setPosition(enemy.x, enemy.y);
-      if (mover.shieldHalo) setDepthIfChanged(mover.shieldHalo, enemy.movementKind === "air" ? 8.6 : 7.6);
+      if (mover.shieldHalo) setDepthIfChanged(mover.shieldHalo, getEnemyDepth(enemy.movementKind === "air") - 0.08);
       // Yaricap degisince daire yeniden ucgenleniyor; ayni yaricapi yazma.
       if (mover.shieldHalo && mover.shieldHalo.radius !== shieldRadius) mover.shieldHalo.setRadius(shieldRadius);
       mover.shieldHalo?.setFillStyle(0x38bdf8, hasShield ? 0.04 + shieldRatio * 0.08 : 0);
@@ -11125,7 +11167,10 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         setTextColorIfChanged(mover.marker, enemy.isDominated ? "#f0abfc" : enemy.isWhisperTurned ? "#c4b5fd" : enemy.isUndead ? "#22d3ee" : enemy.isUnderworldLinked ? "#2dd4bf" : enemy.isFeared ? "#c084fc" : slowTierLevel > 0 ? getZeynepSlowTextColor(slowTierLevel) : "#67e8f9");
         setFontSizeIfChanged(mover.marker, enemy.isDominated ? 9 : enemy.isWhisperTurned ? 10 : enemy.isUndead ? 9 : enemy.isUnderworldLinked ? 9 : enemy.isFeared ? 9 : hasCombatMarker ? 12 : slowTierLevel > 0 ? 8 : 8);
       }
-      mover.marker?.setVisible(Boolean(hasCombatMarker || slowTierLevel > 0 || enemy.movementKind === "air"));
+      // Kalabalikta her dusmanin ustundeki AIR / KORKU / SLOW yazisi okunmuyor, sahneyi
+      // ortuyor: yalnizca taraf degistirenlerin yazisi kaliyor (sana saldirmiyorlar).
+      const ownSide = enemy.isDominated || enemy.isWhisperTurned || hasUnderworld;
+      mover.marker?.setVisible(Boolean(ownSide || !this.clarity.busy && (hasCombatMarker || slowTierLevel > 0 || enemy.movementKind === "air")));
       const curseText = `L${Math.min(999, Math.round(curseLoad))}`;
       const doubtText = enemy.isHesitating ? t("scene.marker.hesitating") : t("scene.marker.doubt", { n: Math.max(1, doubtStacks) });
       const melisMarkerGap = isCursed && hasDoubt ? Math.max(10, displayedEnemySize * 0.2) : 0;
@@ -11167,9 +11212,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     }
     let image = mover.phosphor;
     if (!image) {
-      image = this.add.image(sprite.x, sprite.y, glow.key)
-        .setBlendMode(Phaser.BlendModes.ADD)
-        .setTint(ENEMY_PHOSPHOR_TONE);
+      image = this.add.image(sprite.x, sprite.y, glow.key);
       mover.phosphor = image;
     } else if (image.texture.key !== glow.key) {
       image.setTexture(glow.key);
@@ -11181,6 +11224,10 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     image.x = sprite.x;
     image.y = sprite.y;
     if (image.rotation !== sprite.rotation) image.setRotation(sprite.rotation);
+    if (image.tintFill !== Boolean(mover.contourFlash)) {
+      if (mover.contourFlash) image.setTintFill(ENEMY_HIT_FLASH_COLOR);
+      else image.clearTint();
+    }
     const scaleX = sprite.scaleX * glow.scaleX;
     const scaleY = sprite.scaleY * glow.scaleY;
     if (image.scaleX !== scaleX || image.scaleY !== scaleY) image.setScale(scaleX, scaleY);
@@ -11213,7 +11260,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     }
 
     graphics.setVisible(true);
-    setDepthIfChanged(graphics, enemy.movementKind === "air" ? 9.1 : 8.1);
+    setDepthIfChanged(graphics, getEnemyDepth(enemy.movementKind === "air") + 0.1);
     const radius = Math.max(7, displayedSize * 0.46);
     // Buzun bicimi dusmanin kimliginden: donmuyor, titremiyor (agir, sert dil).
     const seed = fnvHash(enemy.id) % 997;
@@ -11270,7 +11317,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     }
 
     graphics.setVisible(true);
-    setDepthIfChanged(graphics, enemy.movementKind === "air" ? 8.9 : 7.9);
+    setDepthIfChanged(graphics, getEnemyDepth(enemy.movementKind === "air") - 0.06);
     const radius = Math.max(8, displayedSize * 0.34);
     const groundY = enemy.y + displayedSize * 0.34;
     const phase = performance.now() / 520;
@@ -11455,6 +11502,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         this.drawIsolationGrid(rendered.isolation, tower.x, tower.y);
         rendered.key = key;
       }
+      rendered.halo.setAlpha(1 - 0.45 * this.clarity.level);
       this.applyTowerFacing(rendered, tower);
       const selectionScale = tower.id === this.selectedPlacedTowerId ? 1.18 : 1;
       // Kenar yapilari kare kaplamaz; dairesel taban yerine ince bir cubuk
@@ -13231,11 +13279,19 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const maxHp = enemy.maxHp * getRaceMaxHpScale(readRaceTraitView(enemy));
     const hpRatio = Phaser.Math.Clamp(enemy.hp / Math.max(1, maxHp), 0, 1);
     graphics.clear();
+    // Kalabalikta tek cubuk: kalkani govdenin halkasi, izi ise tepkimenin kendisi soyluyor.
+    const busy = this.clarity.busy && !champion;
+    // Hic hasar almamis dusmanda cubuk yok (kule ve iscilerde de oyle): cubuk
+    // "buna vuruyorsun" demek, kalabalikta da oyle okunuyor. Sampiyonda hep var.
+    if (!champion && hpRatio >= 1 && enemy.shield >= enemy.maxShield) {
+      if (enemy.et && !busy) drawTrace(graphics, enemy.et, enemy.x, y + height / 2);
+      return;
+    }
     graphics.fillStyle(0x020617, 0.92).fillRoundedRect(x - 1, y - 1, width + 2, height + 2, 2);
     if (champion) graphics.lineStyle(1, CHAMPION_BAR_FRAME, 0.95).strokeRoundedRect(x - 1.5, y - 1.5, width + 3, height + 3, 2);
     graphics.fillStyle(0xef4444, 1).fillRoundedRect(x, y, width * hpRatio, height, 1);
-    if (enemy.et) drawTrace(graphics, enemy.et, x - 6, y + height / 2);
-    if (enemy.maxShield > 0) {
+    if (enemy.et && !busy) drawTrace(graphics, enemy.et, x - 6, y + height / 2);
+    if (enemy.maxShield > 0 && !busy) {
       const shieldRatio = Phaser.Math.Clamp(enemy.shield / Math.max(1, enemy.maxShield), 0, 1);
       const shieldY = y + height + 2;
       graphics.fillStyle(0x020617, 0.92).fillRoundedRect(x - 1, shieldY - 1, width + 2, height + 2, 2);
@@ -13359,6 +13415,15 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       // Oldurme olayi kritik bayragi tasimiyor; kritik son vurus yalnizca
       // burada biliniyor. Titresimin araligini ve ayarini yonetmen tutuyor.
       this.feedback?.vibrate(FEEDBACK_KIND_RULES.kill.vibrateMs);
+    }
+    // Kalabalikta yalnizca kendi agir vurusun: kritik, dusmanin caninin %40'i ve ustu.
+    // Gizlenen kendi kritiginin sesi ve jackpot damgasi kaliyor.
+    if (this.clarity.busy && !(own && crit && event.r === 2)) {
+      if (own && crit) {
+        this.feedback?.playSfx("crit");
+        if (event.j) this.showJackpotStamp(event);
+      }
+      return;
     }
     const kind: FeedbackKind = crit ? "crit" : killingBlow ? "lastHit" : "hit";
     const lifetimeMs = FEEDBACK_KIND_RULES[kind].visualMs;
@@ -15946,7 +16011,9 @@ function roundClientMetric(value: number) {
 /**
  * Ordinal by construction: the old palette cycled through unrelated hues, so
  * level 7 looked no higher than level 3. This one only heats up -- steel, cyan,
- * lime, gold, ember, white -- and every other cue rises with it too.
+ * lime, gold, pale gold, white -- and every other cue rises with it too.
+ * No ember or red (2026-12-22): late in a match every tower sits at 7-9 and
+ * wore a thick red ring, the colour that marks enemies.
  */
 function getTowerLevelStyle(level: number) {
   const normalizedLevel = Phaser.Math.Clamp(Math.round(level), 1, 10);
@@ -15957,9 +16024,9 @@ function getTowerLevelStyle(level: number) {
     0x34d399,
     0xa3e635,
     0xfacc15,
-    0xfb923c,
-    0xf97316,
-    0xef4444,
+    0xf5d058,
+    0xf7dc8c,
+    0xfae9bd,
     0xfff1f2
   ];
 

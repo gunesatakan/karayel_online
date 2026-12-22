@@ -42,7 +42,6 @@ import {
   getModifierMultiplier,
   getStatConversionAdd,
   CLEAN_WAVE_GOLD,
-  GOLD_INTEREST_RATE,
   CRIT_KILL_GOLD,
   TOWER_BASE_CRITICAL_CHANCE,
   TOWER_BASE_CRITICAL_DAMAGE_MULTIPLIER,
@@ -319,7 +318,6 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
     if (wave < FINAL_WAVE) {
       gold += getWaveCompletionGold(wave);
       // Faiz Hesabi: sunucuyla ayni sira, dalga altinindan sonra, primlerden once.
-      if (hasOwnedUnlock("goldInterest", ownedCardIds, ownedShopItemIds)) gold += Math.floor(gold * GOLD_INTEREST_RATE);
       // Dalga sonu primleri: odenek, temiz dalga (sizinti yoksa) ve vadesi gelen mevduat.
       gold += getModifierAdd(playerModifiers, "waveIncome");
       if (damageBudget >= totalHealth && hasOwnedUnlock("gold:cleanWave", ownedCardIds, ownedShopItemIds)) gold += CLEAN_WAVE_GOLD;

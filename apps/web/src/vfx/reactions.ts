@@ -1,6 +1,8 @@
 import type Phaser from "phaser";
 import { GAME_SPEED_MULTIPLIER, REACTIONS, SOLAR_MS, type ReactionElement, type ReactionId } from "@karayel/shared";
 import { t } from "../i18n";
+import { CROWD_IMPACT_DEPTH, CROWD_SHOT_TONE } from "./clarity";
+import { mixColor } from "./kit";
 
 type Graphics = Phaser.GameObjects.Graphics;
 type Burst = { kind: ReactionId; x: number; y: number; start: number; duration: number };
@@ -36,7 +38,7 @@ export const reactionDuration = (kind: ReactionId) => kind === "solar" ? SOLAR_M
   : kind === "combustion" || kind === "hemorrhage" ? 1050 : 760;
 
 /** Shared by the match and gallery. All lengths use map cells, phase is 0..1. */
-export function drawReaction(g: Graphics, kind: ReactionId, x: number, y: number, cell: number, phase: number, still: boolean, low: boolean) {
+export function drawReaction(g: Graphics, kind: ReactionId, x: number, y: number, cell: number, phase: number, still: boolean, low: boolean, tone = 0) {
   const p = still ? 0.46 : phase;
   const ease = 1 - (1 - p) ** 3;
   const a = Math.min(1, (1 - phase) * (kind === "solar" ? 8 : 3));
@@ -46,8 +48,9 @@ export function drawReaction(g: Graphics, kind: ReactionId, x: number, y: number
   const r = (REACTIONS[kind].radius || 0.96) * cell;
   const pulse = Math.sin(Math.PI * p);
   const spokes = low ? 5 : 8;
-  const line = (color: number, width = 1, alpha = 1) => g.lineStyle(w * width, color, alpha * a);
-  const fill = (color: number, alpha = 1) => g.fillStyle(color, alpha * a);
+  const hue = (color: number) => tone > 0 ? mixColor(color, CROWD_SHOT_TONE, tone) : color;
+  const line = (color: number, width = 1, alpha = 1) => g.lineStyle(w * width, hue(color), alpha * a);
+  const fill = (color: number, alpha = 1) => g.fillStyle(hue(color), alpha * a);
   const dot = (dx: number, dy: number, radius: number, color: number) => {
     if (!low) fill(color, 0.22).fillCircle(x + dx, y + dy, radius * 1.85);
     fill(color).fillCircle(x + dx, y + dy, radius);
@@ -222,16 +225,28 @@ export function drawReaction(g: Graphics, kind: ReactionId, x: number, y: number
   }
 }
 
+const REACTION_DEPTH = 12.85;
+
 /** Two reusable drawing surfaces. Group simultaneous nearby hits of the same kind. */
 export class ReactionVfx {
   private readonly active: Burst[] = [];
   private readonly foreground: Graphics;
   private readonly ground: Graphics;
   private readonly seen = new Map<string, number>();
+  private tone = 0;
 
   constructor(scene: Phaser.Scene) {
-    this.foreground = scene.add.graphics().setDepth(12.85);
+    this.foreground = scene.add.graphics().setDepth(REACTION_DEPTH);
     this.ground = scene.add.graphics().setDepth(7.39);
+  }
+
+  /** Kalabalikta (`clarity`): soluk, soguk tonda ve dusmanlarin altinda. */
+  setCrowd(alpha: number, tone: number, busy: boolean) {
+    this.tone = tone;
+    this.foreground.setAlpha(alpha);
+    this.ground.setAlpha(alpha);
+    const depth = busy ? CROWD_IMPACT_DEPTH - 0.01 : REACTION_DEPTH;
+    if (this.foreground.depth !== depth) this.foreground.setDepth(depth);
   }
 
   emit(id: string, kind: ReactionId, x: number, y: number, now: number, cell: number) {
@@ -259,7 +274,7 @@ export class ReactionVfx {
       const b = this.active[i];
       const phase = Math.max(0, (now - b.start) / b.duration);
       if (phase >= 1) this.active.splice(i, 1);
-      else drawReaction(b.kind === "solar" ? this.ground : this.foreground, b.kind, b.x, b.y, cell, phase, still, low);
+      else drawReaction(b.kind === "solar" ? this.ground : this.foreground, b.kind, b.x, b.y, cell, phase, still, low, this.tone);
     }
   }
 }

@@ -1,6 +1,7 @@
 import type Phaser from "phaser";
 import { TOWER_GRID_SIZE, type ProjectileSnapshot, type ProjectileTransferEvent, type TransferId } from "@karayel/shared";
-import { clamp01, TEAMMATE_EXTRA_ALPHA } from "./kit";
+import { CROWD_SHOT_TONE } from "./clarity";
+import { clamp01, mixColor, TEAMMATE_EXTRA_ALPHA } from "./kit";
 
 type Graphics = Phaser.GameObjects.Graphics;
 export const transferColors: Record<TransferId, number> = {
@@ -15,15 +16,17 @@ const pathScale = 16;
 
 // Local +X follows the velocity. Only the wake stretches as the shot clears the beam.
 export function drawTransfer(g: Graphics, kind: TransferId, x: number, y: number, r: number,
-  phase: number, still: boolean, low: boolean, angle = 0, wake = 1, alpha = 1, crowd = 0) {
+  phase: number, still: boolean, low: boolean, angle = 0, wake = 1, alpha = 1, crowd = 0, tone = 0) {
   alpha *= transferAlpha;
   const detail = 1 - crowd;
   const compact = low || crowd >= 0.5;
   const t = still ? 0.4 : phase % 1;
   const pulse = Math.sin(t * Math.PI * 2);
   const c = transferColors[kind];
-  const fill = (color = c, opacity = 1) => g.fillStyle(color, opacity * alpha);
-  const line = (color: number, width: number, opacity = 1) => g.lineStyle(width, color, opacity * alpha);
+  // Kalabalikta sekiz ayri doygun renk tek soguk tona yaklasiyor; bicim turu anlatmaya devam ediyor.
+  const hue = (color: number) => tone > 0 ? mixColor(color, CROWD_SHOT_TONE, tone) : color;
+  const fill = (color = c, opacity = 1) => g.fillStyle(hue(color), opacity * alpha);
+  const line = (color: number, width: number, opacity = 1) => g.lineStyle(width, hue(color), opacity * alpha);
   const streak = (end: number, v: number, width: number, color: number, opacity = 1) =>
     fill(color, opacity).fillTriangle(-end, v, -0.28, -width, -0.28, width);
   g.save().translateCanvas(x, y).rotateCanvas(angle).scaleCanvas(r, r);
@@ -189,9 +192,18 @@ export class TransferVfx {
   private scale = 1;
   private low = false;
   private still = false;
+  /** Sahnenin kalabaligi (`clarity`): iz kisaliyor, renk soguk tona yaklasiyor. */
+  private sceneCrowd = 0;
+  private tone = 0;
 
   constructor(scene: Phaser.Scene) {
     this.g = scene.add.graphics().setDepth(11.1);
+  }
+
+  setCrowd(level: number, tone: number) {
+    this.sceneCrowd = level;
+    this.tone = tone;
+    this.g.setAlpha(1 - 0.3 * level);
   }
 
   charge(event: ProjectileTransferEvent, now: number, own = true) {
@@ -257,7 +269,7 @@ export class TransferVfx {
       const fade = (1 - (now - e.start) / traceMs) * (e.own ? 1 : TEAMMATE_EXTRA_ALPHA);
       const r = 5.5 * scale;
       drawTransfer(this.g, e.kind, e.x, e.y, r, 0, true, low, e.angle,
-        Math.max(0.2, Math.min(1, e.distance / (6.2 * r))), fade, this.crowdAt(e.x, e.y));
+        Math.max(0.2, Math.min(1, e.distance / (6.2 * r))), fade, Math.max(this.sceneCrowd, this.crowdAt(e.x, e.y)), this.tone);
     }
   }
 
@@ -274,10 +286,11 @@ export class TransferVfx {
     // Playback may outlive the ownership entry after a server-side hit.
     if (!own) charge.own = false;
     const alpha = charge.own ? 1 : TEAMMATE_EXTRA_ALPHA;
-    const crowd = this.crowdAt(shot.x, shot.y);
+    const crowd = Math.max(this.sceneCrowd, this.crowdAt(shot.x, shot.y));
+    charge.tint = this.tone > 0 ? mixColor(transferColors[charge.kind], CROWD_SHOT_TONE, this.tone) : transferColors[charge.kind];
     charge.glowAlpha = transferAlpha * alpha * (1 - 0.75 * crowd);
     drawTransfer(this.g, charge.kind, shot.x, shot.y, r, (this.now - charge.seen) / 410,
-      this.still, this.low, direction ?? charge.angle, wake, sink * alpha, crowd);
+      this.still, this.low, direction ?? charge.angle, wake, sink * alpha, crowd, this.tone);
     return charge;
   }
 }

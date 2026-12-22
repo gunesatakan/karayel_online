@@ -70,8 +70,8 @@ function oldurTecrube(room, tower, type = "grunt", extra = {}) {
   return player.experience;
 }
 
-test("katalog: 5 kart ve 1 esya, Turkce ve Ingilizce metinli, kart ve esya kurallarina uygun", () => {
-  for (const id of ["hizli-ogrenme", "ogrenci-bursu", "harp-akademisi", "temiz-ders", "tecrube-aktarimi"]) {
+test("katalog: 3 kart ve 1 esya, Turkce ve Ingilizce metinli, kart ve esya kurallarina uygun", () => {
+  for (const id of ["harp-akademisi", "temiz-ders", "tecrube-aktarimi"]) {
     assert.ok(card(id), id);
     assert.ok(enCards[id]?.name && enCards[id]?.description, `${id}: Ingilizce metin`);
   }
@@ -82,23 +82,13 @@ test("katalog: 5 kart ve 1 esya, Turkce ve Ingilizce metinli, kart ve esya kural
   assert.equal(item("ders-defteri").target, "tower");
 });
 
-test("yuzeysel: Hizli Ogrenme +%20 (uc kez), Ogrenci Bursu +%80 tecrube -%15 altin", () => {
+test("tecrube yuzdesi: kart kalmadi ama eski kayittaki bonus islemeye devam ediyor", () => {
   const room = oda();
   const tower = kur(room);
   const base = oldurTecrube(room, tower);
   assert.ok(base > 0);
-  kartAl(room, "hizli-ogrenme");
+  room.state.players.get("p1").runModifiers.push({ source: "card:hizli-ogrenme", stat: "experienceGain", add: 0.2, scope: "player" });
   assert.ok(Math.abs(oldurTecrube(room, tower) - base * 1.2) < 1e-9);
-  kartAl(room, "ogrenci-bursu");
-  assert.ok(Math.abs(oldurTecrube(room, tower) - base * 2.0) < 1e-9);
-  // Ogrenci Bursu altini da kesiyor.
-  const player = room.state.players.get("p1");
-  room.spawnEnemy();
-  const enemy = [...room.enemies.values()].at(-1);
-  enemy.reward = 100; enemy.champion = undefined; enemy.special = undefined;
-  player.gold = 0;
-  room.awardEnemyGold(enemy, "p1");
-  assert.ok(Math.abs(player.gold - Math.round(100 * 4.212) * 0.85) < 1e-6, `altin ${player.gold}`);
 });
 
 test("Harp Akademisi: dalga sonunda ayakta olan her hasar veren kule icin +10 tecrube", () => {

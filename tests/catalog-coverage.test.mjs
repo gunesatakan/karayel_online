@@ -28,17 +28,21 @@ import {
   towerCatalog
 } from "../packages/shared/dist/index.js";
 
-/** modifiers/index.ts icindeki ModifierStat birlesiminin tamami. */
+/**
+ * modifiers/index.ts icindeki ModifierStat birlesiminin tamami; iki istisna
+ * `goldGain` ve `experienceGain`: yuzdeli altin ve tecrube icerigi sahibin
+ * istegiyle kalkti (2026-12-22), stat yalnizca eski kayitli maclar icin duruyor.
+ */
 const ALL_STATS = [
   "damage", "fireRate", "range", "heat", "ammoCost", "energyCost", "shotFuelCost",
   "operatingEnergyCost", "towerHealth", "critChance", "critDamage", "accuracy",
-  "markAmplification", "goldGain", "towerCapacity", "cooling", "armorBreak",
+  "markAmplification", "towerCapacity", "cooling", "armorBreak",
   "statusDuration", "statusMagnitude", "ammoEmptyDamage", "turnRate",
   "projectileSpeed", "resourceProduction", "ammoProduction", "workerGatherSpeed",
   "performanceCost", "resistancePierce", "weaknessBonus",
   "workerSpeed", "airDamage", "damageVsShielded", "damageVsBrute", "targetLockMs",
   "damageVsGrunt", "damageVsRunner", "damageVsShooter", "damageVsSiege",
-  "experienceGain", "repairCost", "sellRefund", "workerHireCost", "ultimateDamage",
+  "repairCost", "sellRefund", "workerHireCost", "ultimateDamage",
   "shopRerollCost", "waveIncome", "accuracyVsAir", "projectileSpeedIsolated",
   "championGold", "airKillGold", "damageGold", "multiKillGold", "overkillGold",
   "garrisonGold", "upgradeGold", "heavyKillGold", "statusKillGold",
