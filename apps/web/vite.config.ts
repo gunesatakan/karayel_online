@@ -65,7 +65,11 @@ export default defineConfig(({ mode }) => {
       __APP_VERSION__: JSON.stringify(resolveAppVersion()),
       ...(local ? localRoomDefine : {})
     },
-    ...(local ? { resolve: { alias: localRoomAliases } } : {}),
+    resolve: {
+      alias: [
+        ...(local ? localRoomAliases : [])
+      ]
+    },
     worker: {
       format: "es" as const
     },

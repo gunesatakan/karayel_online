@@ -228,5 +228,5 @@ test("web derlemesi yerel koda dokunmuyor; yerel giriş kipi oyundan önce açı
   const health = scene.slice(scene.indexOf("  private async checkServerHealth() {"));
   assert.ok(health.indexOf("if (isLocalMode()) return;") < health.indexOf("fetch(healthUrl"), "saglik kontrolu yerelde de sunucuya gidiyor");
   assert.match(source("apps/web/src/main.ts"), /if \(!isLocalMode\(\)\) startTelemetry\(game\);/);
-  assert.match(source("apps/web/src/menu-ui.ts"), /\$\{isLocalMode\(\) \? "" : `<button class="command command--ghost" data-view="online">Online<\/button>`\}/);
+  assert.match(source("apps/web/src/menu-ui.ts"), /\$\{isLocalMode\(\) \? "" : `<button class="command command--ghost" data-view="online">\$\{t\("menu\.home\.online"\)\}<\/button>`\}/);
 });
