@@ -25,11 +25,11 @@ const kit = await importWebModule("apps/web/src/vfx/kit.ts");
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("dusman konturu incecik, tam opak bir cizgi; parlamasi dar", () => {
+test("dusman konturu incecik, tam opak bir cizgi; disinda parlama yok", () => {
   assert.equal(enemyPhosphor.ENEMY_PHOSPHOR_ALPHA, 1);
-  // Kule karesi 34 birim: cizgi bunun %3'unden ince ("incecik", "daha ince olsun").
-  assert.ok(enemyPhosphor.ENEMY_CONTOUR_LINE > 0.6 && enemyPhosphor.ENEMY_CONTOUR_LINE <= 34 * 0.03);
-  assert.ok(enemyPhosphor.ENEMY_CONTOUR_GLOW_WIDTH <= enemyPhosphor.ENEMY_CONTOUR_LINE, "parlama cizgiden genis");
+  // Kule karesi 34 birim: cizgi bunun %1,5'inden ince ("daha da ince olmali", "biraz daha incelt ve keskinligi yukselt").
+  assert.ok(enemyPhosphor.ENEMY_CONTOUR_LINE > 0.25 && enemyPhosphor.ENEMY_CONTOUR_LINE <= 34 * 0.015);
+  assert.equal(enemyPhosphor.ENEMY_CONTOUR_GLOW_WIDTH, undefined);
 });
 
 test("dusman konturunun tonu yogun ve parlak: tam doygun, ne koyu ne pastel", () => {
@@ -40,7 +40,7 @@ test("dusman konturunun tonu yogun ve parlak: tam doygun, ne koyu ne pastel", ()
 
 test("kontur ekrandaki boyda pisiyor: her boyda doku en az ekran cozunurlugunde, cizgi ayni kalinlikta", () => {
   for (const renderScale of [1, 1.8, 3]) {
-    const { line } = enemyPhosphor.getEnemyContourWidths(renderScale);
+    const line = enemyPhosphor.getEnemyContourLine(renderScale);
     for (let screen = 14 * renderScale; screen <= 55 * renderScale; screen += 1) {
       const size = enemyPhosphor.getEnemyContourSize(screen);
       const texture = { key: "k", size, scaleX: 1, scaleY: 1 };
@@ -48,10 +48,26 @@ test("kontur ekrandaki boyda pisiyor: her boyda doku en az ekran cozunurlugunde,
       assert.ok(enemyPhosphor.fitsEnemyContour(texture, screen), `${screen}: secilen doku uymuyor, her karede aranir`);
       // Ekrandaki kalinlik: doku ekrana kuculunce.
       const drawn = (line * screen) / size;
-      const wanted = Math.max(1.4, enemyPhosphor.ENEMY_CONTOUR_LINE * renderScale);
+      const wanted = Math.max(1, enemyPhosphor.ENEMY_CONTOUR_LINE * renderScale);
       assert.ok(drawn > wanted * 0.85 && drawn < wanted * 1.2, `${screen}: cizgi ${drawn.toFixed(2)} / ${wanted.toFixed(2)}`);
     }
   }
+});
+
+test("govdeden kopuk lekenin cevresine cizgi cekilmiyor, gercek parca kaliyor", () => {
+  const size = 100;
+  const data = new Uint8ClampedArray(size * size * 4);
+  const fill = (x0, y0, w, h) => {
+    for (let y = y0; y < y0 + h; y += 1) for (let x = x0; x < x0 + w; x += 1) data[(y * size + x) * 4 + 3] = 255;
+  };
+  const alpha = (x, y) => data[(y * size + x) * 4 + 3];
+  fill(30, 30, 40, 40); // govde
+  fill(5, 5, 2, 2); // leke
+  fill(80, 40, 5, 5); // kopuk boynuz
+  enemyPhosphor.clearContourSpecks(data, size);
+  assert.equal(alpha(5, 5), 0, "leke kaldi");
+  assert.equal(alpha(50, 50), 255, "govde silindi");
+  assert.equal(alpha(82, 42), 255, "boynuz silindi");
 });
 
 test("mermi isimasi eskisinden biraz guclu (2026-12-13)", () => {
