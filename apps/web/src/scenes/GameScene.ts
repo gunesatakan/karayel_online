@@ -57,7 +57,7 @@ import {
 } from "@karayel/shared";
 import { ErrorCode, Room } from "colyseus.js";
 import { CombatVfx, readTextureAccent } from "../vfx/combat-vfx";
-import { ENEMY_PHOSPHOR_ALPHA, getEnemyPhosphorTexture, type EnemyPhosphorTexture } from "../vfx/enemy-phosphor";
+import { ENEMY_PHOSPHOR_ALPHA, fitsEnemyContour, getEnemyPhosphorTexture, type EnemyPhosphorTexture } from "../vfx/enemy-phosphor";
 import { CombatClarity, CROWD_IMPACT_DEPTH, ENEMY_GROUND_DEPTH, getEnemyDepth } from "../vfx/clarity";
 import { AtakanSignatureVfx, type SignatureFrame } from "../vfx/atakan-signatures";
 import { TAHT_COPY_ID, ZeynepReceiptTracker, ZeynepSignatureVfx, type CourtEventInput, type CourtFrame, type ReceiptContext } from "../vfx/zeynep-signatures";
@@ -11198,11 +11198,14 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
    */
   private syncEnemyPhosphor(mover: RenderMover) {
     const sprite = mover.sprite;
-    // Doku yalnizca govdenin dokusu degisince araniyor (ilk karede pisiriliyor).
+    // Doku yalnizca govdenin dokusu ya da ekrandaki boyu degisince araniyor
+    // (ilk karede pisiriliyor).
     const source = sprite.texture.key;
+    const renderScale = getSceneRenderScale(this);
+    const screenSize = sprite.displayWidth * renderScale;
     let glow = mover.phosphorSource === source ? mover.phosphorTexture : undefined;
-    if (!glow) {
-      glow = getEnemyPhosphorTexture(this, source);
+    if (!glow || !fitsEnemyContour(glow, screenSize)) {
+      glow = getEnemyPhosphorTexture(this, source, screenSize, renderScale);
       if (!glow) return;
       mover.phosphorTexture = glow;
       mover.phosphorSource = source;

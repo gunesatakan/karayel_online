@@ -100,10 +100,10 @@ test("istemcinin paylaşılan kuralları sunucunun kendisi: Abartı dikdörtgeni
   // yerine). Sunucunun govdesi, istemcinin cizdigi dokudan bagimsiz
   // turetilmis haliyle karsilastiriliyor: GameScene dokuyu
   // `taban boy x 0,675 x kare / 34 / 512` olcegiyle (sampiyon x1,25, havada
-  // x1,28) ciziyor, yani dokunun yari kenari o boyun yarisi; govde o kareye
+  // x1,1) ciziyor, yani dokunun yari kenari o boyun yarisi; govde o kareye
   // oturan doku cokgeni (uretilmis tablo, x yana, y ileri), yonu dondurulmemis
   // doku (+y). Ayrintili tablolar tests/visible-hitbox.test.mjs'te.
-  const DISPLAY = { grunt: 34, siege: 38, brute: 43.2, runner: 40, shooter: 38 };
+  const DISPLAY = { grunt: 34, siege: 35, brute: 36.7, runner: 40, shooter: 38 };
   const BRUTE_RACE = { spaceBug: 1.3, fallen: 1.1 };
   const ART = { grunt: "grunt", siege: "brute", brute: "brute", runner: "runner", shooter: "shooter" };
   const sent = [];
@@ -116,7 +116,7 @@ test("istemcinin paylaşılan kuralları sunucunun kendisi: Abartı dikdörtgeni
     const view = sent.filter((entry) => entry.type === "enemy:spawn").map((entry) => entry.payload).find((payload) => payload.id === enemy.id);
     assert.ok(view, "enemy:spawn yok");
     const drawn = DISPLAY[view.type] * (view.type === "brute" ? BRUTE_RACE[view.race] ?? 1 : 1) * 0.675 * (gridSize / 34)
-      * (view.champion ? 1.25 : 1) * (view.movementKind === "air" ? 1.28 : 1);
+      * (view.champion ? 1.25 : 1) * (view.movementKind === "air" ? 1.1 : 1);
     const label = `${view.race} ${view.type} ${view.movementKind}`;
     assert.ok(Math.abs(enemy.body.scale - drawn / 2) < 1e-9, `${label}: yari kenar ${enemy.body.scale} / ${drawn / 2}`);
     const outline = ENEMY_BODY_OUTLINES[view.race][ART[view.type]];

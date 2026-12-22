@@ -9,7 +9,7 @@
  *
  * Koseler cizilen karenin yari kenarina oranli: dunya olcusu = oran *
  * cizilen kenar / 2. Cizilen kenar istemcide `getEnemySpriteDisplaySize`
- * x sampiyon / ruh cekici olcegi x bombaci gorsel olcegi x havada 1,28
+ * x sampiyon / ruh cekici olcegi x bombaci gorsel olcegi x havada 1,1
  * (`enemy-display`; GameScene ve sunucu ayni fonksiyonlardan). Eksenler
  * dokunun: x yana (yonun sagi), y ileri (istemcinin dondurdugu yuruyus
  * yonu); koseler saat yonunun tersine.

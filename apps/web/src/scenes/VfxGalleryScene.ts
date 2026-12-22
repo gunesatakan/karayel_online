@@ -1,7 +1,7 @@
 import { installCatalogLocale } from "../catalog-locale";
 import { ReactionGallery } from "../vfx/reaction-gallery";
 import Phaser from "phaser";
-import { getDeathBurstShape, towerCatalog, type BeamSnapshot, type ProjectileSnapshot } from "@karayel/shared";
+import { AIR_ENEMY_DISPLAY_SCALE, getDeathBurstShape, towerCatalog, type BeamSnapshot, type ProjectileSnapshot } from "@karayel/shared";
 import { configureHiDpiCamera } from "../rendering";
 import { AttackVfx } from "../vfx/attack-vfx";
 import { AtakanSignatureVfx, type SignatureFrame, type SignatureTower } from "../vfx/atakan-signatures";
@@ -725,7 +725,7 @@ export class VfxGalleryScene extends Phaser.Scene {
       const key = this.textures.exists(texture) ? texture : "enemy-grunt";
       const x = column * COLUMN_WIDTH + 65;
       const y = top + 46;
-      const size = GALLERY_DEATH_SIZE[cell.type] * (cell.air ? 1.28 : 1);
+      const size = GALLERY_DEATH_SIZE[cell.type] * (cell.air ? AIR_ENEMY_DISPLAY_SCALE : 1);
       const sprite = this.add.image(x, y, key).setDepth(cell.air ? 9 : 8);
       sprite.setDisplaySize(size, size);
       const shape = getDeathBurstShape(cell.type);
