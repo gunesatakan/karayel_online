@@ -100,7 +100,7 @@ const THEMES = {
   turn: { items: ["bilyali-yatak", "hareket-ongorucu"], cards: ["servo-takviyesi", "ongorulu-takip"], epic: "tork-aktarimi" },
   accuracy: { items: ["termal-kilif"], cards: ["titresim-sonumleyici", "isil-kalibrasyon"], epic: "balistik-hesaplayici" },
   speed: { items: ["sabot-fisegi", "manyetik-ray", "genlesme-odasi", "hafif-cekirdek"], cards: ["basincli-hazne", "hizlandirici-bobin"], epic: "kinetik-erim" },
-  gold: { items: ["altin-elek", "sigorta-policesi", "darphane-modulu", "kelle-defteri", "vadeli-mevduat"], cards: ["parali-asker", "muharebe-odenegi", "temiz-sicil", "kelle-parasi"], epic: "savas-hazinesi" }
+  gold: { items: ["sigorta-policesi", "darphane-modulu", "kelle-defteri", "vadeli-mevduat"], cards: ["parali-asker", "muharebe-odenegi", "temiz-sicil", "kelle-parasi"], epic: "savas-hazinesi" }
 };
 const NEW_CARD_IDS = Object.values(THEMES).flatMap((theme) => [...theme.cards, theme.epic]);
 const NEW_ITEM_IDS = Object.values(THEMES).flatMap((theme) => theme.items);
@@ -232,8 +232,8 @@ function sizdir(room) {
 
 // ------------------------------------------------------- 1. Katalog ve metin
 
-test("istenen sayilar: eksen basina esya ve kart, altinda 5 esya 4 kart, eksen basina bir epik", () => {
-  const counts = { turn: [2, 2], accuracy: [1, 2], speed: [4, 2], gold: [5, 4] };
+test("istenen sayilar: eksen basina esya ve kart, altinda 4 esya 4 kart, eksen basina bir epik", () => {
+  const counts = { turn: [2, 2], accuracy: [1, 2], speed: [4, 2], gold: [4, 4] };
   for (const [name, theme] of Object.entries(THEMES)) {
     const expected = counts[name];
     assert.equal(theme.items.length, expected[0], name);
@@ -242,7 +242,7 @@ test("istenen sayilar: eksen basina esya ve kart, altinda 5 esya 4 kart, eksen b
     for (const id of theme.cards) assert.notEqual(getCardRarity(card(id)), "epic", id);
     assert.equal(getCardRarity(card(theme.epic)), "epic", theme.epic);
   }
-  assert.equal(new Set([...NEW_CARD_IDS, ...NEW_ITEM_IDS]).size, 26);
+  assert.equal(new Set([...NEW_CARD_IDS, ...NEW_ITEM_IDS]).size, 25);
   // Besinci epik Termodinamik Denge (isi ekseni, cevrimsiz: kendi testinde).
   assert.equal(cardCatalog.filter((entry) => getCardRarity(entry) === "epic").length, 5, "baska epik yok");
   // Yeni adlar benzersiz: ne birbiriyle ne de eski icerikle cakisiyor.
@@ -266,6 +266,15 @@ test("her epik secildigi anda kosulsuz bir stat veriyor; yalnizca kilit ya da ce
     const once = getModifierAdd(room.getTowerRunModifiers(tower), own.stat);
     kartAl(room, entry.id);
     near(getModifierAdd(room.getTowerRunModifiers(tower), own.stat) - once, own.add, `${entry.id} ${own.stat}`);
+  }
+});
+
+test("hicbir esya kazanilan altini ya da tecrubeyi yuzdeyle artirmiyor (sahibin istegi, 2026-12-22)", () => {
+  for (const entry of shopCatalog) {
+    for (const modifier of entry.effects) {
+      assert.equal(["goldGain", "experienceGain"].includes(modifier.stat) && modifier.add > 0, false, `${entry.id}: ${modifier.stat}`);
+    }
+    assert.doesNotMatch(entry.description, /(altını|tecrübe|tecrübe kazancı) \+%/i, entry.id);
   }
 });
 
@@ -445,7 +454,7 @@ test("hasar veren kule: duvar, onarim ussu, hasarsiz auralar ve Sunucu disarida;
 });
 
 test("altin icerigi: kuresel esyalar oyuncuya, Darphane ekonomi binasina, Kelle Defteri savas kulesine", () => {
-  for (const id of ["altin-elek", "sigorta-policesi", "vadeli-mevduat"]) {
+  for (const id of ["sigorta-policesi", "vadeli-mevduat"]) {
     assert.ok(GLOBAL_SHOP_ITEM_IDS.includes(id), id);
     assert.equal(item(id).target, "global", id);
     assert.equal(item(id).effects.every((modifier) => modifier.scope === "player"), true, id);
@@ -501,7 +510,7 @@ test("yeni esyalar: tekrar sayisi, fiyat buyumesi ve kategori", () => {
     "hareket-ongorucu": [1, 75, "class"],
     "termal-kilif": [1, 70, "class"],
     "manyetik-ray": [1, 90, "class"], "genlesme-odasi": [1, 105, "class"], "hafif-cekirdek": [1, 150, "class"],
-    "altin-elek": [3, 340, "utility"], "sigorta-policesi": [1, 480, "utility"], "darphane-modulu": [3, 80, "utility"],
+    "sigorta-policesi": [1, 480, "utility"], "darphane-modulu": [3, 80, "utility"],
     "kelle-defteri": [1, 70, "utility"], "vadeli-mevduat": [2, 600, "utility"]
   };
   assert.deepEqual(Object.keys(expected).sort(), [...NEW_ITEM_IDS].sort());
@@ -526,8 +535,8 @@ test("vadeli mevduat geri odemeye yetismeyecegi dalgadan sonra vitrine cikmiyor"
   assert.equal(isShopItemAvailable(deposit, last, []), true);
   assert.equal(isShopItemAvailable(deposit, last + 1, []), false);
   // Sinirsiz esyalar etkilenmiyor.
-  assert.equal(getShopItemLastOfferWave(item("altin-elek")), undefined);
-  assert.equal(isShopItemAvailable(item("altin-elek"), FINAL_WAVE, []), true);
+  assert.equal(getShopItemLastOfferWave(item("sigorta-policesi")), undefined);
+  assert.equal(isShopItemAvailable(item("sigorta-policesi"), FINAL_WAVE, []), true);
 });
 
 test("epik cekilis agirligi nadirle esit: tohumlu cekiliste nadir kadar sik", () => {
@@ -938,9 +947,9 @@ test("Savas Hazinesi gercek altin kartlarini okuyor ve kendi bonusu oldurme alti
   kartAl(room, "parali-asker");
   // +%60 (kart) + %100 = %160 -> hasar +%24 (her %20'si +%3).
   near(room.getTowerDamage(tower) / sade, 1 + 1.6 * 0.15, "iki kart");
-  assert.ok(satinAl(room, "altin-elek"));
-  // +%48 daha: %208 -> +%31,2 hasar.
-  near(room.getTowerDamage(tower) / sade, 1.312, "kart + esya (tavansiz)");
+  kartAl(room, "kanli-kazanc");
+  // +%140 daha: %300 -> +%45 hasar.
+  near(room.getTowerDamage(tower) / sade, 1.45, "uc kart (tavansiz)");
   const player = room.state.players.get("p1");
   player.gold = 0;
   room.spawnEnemy();
@@ -948,7 +957,7 @@ test("Savas Hazinesi gercek altin kartlarini okuyor ve kendi bonusu oldurme alti
   enemy.reward = 100;
   enemy.champion = undefined;
   room.damageEnemy(enemy, 1e9, 0, "warrior-1", "p1");
-  near(player.gold, Math.round(100 * 4.212) * (1 + 0.6 + 1 + 0.48), "oldurme altini yalnizca kartlarin carpaniyla");
+  near(player.gold, Math.round(100 * 4.212) * (1 + 0.6 + 1 + 1.4), "oldurme altini yalnizca kartlarin carpaniyla");
 });
 
 test("iki tavansiz hasar cevrimi toplaniyor ama birbirini beslemiyor", () => {
@@ -1112,23 +1121,21 @@ test("Kelle Defteri yalnizca takildigi kulenin oldurmesine isliyor", () => {
   assert.equal(altin(takili, 0) - altin(takili, 1), CRIT_KILL_GOLD);
 });
 
-test("Vadeli Mevduat: 600 altin baglaniyor, 4 dalga tamamlaninca 1760 donuyor", () => {
-  // Kuresel esyalarin fiyati 4 kat (2026-12-11); getirisi de 4 kat, yoksa
-  // fiyatinin altinda kalirdi.
+test("Vadeli Mevduat: 5. dalgada 879 altın, dört dalga sonunda 1760 altın ödeme", () => {
   const room = oda();
   const player = room.state.players.get("p1");
   room.wave = 5;
   player.gold = 2000;
   assert.ok(satinAl(room, "vadeli-mevduat"));
-  assert.equal(player.gold, 1400);
+  assert.equal(player.gold, 1121);
   assert.deepEqual(player.goldDeposits, [{ dueWave: 8, amount: 1760 }]);
   room.awardWaveEndBonusGold(7, false);
-  assert.equal(player.gold, 1400, "erken odendi");
+  assert.equal(player.gold, 1121, "erken odendi");
   room.awardWaveEndBonusGold(8, false);
-  assert.equal(player.gold, 3160);
+  assert.equal(player.gold, 2881);
   assert.deepEqual(player.goldDeposits, []);
   room.awardWaveEndBonusGold(9, false);
-  assert.equal(player.gold, 3160, "iki kez odendi");
+  assert.equal(player.gold, 2881, "iki kez odendi");
 });
 
 test("Vadeli Mevduat gercek dalga kapanisinda odeniyor", () => {
@@ -1261,40 +1268,6 @@ test("sunucu cekilisi kilidi esyadan gelen karti geri cekiyor, yatirimsiz epigi 
   assert.ok(yatirimsiz > servolu * 0.65, `yatirimsiz epik geri cekildi: ${yatirimsiz} / ${servolu}`);
 });
 
-test("Egitim Sahasi olduren kulenin sahibine +%50 tecrube veriyor; takim arkadasina ve baska kuleye degil", () => {
-  const olc = (esyali, olduren = "takili") => {
-    const room = oda();
-    const p2 = ikinciOyuncu(room);
-    const takili = kur(room, "warrior-1");
-    const oteki = kur(room, "warrior-4");
-    if (esyali) assert.ok(esyaTak(room, takili, "egitim-sahasi"));
-    const p1 = room.state.players.get("p1");
-    p1.experience = 0;
-    p2.experience = 0;
-    assert.equal(oldur(room, olduren === "takili" ? takili : oteki), true);
-    return { p1: p1.experience, p2: p2.experience };
-  };
-  const sade = olc(false);
-  const esyali = olc(true);
-  near(esyali.p1 / sade.p1, 1.5, "sahibin payi");
-  near(esyali.p2, sade.p2, "takim arkadasi");
-  near(olc(true, "oteki").p1, sade.p1, "baska kulenin oldurmesi");
-});
-
-test("Egitim Sahasi oyuncu kartiyla ayni havuzda toplaniyor, iki kez sayilmiyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  const player = room.state.players.get("p1");
-  player.experience = 0;
-  oldur(room, tower);
-  const sade = player.experience;
-  kartAl(room, "saha-egitimi");
-  assert.ok(esyaTak(room, tower, "egitim-sahasi"));
-  player.experience = 0;
-  oldur(room, tower);
-  near(player.experience / sade, 1 + 0.35 + 0.5, "kart + esya");
-});
-
 test("yaratici mod: Vadeli Mevduat eklenince vade aciliyor, cikarilinca kapaniyor", () => {
   const room = oda();
   room.creativeMode = true;
@@ -1351,14 +1324,13 @@ test("sunucu kilitleri tek kez aciyor: kart ve esya birlikte primi ikiye katlami
 
 // ------------------------------------- 6. Altin kazanimi: iki kat, sonra dort kat
 
-test("altin kazanimini artiran her kart ve esya (kartlar dort kattan yariya, esyalar dort kat): deger, metin ve sabit ayni", () => {
-  // Altin yuzdesi veren kartlar yariya indi (+%120 -> +%60); esyalar ayni.
+test("altin kazanimini artiran her kart ve altin sabitleri: deger, metin ve sabit ayni", () => {
+  // Altin yuzdesi veren kartlar yariya indi (+%120 -> +%60); yuzdeli esyalar 2026-12-22'de kalkti.
   const goldGain = {
-    "ganimet-payi": 0.6, "kanli-kazanc": 1.4, "parali-asker": 1, "savas-hazinesi": 0.6,
-    "ganimet-kesesi": 0.8, "altin-elek": 0.48
+    "ganimet-payi": 0.6, "kanli-kazanc": 1.4, "parali-asker": 1, "savas-hazinesi": 0.6
   };
   for (const [id, add] of Object.entries(goldGain)) {
-    const entry = cardCatalog.find((candidate) => candidate.id === id) ?? item(id);
+    const entry = card(id);
     near(getModifierAdd(entry.effects, "goldGain"), add, id);
     assert.ok(entry.description.startsWith(`Düşman altını +%${Math.round(add * 100)}`), `${id}: ${entry.description}`);
   }
@@ -1375,7 +1347,7 @@ test("altin kazanimini artiran her kart ve esya (kartlar dort kattan yariya, esy
   assert.deepEqual(item("vadeli-mevduat").deposit, { payout: 1760, waves: 4 });
   // Kule esyalarinin fiyati degismedi; kuresel olanlarinki 2026-12-11'de 4 kat
   // (Riskli Yatirim'in altin bedeli yok).
-  const prices = { "ganimet-kesesi": 440, "altin-elek": 340, "sigorta-policesi": 480, "darphane-modulu": 80, "kelle-defteri": 70, "faiz-hesabi": 560, "vadeli-mevduat": 600, "riskli-yatirim": 0 };
+  const prices = { "sigorta-policesi": 480, "darphane-modulu": 80, "kelle-defteri": 70, "faiz-hesabi": 560, "vadeli-mevduat": 600, "riskli-yatirim": 0 };
   for (const [id, price] of Object.entries(prices)) assert.equal(item(id).price, price, id);
   assert.equal(item("faiz-hesabi").description, `Dalga sonunda altının %${Math.round(GOLD_INTEREST_RATE * 100)}'sını kazandırır.`);
   assert.equal(item("riskli-yatirim").description, `Dalga başına takımda 1 kez alınabilir: ${RISKY_INVESTMENT_NEXUS_COST} nexus canı karşılığı ${RISKY_INVESTMENT_GOLD} altın verir.`);
@@ -1695,14 +1667,14 @@ test("co-op: Riskli Yatirim'i takimda bir kisi aliyor; oteki reddediliyor, vitri
   p1.gold = 1e12;
   p2.gold = 1e12;
   // Ikinci oyuncunun vitrininde de var.
-  p2.shopOffers = [item("riskli-yatirim"), item("altin-elek")];
+  p2.shopOffers = [item("riskli-yatirim"), item("sigorta-policesi")];
   assert.ok(satinAl(room, "riskli-yatirim"));
   assert.equal(room.teamHealth, 100 - RISKY_INVESTMENT_NEXUS_COST);
   // Bildirim: kim aldi, bedel ve kazanc.
   const notice = yayinlar.find((entry) => entry.type === "shop:risky-investment");
   assert.deepEqual(notice?.payload, { buyerId: "p1", nexusCost: RISKY_INVESTMENT_NEXUS_COST, gold: RISKY_INVESTMENT_GOLD });
   // Ikincinin vitrininden dustu, oteki teklif yerinde.
-  assert.deepEqual(p2.shopOffers.map((offer) => offer.id), ["altin-elek"]);
+  assert.deepEqual(p2.shopOffers.map((offer) => offer.id), ["sigorta-policesi"]);
   // Sunucu ikinci alimi reddediyor (vitrine elle konsa da).
   const altin = p2.gold;
   assert.equal(satinAl(room, "riskli-yatirim", ikinci), false);
@@ -1827,8 +1799,8 @@ test("hicbir altin karti ya da esyasi dalga basina tavan yazmiyor", () => {
 });
 
 test("altin ailesinde baskin esya yok (karsilastirilabilir olanlar)", () => {
-  const gold = shopCatalog.filter((entry) => ["altin-elek", "ganimet-kesesi", "sigorta-policesi", "darphane-modulu", "kelle-defteri", "faiz-hesabi", "vadeli-mevduat", ...BOUNTY_ITEMS, ...BOUNTY_ITEMS_2].includes(entry.id));
-  assert.equal(gold.length, 16);
+  const gold = shopCatalog.filter((entry) => ["sigorta-policesi", "darphane-modulu", "kelle-defteri", "faiz-hesabi", "vadeli-mevduat", ...BOUNTY_ITEMS, ...BOUNTY_ITEMS_2].includes(entry.id));
+  assert.equal(gold.length, 14);
   assert.deepEqual(baskinCiftler(gold, () => true), []);
   // Altin kartlari: ayni olcu (yigin yok, kuresel; fiyat yerine nadirlik).
   const rank = { common: 0, uncommon: 1, rare: 2, epic: 3 };

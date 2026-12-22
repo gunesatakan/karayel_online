@@ -3,7 +3,7 @@ import { getArenaSize } from "../map.js";
 import type { EnemyType } from "../index.js";
 
 export const FINAL_WAVE = 20;
-export const BASE_WAVE_ENEMY_COUNT = 10;
+export const BASE_WAVE_ENEMY_COUNT = 11;
 
 /**
  * Bir oyuncunun ayni anda ayakta tutabilecegi savas kulesi sayisi.
@@ -23,7 +23,7 @@ export const PLAYER_TOWER_LIMIT = 20;
  * Onceki egride dusman sayisi dalga basina %11, cani %22 buyuyordu; 20. dalgada
  * 73 dusman vardi ama her biri 2951 canliydi. Bu, alan etkili ve kontrol
  * kulelerini anlamsizlastirip her seyi tek hedef DPS yarisina ceviriyordu.
- * Sayi %15'e cikip can %17'ye inince ayni dalgada 142 dusman ve daha ince
+ * Taban 11, sayi artisi %15 ve can artisi %17 ile ayni dalgada 157 dusman ve daha ince
  * govdeler oluyor: koni, halka ve yavaslatma kuleleri isini goruyor.
  */
 export const ENEMY_COUNT_WAVE_MULTIPLIER = 1.15;

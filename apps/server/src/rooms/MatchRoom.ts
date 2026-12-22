@@ -1,3 +1,6 @@
+import { transferBand, transferEntry, type TransferBand } from "./transfer-fields.js";
+import { getTowerAttackProfile, getTransfer, TRANSFERS, type ProjectileTransferEvent, type TransferId } from "@karayel/shared";
+import { type ZeynepSynthesisMode, getActiveStatusMagnitude, registerReactionHit, REACTIONS, SOLAR_MS, type ReactionId, type ReactionState } from "@karayel/shared";
 import { HARVESTER_BASE_MAX_HP, HARVESTER_QUOTA, HARVESTER_GATHER_PER_SECOND, getHarvesterRaidCount } from "@karayel/shared";
 import {
   ENEMY_BREAK_HP_PER_CELL,
@@ -31,6 +34,7 @@ import { MapSchema, Schema, type } from "@colyseus/schema";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { FixedWindowRateLimiter, ipRateKey, readClientIp } from "../rate-limit.js";
+import type { CheckpointStore } from "./checkpoint-store.js";
 import { LIVE_ROOM_RUNTIME, type RoomRuntime } from "../debug/room-runtime.js";
 import type { MatchRecorderHooks } from "../debug/hooks.js";
 import { DEBUG_CLIENT_SAMPLE_FIELDS } from "@karayel/shared";
@@ -900,7 +904,9 @@ const ENEMY_SHOT_BEAM_ID = "enemy-shot";
  * Duvar saati cinsinden: oyuncunun bekledigi sure oyun hizindan bagimsiz olmali.
  */
 const WAVE_CLEAR_PAUSE_MS = 2000;
-const ENEMY_MOVEMENT_SPEED_MULTIPLIER = 0.5;
+const ENEMY_MOVEMENT_SPEED_MULTIPLIER = 0.35;
+// Only advance the wave's entry timeline faster, including its initial wait.
+const WAVE_ENTRY_DURATION_RATIO = 0.7;
 /** Kule ozeti (`insight`) bu siklikta yeniden kuruluyor. */
 const TOWER_INSIGHT_REFRESH_MS = 1000;
 /** Ardisik kurulan kulelerin ozet evreleri arasindaki kayma; ~bir snapshot araligi. */
@@ -1422,6 +1428,9 @@ type JoinOptions = {
    * Pencereden sonra kimlikle geri donus bunu gostermek zorunda.
    */
   ownerSecret?: string;
+  resumeCheckpoint?: boolean;
+  resumeSeat?: boolean;
+  resumeRoomId?: string;
 };
 
 type PlaceTowerMessage = {
@@ -1615,7 +1624,19 @@ type TowerModeMessage = {
   mode?: "approval" | "stress" | "standby";
 };
 
+type ReactionSource = { sourceOwnerId: string; sourceTowerId: string };
+type EnemyReactions = ReactionState & {
+  melt?: number;
+  fracture?: number;
+  neural?: number;
+  stun?: number;
+  panic?: { until: number; dx: number; dy: number };
+  bleed?: ReactionSource & { until: number; x: number; y: number; distance: number; damage: number };
+};
+
 type EnemyModel = {
+  exposedUntil?: number;
+  reactions?: EnemyReactions;
   id: string;
   type: EnemyType;
   race: EnemyRace;
@@ -2391,6 +2412,7 @@ type TowerModel = EconomyStock & {
   streakHasteMultiplier: number;
   /** Savas Tazminati'nin saydigi, bu dalga verilen hasar; dalga sonunda okunup sifirlaniyor. */
   waveDamageDealt?: number;
+  lastWaveDamage?: number;
   /** Ikmal Senedi: tam birime ulasmamis teslimatin altin kesri. */
   deliveryGoldCarry?: number;
   /** Terfi Ikramiyesi: bu kulenin gelistirmelerinden odenen prim; ayni hazirlikta geri alinirsa geri aliniyor. */
@@ -2710,6 +2732,7 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   "card:reroll": { phase: "match", fields: {}, rate: { burst: 3, perSecond: 1 } },
   // Tam statik kayit butun haritayi tasiyor; istemci kendisi saniyede birden sik istemiyor.
   "snapshot:requestFull": { phase: "any", fields: {}, rate: { burst: 3, perSecond: 1 } },
+  "match:end": { phase: "any", fields: {}, rate: { burst: 1, perSecond: 1 } },
   "card:sync": { phase: "any", fields: {}, rate: { burst: 5, perSecond: 1 } },
   "run:sync": { phase: "any", fields: {}, rate: { burst: 5, perSecond: 1 } },
   "shop:buy": { phase: "match", fields: { itemId: "string" } },
@@ -2795,6 +2818,9 @@ type ServerRelayShot = { target: EnemyModel; partner: TowerModel; server: TowerM
 type ServerRelayOrigin = { x: number; y: number; range: number; minimumRange: number };
 
 type ProjectileModel = {
+  transfer?: TransferId;
+  transferSpent?: boolean;
+  transferArmor?: number;
   id: string;
   towerId: string;
   definitionId: string;
@@ -2938,6 +2964,7 @@ type SetTowerPerformanceMessage = {
 };
 
 type BeamModel = BeamSnapshot & {
+  transferSource?: string;
   ttlMs: number;
   delayMs?: number;
 };
@@ -3099,7 +3126,6 @@ type RuntimePath = {
 
 type ZeynepCommandTier = "small" | "medium" | "big";
 type ZeynepCommandType = "haste" | "range" | "slow";
-type ZeynepSynthesisMode = "dual-projectile" | "mirror-beam" | "burn-impact" | "copy-projectile" | "copy-showcase" | "kin-wave" | "kin-projectile" | "kin-showcase";
 type ZeynepSynthesisComposition = {
   mode?: ZeynepSynthesisMode;
   hizaCount: number;
@@ -3305,6 +3331,7 @@ export class MatchRoom extends Room<MatchState> {
   /** Oncul nisanin bulusma noktasi (`getTowerLeadAimPoint`): tek nesne, tahsis yok. */
   private readonly leadAimPoint = { x: 0, y: 0 };
   private towers = new Map<string, TowerModel>();
+  private readonly transferBands: TransferBand[] = [];
   private projectiles = new Map<string, ProjectileModel>();
   private drones = new Map<string, DroneModel>();
   private beams = new Map<string, BeamModel>();
@@ -3351,6 +3378,7 @@ export class MatchRoom extends Room<MatchState> {
   private crystalTrapKeys = new Set<string>();
   private zeynepRays = new Map<string, ZeynepRayModel>();
   private kinWaves = new Map<string, KinWaveModel>();
+  private readonly solarZones: Array<ReactionSource & { x: number; y: number; damage: number; next: number; ticks: number; end: number }> = [];
   private burnZones = new Map<string, BurnZoneModel>();
   private melisCursePools = new Map<string, MelisCursePoolModel>();
   private damageEvents = new Map<string, DamageEventModel>();
@@ -4231,6 +4259,9 @@ export class MatchRoom extends Room<MatchState> {
    * Sir yalnizca bu alanda; snapshot'a, listeye ya da lobi durumuna girmiyor.
    */
   private soloOwnerSecretHash?: Buffer;
+  static checkpoints?: CheckpointStore;
+  private endedByOwner = false;
+  private seatOwners = new Map<string, Buffer>();
   /** Odaya en az bir istemci kabul edildi mi; hic girilmemis yeni oda yerinden edilmiyor. */
   private everJoined = false;
   /** Odanin kuruldugu an (`onCreate`). */
@@ -4361,6 +4392,115 @@ export class MatchRoom extends Room<MatchState> {
     }
   }
 
+  // Only at a setup boundary. Keep simulation data, never sockets, pending
+  // messages, spatial indexes or a partially resolved combat tick.
+  private checkpointData() {
+    return {
+      players: Array.from(this.state.players, ([id, player]) => ({ id, data: { ...player, ...player.toJSON() } })),
+      seatOwners: this.seatOwners, ledger: this.runLedger,
+      bases: Array.from(this.bases.values(), ({ goal, ...base }) => base),
+      world: {
+        hostSessionId: this.hostSessionId, lobbyRoomName: this.lobbyRoomName,
+        runId: this.runId, wave: this.wave, kills: this.kills, setupSession: this.setupSession,
+        stage: this.stage, mapScale: this.mapScale, activeMap: this.activeMap,
+        creativeMode: this.creativeMode, tutorialMode: this.tutorialMode, championsEnabled: this.championsEnabled,
+        wavePatternSeed: this.wavePatternSeed, specialSeed: this.specialSeed,
+        arenaBuilt: this.arenaBuilt, basesLocked: this.basesLocked, teamPool: this.teamPool,
+        resourceLayout: this.resourceLayout, resourceLayoutSeed: this.resourceLayoutSeed,
+        requestedResourceNodes: this.requestedResourceNodes, resourceNodeRemaining: this.resourceNodeRemaining,
+        buildZones: this.buildZones, tarredCells: this.tarredCells, debrisCells: this.debrisCells,
+        towers: this.towers, drones: this.drones, operatorBodies: this.operatorBodies,
+        nextEnemyId: this.nextEnemyId, nextTowerId: this.nextTowerId, nextDroneId: this.nextDroneId,
+        nextHiredWorkerId: this.nextHiredWorkerId, workerAssignments: this.workerAssignments,
+        workerRespawnAt: this.workerRespawnAt, logisticsClock: this.logisticsClock,
+        deliveryWaitingSince: this.deliveryWaitingSince, melisFavoriteTowerIds: this.melisFavoriteTowerIds,
+        shopPlacementCharges: this.shopPlacementCharges, pendingCardChoices: this.pendingCardChoices,
+        cardRerollsUsed: this.cardRerollsUsed, lastDefenseSummary: this.lastDefenseSummary,
+        destroyedWaveExperience: this.destroyedWaveExperience, effectStats: this.effectStats
+      }
+    };
+  }
+
+  private saveCheckpoint() {
+    if (!MatchRoom.checkpoints || !this.gameStarted || !this.setupPhase || this.matchResult || this.endedByOwner) return;
+    if (!this.soloRoom && this.seatOwners.size === 0) return;
+    const key = this.soloRoom ? this.soloOwnerSecretHash : partyKey(this.roomId);
+    if (!key) return;
+    try {
+      MatchRoom.checkpoints.save(key, this.checkpointData());
+    } catch (error) {
+      this.reportRoomError("checkpoint:save", error);
+      this.broadcast("checkpoint:error", {});
+    }
+  }
+
+  private restoreCheckpoint(options: JoinOptions) {
+    const id = options.resumeRoomId;
+    const party = !this.soloRoom && options.resumeSeat === true && typeof id === "string" && /^[\w-]{1,64}$/.test(id);
+    if (party && MatchRoom.rooms.has(id)) throw new Error("MATCH_ACTIVE");
+    const key = party ? partyKey(id) : this.soloOwnerSecretHash;
+    const data = key && MatchRoom.checkpoints?.load(key) as ReturnType<MatchRoom["checkpointData"]> | undefined;
+    if (!data) throw new Error("CHECKPOINT_MISSING");
+    if (party) {
+      // Only an original seat can reopen the party. Reuse its server-assigned
+      // room id so the other players join this instance, never a parallel copy.
+      if (!this.findSeat(options.ownerSecret, data.seatOwners)) throw new Error("SEAT_UNAVAILABLE");
+      MatchRoom.rooms.delete(this.roomId);
+      this.roomId = id;
+      MatchRoom.rooms.set(this.roomId, this);
+      this.seatOwners = data.seatOwners;
+    }
+    Object.assign(this, data.world);
+    for (const base of data.bases) {
+      this.bases.set(base.ownerId, { ...base, goal: createBlindRectGoal(getBaseRect(base)) });
+    }
+    Object.assign(this.runLedger, data.ledger);
+    for (const entry of data.players) {
+      this.state.players.set(entry.id, Object.assign(new Player(), entry.data, { connected: false }));
+    }
+    this.activePaths = buildRuntimePaths(this.activeMap);
+    this.markNavigationDirty();
+    this.gameStarted = true;
+    this.planWaveSpawns(this.wave);
+  }
+
+  private findSeat(secret: unknown, owners = this.seatOwners) {
+    const key = hashOwnerSecret(secret);
+    return key && [...owners].find(([, hash]) => timingSafeEqual(hash, key))?.[0];
+  }
+
+  private releaseSeat(sessionId: string) {
+    const owner = this.seatOwners.get(sessionId);
+    if (!owner) return;
+    this.seatOwners.delete(sessionId);
+    if (!MatchRoom.checkpoints || this.matchResult) return;
+    // If a seat is relinquished mid-wave, revoke just its credential without
+    // overwriting the team's pre-combat checkpoint with a partial battle.
+    try {
+      const key = partyKey(this.roomId);
+      const data = MatchRoom.checkpoints.load(key) as ReturnType<MatchRoom["checkpointData"]> | undefined;
+      if (!data) return;
+      for (const [id, hash] of data.seatOwners) {
+        if (timingSafeEqual(owner, hash)) data.seatOwners.delete(id);
+      }
+      if (data.seatOwners.size) MatchRoom.checkpoints.save(key, data);
+      else MatchRoom.checkpoints.remove(key);
+    } catch (error) {
+      this.reportRoomError("checkpoint:release", error);
+    }
+  }
+
+  private removeCheckpoint() {
+    if (!MatchRoom.checkpoints) return;
+    const key = this.soloRoom ? this.soloOwnerSecretHash : partyKey(this.roomId);
+    if (!key) return;
+    try {
+      MatchRoom.checkpoints.remove(key);
+    } catch (error) {
+      this.reportRoomError("checkpoint:remove", error);
+    }
+  }
+
   private setupRoom(options: JoinOptions) {
     this.setState(new MatchState());
     this.lobbyRoomName = this.getRoomName(options.roomName);
@@ -4384,6 +4524,11 @@ export class MatchRoom extends Room<MatchState> {
       this.hideFromMatchmaking();
       // Sirsiz kurulan solo odaya (eski istemci) pencereden sonra donus yok.
       this.soloOwnerSecretHash = hashOwnerSecret(options.ownerSecret);
+      if (this.soloOwnerSecretHash && MatchRoom.checkpoints) {
+        for (const room of MatchRoom.rooms.values()) {
+          if (room !== this && room.isSoloOwner(options)) throw new Error("MATCH_ACTIVE");
+        }
+      }
     }
     // Gecersiz kimlik ilk asamaya duser; eksik veri odanin kurulmasini
     // engellememeli. Ogretici her zaman ilk asamada.
@@ -4400,6 +4545,7 @@ export class MatchRoom extends Room<MatchState> {
     this.activePaths = buildRuntimePaths(this.activeMap);
     this.markNavigationDirty();
     this.planWaveSpawns(this.wave);
+    if (options.resumeCheckpoint === true) this.restoreCheckpoint(options);
     this.abandonCheckEnabled = true;
     this.abandonedSince = this.runtime.now();
     // Tik paylasilan pakette (`SERVER_TICK_MS`, Colyseus'un varsayilaniyla ayni):
@@ -4523,6 +4669,12 @@ export class MatchRoom extends Room<MatchState> {
       this.markTowerWireStale(client.sessionId);
       this.sendFullStaticSnapshot(client);
     });
+    this.onMessage("match:end", (client) => {
+      if (!this.soloRoom) return this.releaseSeat(client.sessionId);
+      if (client.sessionId !== this.hostSessionId) return;
+      this.endedByOwner = true;
+      this.removeCheckpoint();
+    });
     this.onMessage("card:sync", (client) => this.sendPendingCardChoices(client));
     this.onMessage("run:sync", (client) => this.sendRunState(client));
     this.onMessage("shop:buy", (client, message: BuyShopItemMessage) => this.buyShopItem(client, message));
@@ -4635,7 +4787,7 @@ export class MatchRoom extends Room<MatchState> {
     this.spawnCooldownMs = TUTORIAL_SPAWN_INTERVAL_MS;
     this.teamHealth = MAX_TEAM_HEALTH;
     for (const base of this.bases.values()) if (!base.destroyed) base.hp = base.maxHp;
-    this.resetTowerHeatAfterWave();
+    this.resetTowersAfterWave();
   }
 
   /**
@@ -4906,6 +5058,10 @@ export class MatchRoom extends Room<MatchState> {
     else this.baseAwareSessionIds.delete(client.sessionId);
     try {
       this.admitClient(client, options);
+      if (!this.soloRoom) {
+        const key = hashOwnerSecret(options.ownerSecret);
+        if (key) this.seatOwners.set(client.sessionId, key);
+      }
     } catch (error) {
       this.baseAwareSessionIds.delete(client.sessionId);
       // Red odaya dokunmadan firlatiyor: kayitta govdesiz iz.
@@ -4924,6 +5080,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private admitClient(client: Client, options: JoinOptions) {
+    if (!this.gameStarted && options.resumeSeat === true) throw new Error("SEAT_UNAVAILABLE");
     if (this.gameStarted) {
       this.joinStartedMatch(client, options);
       return;
@@ -4953,6 +5110,7 @@ export class MatchRoom extends Room<MatchState> {
       this.configureArenaForScale();
       this.gameStarted = true;
       this.placeLegacyClientBases();
+      this.saveCheckpoint();
       client.send("match:map", this.activeMap);
       this.syncRoomRegistry();
       return;
@@ -4973,7 +5131,8 @@ export class MatchRoom extends Room<MatchState> {
       player.connected = false;
       // Kopan oyuncunun bedeni hasar almiyor; kuyrugu da yurumesin (iade).
       this.releaseOperatorBodyFor(client.sessionId);
-      // Oyuncu menuye dondu: herkes boyle ciktiysa oda beklemeden kapanacak
+      this.saveCheckpoint();
+      // Oyuncu oyunu bitirdi: herkes boyle ciktiysa oda beklemeden kapanacak
       // (`checkAbandoned`, `isLeftByEveryone`).
       if (consented) this.consentedLeaveSessionIds.add(client.sessionId);
 
@@ -5017,6 +5176,7 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     this.forgetSession(client.sessionId);
+    this.seatOwners.delete(client.sessionId);
     this.state.players.delete(client.sessionId);
     if (this.hostSessionId === client.sessionId) {
       this.hostSessionId = this.state.players.keys().next().value ?? "";
@@ -5444,6 +5604,17 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     // Sayfasi yenilenen oyuncu once kendi (penceresi suren) yuvasina.
+    if (this.endedByOwner) throw new Error("CHECKPOINT_MISSING");
+    if (options.resumeSeat === true) {
+      const seat = this.findSeat(options.ownerSecret);
+      const player = seat && this.state.players.get(seat);
+      if (!seat || !player || player.connected || this.reconnectingSessionIds.has(seat)
+        || this.isPlayerEliminated(seat)) throw new Error("SEAT_UNAVAILABLE");
+      this.transferPlayerSession(seat, client.sessionId, player);
+      this.sendMatchResumeState(client);
+      this.syncRoomRegistry();
+      return;
+    }
     if (this.reclaimReconnectingSlot(client, options)) {
       return;
     }
@@ -5458,7 +5629,8 @@ export class MatchRoom extends Room<MatchState> {
     const soloOwner = this.soloRoom && this.isSoloOwner(options);
     // Elenmis oyuncunun yuvasi devralinmiyor: yeni gelen izleyici olarak baslardi.
     const takeoverCandidates = Array.from(this.state.players.entries())
-      .filter(([sessionId, player]) => !player.connected && !this.reconnectingSessionIds.has(sessionId) && !this.isPlayerEliminated(sessionId))
+      .filter(([sessionId, player]) => !player.connected && !this.seatOwners.has(sessionId)
+        && !this.reconnectingSessionIds.has(sessionId) && !this.isPlayerEliminated(sessionId))
       .filter(() => !this.soloRoom || soloOwner);
     const disconnectedEntry = takeoverCandidates.find(([, player]) => player.characterId === options.characterId)
       ?? takeoverCandidates[0];
@@ -5519,7 +5691,7 @@ export class MatchRoom extends Room<MatchState> {
     // Solo odada ad ve operator yetmiyor; sahip sirri sart (`joinStartedMatch`).
     if (this.soloRoom && !this.isSoloOwner(options)) return false;
     const entry = Array.from(this.state.players.entries()).find(([sessionId, player]) =>
-      this.reconnectingSessionIds.has(sessionId) && !player.connected
+      !this.seatOwners.has(sessionId) && this.reconnectingSessionIds.has(sessionId) && !player.connected
       && player.characterId === options.characterId && player.name === name);
     if (!entry) return false;
     const [previousSessionId, player] = entry;
@@ -5541,6 +5713,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private transferPlayerSession(previousSessionId: string, nextSessionId: string, player: Player, playerName?: string) {
+    this.transferMapKey(this.seatOwners, previousSessionId, nextSessionId);
     this.state.players.delete(previousSessionId);
     player.connected = true;
     player.name = getJoinPlayerName(playerName) || player.name;
@@ -5805,6 +5978,7 @@ export class MatchRoom extends Room<MatchState> {
     this.setupPhase = true;
     this.setupSession += 1;
     this.setupReadyPlayerIds.clear();
+    this.saveCheckpoint();
     this.syncRoomRegistry();
     this.broadcastLobbyState();
     this.broadcast("match:map", this.activeMap);
@@ -5900,7 +6074,8 @@ export class MatchRoom extends Room<MatchState> {
 
     // Penceresi suren yuva sahibinin; listede bos koltuk sayilmiyor.
     return this.state.players.size < this.maxClients || Array.from(this.state.players.entries())
-      .some(([sessionId, player]) => !player.connected && !this.reconnectingSessionIds.has(sessionId) && !this.isPlayerEliminated(sessionId));
+      .some(([sessionId, player]) => !player.connected && !this.seatOwners.has(sessionId)
+        && !this.reconnectingSessionIds.has(sessionId) && !this.isPlayerEliminated(sessionId));
   }
 
   private transferMapKey<T>(map: Map<string, T>, previousKey: string, nextKey: string) {
@@ -6521,6 +6696,7 @@ export class MatchRoom extends Room<MatchState> {
   private stepRoom(deltaTime: number) {
     const now = this.runtime.now();
     this.checkAbandoned(now);
+    if (this.endedByOwner || (this.abandonCheckEnabled && this.gameStarted && this.clients.length === 0)) return;
     if (this.abandonDisposing || now < this.tickBackoffUntil) {
       return;
     }
@@ -6671,6 +6847,7 @@ export class MatchRoom extends Room<MatchState> {
     this.updateZeynepRays(seconds);
     this.updateKinWaves(seconds);
     this.updateBurnZones();
+    this.updateSolarZones();
     this.updateMelisCursePools();
     this.updateDrones(gameDeltaTime, seconds);
     this.updateBeams(gameDeltaTime);
@@ -7129,7 +7306,7 @@ export class MatchRoom extends Room<MatchState> {
       this.finishDefenseSummary();
       const waveRecord = this.closeRunWave(false);
       this.advanceWaveGrowth();
-      this.resetTowerHeatAfterWave();
+      this.resetTowersAfterWave();
       // Nexus Kalkani "bu dalgadaki" sizintilari tutuyor: kullanilmayan
       // haklar dalgayla birlikte bitiyor, sonraki dalgaya tasinmiyor.
       for (const player of this.state.players.values()) player.nexusShieldCharges = 0;
@@ -7155,6 +7332,7 @@ export class MatchRoom extends Room<MatchState> {
       this.setupReadyPlayerIds.clear();
       for (const player of this.state.players.values()) player.shopOffers = [];
       this.offerWaveCards();
+      this.saveCheckpoint();
       return;
     }
 
@@ -7172,27 +7350,18 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
 
-    this.spawnCooldownMs -= deltaTime;
-    if (this.spawnCooldownMs > 0) {
-      return;
-    }
-
-    // Sampiyon orijinal sirada kendi dogumuna gelince doguyor.
-    const slot = this.waveSpawned + this.waveSlotOffset;
-    const champion = this.spawnNextWaveEnemy();
-    // Formul paylasilan pakette: istemcinin kombo penceresi ayni aralikla sayiyor.
-    //
-    // Sampiyon eskiden yerine gectigi dogumlarin araliklarini bosaltiyordu
-    // (dalga suresi ayni, sampiyon bir sure tek basina). Sahibinin istegiyle
-    // dalga icinde bekleme yok: sampiyondan sonra akis hemen suruyor.
-    void champion;
-    const slots = 1;
-    // Dalga paterni ritmi verdiyse (aralik, yiginlar arasi sessizlik) onun
-    // beklemeleri; plan yoksa taban aralik.
+    // Keep the original pattern clock. Carry excess time across entries so
+    // rounding to server ticks cannot accumulate over the whole wave.
+    this.spawnCooldownMs -= deltaTime / WAVE_ENTRY_DURATION_RATIO;
     const pattern = this.getActiveWavePattern();
-    this.spawnCooldownMs = this.tutorialMode
-      ? TUTORIAL_SPAWN_INTERVAL_MS
-      : pattern ? getWavePatternDelayMs(pattern, slot, slots) : getWaveSpawnIntervalMs(this.wave) * slots;
+    while (this.waveSpawned < this.waveTarget && this.spawnCooldownMs <= 1e-8) {
+      const slot = this.waveSpawned + this.waveSlotOffset;
+      this.spawnNextWaveEnemy();
+      // Champions replace multiple slots but only consume one delay.
+      this.spawnCooldownMs += this.tutorialMode
+        ? TUTORIAL_SPAWN_INTERVAL_MS
+        : pattern ? getWavePatternDelayMs(pattern, slot, 1) : getWaveSpawnIntervalMs(this.wave);
+    }
   }
 
   /**
@@ -7576,6 +7745,8 @@ export class MatchRoom extends Room<MatchState> {
       // Dalga ussuz baslamaz: bagli herkesin ussu var (hazir diyen zaten kurdu,
       // bu emniyet). Ilk dalgayla usler yerine oturuyor, artik tasinmiyor.
       for (const playerId of connectedPlayerIds) this.ensurePlayerBase(playerId);
+      // Restore into setup before one-off wave costs and healing are applied.
+      this.saveCheckpoint();
       if (this.bases.size > 0) this.basesLocked = true;
       this.setupPhase = false;
       this.dropQueuedStructureRepairs();
@@ -7628,10 +7799,17 @@ export class MatchRoom extends Room<MatchState> {
     return !this.setupPhase && tower.bloodBankIdleWave === this.wave;
   }
 
-  private resetTowerHeatAfterWave() {
+  private resetTowersAfterWave() {
     for (const tower of this.towers.values()) {
       tower.temperature = 0;
       tower.heatLocked = false;
+      if (tower.hp <= 0) continue;
+      tower.hp = tower.maxHp;
+      tower.breachAnnounced = false;
+      // Preserve the completed wave before reward accounting clears its counter.
+      const dealt = tower.waveDamageDealt ?? 0;
+      tower.lastWaveDamage = dealt > 0 || (countsAsTower(tower.definition) && !getWorkerPostKind(tower.definition))
+        ? Math.round(dealt) : undefined;
     }
   }
 
@@ -7640,6 +7818,7 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
     this.matchResult = result;
+    this.removeCheckpoint();
     // Yolda kalan bedenin bedeli iade; kuyruklar bos (beden artik is yapmiyor).
     this.releaseOperatorBodies();
     // Sirasi gelmemis ulti drone'u sonuctan sonra cikmiyor; karnesi havadakilerle kapaniyor.
@@ -9398,6 +9577,7 @@ export class MatchRoom extends Room<MatchState> {
     this.beams.set(id, {
       id,
       definitionId: tower.definition.id,
+      transferSource: tower.id,
       x1: origin.x,
       y1: origin.y,
       x2,
@@ -9456,6 +9636,7 @@ export class MatchRoom extends Room<MatchState> {
     this.beams.set(id, {
       id,
       definitionId: definitionIdOverride ?? tower.definition.id,
+      transferSource: tower.id,
       tier: this.getBeamTier(tower.id),
       x1: tower.x,
       y1: tower.y,
@@ -10313,6 +10494,7 @@ export class MatchRoom extends Room<MatchState> {
     this.beams.set(beamId, {
       id: beamId,
       definitionId: "zeynep-3-kin-showcase",
+      transferSource: tower.id,
       tier: this.getBeamTier(tower.id),
       x1: result.x1,
       y1: result.y1,
@@ -10413,6 +10595,7 @@ export class MatchRoom extends Room<MatchState> {
     this.beams.set(trailId, {
       id: trailId,
       definitionId: "zeynep-3-burn-trail",
+      transferSource: tower.id,
       tier: this.getBeamTier(tower.id),
       x1: tower.x,
       y1: tower.y,
@@ -10430,6 +10613,7 @@ export class MatchRoom extends Room<MatchState> {
     this.beams.set(id, {
       id,
       definitionId: "zeynep-3-burn",
+      transferSource: tower.id,
       tier: this.getBeamTier(tower.id),
       x1: tower.x,
       y1: tower.y,
@@ -10583,6 +10767,7 @@ export class MatchRoom extends Room<MatchState> {
     this.beams.set(id, {
       id,
       definitionId: "zeynep-3-ray",
+      transferSource: ray.towerId,
       tier: this.getBeamTier(ray.towerId),
       x1: segment.x1,
       y1: segment.y1,
@@ -11003,7 +11188,87 @@ export class MatchRoom extends Room<MatchState> {
     tower.debugOverdriveHeatSegments = [];
     this.deleteDebugLaserOverdriveBeams(tower);
   }
+  private collectTransferBands() {
+    const fields = this.transferBands;
+    fields.length = 0;
+    for (const beam of this.beams.values()) {
+      if (!beam.transferSource || beam.ttlMs <= 0 || (beam.delayMs ?? 0) > 0) continue;
+      const tower = this.towers.get(beam.transferSource);
+      if (!tower || tower.hp <= 0 || tower.standby) continue;
+      const band = transferBand(tower.id, "light", tower.level, beam.x1, beam.y1, beam.x2, beam.y2,
+        beam.width, beam.definitionId === "zeynep-3-kin-showcase");
+      if (band) fields.push(band);
+    }
+    for (const tower of this.towers.values()) {
+      if (tower.definition.id !== "zeynep-8" || tower.hp <= 0 || tower.standby ||
+          getTowerAttackProfile(tower.definition).transfer !== "giver") continue;
+      const r = this.getAbartiRect(tower);
+      const band = tower.orientation === "vertical"
+        ? transferBand(tower.id, "rail", tower.level, tower.x, r.top, tower.x, r.bottom, r.right - r.left)
+        : transferBand(tower.id, "rail", tower.level, r.left, tower.y, r.right, tower.y, r.bottom - r.top);
+      if (band) fields.push(band);
+    }
+  }
+
+  private chargeProjectile(p: ProjectileModel, x: number, y: number, endX: number, endY: number, radius: number) {
+    if (!this.transferBands.length || p.transfer || p.transferSpent) return;
+    const tower = this.towers.get(p.towerId);
+    if (!tower) return;
+    // The seal has a separate projectile executor. A previously fired shot keeps
+    // its profile even if the formation changes while it is airborne.
+    const mode = tower.definition.id === "zeynep-3" ? "dual-projectile" : undefined;
+    if (getTowerAttackProfile(tower.definition, mode).transfer !== "receiver") return;
+    let first = Infinity;
+    let best: TransferBand | undefined;
+    for (const band of this.transferBands) {
+      if (band.towerId === p.towerId) continue;
+      const t = transferEntry(band, x, y, endX, endY, radius);
+      if (t === undefined || t > first) continue;
+      if (t === first && best && (best.field === "light" || (band.field === "rail" && band.level <= best.level))) continue;
+      best = band;
+      first = t;
+    }
+    if (!best) return;
+    const kind = getTransfer(best.field, p.damageType);
+    if (!kind) return;
+    p.transfer = kind;
+    if (kind === "notch") p.transferArmor = getAbartiArmorBreak(best.level);
+    const event: ProjectileTransferEvent = {
+      id: p.id, kind, x: roundNetworkNumber(x + (endX - x) * first), y: roundNetworkNumber(y + (endY - y) * first),
+      angle: Math.atan2(p.vy, p.vx)
+    };
+    this.broadcast("projectile:transfer", event);
+  }
+
+  private applyTransferImpact(kind: TransferId, projectile: ProjectileModel, target: EnemyModel, tower: TowerModel) {
+    const now = this.runtime.now();
+    const source = { sourceTowerId: tower.id, sourceOwnerId: tower.ownerId };
+    const effect = TRANSFERS[kind];
+    if ("radius" in effect) {
+      const radius = effect.radius * getMapGridSize(this.activeMap);
+      const nearby = this.getEnemiesNear(target.x, target.y, radius)
+        .filter(other => other !== target && this.canReceiveReaction(other, now)
+          && this.canTowerTargetEnemy(tower, other)
+          && distanceSq(other.x, other.y, target.x, target.y) <= radius * radius)
+        .sort((a, b) => distanceSq(a.x, a.y, target.x, target.y) - distanceSq(b.x, b.y, target.x, target.y))
+        .slice(0, effect.targets);
+      for (const other of nearby) {
+        // Secondary packets never leave elemental traces or produce more projectiles.
+        this.damageEnemy(other, projectile.damage * effect.fraction, 0, "status:transfer." + kind,
+          tower.ownerId, kind === "arc" ? "electric" : "light", 0, tower.level, tower.id);
+      }
+    } else if (kind === "expose" && target.hp > 0) {
+      target.exposedUntil = now + scaleGameDuration(TRANSFERS.expose.duration);
+    } else if (kind === "drag" && target.hp > 0) {
+      const { duration, slow } = TRANSFERS.drag;
+      this.applyEnemyStatusEffect(target, { type: "slow", durationMs: duration * (target.champion ? 0.4 : 1), magnitude: slow },
+        now, { ...source, slowFraction: slow, slowKind: "transfer:drag" });
+    }
+  }
+
   private updateProjectiles(seconds: number) {
+    if (!this.projectiles.size) return;
+    this.collectTransferBands();
     const contact = this.projectileContact;
     for (const [id, projectile] of this.projectiles) {
       const previousX = projectile.x;
@@ -11015,7 +11280,6 @@ export class MatchRoom extends Room<MatchState> {
         const linear = usesLinearBallistics(projectile.hitType);
         projectile.x += projectile.vx * seconds;
         projectile.y += projectile.vy * seconds;
-        this.updateProjectileAbartiModifier(projectile, previousX, previousY);
         const segmentLength = Math.hypot(projectile.x - previousX, projectile.y - previousY);
         const ux = segmentLength > 0 ? (projectile.x - previousX) / segmentLength : 1;
         const uy = segmentLength > 0 ? (projectile.y - previousY) / segmentLength : 0;
@@ -11031,6 +11295,10 @@ export class MatchRoom extends Room<MatchState> {
         }
         const travel = blockedAt ?? segmentLength;
         const hitEnemy = this.findProjectileContact(projectile, shape, previousX, previousY, travel, contact);
+        const endX = hitEnemy ? contact.x : previousX + ux * travel;
+        const endY = hitEnemy ? contact.y : previousY + uy * travel;
+        this.chargeProjectile(projectile, previousX, previousY, endX, endY, shape.halfWidth);
+        this.updateProjectileAbartiModifier(projectile, previousX, previousY, endX, endY);
         if (hitEnemy) {
           // Mermi cizilen govdesinin gorunen govdeye degdigi yerde; temas o kenarda.
           projectile.x = previousX + contact.ux * contact.along;
@@ -11095,6 +11363,7 @@ export class MatchRoom extends Room<MatchState> {
       projectile.y = previousY + uy * advance;
       projectile.flown = (projectile.flown ?? 0) + advance;
       this.updateProjectileAbartiModifier(projectile, previousX, previousY);
+      this.chargeProjectile(projectile, previousX, previousY, projectile.x, projectile.y, shape.halfWidth);
 
       if (this.isProjectileOutOfBounds(projectile)) {
         this.removeProjectile(id, projectile);
@@ -11185,7 +11454,7 @@ export class MatchRoom extends Room<MatchState> {
     );
   }
 
-  private updateProjectileAbartiModifier(projectile: ProjectileModel, previousX: number, previousY: number) {
+  private updateProjectileAbartiModifier(projectile: ProjectileModel, previousX: number, previousY: number, endX = projectile.x, endY = projectile.y) {
     if (projectile.damageType !== "physical" || !isAbartiArmorBreakProjectile(projectile.definitionId)) {
       return;
     }
@@ -11195,7 +11464,7 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
 
-    const abartiLevel = this.getAbartiPassThroughLevel(tower.ownerId, previousX, previousY, projectile.x, projectile.y);
+    const abartiLevel = this.getAbartiPassThroughLevel(tower.ownerId, previousX, previousY, endX, endY);
     if (abartiLevel <= 0) {
       return;
     }
@@ -11224,8 +11493,14 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private applyProjectileHitNow(projectile: ProjectileModel, target: EnemyModel, contactX: number, contactY: number) {
+    const transfer = projectile.transfer;
+    if (transfer) {
+      projectile.transferSpent = true;
+      projectile.transfer = undefined;
+    }
     this.broadcast("projectile:contact", {
       id: projectile.id,
+      ...(transfer ? { tx: transfer } : {}),
       definitionId: projectile.definitionId,
       x: roundNetworkNumber(contactX),
       y: roundNetworkNumber(contactY),
@@ -11239,9 +11514,11 @@ export class MatchRoom extends Room<MatchState> {
     const projectileTower = this.towers.get(projectile.towerId);
     const projectileOwnerId = projectileTower?.ownerId ?? "";
     const projectileTowerLevel = projectileTower?.level ?? 1;
-    if (projectile.armorBreakAmount > 0) {
-      this.applyArmorBreak(target, projectile.armorBreakAmount);
-    }
+    // Abartı's existing pierce bonus and the charge do not stack.
+    const armorBreak = Math.max(projectile.armorBreakAmount, projectile.transferArmor ?? 0);
+    projectile.transferArmor = undefined;
+    if (armorBreak > 0) this.applyArmorBreak(target, armorBreak);
+    const priorHealth = target.hp + target.shield;
     if (projectile.aoeRadius > 0) {
       // Alan temas noktasinda: istemci halkayi orada, gercek yaricapta ciziyor
       // (eskiden halka mermide, alan hedefin merkezindeydi). Govdesi halkaya
@@ -11258,15 +11535,18 @@ export class MatchRoom extends Room<MatchState> {
       if (!areaTargets.includes(target)) areaTargets.push(target);
       for (const enemy of areaTargets) {
         this.perfCounters.aoeChecks += 1;
-        const killed = this.damageEnemy(enemy, this.getProjectileDamage(projectile, 0.82), projectile.slowMs, projectile.definitionId, projectileOwnerId, projectile.damageType, projectile.maxHealthDamageRatio, projectileTowerLevel, projectile.towerId, projectile.hitType, projectile.luck);
+        const killed = this.damageEnemy(enemy, this.getProjectileDamage(projectile, 0.82), projectile.slowMs, projectile.definitionId, projectileOwnerId, projectile.damageType, projectile.maxHealthDamageRatio, projectileTowerLevel, projectile.towerId, projectile.hitType, projectile.luck, enemy === target ? transfer : undefined);
         if (projectile.definitionId === "archer-6-whisper" && !killed && projectileTower) {
           this.applyMelisDoubt(projectileTower, enemy, this.runtime.now());
         }
         this.applyKinProjectileSlow(projectile, enemy);
       }
     } else {
-      this.damageEnemy(target, this.getProjectileDamage(projectile), projectile.slowMs, projectile.definitionId, projectileOwnerId, projectile.damageType, projectile.maxHealthDamageRatio, projectileTowerLevel, projectile.towerId, projectile.hitType, projectile.luck);
+      this.damageEnemy(target, this.getProjectileDamage(projectile), projectile.slowMs, projectile.definitionId, projectileOwnerId, projectile.damageType, projectile.maxHealthDamageRatio, projectileTowerLevel, projectile.towerId, projectile.hitType, projectile.luck, transfer);
       this.applyKinProjectileSlow(projectile, target);
+    }
+    if (transfer && projectileTower && target.hp + target.shield < priorHealth) {
+      this.applyTransferImpact(transfer, projectile, target, projectileTower);
     }
     this.applyPostHitEffects(projectile, target);
   }
@@ -11418,6 +11698,10 @@ export class MatchRoom extends Room<MatchState> {
     for (const [id, enemy] of this.enemies) {
       // Hiz her tik yeniden yaziliyor; yurumeyen dal sifir birakiyor.
       if (enemy.moveVx || enemy.moveVy) enemy.moveVx = enemy.moveVy = 0;
+      if (enemy.reactions?.bleed) {
+        this.tickMovementBleed(enemy, now);
+        if (!this.enemies.has(id)) continue;
+      }
       if (!this.updateEnemyEngineStatusOutcomes(enemy, now)) {
         continue;
       }
@@ -11539,7 +11823,18 @@ export class MatchRoom extends Room<MatchState> {
       } else if (speedMultiplier < 1) {
         this.addEffectStat("slowed", (1 - speedMultiplier) * seconds);
       }
-      enemy.towerAttackCooldownMs = Math.max(0, enemy.towerAttackCooldownMs - seconds * 1000);
+      const panic = enemy.reactions?.panic;
+      if (panic && panic.until > now) {
+        const step = Math.min(getMapGridSize(this.activeMap) * 0.4, enemy.speed * speedMultiplier * seconds);
+        if (step > 0 && (panic.dx || panic.dy)) {
+          const share = this.tryDisplaceEnemy(enemy, panic.dx * step, panic.dy * step);
+          enemy.pathDistance = Math.max(0, enemy.pathDistance - step * share);
+        }
+        continue;
+      }
+      if ((enemy.reactions?.stun ?? 0) > now) continue;
+      const attackRate = (enemy.reactions?.neural ?? 0) > now ? 0.7 : 1;
+      enemy.towerAttackCooldownMs = Math.max(0, enemy.towerAttackCooldownMs - seconds * 1000 * attackRate);
       // Avci ve yiyici kendi yol alanindan; hedef kalmadiysa normal yola dusuyor.
       const special = enemy.special;
       if (special?.kind === "harvester") {
@@ -13436,11 +13731,25 @@ export class MatchRoom extends Room<MatchState> {
     // ayni sirada tek geciste uyguluyor (ayni elemanlar, ayni sira).
     const owned = (tower: TowerModel) => tower.ownerId === worker.ownerId && tower.hp > 0;
     if (gatherer) {
-      const node = this.getEconomyNodes().find((entry) => entry.id === assignment.nodeId);
+      const nodes = this.getEconomyNodes();
+      let node = nodes.find((entry) => entry.id === assignment.nodeId);
       if (!node) return;
+      // Deliver the last partial load and honour pending player orders first.
       if ((worker.cargo ?? 0) <= 0 && node.remaining <= 0) {
         worker.extractionRemainingMs = undefined;
-        return;
+        const kind = node.kind;
+        const next = nodes.filter(entry => entry.kind === kind && entry.remaining > 0)
+          .sort((a, b) => distanceSq(worker.x, worker.y, a.x, a.y) - distanceSq(worker.x, worker.y, b.x, b.y))
+          .find(entry => this.getWorkerApproachPoint(worker, entry.x, entry.y));
+        if (!next) {
+          worker.targetTowerId = undefined;
+          return;
+        }
+        const replacement = { nodeId: next.id };
+        // Only explicit assignments are persisted. Keep automatic workers marked as such.
+        if (this.workerAssignments.has(worker.id)) this.workerAssignments.set(worker.id, replacement);
+        this.applyWorkerAssignment(worker, replacement);
+        node = next;
       }
       const kind = worker.cargoResource ?? node.kind;
       const stock = (tower: TowerModel) => kind === "energy" ? tower.energy : tower.materials?.[kind] ?? 0;
@@ -14623,7 +14932,7 @@ export class MatchRoom extends Room<MatchState> {
     const player = this.state.players.get(client.sessionId);
     // Ogreticide magaza dalga icinde aciliyor (adim istedigi an); kurulum yok.
     if (!player || !(this.setupPhase || this.tutorialMode)) return;
-    const price = Math.ceil(getShopRerollPrice(player.shopRerolls) * getModifierMultiplier(player.runModifiers, "shopRerollCost"));
+    const price = getShopRerollPrice(player.shopRerolls, this.wave, getModifierMultiplier(player.runModifiers, "shopRerollCost"));
     if (player.gold < price) return;
     player.gold -= price;
     player.goldSpent += price;
@@ -14638,7 +14947,7 @@ export class MatchRoom extends Room<MatchState> {
     // Bedel alanin ussunden (us duzeni); eski kuralda takim canindan.
     const riskPool = this.getHealthPoolFor(client.sessionId);
     if (item.id === "riskli-yatirim" && (!riskPool || riskPool.hp <= RISKY_INVESTMENT_NEXUS_COST || this.riskyInvestmentWave === this.wave)) return;
-    const price = getShopItemPrice(item, player.ownedShopItemIds, this.getPlayerShopLoadout(client.sessionId, player));
+    const price = getShopItemPrice(item, player.ownedShopItemIds, this.getPlayerShopLoadout(client.sessionId, player), this.wave);
     if (player.gold < price) return;
     player.gold -= price;
     player.goldSpent += price;
@@ -14789,10 +15098,9 @@ export class MatchRoom extends Room<MatchState> {
 
   /**
    * `sourceTower`: olduren kule. Ona takili esyanin ya da hedefli kartin
-   * tecrube bonusu (Egitim Sahasi) yalnizca kulenin sahibinin payina ve
-   * yalnizca kulenin **kendi** listesinden ekleniyor -- oyuncunun listesi
-   * zaten okunuyor, `getTowerRunModifiers` onu ikinci kez sayardi. Bir donem
-   * bu yol yoktu ve Egitim Sahasi takildigi kulede hicbir sey yapmiyordu.
+   * tecrube bonusu yalnizca kulenin sahibinin payina ve yalnizca kulenin
+   * **kendi** listesinden ekleniyor -- oyuncunun listesi zaten okunuyor,
+   * `getTowerRunModifiers` onu ikinci kez sayardi.
    */
   private awardEnemyExperience(enemy: EnemyModel, sourceTower?: TowerModel) {
     // Ayrilan oyuncu pay almiyor: tecrube kalanlar arasinda bolunuyor.
@@ -14812,12 +15120,7 @@ export class MatchRoom extends Room<MatchState> {
       const modifiers = player === killer && sourceTower
         ? [...(player.runModifiers ?? []), ...(sourceTower.runModifiers ?? [])]
         : player.runModifiers ?? [];
-      // Zor Ders: olduren kulenin agir hedefi (brute, kusatma, sampiyon, ozel)
-      // tecrubesine ek pay, ayni `1 + toplam` havuzunda.
-      const elite = player === killer && sourceTower && (enemy.type === "brute" || enemy.type === "siege" || enemy.champion || enemy.special)
-        ? getModifierAdd(sourceTower.runModifiers ?? [], "eliteKillExperience")
-        : 0;
-      player.experience = (player.experience ?? 0) + share * Math.max(0, getModifierMultiplier(modifiers, "experienceGain") + elite);
+      player.experience = (player.experience ?? 0) + share * Math.max(0, getModifierMultiplier(modifiers, "experienceGain"));
     }
   }
 
@@ -17008,6 +17311,29 @@ export class MatchRoom extends Room<MatchState> {
     if (executor !== "orbit") block.tm = tower.targetingMode;
     if (definition.damageType) block.dt = definition.damageType;
     if (definition.hitType) block.ht = definition.hitType;
+    // The catalog holds the profile. Send only the selected tower's current mode.
+    switch (definition.id) {
+      case "warrior-3":
+        if (this.getActiveTowerAuras(tower).length) block.attackMode = "isolated";
+        break;
+      case "warrior-5":
+        if (tower.debugOverdriveUntil > now) block.attackMode = "overdrive";
+        break;
+      case "warrior-6":
+        if (hasUcubePerk(tower, "chain")) block.attackMode = "chain";
+        break;
+      case "zeynep-3": {
+        const { mode } = this.getZeynepSynthesisComposition(tower);
+        if (mode) block.attackMode = mode;
+        break;
+      }
+      case "archer-4":
+        if (tower.melisEvolutionLevel >= 2) block.attackMode = "links";
+        break;
+      case "archer-5":
+        if (tower.melisMirrorCharge >= this.getMelisBrokenMirrorCapacity(tower)) block.attackMode = "release";
+        break;
+    }
 
     // Menzil. Sunucu ve asiri yuklenmis Debug Lazer haritanin kosegeni: tek sayi degil.
     const range = this.getTowerRange(tower);
@@ -21118,7 +21444,154 @@ export class MatchRoom extends Room<MatchState> {
     return enemy.dominatedUntil > now && sourceDefinitionId !== "archer-skill-bully" && !sourceDefinitionId.startsWith("status:");
   }
 
-  private damageEnemy(enemy: EnemyModel, damage: number, slowMs: number, sourceDefinitionId = "", sourceOwnerId = "", damageType: DamageType = "true", maxHealthDamageRatio = 0, sourceTowerLevel = 1, sourceTowerId = "", hitType?: HitType, luckMultiplier?: number) {
+  /** Yalnız doğrudan kule vuruşları iz bırakır. İz düşmana aittir, takımdaki her kule tamamlayabilir. */
+  private tryReaction(enemy: EnemyModel, tower: TowerModel, source: string, type: DamageType, power: number, now: number) {
+    if (type === "true" || type === "none" || enemy.hp <= 0) return;
+    const sealCopy = tower.definition.id === "zeynep-3" && (source === "zeynep-1" || source === "zeynep-3-kin-projectile");
+    if (source !== tower.definition.id && !sealCopy) return;
+    const state = enemy.reactions ??= {};
+    return registerReactionHit(state, { type, tower: tower.id, power }, now * GAME_SPEED_MULTIPLIER);
+  }
+
+  private getEffectiveArmor(enemy: EnemyModel, now: number) {
+    return (enemy.reactions?.melt ?? 0) > now && enemy.armor > 0 ? enemy.armor * 0.7 : enemy.armor;
+  }
+
+  private reactionTargets(enemy: EnemyModel, kind: ReactionId, limit: number, now: number) {
+    const radius = getMapGridSize(this.activeMap) * REACTIONS[kind].radius;
+    return this.getEnemiesNear(enemy.x, enemy.y, radius)
+      .filter((other) => other !== enemy && this.canReceiveReaction(other, now))
+      .sort((a, b) => distanceSq(a.x, a.y, enemy.x, enemy.y) - distanceSq(b.x, b.y, enemy.x, enemy.y))
+      .slice(0, limit);
+  }
+
+  private canReceiveReaction(enemy: EnemyModel, now: number) {
+    return enemy.hp > 0 && !enemy.untargetable && !(enemy.dominatedUntil > now
+      || enemy.melisWhisperTurnedUntil > now || enemy.melisUndeadUntil > now);
+  }
+
+  private reactionDamage(enemy: EnemyModel, amount: number, kind: ReactionId, type: DamageType, source: ReactionSource) {
+    // Use the ordinary resistances, damage ledger and kill handling. Status packets
+    // cannot crit, create more traces or start another item splash.
+    if (amount > 0 && this.canReceiveReaction(enemy, this.runtime.now())) {
+      this.damageEnemy(enemy, amount, 0, "status:rx." + kind, source.sourceOwnerId, type, 0, 1, source.sourceTowerId);
+    }
+  }
+
+  private triggerReaction(enemy: EnemyModel, tower: TowerModel, kind: ReactionId, power: number, now: number, shieldBroken: boolean) {
+    const source = { sourceTowerId: tower.id, sourceOwnerId: tower.ownerId };
+    const control = enemy.champion ? 0.4 : 1;
+    const state = enemy.reactions!;
+    // Area hits still resolve when the triggering shot kills the primary target.
+    if (kind === "shatter" || kind === "plasma" || kind === "overload") {
+      if (kind === "overload" && !shieldBroken) return;
+      const seal = kind === "shatter" && tower.characterId === "zeynep"
+        ? this.getZeynepFormationGroup(tower).find((t) => t.definition.id === "zeynep-3") : undefined;
+      const shards = seal && this.getZeynepSynthesisComposition(seal).mode === "mirror-beam" ? 5 : 3;
+      const type = kind === "shatter" ? "physical" : kind === "plasma" ? "fire" : "electric";
+      for (const target of this.reactionTargets(enemy, kind, kind === "shatter" ? shards : 6, now)) {
+        this.reactionDamage(target, power * (kind === "plasma" ? 0.55 : 0.45), kind, type, source);
+      }
+      return;
+    }
+    if (kind === "solar") {
+      if (this.solarZones.length >= 24) this.solarZones.shift();
+      this.solarZones.push({ ...source, x: enemy.x, y: enemy.y, damage: power * 0.2, next: now, ticks: 4, end: now + scaleGameDuration(SOLAR_MS) });
+      return;
+    }
+    if (kind === "mutation") {
+      // Copy harmful states only. No mind control, kill marks or recursive spread.
+      for (const other of this.reactionTargets(enemy, kind, 3, now)) {
+        for (const debuff of ["melt", "fracture"] as const) {
+          const until = state[debuff] ?? 0;
+          if (until <= now) continue;
+          const affected = other.reactions ??= {} as EnemyReactions;
+          affected[debuff] = Math.max(affected[debuff] ?? 0, Math.min(until, now + scaleGameDuration(1800)));
+        }
+        for (const type of ["burn", "bleed", "chill", "slow", "fear", "stun", "freeze"] as const) {
+          const effect = enemy.statusEffects[type];
+          if (!effect || !isStatusEffectActive(effect, now) || isStatusEffectActive(other.statusEffects[type], now)) continue;
+          const hard = type === "stun" || type === "fear" || type === "freeze";
+          const durationMs = Math.min(hard ? 500 : 1800, effect.expiresAt ? (effect.expiresAt - now) * GAME_SPEED_MULTIPLIER : 1800)
+            * (other.champion && hard ? 0.4 : 1);
+          const magnitude = getActiveStatusMagnitude(effect, now);
+          this.applyEnemyStatusEffect(other, { type, durationMs, magnitude }, now, { ...source, slowFraction: Math.min(magnitude, 0.35) });
+        }
+      }
+      return;
+    }
+    if (enemy.hp <= 0) return;
+    switch (kind) {
+      case "melt": state.melt = now + scaleGameDuration(3000); break;
+      case "fracture": state.fracture = now + scaleGameDuration(2400); break;
+      case "magnetic": {
+        const durationMs = 450 * control;
+        this.applyEnemyStatusEffect(enemy, { type: "stun", durationMs, magnitude: 1 }, now, source);
+        state.stun = now + applyStatusResistance(scaleGameDuration(durationMs), enemy.statusResistances.stun);
+        break;
+      }
+      case "neural": {
+        const durationMs = 2000 * control;
+        this.applyEnemyStatusEffect(enemy, { type: "slow", durationMs, magnitude: 0.3 }, now,
+          { ...source, slowFraction: 0.3, slowKind: "reaction:neural" });
+        state.neural = now + applyStatusResistance(scaleGameDuration(durationMs), enemy.statusResistances.slow);
+        break;
+      }
+      case "panic": {
+        const durationMs = 650 * control;
+        const until = this.applyEnemyStatusEffect(enemy, { type: "fear", durationMs, magnitude: 1 }, now, source).expiresAt;
+        const moving = enemy.moveVx || enemy.moveVy;
+        const dx = moving ? -(enemy.moveVx ?? 0) : enemy.x - tower.x;
+        const dy = moving ? -(enemy.moveVy ?? 0) : enemy.y - tower.y;
+        const len = Math.hypot(dx, dy);
+        state.panic = { until: Math.min(until, now + scaleGameDuration(durationMs)), dx: len ? dx / len : 0, dy: len ? dy / len : 0 };
+        break;
+      }
+      case "overheat":
+      case "combustion": {
+        const ratio = kind === "combustion" ? 0.025 : 0.012;
+        this.applyEnemyStatusEffect(enemy, { type: "burn", magnitude: ratio, durationMs: 2400, stacking: "strongest", effectKey: "reaction" }, now, source);
+        break;
+      }
+      case "hemorrhage":
+        state.bleed = { ...source, until: now + scaleGameDuration(applyStatusResistance(3200, enemy.statusResistances.bleed)),
+          x: enemy.x, y: enemy.y, distance: 0, damage: Math.min(power * 0.35, enemy.maxHp * 0.015) };
+        break;
+    }
+  }
+
+  private tickMovementBleed(enemy: EnemyModel, now: number) {
+    const bleed = enemy.reactions?.bleed;
+    if (!bleed || bleed.until <= now) return;
+    const cell = getMapGridSize(this.activeMap);
+    bleed.distance += Math.min(cell, Math.hypot(enemy.x - bleed.x, enemy.y - bleed.y));
+    bleed.x = enemy.x;
+    bleed.y = enemy.y;
+    if (bleed.distance >= cell * 0.5) {
+      bleed.distance -= cell * 0.5;
+      this.reactionDamage(enemy, bleed.damage, "hemorrhage", "physical", bleed);
+    }
+  }
+
+  private updateSolarZones() {
+    if (!this.solarZones.length) return;
+    const now = this.runtime.now();
+    const radius = getMapGridSize(this.activeMap) * REACTIONS.solar.radius;
+    for (let i = this.solarZones.length - 1; i >= 0; i--) {
+      const zone = this.solarZones[i];
+      if (zone.end <= now || this.setupPhase || !zone.ticks) {
+        this.solarZones.splice(i, 1);
+      } else if (zone.next <= now) {
+        zone.next += scaleGameDuration(SOLAR_MS / 4);
+        zone.ticks--;
+        for (const target of this.getEnemiesNear(zone.x, zone.y, radius)) {
+          this.reactionDamage(target, zone.damage, "solar", "fire", zone);
+        }
+      }
+    }
+  }
+
+  private damageEnemy(enemy: EnemyModel, damage: number, slowMs: number, sourceDefinitionId = "", sourceOwnerId = "", damageType: DamageType = "true", maxHealthDamageRatio = 0, sourceTowerLevel = 1, sourceTowerId = "", hitType?: HitType, luckMultiplier?: number, transfer?: TransferId) {
     if (!this.enemies.has(enemy.id)) {
       return false;
     }
@@ -21246,16 +21719,28 @@ export class MatchRoom extends Room<MatchState> {
       damageSourceTower!.lastHitAt = now;
     }
     const legendaryHit = directHit && Boolean(this.getTowerGrantState(damageSourceTower!).legendaryChances);
+    const prevTrace = enemy.reactions?.trace;
+    const prevReadyAt = enemy.reactions?.readyAt;
+    const reaction = directHit ? this.tryReaction(enemy, damageSourceTower!, sourceDefinitionId, damageType, damage, now) : undefined;
+    const shieldBefore = enemy.shield;
+    const shieldDamageMultiplier = Math.max(reaction?.kind === "overload" ? 3 : reaction?.kind === "overheat" ? 2 : 1,
+      transfer === "surge" ? TRANSFERS.surge.shieldMultiplier : 1);
+    const transferBonus = transfer === "focus" ? TRANSFERS.focus.bonus
+      : transfer === "surge" && shieldBefore <= 0 ? TRANSFERS.surge.unshielded : 0;
+    const armor = this.getEffectiveArmor(enemy, now);
+    const vulnerability = isSyntheticKillSource(sourceDefinitionId) ? 1 :
+      (1 + transferBonus) * (1 + Math.max((enemy.reactions?.fracture ?? 0) > now ? 0.18 : 0,
+        (enemy.exposedUntil ?? 0) > now ? TRANSFERS.expose.bonus : 0));
     const result = calculateDamageTaken(
-      { amount: damage * markMultiplier * Math.max(0, 1 + shopDamageAdd + critAdd), damageType, hitType },
+      { amount: damage * vulnerability * markMultiplier * Math.max(0, 1 + shopDamageAdd + critAdd), damageType, hitType },
       {
-        armor: enemy.armor,
+        armor,
         shield: enemy.shield,
         damageResistances: enemy.damageResistances,
         hitTypeResistances: enemy.hitTypeResistances
       },
       {
-        resistancePierce: getModifierAdd(damageModifiers, "resistancePierce"),
+        shieldDamageMultiplier, resistancePierce: getModifierAdd(damageModifiers, "resistancePierce"),
         weaknessBonus: getModifierAdd(damageModifiers, "weaknessBonus")
       }
     );
@@ -21265,9 +21750,9 @@ export class MatchRoom extends Room<MatchState> {
       ? this.towers.get(enemy.trackingSourceTowerId) : undefined;
     if (assistTower && !this.setupPhase) {
       const withoutMark = calculateDamageTaken(
-        { amount: damage * Math.max(0, 1 + shopDamageAdd + critAdd), damageType, hitType },
-        { armor: enemy.armor, shield: enemy.shield, damageResistances: enemy.damageResistances, hitTypeResistances: enemy.hitTypeResistances },
-        { resistancePierce: getModifierAdd(damageModifiers, "resistancePierce"), weaknessBonus: getModifierAdd(damageModifiers, "weaknessBonus") }
+        { amount: damage * vulnerability * Math.max(0, 1 + shopDamageAdd + critAdd), damageType, hitType },
+        { armor, shield: enemy.shield, damageResistances: enemy.damageResistances, hitTypeResistances: enemy.hitTypeResistances },
+        { shieldDamageMultiplier, resistancePierce: getModifierAdd(damageModifiers, "resistancePierce"), weaknessBonus: getModifierAdd(damageModifiers, "weaknessBonus") }
       );
       const actual = result.shieldDamage + Math.min(enemy.hp, result.hpDamage + (result.remainingShield <= 0 ? enemy.maxHp * maxHealthDamageRatio : 0));
       const baseline = withoutMark.shieldDamage + Math.min(enemy.hp, withoutMark.hpDamage + (withoutMark.remainingShield <= 0 ? enemy.maxHp * maxHealthDamageRatio : 0));
@@ -21283,6 +21768,11 @@ export class MatchRoom extends Room<MatchState> {
     // Vurus basina dusmanin azami caniyla sinirli: tek dev vurus zayif bir
     // hedefte dalga tavanini doldurmasin. Yapay hasarli oldurmeler (Oluler
     // Bagi'nin infazi: "can + kalkan + azami can + 1") tasan hasar sayilmiyor.
+    // An immune target keeps its original trace and cooldown.
+    if (directHit && dealtAmount <= 0 && enemy.reactions) {
+      enemy.reactions.trace = prevTrace;
+      enemy.reactions.readyAt = prevReadyAt;
+    }
     const overkill = isSyntheticKillSource(sourceDefinitionId)
       ? 0
       : Math.min(enemy.maxHp, Math.max(0, hpDamage - Math.max(0, enemy.hp)));
@@ -21324,7 +21814,7 @@ export class MatchRoom extends Room<MatchState> {
       && pendingOrbitHit.enemyId === enemy.id
       && !sourceDefinitionId.startsWith("status:"));
     if (orbit) this.pendingOrbitHit = undefined;
-    this.addDamageEvent(enemy, dealtAmount, { crit: critAdd > 0, killingBlow: enemy.hp <= 0, ownerId: sourceOwnerId, luck, orbit });
+    this.addDamageEvent(enemy, dealtAmount, { reaction: dealtAmount > 0 ? reaction?.kind : undefined, crit: critAdd > 0, killingBlow: enemy.hp <= 0, ownerId: sourceOwnerId, luck, orbit });
     // Co-op asisti oldurucu vurusun kendi yazimlarindan once okunuyor: asagidaki
     // takip, isaret ve yavaslatma yazimlari kaynagi oldurenle degistiriyor ve
     // takim arkadasinin yavaslatma / isaret asistini siliyordu. Oyuna etkisi yok.
@@ -21406,6 +21896,9 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     // Dehset Zirhi: zarin doldurdugu vurus korkutuyor (alanindaki her dusman dahil).
+    if (reaction && dealtAmount > 0) {
+      this.triggerReaction(enemy, damageSourceTower!, reaction.kind, reaction.power, now, shieldBefore > 0 && enemy.shield <= 0);
+    }
     if (directHit) this.applyArmorFearHit(damageSourceTower!, enemy, now);
 
     // Ek Bicak Yuvasi ve Infilak Basligi: vurus komsulara sicriyor. Sicrama
@@ -22178,25 +22671,24 @@ export class MatchRoom extends Room<MatchState> {
     }
   }
 
-  private addDamageEvent(enemy: EnemyModel, amount: number, flags: { crit?: boolean; killingBlow?: boolean; ownerId?: string; luck?: number; orbit?: boolean } = {}) {
-    if (amount <= 0) {
-      return;
-    }
+  private addDamageEvent(enemy: EnemyModel, amount: number, flags: { reaction?: ReactionId; crit?: boolean; killingBlow?: boolean; ownerId?: string; luck?: number; orbit?: boolean } = {}) {
+    if (amount <= 0 && !flags.reaction) return;
 
     const id = `d${this.nextDamageEventId++}`;
     // Floating combat text must not claim more damage than was actually
     // applied. Rounding every hit up can accumulate into a visible total
     // larger than the enemy's real shield/HP loss.
-    const shownAmount = Math.max(1, Math.floor(amount));
+    const shownAmount = amount > 0 ? Math.max(1, Math.floor(amount)) : 0;
     const event: DamageEventModel = {
       id,
-      x: enemy.x + (this.runtime.random() - 0.5) * 14,
-      y: enemy.y - 16 + (this.runtime.random() - 0.5) * 8,
+      x: shownAmount ? enemy.x + (this.runtime.random() - 0.5) * 14 : enemy.x,
+      y: shownAmount ? enemy.y - 16 + (this.runtime.random() - 0.5) * 8 : enemy.y,
       amount: shownAmount,
       ttlMs: 900
     };
     // Varsayilanlar kayda hic yazilmiyor: telde anahtar olarak da gitmesinler
     // (bkz. `toDamageEventWire`).
+    if (flags.reaction) event.rx = { kind: flags.reaction, x: roundNetworkNumber(enemy.x), y: roundNetworkNumber(enemy.y) };
     if (flags.crit) {
       event.c = 1;
     }
@@ -22277,6 +22769,13 @@ export class MatchRoom extends Room<MatchState> {
     for (const enemy of targets) {
       this.perfCounters.aoeChecks += 1;
       this.applyMelisCurseLoad(enemy, tower.ownerId, tower.id, tower.melisEvolutionLevel, burstDamage, expiresAt);
+      // Lanetin doğrudan teması hücresel. Yerdeki havuz ve ölüm patlaması iz bırakmaz.
+      if (!this.canReceiveReaction(enemy, now)) continue;
+      const reaction = this.tryReaction(enemy, tower, tower.definition.id, "cellular", burstDamage, now);
+      if (reaction) {
+        this.addDamageEvent(enemy, 0, { reaction: reaction.kind, ownerId: tower.ownerId });
+        this.triggerReaction(enemy, tower, reaction.kind, reaction.power, now, false);
+      }
     }
 
     this.beams.set(`melis-curse-${tower.id}`, {
@@ -23227,7 +23726,7 @@ export class MatchRoom extends Room<MatchState> {
         // Kopya: delta tabani bu kaydi tutuyor; dizi bir gun yerinde
         // degisirse taban da degisir ve fark hic gorulmezdi.
         shopOffers: player.shopOffers ? [...player.shopOffers] : player.shopOffers,
-        shopRerollPrice: Math.ceil(getShopRerollPrice(player.shopRerolls) * getModifierMultiplier(player.runModifiers, "shopRerollCost")),
+        shopRerollPrice: getShopRerollPrice(player.shopRerolls, this.wave, getModifierMultiplier(player.runModifiers, "shopRerollCost")),
         towersBuilt: player.towersBuilt,
         towerLimit: this.getPlayerTowerLimit(player),
         // Tabana: telde 100 "sunucu atisi kabul eder" demek. Yuvarlamada 99.5
@@ -23262,7 +23761,7 @@ export class MatchRoom extends Room<MatchState> {
         x: roundNetworkNumber(enemy.x),
         y: roundNetworkNumber(enemy.y),
         hp: roundNetworkNumber(Math.max(0, enemy.hp)),
-        armor: enemy.armor,
+        armor: this.getEffectiveArmor(enemy, now),
         shield: roundNetworkNumber(Math.max(0, enemy.shield)),
         pathDistance: roundNetworkNumber(enemy.pathDistance),
         trackingStacks: this.getTrackingStackCount(enemy, now),
@@ -23272,14 +23771,15 @@ export class MatchRoom extends Room<MatchState> {
         // delta yuzunden yalnizca isaretleyen kule degisince telde.
         ...this.getTrackingSourceWire(enemy, now)
       }, {
+        ...(enemy.reactions?.trace && enemy.reactions.trace.expires > now * GAME_SPEED_MULTIPLIER ? { et: enemy.reactions.trace.type } : {}),
         isFeared: enemy.fearUntil > now,
-        isArmorBroken: enemy.armorBrokenUntil > now,
+        isArmorBroken: enemy.armorBrokenUntil > now || (enemy.reactions?.melt ?? 0) > now,
         isDominated: enemy.dominatedUntil > now,
         isWhisperTurned: enemy.melisWhisperTurnedUntil > now,
         curseLoad: enemy.melisCurseUntil > now ? Math.round(enemy.melisCurseLoad) : 0,
         doubtStacks: enemy.melisDoubtUntil > now ? enemy.melisDoubtStacks : 0,
         isHesitating: enemy.melisDoubtHesitateUntil > now,
-        isBleeding: isStatusEffectActive(enemy.statusEffects.bleed, now),
+        isBleeding: isStatusEffectActive(enemy.statusEffects.bleed, now) || (enemy.reactions?.bleed?.until ?? 0) > now,
         isChilled: enemy.coolantSlowUntil > now,
         isFrozen: isStatusEffectActive(enemy.statusEffects.freeze, now),
         isUnderworldLinked: underworldLinkedEnemyIds.has(enemy.id),
@@ -23360,6 +23860,7 @@ export class MatchRoom extends Room<MatchState> {
         maxRawAmmo: tower.maxRawAmmo,
         status: this.getTowerStatus(tower),
         damageDealt: Math.round(tower.damageDealt),
+        lastWaveDamage: this.setupPhase ? tower.lastWaveDamage : undefined,
         currentDps: roundMetric(this.getTowerCurrentDps(tower, now)),
         melisEvolutionLevel: tower.characterId === "archer" ? tower.melisEvolutionLevel : undefined,
         isMelisFavorite: tower.characterId === "archer" ? this.isMelisFavoriteTower(tower) : undefined,
@@ -26325,7 +26826,7 @@ export class MatchRoom extends Room<MatchState> {
       bodies: this.operatorBodies.size,
       damageEvents: this.damageEvents.size,
       killEvents: this.killEvents.size,
-      zones: this.zeynepRays.size + this.kinWaves.size + this.burnZones.size + this.melisCursePools.size,
+      zones: this.zeynepRays.size + this.kinWaves.size + this.burnZones.size + this.solarZones.length + this.melisCursePools.size,
       shields: this.metalShields.length + this.mekaShields.length,
       surges: this.counterSurges.length,
       teamHealth: this.getTeamHealthTotals().health,
@@ -26662,6 +27163,11 @@ function isRoomCreateRequest(url: string | undefined) {
 }
 
 /** Sahip sirrinin ozeti; sir kendisi saklanmiyor. Bicimi tutmayan sir yok sayiliyor. */
+function partyKey(roomId: string) {
+  // Separate namespace from the UTF-8 solo keys.
+  return createHash("sha256").update(Buffer.from([0xff])).update(roomId).digest();
+}
+
 function hashOwnerSecret(secret: unknown) {
   if (typeof secret !== "string" || secret.length < 16 || secret.length > 128) return undefined;
   return createHash("sha256").update(secret).digest();
@@ -27080,6 +27586,7 @@ export function toDamageEventWire(event: DamageEventSnapshot): DamageEventSnapsh
   if (event.r) wire.r = event.r;
   if (event.j) wire.j = event.j;
   if (event.b) wire.b = 1;
+  if (event.rx) wire.rx = event.rx;
   return wire;
 }
 

@@ -44,10 +44,10 @@ test("atis isisi tip ve hasar tipinden hesaplanir", () => {
         continue;
       }
 
-      // Tek istisna Ucube: aralıksiz ateste hizlanan kule, carpma x elektrik
-      // isisiyla diger hasar kulelerinin ucte biri hizda atabiliyordu
-      // (UCUBE_HEAT_MULTIPLIER, tests/ucube-heat.test.mjs). Baska sapma yok.
-      const ozel = tower.id === "warrior-6" ? 0.35 : 1;
+      // Ucube hızlı atış için düşük ısı çarpanı kullanır. Debug Lazer ışığa geçince de
+      // normal performansta atış başına 1,6 ısı üretir.
+      const ozel = tower.id === "warrior-6" ? 0.35
+        : tower.id === "warrior-5" ? 1.6 / TOWER_HEAT_DAMAGE_TYPE_MULTIPLIER.light : 1;
       assert.equal(tower.engine.resources.heatMultiplier ?? 1, ozel, `${tower.id}: isi carpani`);
       const beklenen = TOWER_HEAT_BY_HIT_TYPE[tower.hitType ?? "projectile"]
         * TOWER_HEAT_DAMAGE_TYPE_MULTIPLIER[tower.damageType ?? "physical"]

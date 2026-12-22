@@ -115,7 +115,7 @@ function dalgayiDogur(room, wave) {
   while (room.waveSpawned < room.waveTarget && guard++ < 1000) {
     room.spawnCooldownMs = 0;
     const before = room.enemies.size;
-    room.updateSpawning(1);
+    room.updateSpawning(0);
     if (room.enemies.size > before) {
       dogumlar.push([...room.enemies.values()].at(-1));
       araliklar.push(room.spawnCooldownMs);
@@ -282,13 +282,31 @@ test("sunucu: dalga planla doguyor, sampiyon ortada ve tek, sayac sampiyonu bir 
   }
 });
 
+test("dalga baslangicindan son girise kadar 100 saniyelik plan 70 saniyede biter", () => {
+  const { room } = oda();
+  room.wave = 1;
+  room.setupPhase = false;
+  room.waveTarget = 91;
+  room.waveSpawned = 0;
+  room.spawnCooldownMs = 350;
+  // (350 + 90 * 885) / 0.8 = 100000 ms. Uneven ticks must not stretch the plan.
+  room.wavePatternPlan = { wave: 1, intervalMs: 885 };
+  room.spawnEnemy = () => {};
+  for (let elapsed = 0; elapsed < 69999; elapsed += 17) {
+    room.updateSpawning(Math.min(17, 69999 - elapsed) * GAME_SPEED_MULTIPLIER);
+  }
+  assert.equal(room.waveSpawned, 90);
+  room.updateSpawning(GAME_SPEED_MULTIPLIER);
+  assert.equal(room.waveSpawned, 91);
+});
+
 test("sunucu: plan baska dalganinsa (sayaclar elle) eski aralik", () => {
   const { room } = oda();
   room.wave = 6;
   room.waveTarget = 20;
   room.waveSpawned = 0;
   room.spawnCooldownMs = 0;
-  room.updateSpawning(1);
+  room.updateSpawning(0);
   assert.equal(room.waveSpawned, 1);
   assert.equal(room.spawnCooldownMs, getWaveSpawnIntervalMs(6));
 });
@@ -310,6 +328,8 @@ test("sunucu: sampiyon turunun kalin hali; direncler, zirh ve hiz turunden", () 
   assert.equal(normal.champion, undefined);
 
   const definition = getEnemyCombatDefinition("grunt");
+  const oldSpeed = room.scaleWorldSpeed((definition.speed + 8 * 2.4) * 0.5);
+  assert.ok(Math.abs(champion.speed - oldSpeed * 0.7) < 1e-9);
   assert.equal(champion.maxHp, getWaveEnemyMaxHp(definition.maxHp, 8, plan.hpMultiple));
   assert.equal(champion.hp, champion.maxHp);
   assert.equal(champion.maxShield, Math.round(definition.shield * getWaveHpMultiplier(8) * plan.hpMultiple));

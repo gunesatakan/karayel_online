@@ -469,27 +469,15 @@ test("bedenli: tekli onarim yola cikmadan dalga baslarsa butun bedel geri", asyn
 
 // ---------------------------------------------------------- kapilar ve istemci
 
-test("mesaj kurali, ogretici, istemci ve metinler", async () => {
+test("legacy bulk repair messages remain compatible without a paid repair-all button", async () => {
   assert.deepEqual(MESSAGE_RULES["structure:repairAll"], { phase: "match", fields: {} });
   assert.equal(TUTORIAL_TRACKED_MESSAGES["structure:repairAll"], "repair");
   const scene = await readFile(new URL("../apps/web/src/scenes/GameScene.ts", import.meta.url), "utf8");
   const ui = await readFile(new URL("../apps/web/src/game-control-ui.ts", import.meta.url), "utf8");
   const locales = await readFile(new URL("../apps/web/src/locales/areas/controls.ts", import.meta.url), "utf8");
-  assert.ok(scene.includes('this.room?.send("structure:repairAll", {})'), "istemci sayi yollamamali");
   assert.ok(scene.includes('room.onMessage("structure:repairedAll"'));
-  assert.ok(scene.includes("planRepairAll(") && scene.includes("getRepairAllButtonState("));
-  assert.ok(ui.includes('dispatch({ action: "repairAll" })'));
-  for (const key of ["action", "actionOne", "partial", "none", "noGold", "setupOnly"]) {
-    const occurrences = locales.split(`"controls.repairAll.${key}":`).length - 1;
-    assert.equal(occurrences, 2, `${key} tr+en`);
-  }
-  // Dalgada iki dugme de kapali ve nedenini yaziyor.
-  const sceneLocales = await readFile(new URL("../apps/web/src/locales/areas/scene.ts", import.meta.url), "utf8");
-  assert.equal(sceneLocales.split('"scene.repair.setupOnly":').length - 1, 2, "scene.repair.setupOnly tr+en");
-  assert.ok(scene.includes('if (this.latestPerfSnapshot?.setupPhase === false) return { label: t("scene.repair.setupOnly"), enabled: false };'), "tekli onarim dugmesi evreyi bilmiyor");
-  assert.ok(scene.includes("{ setupPhase: this.latestPerfSnapshot?.setupPhase }"), "Tumunu Onar evreyi bilmiyor");
-  assert.ok(locales.includes('"controls.repairAll.partial": "Tümünü Onar · {affordable}/{count} yapı · {cost}g"'));
-  assert.ok(locales.includes('"controls.repairAll.none": "Tümünü Onar · Onarılacak yapı yok"'));
-  assert.ok(locales.includes("Yetersiz altın"));
-  assert.ok(locales.includes('"controls.repairAll.action": "Repair all · {count} structures · {cost}g"'));
+  assert.ok(!scene.includes('send("structure:repairAll"'));
+  assert.ok(!scene.includes("getRepairAllState("));
+  assert.ok(!ui.includes('action: "repairAll"'));
+  assert.ok(!locales.includes("controls.repairAll."));
 });

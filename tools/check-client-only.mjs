@@ -1,5 +1,5 @@
 /**
- * Istemci-ici calismanin (3D cizim katmani vb.) sunucuyu yeniden yayinlatmadigini denetler.
+ * Istemci-ici calismanin sunucuyu yeniden yayinlatmadigini denetler.
  *
  *   node tools/check-client-only.mjs            # origin/main'e gore dal + calisma agaci
  *   node tools/check-client-only.mjs --staged   # yalnizca commit'e girecekler (pre-commit)

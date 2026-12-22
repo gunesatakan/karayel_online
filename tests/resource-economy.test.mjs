@@ -310,6 +310,38 @@ test("emergency rebuild consumes depot parts and cannot bypass missing supply", 
 });
 
 
+test("Depleted workers choose the nearest matching deposit, wait if none remain and respect new orders", () => {
+  const room = createRoom("warrior");
+  const crystals = room.getCrystalNodes();
+  const unit = worker(room, "crystalCollector", { nodeId: crystals[0].id });
+  const nearest = crystals.at(-1);
+  Object.assign(unit, { x: nearest.x, y: nearest.y, extractionRemainingMs: 300 });
+  room.resourceNodeRemaining.set(crystals[0].id, 0);
+  room.updateAssignedWorker(unit, 0.1);
+  assert.equal(unit.assignment.nodeId, nearest.id);
+  assert.equal(room.getWorkerAssignmentSnapshot(unit).autoAssigned, true);
+  assert.equal(unit.extractionRemainingMs, undefined);
+  for (const node of crystals) room.resourceNodeRemaining.set(node.id, 0);
+  room.updateAssignedWorker(unit, 0.1);
+  assert.equal(unit.assignment.nodeId, nearest.id);
+  assert.equal(unit.cargo, 0);
+  room.resourceNodeRemaining.set(crystals[0].id, 100);
+  unit.pendingAssignment = { nodeId: "iron-1" };
+  room.updateAssignedWorker(unit, 0.1);
+  assert.equal(unit.assignment.nodeId, "iron-1");
+});
+
+test("A blocked crystal does not trap a worker when another deposit is reachable", () => {
+  const room = createRoom("warrior");
+  const [empty, blocked, open] = room.getCrystalNodes();
+  const unit = worker(room, "crystalCollector", { nodeId: empty.id });
+  Object.assign(unit, { x: blocked.x, y: blocked.y });
+  room.resourceNodeRemaining.set(empty.id, 0);
+  room.getWorkerApproachPoint = (_, x, y) => x === open.x && y === open.y ? open : undefined;
+  room.updateAssignedWorker(unit, 0.1);
+  assert.equal(unit.assignment.nodeId, open.id);
+});
+
 test("finite deposits share reserves across workers and preserve the last partial load", () => {
   const room = createRoom("warrior");
   const depot = build(room, "warehouse-1");
@@ -317,6 +349,11 @@ test("finite deposits share reserves across workers and preserve the last partia
   room.resourceNodeRemaining.set("iron-1", 7);
   const first = worker(room, "crystalCollector", { nodeId: "iron-1" });
   const second = { ...first, id: "second" }; room.drones.set(second.id, second);
+  const start = room.getEconomyNodes().find(node => node.id === "iron-1");
+  for (const unit of [first, second]) {
+    Object.assign(unit, { x: start.x, y: start.y });
+    room.assignWorker(client, { workerId: unit.id, nodeId: start.id });
+  }
   room.updateAssignedWorker(first, 100);
   room.updateAssignedWorker(second, 100);
   assert.equal(first.cargo, 5);
@@ -327,8 +364,13 @@ test("finite deposits share reserves across workers and preserve the last partia
   assert.equal(depot.materials.iron, 7);
   room.updateAssignedWorker(first, 100);
   room.updateAssignedWorker(second, 100);
-  assert.equal(first.cargo, 0);
-  assert.equal(second.cargo, 0);
+  for (const unit of [first, second]) {
+    assert.equal(unit.assignment.nodeId, "iron-2");
+    assert.equal(room.workerAssignments.get(unit.id).nodeId, "iron-2");
+    assert.equal(unit.cargo, 5);
+    assert.equal(unit.cargoResource, "iron");
+  }
+  assert.equal(room.getNodeRemaining("iron-2"), 2990);
   assert.equal(depot.materials.iron, 7);
   room.setupPhase = true; room.ensureLogisticsWorkers();
   assert.equal(room.getNodeRemaining("iron-1"), 0);

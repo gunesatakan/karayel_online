@@ -638,8 +638,7 @@ test("kilidi kartlardan zaten gelen esya taninir; kilit vermeyen esya hicbir zam
 test("etiketli kart kilidi yalnizca uydugu kulelerde sayiliyor", () => {
   // Atesleyici yalnizca ates kulelerinde yakiyor; Termal Funye de yalnizca
   // ates kulelerine takiliyor, yani ikisi ust uste biniyor.
-  const atesKulesi = allTowers.find((tower) => tower.damageType === "fire" && !tower.resourceProvider);
-  assert.ok(atesKulesi);
+  const atesKulesi = { ...kule("warrior-1"), damageType: "fire" };
   assert.equal(isShopItemAlreadyUnlocked(getShopItem("termal-funye"), ["atesleyici"], [atesKulesi]), true);
   // Jiroskop takilabilecegi kule yokken etiketli kart sayilmiyor: sonra
   // kurulacak kulenin nisan alip almayacagi belli degil.
@@ -683,8 +682,8 @@ test("vitrin kilidi zaten acik esyayi olu agirlikla geri cekiyor", () => {
   };
   const say = (ownedCardIds) => {
     let count = 0;
-    // Ornek katalog buyudukce buyudu: vitrin 108 esyadan cekiyor.
-    for (let index = 0; index < 6000; index += 1) {
+    // Gercek oran ~0,16; 6000 cekilis (~30 isabet) esige zarla takiliyordu.
+    for (let index = 0; index < 15000; index += 1) {
       const offers = drawShopOffers({ wave: 5, preferredAxes: ["dps"], towers: [kule("warrior-1")], ownedItemIds: [], ownedCardIds, count: 1, random });
       if (offers[0]?.id === "iz-okuyucu") count += 1;
     }

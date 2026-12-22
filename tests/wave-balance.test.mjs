@@ -39,11 +39,11 @@ test("20 dalgalık kazanılabilirlik eğrisini sabitler", () => {
   // bot zafer orani %6'dan %27'ye firlamisti.
   assert.equal(PLAYER_POWER_COMPENSATION, 2.13);
   assert.ok(Math.abs(ENEMY_HP_BALANCE_MULTIPLIER - 1.1 * 4 / 3 * PLAYER_POWER_COMPENSATION) < 1e-12);
-  assert.equal(getWaveEnemyCount(20), 142);
+  assert.equal(getWaveEnemyCount(20), 157);
 
   const gruntHp = getWaveEnemyMaxHp(getEnemyCombatDefinition("grunt").maxHp, 20);
   assert.equal(gruntHp, 2838);
-  assert.equal(gruntHp * getWaveEnemyCount(20), 402_996);
+  assert.equal(gruntHp * getWaveEnemyCount(20), 445_566);
 });
 
 /**
@@ -220,15 +220,15 @@ test("dalga canı hiçbir dalgada geriye gitmez", () => {
 test("düşman sayısı harita ölçeği ve oyuncu sayısıyla çarpılır", () => {
   // Carpan arenanin buyuklugu (`ARENA_SCALES`): haritalar 2026-12-05'te iki
   // katina cikti; 1x eski 2x'in sayisini (x2), 2x eski 4x'inkini (x4) aliyor.
-  assert.equal(getWaveEnemyCount(1), 10);
-  assert.equal(getArenaWaveEnemyCount(1, 1, 1), 20);
-  assert.equal(getArenaWaveEnemyCount(1, 2, 1), 40);
+  assert.equal(getWaveEnemyCount(1), 11);
+  assert.equal(getArenaWaveEnemyCount(1, 1, 1), 22);
+  assert.equal(getArenaWaveEnemyCount(1, 2, 1), 44);
   // Eski 3x ve 4x 2x'e iniyor.
-  assert.equal(getArenaWaveEnemyCount(1, 3, 1), 40);
-  assert.equal(getArenaWaveEnemyCount(1, 4, 1), 40);
+  assert.equal(getArenaWaveEnemyCount(1, 3, 1), 44);
+  assert.equal(getArenaWaveEnemyCount(1, 4, 1), 44);
   // Co-op: her ek oyuncu icin +%35 (4 oyuncu: x2,05).
-  assert.equal(getArenaWaveEnemyCount(1, 1, 4), 41);
-  assert.equal(getArenaWaveEnemyCount(1, 2, 4), 82);
+  assert.equal(getArenaWaveEnemyCount(1, 1, 4), 45);
+  assert.equal(getArenaWaveEnemyCount(1, 2, 4), 90);
 });
 
 test("dalga ekonomisini ve rejenerasyon ölçeklemesini sabitler", () => {

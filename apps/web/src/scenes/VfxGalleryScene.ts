@@ -1,3 +1,5 @@
+import { installCatalogLocale } from "../catalog-locale";
+import { ReactionGallery } from "../vfx/reaction-gallery";
 import Phaser from "phaser";
 import { getDeathBurstShape, towerCatalog, type BeamSnapshot, type ProjectileSnapshot } from "@karayel/shared";
 import { configureHiDpiCamera } from "../rendering";
@@ -159,7 +161,7 @@ const MECHANIC_LABELS: Record<VfxMechanic, string> = {
   "stack-gauge": "yığın göstergesi"
 };
 
-type Mode = "grid" | "stress" | "surge" | "races" | "ending" | "legendary";
+type Mode = "grid" | "stress" | "surge" | "races" | "ending" | "legendary" | "reactions" | "transfers";
 
 /** Karsi atak sayfalari: cesit, yon, serit ve galerideki dongu (ms). */
 type SurgePage = { kind: CounterSurgeKind; travel: CounterSurgeTravel; lane: number; width: number; crossMs: number; label: string; cut?: boolean };
@@ -264,6 +266,7 @@ export class VfxGalleryScene extends Phaser.Scene {
   private raceGallery?: RaceGalleryPage;
   private raceStatus?: Phaser.GameObjects.Text;
   /** Efsanevi kipi: sekiz vurus etkisi tek sayfada; sayfalar normal, LOD 2, azaltilmis hareket. */
+  private reactionGallery?: ReactionGallery;
   private legendaryPage = 0;
   private legendaryGallery?: LegendaryGalleryPage;
   private legendaryStatus?: Phaser.GameObjects.Text;
@@ -367,9 +370,15 @@ export class VfxGalleryScene extends Phaser.Scene {
       },
       shake: (px, durationMs) => this.feedback?.shakeCamera({ own: true, priority: 0, px, durationMs })
     });
+    installCatalogLocale();
+    this.reactionGallery = new ReactionGallery(this);
+    const gallery = new URLSearchParams(location.search).get("vfx-gallery");
+    if (gallery === "reactions" || gallery === "transfers") this.mode = gallery;
     this.createControls();
     this.buildScene();
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.resizeReactions, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off(Phaser.Scale.Events.RESIZE, this.resizeReactions, this);
       this.endingStage?.destroy();
       document.documentElement.style.removeProperty("--match-end-skip-bottom");
       this.controls?.remove();
@@ -387,6 +396,10 @@ export class VfxGalleryScene extends Phaser.Scene {
     this.now += step;
     const frameMs = this.lastFrameAt > 0 ? time - this.lastFrameAt : 16.7;
     this.lastFrameAt = time;
+    if (this.mode === "reactions" || this.mode === "transfers") {
+      this.reactionGallery?.render(this.now, this.feedback?.reducedMotion ?? false);
+      return;
+    }
     if (this.mode === "surge") {
       this.renderSurgePage();
       return;
@@ -494,6 +507,16 @@ export class VfxGalleryScene extends Phaser.Scene {
     this.legendaryGallery?.clear();
     this.legendaryStatus = undefined;
     this.clearEndingPage();
+    this.reactionGallery?.clear();
+    if (this.controls) this.controls.classList.toggle("show-reactions", this.mode === "reactions" || this.mode === "transfers");
+    if (this.mode === "reactions" || this.mode === "transfers") {
+      this.scenario = undefined;
+      for (const surface of this.surfaces) surface.clear();
+      this.perfText?.setVisible(false);
+      this.reactionGallery?.build(this.controls?.offsetHeight ?? FOOTER, this.mode === "transfers");
+      this.refreshControls();
+      return;
+    }
     if (this.mode === "ending") {
       this.scenario = undefined;
       for (const surface of this.surfaces) surface.clear();
@@ -971,6 +994,14 @@ export class VfxGalleryScene extends Phaser.Scene {
       this.mode = this.mode === "races" ? "grid" : "races";
       this.buildScene();
     }, "races");
+    button("Aktarımlar", () => {
+      this.mode = this.mode === "transfers" ? "grid" : "transfers";
+      this.buildScene();
+    }, "transfers");
+    button("Reaksiyonlar", () => {
+      this.mode = this.mode === "reactions" ? "grid" : "reactions";
+      this.buildScene();
+    }, "reactions");
     button("Efsanevi", () => {
       this.mode = this.mode === "legendary" ? "grid" : "legendary";
       this.buildScene();
@@ -1016,7 +1047,19 @@ export class VfxGalleryScene extends Phaser.Scene {
     this.controls = bar;
   }
 
+  private resizeReactions() {
+    if (this.mode !== "reactions" && this.mode !== "transfers") return;
+    configureHiDpiCamera(this);
+    this.buildScene();
+  }
+
   private changePage(delta: number) {
+    if ((this.mode === "reactions" || this.mode === "transfers") && this.reactionGallery) {
+      const gallery = this.reactionGallery;
+      gallery.page = (gallery.page + delta + gallery.pageCount) % gallery.pageCount;
+      this.buildScene();
+      return;
+    }
     if (this.mode === "ending") {
       this.endingPage = (this.endingPage + delta + 2) % 2;
       this.buildScene();
@@ -1322,6 +1365,9 @@ export class VfxGalleryScene extends Phaser.Scene {
     };
     const page = bar.querySelector<HTMLElement>('[data-vfx="page"]');
     if (page) page.textContent = this.mode === "grid" ? `${this.page + 1} / ${this.pageCount}` : this.mode === "surge" ? `${this.surgePage + 1} / ${SURGE_PAGES.length}` : this.mode === "races" ? `${this.racePage + 1} / ${this.raceGallery?.pageCount ?? 1}` : this.mode === "ending" ? `${this.endingPage + 1} / 2` : this.mode === "legendary" ? `${this.legendaryPage + 1} / ${this.legendaryGallery?.pageCount ?? 1}` : "—";
+    if (page && (this.mode === "reactions" || this.mode === "transfers") && this.reactionGallery) page.textContent = (this.reactionGallery.page + 1) + " / " + this.reactionGallery.pageCount;
+    set("reactions", this.mode === "reactions");
+    set("transfers", this.mode === "transfers");
     set("slow", this.slow);
     set("pause", this.paused, this.paused ? "Oynat" : "Duraklat");
     set("mate", this.teammate);

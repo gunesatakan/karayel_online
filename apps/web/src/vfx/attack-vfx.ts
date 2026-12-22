@@ -61,6 +61,7 @@ import { getFeelTierIndex, getWeaponFeel, type DeathStyle } from "./weapon-feel"
 import { HIT_SIGNATURE_MS, drawHitSignature, getHitSignature, type HitSignature, type HitSignatureGates, type HitSignatureInput } from "./hit-signatures";
 import { COURT_FLASH_GAP_MS, LANCE_OPTIONS, drawDecreeTick, drawZeynepLance, getLanceMode, getZeynepBodyColor } from "./zeynep-signatures";
 import { TAHT_DUAL_LANCE_GOLD } from "./taht-tiers";
+import type { TransferVfx } from "./transfers";
 import { PROJECTILE_VISUAL_SCALE } from "../visual-scale";
 
 /** Takim arkadasinin kademe 3 eklentileri (tek kaynak kit'te). */
@@ -136,20 +137,9 @@ export type AttackEventInput = {
   beamHeat?: number;
 };
 
-/**
- * Egik 3D gorunum (render3d/shot-fx): etkinken namlu, sarj, carpma, isin
- * temasi ve mermiler oraya gidiyor, burada cizilmiyor. Vurusun hissi
- * (sarsinti, itme, duraklama, olumun bicimi) yine burada uygulaniyor.
- */
-export type AttackVfxMirror = {
-  active(): boolean;
-  event(kind: AttackEventKind, input: AttackEventInput): void;
-  projectiles(projectiles: readonly ProjectileSnapshot[]): void;
-};
-
 export type AttackVfxOptions = {
+  transfers?: TransferVfx;
   lod: VfxLod;
-  mirror?: AttackVfxMirror;
   /** Hareket azaltma: donme, sacilma ve titreme yok; sekil yerinde soner. */
   reducedMotion?: () => boolean;
   /**
@@ -308,19 +298,12 @@ export class AttackVfx {
     const scale = sceneScale * PROJECTILE_VISUAL_SCALE;
     this.body.clear();
     this.glow.clear();
-    const mirror = this.options.mirror;
-    if (mirror?.active()) {
-      // 3D ciziyor: izler de birikmesin (2D'ye donuste eski noktadan cekilmesin).
-      this.options.stamps?.beginFrame();
-      this.options.stamps?.endFrame();
-      this.trails.endFrame();
-      mirror.projectiles(projectiles);
-      return;
-    }
     const stamps = this.options.stamps;
     stamps?.beginFrame();
     const lod = this.options.lod;
     const still = this.still;
+    const transfers = this.options.transfers;
+    transfers?.beginFrame(now, sceneScale, still, lod.level >= 2, projectiles);
     for (const projectile of projectiles) {
       if (projectile.source !== "tower") continue;
       const profile = getVfxProfile(projectile.definitionId);
@@ -338,15 +321,17 @@ export class AttackVfx {
       const angle = moving ? Math.atan2(vy, vx) : 0;
       // Zeynep: govde ve iz mizragin kipinin tonunda.
       // Obsesyon ve Ucube: kademe boyu degil tonu degistiriyor (atakan-shots).
-      const hue = profile.court
+      const bodyRadius = (recipe.silhouette / 2) * scale;
+      const transfer = transfers?.drawShot(projectile, bodyRadius, sink, moving ? angle : undefined, own);
+      const hue = transfer?.tint ?? (profile.court
         ? getZeynepBodyColor(projectile.definitionId, recipe.color, tier)
         : profile.silhouette === "gaze" || profile.silhouette === "arc"
           ? getAtakanShotHue(profile.silhouette, tier, recipe.color)
-          : recipe.color;
+          : recipe.color);
 
       // Iz: kisa ve sert; LOD'da en son kisalan (en az iki nokta). Obsesyon ve
       // Ucube kendi izlerini ciziyor (bakis kamasi, simsek); kayit yine tutuluyor.
-      const entry = this.trails.record(projectile.id, projectile.x, projectile.y);
+      const entry = transfer === undefined ? this.trails.record(projectile.id, projectile.x, projectile.y) : undefined;
       if (entry && moving && profile.silhouette !== "sprite" && profile.silhouette !== "gaze" && profile.silhouette !== "arc") {
         // Cift Hiza mizragi: iz kademeyle uzuyor (5'te 1,5, 10'da 2 kat), 10'da altin.
         const dualTrail = projectile.definitionId === "zeynep-3" ? (tier >= 3 ? 2 : tier >= 2 ? 1.5 : 1) : 1;
@@ -359,7 +344,7 @@ export class AttackVfx {
         drawTaperedRibbon(this.body, entry, this.trails.bufferCapacity, projectile.x, projectile.y, RIBBON);
       }
 
-      const radius = (recipe.silhouette / 2) * scale * sink;
+      const radius = bodyRadius * sink;
       if (profile.silhouette === "lance") {
         // Mizrak (zeynep-signatures): kipin tonu, Taht'ta dizilim kertikleri.
         LANCE_OPTIONS.mode = getLanceMode(projectile.definitionId);
@@ -406,7 +391,7 @@ export class AttackVfx {
         ? getAtakanShotGlowBase(profile.silhouette, radius, recipe.thickness)
         : radius * Math.sqrt(recipe.thickness);
       const tone = getPhosphorTone(hue);
-      const fade = extra * sink;
+      const fade = (transfer?.glowAlpha ?? extra) * sink;
       this.stampGlow(projectile.x, projectile.y, tone, span * phosphor.halo.size, phosphor.halo.alpha * fade);
       if (phosphor.bloom) this.stampGlow(projectile.x, projectile.y, tone, span * phosphor.bloom.size, phosphor.bloom.alpha * fade);
     }
@@ -518,16 +503,7 @@ export class AttackVfx {
    * Kademe 2+'nin namlu sarji (`emitAnticipation`) sahte bir gecikme degil:
    * sunucunun atis mesaji oynatmadan ~500 ms once geliyor.
    */
-  /** 3D aynasi etkinse olay oraya; donen `true` burada cizilmeyecek demek. */
-  private mirrored(kind: AttackEventKind, input: AttackEventInput) {
-    const mirror = this.options.mirror;
-    if (!mirror?.active()) return false;
-    mirror.event(kind, input);
-    return true;
-  }
-
   emitMuzzle(input: AttackEventInput) {
-    if (this.mirrored("muzzle", input)) return;
     const event = this.push("muzzle", input);
     if (!event) return;
     const recipe = event.recipe;
@@ -551,17 +527,11 @@ export class AttackVfx {
     const profile = getVfxProfile(input.definitionId, input.fallbackColor);
     const recipe = getVfxTier(profile, input.tier);
     if (recipe.muzzle.anticipationMs <= 0) return;
-    if (this.mirrored("anticipation", input)) return;
     this.push("anticipation", input, recipe.muzzle.anticipationMs);
   }
 
   /** Carpma: sert parlama, madde (kinetik / enerji), mekanik ve kademenin gucu. */
   emitImpact(input: AttackEventInput) {
-    if (this.mirrored("impact", input)) {
-      const profile = getVfxProfile(input.definitionId, input.fallbackColor);
-      this.applyFeel(input, profile, getVfxTier(profile, input.tier).tier, input.own ?? true, this.still);
-      return;
-    }
     const event = this.push("impact", input);
     if (!event) return;
     const recipe = event.recipe;
@@ -660,11 +630,6 @@ export class AttackVfx {
    * `feelScale` hissin carpani (surekli lazer nabzinda 0: yalnizca kayit).
    */
   emitBeamContact(input: AttackEventInput, feelScale = 1) {
-    if (this.mirrored("beamHit", input)) {
-      const profile = getVfxProfile(input.definitionId, input.fallbackColor);
-      this.applyFeel(input, profile, getVfxTier(profile, input.tier).tier, input.own ?? true, this.still, feelScale);
-      return;
-    }
     const event = this.push("beamHit", input, BEAM_HIT_MS);
     if (!event) return;
     const still = this.still;

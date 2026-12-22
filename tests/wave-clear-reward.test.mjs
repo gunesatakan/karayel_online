@@ -102,6 +102,65 @@ function savasaBasla(room) {
   assert.equal(room.setupPhase, false, "kurulum bitmedi");
 }
 
+test("Wave end restores surviving structures for free and reports only that wave's tower damage until play resumes", () => {
+  const room = oda();
+  const player = room.state.players.get("p1");
+  player.gold = 10000;
+  const build = definitionId => {
+    const spot = findBuildableSpot(room, definitionId);
+    assert.ok(spot);
+    room.placeTower(client, { ...spot, definitionId });
+    const tower = [...room.towers.values()].at(-1);
+    assert.equal(tower.definition.id, definitionId);
+    return tower;
+  };
+  const tower = build("onur-1");
+  const idle = build("onur-2");
+  const depot = build("warehouse-1");
+  for (const structure of [tower, depot]) {
+    structure.hp = 1;
+    structure.breachAnnounced = true;
+  }
+  player.gold = 0;
+  const spent = player.goldSpent;
+  tower.damageDealt = 4000;
+  tower.waveDamageDealt = 139.7;
+  const reports = () => new Map(tel(room).towers.map(t => [t.id, t.lastWaveDamage]));
+  assert.equal(reports().get(tower.id), undefined);
+  kurulumaGec(room, 2);
+  for (const structure of [tower, depot]) {
+    assert.equal(structure.hp, structure.maxHp);
+    assert.equal(structure.breachAnnounced, false);
+  }
+  assert.equal(player.goldSpent, spent);
+  assert.equal(player.gold, getWaveCompletionGold(1));
+  assert.equal(tower.waveDamageDealt, 0);
+  assert.equal(tower.damageDealt, 4000);
+  assert.equal(reports().get(tower.id), 140);
+  assert.equal(reports().get(idle.id), 0);
+  assert.equal(reports().get(depot.id), undefined);
+  savasaBasla(room);
+  assert.equal(reports().get(tower.id), undefined);
+  tower.waveDamageDealt = 17;
+  kurulumaGec(room, 3);
+  assert.equal(reports().get(tower.id), 17);
+});
+
+test("Shop reroll preview, affordability and payment use the current wave", () => {
+  const room = oda();
+  kurulumaGec(room, 3);
+  const player = room.state.players.get("p1");
+  room.openPlayerSetupShop("p1", player);
+  assert.equal(tel(room).players[0].shopRerollPrice, 49);
+  player.gold = 48;
+  room.rerollShop(client);
+  assert.equal(player.gold, 48);
+  player.gold = 49;
+  room.rerollShop(client);
+  assert.equal(player.gold, 0);
+  assert.equal(tel(room).players[0].shopRerollPrice, 73);
+});
+
 /** Tek vurusta olen, zirhsiz dusman. */
 function kirilganDusman(room) {
   room.spawnEnemy();

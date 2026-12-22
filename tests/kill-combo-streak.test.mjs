@@ -90,7 +90,7 @@ test("dogum araligi: paylasilan formul eski degerle ayni, sunucu onu kullaniyor"
     room.waveTarget = 50;
     room.waveSpawned = 0;
     room.spawnCooldownMs = 0;
-    room.updateSpawning(1);
+    room.updateSpawning(0);
     assert.equal(room.waveSpawned, 1, `dalga ${wave}: dusman dogmadi`);
     assert.equal(room.spawnCooldownMs, getWaveSpawnIntervalMs(wave), `dalga ${wave}: sunucunun araligi`);
   }

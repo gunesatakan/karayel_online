@@ -536,9 +536,10 @@ test("başlamış karşı atak dalga bitse de haritayı geçiyor ve alt yarıdak
     // Kalkistan biraz sonra dalga temizleniyor: serit henuz ustte.
     saat.now += SURGE_UYARI_MS + SURGE_GECIS_MS * 0.2;
     room.updateEnemies(0.05);
-    assert.ok(ust.hp < ust.maxHp, "ustteki kule vurulmadi");
+    assert.ok(Math.abs(ust.hp - ust.maxHp * (1 - getCounterSurgeDamageRatio(6))) < 0.001, "ust kule kalkis dalgasinin oraniyla vurulmadi");
     assert.equal(alt.hp, alt.maxHp);
     dalgayiBitir(room, saat);
+    assert.equal(ust.hp, ust.maxHp, "dalga bitiminde üst kule onarılmalı");
     assert.equal(room.counterSurge?.id, id, "dalga kapaninca serit kalkti");
     // Dalga arasinda (kurulum evresi) serit inmeye devam ediyor.
     for (let t = 0; t < SURGE_GECIS_MS; t += 100) {
@@ -551,7 +552,7 @@ test("başlamış karşı atak dalga bitse de haritayı geçiyor ve alt yarıdak
     // kalktigi dalganin (6) orani, vardigi dalganin (7) degil.
     assert.equal(room.wave, 7);
     assert.notEqual(getCounterSurgeDamageRatio(6), getCounterSurgeDamageRatio(7));
-    assert.ok(Math.abs(ust.hp - ust.maxHp * (1 - getCounterSurgeDamageRatio(6))) < 0.001, "ust kule kalkis dalgasinin oraniyla vurulmadi");
+    assert.equal(ust.hp, ust.maxHp, "üst kule iki kez vurulmamalı");
     assert.ok(Math.abs(alt.hp - alt.maxHp * (1 - getCounterSurgeDamageRatio(6))) < 0.001, `alt kule kalkis dalgasinin oraniyla bir kez vurulmadi: ${alt.hp}`);
     assert.equal(room.counterSurge, undefined, "serit haritayi gecince kalkmadi");
     const hits = room.sent.filter((entry) => entry.type === "surge:hit" && entry.payload.id === id).flatMap((entry) => entry.payload.hits);
@@ -1039,7 +1040,7 @@ test("sığmayan listede avcı kalıyor, ucuz özel düşmanlar sondan atılıyo
   let avcisiz = 0;
   for (let seed = 1; seed <= 300; seed += 1) {
     const { plan, slots } = soloPlan(5, 2, seed);
-    assert.equal(slots, 12);
+    assert.equal(slots, 13);
     const hunters = plan.spawns.filter((spawn) => spawn.kind === "hunter");
     const cheap = plan.spawns.length - hunters.length;
     assert.ok(plan.replaced <= 6);

@@ -225,7 +225,7 @@ export function drawBuildZones(graphics: Phaser.GameObjects.Graphics, zones: Bui
 }
 
 /**
- * Tepe ve cukur isaretleri (2D; egik 3D gorunum araziyi kendisi ciziyor).
+ * Tepe ve cukur isaretleri.
  * Tepe kara atis hattini kesiyor, cukur kesmiyor: oyuncu hangisinin hangisi
  * oldugunu okuyabilmeli. Tepe: acik tas tonu, kabartma (ust-sol kenar
  * aydinlik, alt-sag golgeli) ve her karede karli bir zirve (harita isareti
@@ -307,7 +307,7 @@ export function getBuildZoneReliefMarks(zones: BuildZoneMap, metrics: BuildZoneD
   });
 }
 
-/** Tepe ve cukur isaretlerini cizer (bolgelerin ustune, ayri grafik: 3D'de gizleniyor). */
+/** Tepe ve cukur isaretlerini cizer (bolgelerin ustune, ayri grafik). */
 export function drawBuildZoneReliefs(graphics: Phaser.GameObjects.Graphics, zones: BuildZoneMap | undefined, metrics: BuildZoneDrawMetrics) {
   if (!zones || zones.cells.length === 0) return;
   const size = metrics.cellSize;

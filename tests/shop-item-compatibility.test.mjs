@@ -206,7 +206,7 @@ const EXPECTED_FIT = {
   "yanki-odasi": ["warrior-3", "zeynep-6"],
   "buz-cekirdegi": ["warrior-3", "zeynep-6"],
   "koni-yayici": ["zeynep-6"],
-  "termal-funye": ["warrior-5"],
+  "termal-funye": [],
   "ucaksavar-kiti": DAMAGE,
   "kan-bankasi": DAMAGE,
   "avci-protokolu": ATTACKS,
@@ -569,12 +569,14 @@ test("Uzun Fitil Takipci isaretini uzatiyor", () => {
 test("Termal Funye yanmasi sure ve guc carpanlarini aliyor", () => {
   const yanma = (items) => {
     const { room, client } = oda("warrior");
-    const tower = kur(room, client, "warrior-5");
+    const tower = kur(room, client, "warrior-1");
+    // Test the fire-only item without changing the live tower catalog.
+    tower.definition = { ...tower.definition, damageType: "fire" };
     for (const itemId of items) assert.ok(esyaTak(room, client, tower, itemId), itemId);
     const enemy = dusman(room, tower);
     return sabitSaat((now) => {
       room.towerCriticalRandom = () => 1;
-      room.damageEnemy(enemy, 1, 0, "warrior-5", "p1", "fire", 0, tower.level, tower.id);
+      room.damageEnemyFromTower(tower, enemy, 1, 0);
       const burn = enemy.statusEffects.burn;
       assert.ok(burn, "yanma yazilmadi");
       return { sure: burn.expiresAt - now, guc: burn.magnitude };
@@ -610,11 +612,9 @@ test("Ucaksavar Kiti: havayi vurmayan kuleye hava atisi ve -%50, vuran kuleye +%
 // ------------------------------------------------------------ 9. Altin
 
 test("S kademesindeki altin esyalari yariya indi; kuresel olanlarin fiyati 4 kat; Temiz Sicil karti ayni", () => {
-  // Ganimet Kesesi, Altin Elek, Odul Fermani ve Sigorta Policesi kuresel:
+  // Odul Fermani ve Sigorta Policesi kuresel:
   // fiyatlari 2026-12-11'de 4 kat oldu (sahibin istegi).
   const table = [
-    ["ganimet-kesesi", "goldGain", 0.8, 440],
-    ["altin-elek", "goldGain", 0.48, 340],
     ["artik-enerji-toplayici", "overkillGold", 0.1, 70],
     ["savas-tazminati", "damageGold", 20, 90],
     ["odul-fermani", "championGold", 300, 480],
@@ -628,6 +628,4 @@ test("S kademesindeki altin esyalari yariya indi; kuresel olanlarin fiyati 4 kat
   assert.equal(CLEAN_WAVE_GOLD, 360, "Temiz Sicil karti degismemeli");
   assert.equal(item("sigorta-policesi").price, 480);
   assert.equal(item("sigorta-policesi").description, "Sızıntısız biten her dalga sonunda +180 altın.");
-  assert.equal(item("ganimet-kesesi").description, "Düşman altını +%80.");
-  assert.ok(item("altin-elek").description.startsWith("Düşman altını +%48;"));
 });

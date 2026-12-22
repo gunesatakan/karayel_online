@@ -81,10 +81,12 @@ import {
   type TowerDefinition
 } from "@karayel/shared";
 import { CHARACTER_CLASS_COLORS } from "./character-colors";
+import { archiveAttackRows, transferGuide } from "./tower-attack-profile";
 import { classTypeCodex, damageTypeCodex, hitTypeCodex } from "./codex";
 import { describeTowerAmmo } from "./tower-ammo";
 import { getClearedStages, getDefaultStage } from "./stage-progress";
 import { getRecordBook, getStageRecord } from "./run-records";
+import { openConfirmDialog, openDefenseDialog } from "./defense-ui";
 import { takeQuickStartIntent } from "./quick-start";
 import { readCardArchive } from "./card-archive";
 import { getCosmeticFacts, getOperatorMasteryPoints, isProgressStorageAvailable, readBadgeBook, readCosmeticSelection, readMasteryBook, saveCosmeticSelection } from "./progress-store";
@@ -94,6 +96,7 @@ import { readTelemetrySetting, setTelemetryEnabled } from "./telemetry";
 import { getLocale, onLocaleChange, setLocale, t, tMaybe, type Locale, type MessageKey, type MessageParams } from "./i18n";
 import {
   clearMatchReconnect,
+  createOwnerSecret,
   getSharedClient,
   isServerFullError,
   leaveRoomAndForget,
@@ -112,7 +115,6 @@ import { describeServerError, localizeServerText } from "./server-text";
 import { dismissTutorialOffer, isFreshPlayer, readTutorialOfferDismissed } from "./tutorial";
 import { CREDIT_GROUPS, CREDITS_DEVELOPER, creditLinkLabel } from "./credits";
 import { installMenuMusic, readMenuMusicMuted } from "./menu-music";
-import { canShowcaseOperator, mountShowcases, operatorShowcaseKey } from "./showcase-mount";
 import {
   getDefaultOperator,
   getLockedOperatorNote,
@@ -311,8 +313,6 @@ export function setupMenuUi(game: Phaser.Game) {
       progressState
     );
     bindUi(view);
-    // Operatorun 3D vitrini: 2D muhur hemen, model inince ustune (showcase-mount).
-    mountShowcases(shellHost);
   };
 
   /**
@@ -468,9 +468,9 @@ export function setupMenuUi(game: Phaser.Game) {
     creativeRequested = false;
   };
 
-  const bindLobbyRoom = (room: Room) => {
+  const bindLobbyRoom = (room: Room, ownerSecret: string) => {
     currentLobbyRoom = room;
-    setActiveLobbyRoom(room);
+    setActiveLobbyRoom(room, ownerSecret);
     lobbyError = noText;
     // Birakilan odanin gec gelen mesaji oyuncuyu lobiye geri cekmesin.
     room.onMessage("lobby:state", (state: LobbyStateSnapshot) => {
@@ -549,7 +549,9 @@ export function setupMenuUi(game: Phaser.Game) {
       const roomNameInput = root.querySelector<HTMLInputElement>("[data-room-name-input]");
       const roomName = roomNameInput?.value.trim() || t("menu.online.defaultRoomName", { name: selectedCharacter.displayName });
       const client = getSharedClient(gameServerUrl);
+      const ownerSecret = createOwnerSecret();
       const room = await retryExpiredSeatReservation(() => client.create("match", withWireCaps({
+        ownerSecret,
         playerName: getPlayerName(),
         characterId: ensurePlayableSelection(),
         roomName,
@@ -559,7 +561,7 @@ export function setupMenuUi(game: Phaser.Game) {
         // asamayi isaretliyordu; kurucunun sectigi asama odanin asamasi.
         stage: stageState.selected
       })));
-      bindLobbyRoom(room);
+      bindLobbyRoom(room, ownerSecret);
       render("lobby");
     } catch (error) {
       // Dolu sunucu: oda kurulamadi ama listedeki odalara katilmak hala mumkun.
@@ -577,11 +579,13 @@ export function setupMenuUi(game: Phaser.Game) {
     try {
       lobbyError = noText;
       const client = getSharedClient(gameServerUrl);
+      const ownerSecret = createOwnerSecret();
       const room = await retryExpiredSeatReservation(() => client.joinById(roomId, withWireCaps({
+        ownerSecret,
         playerName: getPlayerName(),
         characterId: ensurePlayableSelection()
       })));
-      bindLobbyRoom(room);
+      bindLobbyRoom(room, ownerSecret);
       render("lobby");
     } catch (error) {
       lobbyError = formatUiError(error, "menu.online.error.join");
@@ -591,7 +595,23 @@ export function setupMenuUi(game: Phaser.Game) {
     }
   };
 
+  const confirmNewGame = (start: () => void) => {
+    if (!loadMatchReconnect()) return start();
+    openConfirmDialog(t("menu.home.new"), [t("menu.home.replace")],
+      { confirm: t("menu.home.new"), cancel: t("hud.quit.cancel") }, start);
+  };
+
   const bindUi = (view: ViewName) => {
+    root.querySelector("[data-continue-game]")?.addEventListener("click", () => {
+      const record = loadMatchReconnect();
+      if (record) void continueGame(record);
+      else render("home");
+    });
+    root.querySelectorAll<HTMLDetailsElement>(".home-fold").forEach((fold) => {
+      fold.addEventListener("toggle", () => {
+        if (fold.open) fold.scrollIntoView({ block: "nearest" });
+      });
+    });
     root.querySelectorAll<HTMLElement>("[data-view]").forEach((button) => {
       button.addEventListener("click", () => {
         const nextView = button.dataset.view as ViewName;
@@ -645,6 +665,7 @@ export function setupMenuUi(game: Phaser.Game) {
         selectedCharacter = character;
         selectedDetail = getDetailItems(character)[0];
         render(view);
+        if (view === "archive") root.querySelector(".selected-dossier")?.scrollIntoView({ block: "nearest" });
       });
     });
 
@@ -656,6 +677,7 @@ export function setupMenuUi(game: Phaser.Game) {
         }
         selectedDetail = detail;
         render("detail");
+        root.querySelector(".intel-panel")?.scrollIntoView({ block: "start" });
       });
     });
 
@@ -670,8 +692,10 @@ export function setupMenuUi(game: Phaser.Game) {
 
     root.querySelectorAll<HTMLElement>("[data-start-creative]").forEach((button) => {
       button.addEventListener("click", () => {
-        creativeRequested = true;
-        startGame("solo");
+        confirmNewGame(() => {
+          creativeRequested = true;
+          startGame("solo");
+        });
       });
     });
 
@@ -698,12 +722,13 @@ export function setupMenuUi(game: Phaser.Game) {
 
     root.querySelectorAll<HTMLElement>("[data-start-game]").forEach((button) => {
       button.addEventListener("click", () => {
-        // Egitim (ve ilk kez gelen oyuncunun teklif karti): ayri ogretici asamasi.
-        if (button.hasAttribute("data-replay-tutorial")) {
-          startTutorial();
-          return;
-        }
-        startGame("solo");
+        confirmNewGame(() => {
+          if (button.hasAttribute("data-replay-tutorial")) {
+            startTutorial();
+            return;
+          }
+          startGame("solo");
+        });
       });
     });
 
@@ -824,7 +849,7 @@ export function setupMenuUi(game: Phaser.Game) {
 
     root.querySelectorAll<HTMLElement>("[data-create-room]").forEach((button) => {
       button.addEventListener("click", () => {
-        void createRoom();
+        confirmNewGame(() => void createRoom());
       });
     });
 
@@ -840,7 +865,7 @@ export function setupMenuUi(game: Phaser.Game) {
         if (!roomId) {
           return;
         }
-        void joinRoom(roomId);
+        confirmNewGame(() => void joinRoom(roomId));
       });
     });
 
@@ -893,36 +918,36 @@ export function setupMenuUi(game: Phaser.Game) {
   // ayarlarla oda kurma ekraninda aciliyor. Solo ve yaratici hemen basliyor --
   // Phaser hazir oldugunda, normal "Başla" yoluyla (yukaridaki dinleyiciden
   // sonra kayitli, yani hazir bayragi o an acik).
-  render(quickStart?.mode === "online" ? "online" : "home");
+  const continueGame = async (savedMatch: MatchReconnectRecord) => {
+    if (onlineGameStarting || currentLobbyRoom || root.inert) return;
+    root.inert = true;
+    const label = root.querySelector("[data-continue-game] span");
+    if (label) label.textContent = t("menu.home.resumePending");
+    const room = await resumeSavedMatch(gameServerUrl, savedMatch);
+    root.inert = false;
+    if (!room) {
+      render("home");
+      openDefenseDialog(t("hud.menu.title"), [t(loadMatchReconnect() ? "menu.home.resumeFailed" : "menu.home.resumeMissing")]);
+      return;
+    }
+    setResumedMatch(room, savedMatch.mode, savedMatch.ownerSecret);
+    const launchResumed = () => {
+      if (currentLobbyRoom || onlineGameStarting) {
+        takeResumedMatch();
+        void room.leave(false);
+        return;
+      }
+      startGame(savedMatch.mode, savedMatch);
+    };
+    if (phaserReady) launchResumed();
+    else window.addEventListener("karayel:phaser-ready", launchResumed, { once: true });
+  };
 
-  // Yeniden yuklenen sekmede suren bir mac varsa once ona donmeyi dene.
-  // Basarisizsa (pencere doldu, mac bitti) normal menu akisi suruyor. Oyuncu
-  // bu arada kendisi bir oda kurduysa ya da oyuna girdiyse donulen oda birakiliyor.
-  // Kilitli operatorle kaydedilmis mac (kilitten onceki surum) geri acilmiyor:
-  // kayit siliniyor, menu normal aciliyor.
   const storedMatch = quickStart ? undefined : loadMatchReconnect();
   if (storedMatch && !isPlayableCharacterId(storedMatch.characterId)) clearMatchReconnect(storedMatch.roomId);
   const savedMatch = storedMatch && isPlayableCharacterId(storedMatch.characterId) ? storedMatch : undefined;
-  if (savedMatch) {
-    void resumeSavedMatch(gameServerUrl, savedMatch).then((room) => {
-      if (!room) return;
-      if (currentLobbyRoom || onlineGameStarting) {
-        void room.leave(true);
-        return;
-      }
-      setResumedMatch(room, savedMatch.mode, savedMatch.ownerSecret);
-      const launchResumed = () => {
-        if (currentLobbyRoom || onlineGameStarting) {
-          takeResumedMatch();
-          void room.leave(true);
-          return;
-        }
-        startGame(savedMatch.mode, savedMatch);
-      };
-      if (phaserReady) launchResumed();
-      else window.addEventListener("karayel:phaser-ready", launchResumed, { once: true });
-    });
-  }
+  render(quickStart?.mode === "online" ? "online" : "home");
+  if (savedMatch && !savedMatch.suspended) void continueGame(savedMatch);
 
   if (quickStart && quickStart.mode !== "online") {
     // Oyuncu Phaser hazir olmadan menuye dokunursa kontrol onda: gec gelen
@@ -1050,20 +1075,6 @@ function renderBackdrop() {
   `;
 }
 
-/**
- * Operatorun 3D vitrini (modeli varsa ve cihaz destekliyorsa; showcase-mount).
- * Ana kart: model inene kadar muhur, model inince muhur sonuyor ve model kendi
- * yer halkasinda donuyor. Dosya: genis sahne, model inene kadar operatorun 2D
- * resmi. Desteklenmiyorsa ana kartta duz muhur, dosyada sahne yok.
- */
-function renderOperatorStage(character: CharacterDefinition, variant: "hero" | "dossier") {
-  const sigil = renderSigil(character.id, initials(character.displayName));
-  if (!canShowcaseOperator(character.id)) return variant === "hero" ? sigil : "";
-  const art = characterArt[character.id];
-  const still = art ? `<img class="operator-stage__still" src="${art.src}" alt="" decoding="async" />` : "";
-  return `<div class="operator-stage operator-stage--${variant}" data-showcase="${operatorShowcaseKey(character.id)}">${variant === "hero" ? sigil : still}</div>`;
-}
-
 function renderSigil(characterId: CharacterId, mark: string) {
   const art = characterArt[characterId];
   return `
@@ -1143,7 +1154,12 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
   const mastery = getMasteryProgress(getOperatorMasteryPoints(progress.mastery, progress.badges, selectedCharacter.id));
   const title = getSelectedTitle(progress);
   // Hic oynamamis oyuncuya tek seferlik ogretici teklifi; kapatilinca cihazda bir daha yok.
-  const offerTutorial = !readTutorialOfferDismissed() && isFreshPlayer({
+  const playable = characters.filter((character) => isPlayableOperator(character.id));
+  const current = playable.findIndex((character) => character.id === selectedCharacter.id);
+  const adjacent = (delta: number) => playable[(current + delta + playable.length) % playable.length];
+  const stage = getStage(stageState.selected);
+  const saved = loadMatchReconnect();
+  const offerTutorial = !saved && !readTutorialOfferDismissed() && isFreshPlayer({
     clearedStages: stageState.cleared.length,
     records: Object.keys(stageState.allRecords ?? {}).length,
     archiveEntries: cardArchive.cards.length + cardArchive.items.length + cardArchive.runs.length,
@@ -1157,18 +1173,8 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
         <div class="brand__rule" aria-hidden="true"><i></i><span class="rule-dot"></span><i></i></div>
       </header>
 
-      ${offerTutorial ? `
-      <section class="tutorial-offer frame" data-tutorial-offer aria-label="${escapeHtml(t("menu.home.tutorialOffer.kicker"))}">
-        <p class="kicker">${t("menu.home.tutorialOffer.kicker")}</p>
-        <p class="tutorial-offer__body">${t("menu.home.tutorialOffer.body")}</p>
-        <div class="tutorial-offer__actions">
-          <button class="command command--primary" data-start-game data-replay-tutorial>${t("menu.home.tutorialOffer.play")}</button>
-          <button class="command command--ghost" data-dismiss-tutorial-offer>${t("menu.home.tutorialOffer.later")}</button>
-        </div>
-      </section>` : ""}
-
       <section class="hero frame" style="--accent: ${classColor[selectedCharacter.id]}">
-        ${renderOperatorStage(selectedCharacter, "hero")}
+        ${renderSigil(selectedCharacter.id, initials(selectedCharacter.displayName))}
         <div class="hero__copy">
           <p class="kicker">${t("menu.home.selectedOperator")}</p>
           <h2>${operatorNameHtml(selectedCharacter.displayName)}</h2>
@@ -1181,30 +1187,57 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
         </button>
       </section>
 
-      <section class="roster" aria-label="${t("menu.home.rosterAria")}">
-        <p class="section-label">${t("menu.home.roster")} <b>${characters.length}</b></p>
-        <div class="roster__grid">
-          ${characters.map((character) => `
-            <button class="token ${character.id === selectedCharacter.id ? "is-active" : ""} ${isPlayableOperator(character.id) ? "" : "is-operator-locked"}" data-character-id="${character.id}"${lockedOperatorAttributes(character.id)} style="--accent: ${classColor[character.id]}">
-              ${renderSigil(character.id, initials(character.displayName))}
-              <span class="token__name">${operatorNameHtml(character.displayName)}</span>
-              ${renderOperatorLock(character.id)}
-            </button>
-          `).join("")}
-        </div>
-      </section>
-
-      ${renderStageBoard(stageState)}
+      <div class="home-picker">
+        <button data-character-id="${adjacent(-1).id}" aria-label="${t("menu.home.prev")}" ${playable.length < 2 ? "disabled" : ""}>‹</button>
+        <details class="home-fold" name="home">
+          <summary>${t("menu.home.change")}</summary>
+          <section class="roster" aria-label="${t("menu.home.rosterAria")}">
+            <p class="section-label">${t("menu.home.roster")} <b>${characters.length}</b></p>
+            <div class="roster__grid">
+              ${characters.map((character) => `
+                <button class="token ${character.id === selectedCharacter.id ? "is-active" : ""} ${isPlayableOperator(character.id) ? "" : "is-operator-locked"}" data-character-id="${character.id}"${lockedOperatorAttributes(character.id)} style="--accent: ${classColor[character.id]}">
+                  ${renderSigil(character.id, initials(character.displayName))}
+                  <span class="token__name">${operatorNameHtml(character.displayName)}</span>
+                  ${renderOperatorLock(character.id)}
+                </button>
+              `).join("")}
+            </div>
+          </section>
+        </details>
+        <button data-character-id="${adjacent(1).id}" aria-label="${t("menu.home.next")}" ${playable.length < 2 ? "disabled" : ""}>›</button>
+      </div>
+      <details class="home-fold home-level" name="home">
+        <summary><span>${t("menu.home.stageLine", { n: stage.id, name: escapeHtml(stage.name) })}</span><small>${escapeHtml(stage.raceName)}</small></summary>
+        ${renderStageBoard(stageState)}
+      </details>
 
       <footer class="home-actions">
-        <button class="command command--ghost" data-start-game data-replay-tutorial>${t("menu.home.tutorial")}</button>
-        <button class="command command--hero" data-start-game>
-          <span>${t("menu.home.deploy")}</span>
-          <small>${t("menu.home.stageLine", { n: stageState.selected, name: escapeHtml(getStage(stageState.selected).name) })}</small>
+        ${saved ? `<button class="command command--hero" data-continue-game>
+          <span>${t("menu.home.continue", { wave: saved.wave ?? 1 })}</span>
         </button>
+        <button class="command command--ghost" data-start-game>${t("menu.home.new")}</button>` :
+        `<button class="command command--hero" data-start-game>
+          <span>${t("menu.home.deploy")}</span>
+        </button>`}
+        <div class="home-pair">
+          ${isLocalMode() ? "" : `<button class="command command--ghost" data-view="online">${t("menu.home.online")}</button>`}
+          ${offerTutorial ? "" : `<button class="command command--ghost" data-start-game data-replay-tutorial>${t("menu.home.tutorial")}</button>`}
+        </div>
+      </footer>
+      ${offerTutorial ? `
+      <section class="tutorial-offer frame" data-tutorial-offer aria-label="${escapeHtml(t("menu.home.tutorialOffer.kicker"))}">
+        <p class="kicker">${t("menu.home.tutorialOffer.kicker")}</p>
+        <p class="tutorial-offer__body">${t("menu.home.tutorialOffer.body")}</p>
+        <div class="tutorial-offer__actions">
+          <button class="command command--primary" data-start-game data-replay-tutorial>${t("menu.home.tutorialOffer.play")}</button>
+          <button class="command command--ghost" data-dismiss-tutorial-offer>${t("menu.home.tutorialOffer.later")}</button>
+        </div>
+      </section>` : ""}
+
+      <details class="home-fold" name="home">
+        <summary>${t("menu.home.library")}</summary>
         <div class="home-actions__grid">
           ${creativeModeEnabled ? `<button class="command command--ghost" data-start-creative>${t("menu.home.creative")}</button>` : ""}
-          ${isLocalMode() ? "" : `<button class="command command--ghost" data-view="online">Online</button>`}
           <button class="command command--ghost" data-view="archive">${t("menu.home.operator")}</button>
           <button class="command command--ghost command--count" data-view="cardArchive" aria-label="${t("menu.home.cardArchiveAria", { progress: cardProgress })}">
             <span>${t("menu.home.cardArchive")}</span>
@@ -1214,22 +1247,23 @@ function renderHome(selectedCharacter: CharacterDefinition, stageState: StageSta
             <span>${t("menu.home.badges")}</span>
             <small>${board.earned}/${board.total}</small>
           </button>
-          <button class="command command--ghost${creativeModeEnabled !== isLocalMode() ? "" : " command--wide"}"${!creativeModeEnabled && isLocalMode() ? ' style="grid-column: 1 / -1"' : ""} data-view="credits">${t("credits.menuButton")}</button>
+          <button class="command command--ghost${creativeModeEnabled ? "" : " command--wide"}" data-view="credits">${t("credits.menuButton")}</button>
         </div>
         ${isLocalMode() ? "" : `<a class="home-bounty-board" href="https://www.bountyboard.gg/game/nexhold?ref=badge" target="_blank" rel="noopener noreferrer">
-          <img src="https://www.bountyboard.gg/badges/bounty-board-icon-128.png" alt="Nexhold on Bounty Board" width="64" height="64" decoding="async" />
+          Nexhold · Bounty Board ↗
         </a>`}
-      </footer>
-
-      <aside class="slate">
-        <span class="slate__name">${escapeHtml(getPlayerName())}</span>
-        <label class="slate__privacy" title="${escapeHtml(t("menu.telemetry.note"))}">
-          <input type="checkbox" data-telemetry-toggle aria-label="${escapeHtml(t("menu.telemetry.label"))}"${readTelemetrySetting() ? " checked" : ""} />${t("menu.home.telemetry")}
-        </label>
-        ${renderMusicToggle(readMenuMusicMuted())}
-        ${renderLocalePicker()}
-        <span class="slate__node"><i></i>Frankfurt Shard</span>
-      </aside>
+      </details>
+      <details class="home-fold home-settings" name="home">
+        <summary>${t("menu.home.settings")}</summary>
+        <aside class="slate">
+          <span class="slate__name">${escapeHtml(getPlayerName())}</span>
+          <label class="slate__privacy" title="${escapeHtml(t("menu.telemetry.note"))}">
+            <input type="checkbox" data-telemetry-toggle aria-label="${escapeHtml(t("menu.telemetry.label"))}"${readTelemetrySetting() ? " checked" : ""} />${t("menu.home.telemetry")}
+          </label>
+          ${renderMusicToggle(readMenuMusicMuted())}
+          ${renderLocalePicker()}
+        </aside>
+      </details>
     </div>
   `;
 }
@@ -1286,8 +1320,8 @@ function renderOnline(
       </header>
 
       <section class="online-tabs" aria-label="${t("menu.online.tabsAria")}">
-        <button class="command ${onlineTab === "create" ? "command--primary" : "command--ghost"}" data-online-tab="create">${t("menu.online.create")}</button>
-        <button class="command ${onlineTab === "join" ? "command--primary" : "command--ghost"}" data-online-tab="join">${t("menu.online.join")}</button>
+        <button class="command ${onlineTab === "create" ? "command--primary" : "command--ghost"}" data-online-tab="create" aria-pressed="${onlineTab === "create"}">${t("menu.online.create")}</button>
+        <button class="command ${onlineTab === "join" ? "command--primary" : "command--ghost"}" data-online-tab="join" aria-pressed="${onlineTab === "join"}">${t("menu.online.join")}</button>
       </section>
 
       ${lobbyError ? `<p class="online-error">${escapeHtml(lobbyError)}</p>` : ""}
@@ -1786,8 +1820,7 @@ function renderArchiveGroup(kind: ArchiveKind, group: ArchiveGroupView) {
       </article>
     `
     : "").join("");
-  // Siluetler tek bir resim gibi okunuyor: ekran okuyucu her birini tek tek
-  // "Nadir" diye saymasin, grubun sayisini bir kez soylesin.
+  // Okuyucu her silueti tekrarlamak yerine gruptaki toplam sayiyi okur.
   const silhouettes = group.entries.map((entry) => entry.seen
     ? ""
     : `<span class="card-archive__silhouette"><b>?</b><small>${escapeHtml(entry.tag)}</small></span>`).join("");
@@ -1795,7 +1828,11 @@ function renderArchiveGroup(kind: ArchiveKind, group: ArchiveGroupView) {
     <section class="card-archive__group card-archive__group--${group.key}">
       <p class="section-label">${escapeHtml(group.label)} <b>${group.seen}/${group.total}</b></p>
       ${entries}
-      ${locked > 0 ? `<div class="card-archive__locked" role="img" aria-label="${escapeHtml(t(lockedKey, { group: group.label, n: locked }))}">${silhouettes}</div>` : ""}
+      ${locked > 0 ? `
+        <details class="card-archive__unseen">
+          <summary>${escapeHtml(t(lockedKey, { group: group.label, n: locked }))}</summary>
+          <div class="card-archive__locked" aria-hidden="true">${silhouettes}</div>
+        </details>` : ""}
     </section>
   `;
 }
@@ -2007,7 +2044,6 @@ function renderDetail(character: CharacterDefinition, selectedDetail: DetailItem
 
       <section class="dossier-hero frame">
         ${renderSigil(character.id, initials(character.displayName))}
-        ${renderOperatorStage(character, "dossier")}
         <div class="dossier-copy">
           <strong>${escapeHtml(character.role)}</strong>
           <p>${escapeHtml(character.summary)}</p>
@@ -2016,7 +2052,7 @@ function renderDetail(character: CharacterDefinition, selectedDetail: DetailItem
 
       <section class="loadout-grid">
         ${details.map((item) => `
-          <button class="loadout-chip ${item.key === selectedDetail.key ? "is-active" : ""}" data-detail-key="${item.key}" style="--item: ${item.color}">
+          <button class="loadout-chip ${item.key === selectedDetail.key ? "is-active" : ""}" aria-pressed="${item.key === selectedDetail.key}" data-detail-key="${item.key}" style="--item: ${item.color}">
             <span>${detailTypeLabel(item.type)}</span>
             <strong>${escapeHtml(item.title)}</strong>
           </button>
@@ -2226,8 +2262,8 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
   const neverAttacks = towerNeverAttacks(tower);
   const isPassiveTower = neverAttacks || (tower.fireIntervalMs ?? 0) > 100000;
   const classType = tower.classType ?? "hybrid";
-  const damageType = tower.damageType ?? "none";
-  const hitType = tower.hitType ?? "impact";
+  const profile = archiveAttackRows(tower);
+  const hitType = tower.hitType;
   const blocks: DetailBlock[] = [{ kind: "brief", text: tower.description ?? tower.role }];
   // Hangi mühimmat: cekmece ve kule paneliyle ayni kaynak (sunucunun ikmal hatti).
   const ammo = describeTowerAmmo(tower);
@@ -2243,10 +2279,10 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
     label: t("menu.tower.profile"),
     rows: [
       { label: t("menu.tower.class"), value: classTypeCodex[classType]?.name ?? classType, hint: classTypeCodex[classType]?.text },
-      ...(neverAttacks ? [] : [
-        { label: t("menu.tower.damageType"), value: damageTypeCodex[damageType]?.name ?? damageType, hint: damageTypeCodex[damageType]?.text },
-        { label: t("menu.tower.hitType"), value: hitTypeCodex[hitType]?.name ?? hitType, hint: hitTypeCodex[hitType]?.text }
-      ]),
+      ...profile,
+      ...(!neverAttacks && hitType && hitType !== "none" ? [
+        { label: t("menu.tower.hitType"), value: hitTypeCodex[hitType].name, hint: hitTypeCodex[hitType].text }
+      ] : []),
       {
         label: t("menu.tower.ammo"),
         value: ammo.label,
@@ -2276,7 +2312,7 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
             hint: t("menu.tower.airHint")
           }]
         : []),
-      ...(!neverAttacks && getTowerAttackRadius(tower) > 0 ? [{ label: t("menu.tower.area"), value: String(getTowerAttackRadius(tower)) }] : []),
+      ...(!neverAttacks && tower.attackProfile?.scope === "area" && getTowerAttackRadius(tower) > 0 ? [{ label: t("menu.tower.area"), value: String(getTowerAttackRadius(tower)) }] : []),
       ...(getTowerSlowDurationMs(tower) > 0 ? [{ label: t("menu.tower.slow"), value: t("menu.common.seconds", { v: (getTowerSlowDurationMs(tower) / 1000).toFixed(2) }) }] : []),
       ...formatSlowStrengthRow(tower)
     ]
@@ -2326,6 +2362,9 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
       ]
     });
   }
+
+  const transfers = transferGuide(tower);
+  if (transfers.length) blocks.push({ kind: "stats", label: t("profile.transfer"), rows: transfers });
 
   const balanceNote = tMaybe(`menu.tower.balance.${tower.id}`);
   if (balanceNote) {

@@ -2,6 +2,7 @@ import { trConsent } from "./areas/consent";
 import { trControls } from "./areas/controls";
 import { trCredits } from "./areas/credits";
 import { trMenu } from "./areas/menu";
+import { trProfile } from "./areas/profile";
 import { trReports } from "./areas/reports";
 import { trScene } from "./areas/scene";
 import { trServer } from "./areas/server";
@@ -33,11 +34,11 @@ export const trCore = {
   "tutorial.tower.title": "KULE KUR",
   "tutorial.tower.body": "Kuleler'i aç, Hiza Emri'ni basılı tutup haritada boş bir kareye sürükle. Kule kurulunca ilk düşmanlar yavaşça gelir.",
   "tutorial.wall.title": "DUVAR ÇEK",
-  "tutorial.wall.body": "Kuleler'den Duvar'ı sürükle; parmağını yarım saniye tutunca çizgi başlar, sürükleyip uzat. Duvar düşmanın yolunu uzatır.",
+  "tutorial.wall.body": "Kuleler › Duvar sekmesinden duvarı sürükle. Parmağını yarım saniye tutunca çizgi başlar, sürükleyip uzat. Duvar düşmanın yolunu uzatır.",
   "tutorial.settings.title": "KULE AYARLARI",
-  "tutorial.settings.body": "Bir kuleye dokun, paneli aşağı kaydır: Hedefleme, Performans kolu, Mühimmat akışı, Sevkiyat önceliği ve Beklemede orada. Birini değiştir.",
+  "tutorial.settings.body": "Bir kuleye dokun ve Ayarlar sekmesini aç. Hedefleme, performans veya sevkiyat ayarlarından birini değiştir.",
   "tutorial.energy.title": "ENERJİ",
-  "tutorial.energy.body": "Kuleler enerjiyle ateş eder; enerji biterse susar. Kuleler'den Enerji Ocağı'nı kur: toplanan enerjiyi depolar, buraya atanan işçiler dağıtır.",
+  "tutorial.energy.body": "Kuleler enerjiyle ateş eder; enerji biterse susar. Kuleler › Üretim bölümünden Enerji Ocağı'nı kur: toplanan enerjiyi depolar, buraya atanan işçiler dağıtır.",
   "tutorial.workerTypes.title": "İŞÇİLER",
   "tutorial.workerTypes.body": "Tek tip işçi var; işi atadığın yerden gelir. Kaynakta toplar; depoda, enerji binasında ve cephanelikte taşır; Tamir Merkezi'nde onarır.",
   "tutorial.hire.title": "İŞÇİ AL",
@@ -45,9 +46,9 @@ export const trCore = {
   "tutorial.assign.title": "İŞÇİ YÖNET",
   "tutorial.assign.body": "Bir işçiye dokun (listede ya da haritada), sonra işini ver: bir kaynağa ya da binaya dokun. Uygun yerler halkayla işaretli.",
   "tutorial.depot.title": "HAMMADDE DEPOSU",
-  "tutorial.depot.body": "Kuleler'den Hammadde Deposu'nu kur. Kaynaktaki işçiler hammaddeyi buraya getirir; buraya atanan işçi onu cephaneliklere taşır.",
+  "tutorial.depot.body": "Kuleler › Üretim bölümünden Hammadde Deposu'nu kur. Kaynaktaki işçiler hammaddeyi buraya getirir; buraya atanan işçi onu cephaneliklere taşır.",
   "tutorial.armory.title": "CEPHANELİK",
-  "tutorial.armory.body": "Kuleler'den Cephane Divanı'nı kur. Hammaddeyi mühimmata çevirir; buraya atanan işçi mühimmatı kulelere götürür.",
+  "tutorial.armory.body": "Kuleler › Üretim bölümünden Cephane Divanı'nı kur. Hammaddeyi mühimmata çevirir; buraya atanan işçi mühimmatı kulelere götürür.",
   "tutorial.production.title": "ÜRETİM",
   "tutorial.production.body": "Cephane Divanı'na dokun, panelde Üretilecek mühimmat'tan bir tür seç. Her kule kendi türünü bekler: {bullet}, {aura} ya da {core}.",
   "tutorial.chain.title": "MÜHİMMAT ZİNCİRİ",
@@ -66,7 +67,7 @@ export const trCore = {
   "tutorial.delivery.body2": "Kule paneli sorunu yazar: taşıyıcı yok (ata), kaynak deposu boş (hammadde ya da enerji yok), sevkiyat kapalı (akışı aç), yol kapalı (duvar yolu kesiyor).",
   "tutorial.next": "İLERİ",
   "tutorial.repairDepot.title": "TAMİR MERKEZİ",
-  "tutorial.repairDepot.body": "Kuleler'den Tamir Merkezi'ni kur. Enerji ve demir harcayıp onarım parçası üretir; tamirciler burada bekler.",
+  "tutorial.repairDepot.body": "Kuleler › Üretim bölümünden Tamir Merkezi'ni kur. Enerji ve demir harcayıp onarım parçası üretir; tamirciler burada bekler.",
   "tutorial.repairer.title": "TAMİRCİ",
   "tutorial.repairer.body": "Bir işçiye dokun, sonra Tamir Merkezi'ne dokun: tamirci olur, parçayla yapıları onarır. Dalgada yalnız tamirci onarır; altınla onarım kurulumda.",
   "tutorial.xpGold.title": "DENEYİM VE ALTIN",
@@ -336,6 +337,6 @@ export const trCore = {
 } as const;
 
 /** Butun bolgeler; anahtar onekleri bolgeye ozgu, cakisma yok. */
-export const tr = { ...trCore, ...trMenu, ...trControls, ...trScene, ...trReports, ...trConsent, ...trCredits, ...trServer } as const;
+export const tr = { ...trCore, ...trMenu, ...trControls, ...trScene, ...trProfile, ...trReports, ...trConsent, ...trCredits, ...trServer } as const;
 
 export type MessageKey = keyof typeof tr;

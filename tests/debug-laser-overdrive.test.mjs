@@ -389,6 +389,7 @@ for (const level of [5, 10]) {
       const hits = recordHits(room, tower, advance, (level >= 10 ? TWIN_REAL_MS : OVERDRIVE_REAL_MS) + 200);
       assertOneHitPerShot(hits);
       for (const enemy of enemies) {
+        assert.equal(enemy.reactions?.trace?.type, "light");
         assert.ok(hits.some((hit) => hit.id === enemy.id), `${enemy.id} hic vurulmadi`);
       }
     });

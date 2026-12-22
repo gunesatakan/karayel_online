@@ -1055,10 +1055,11 @@ test("istemci yeniden yuklemede kayitli anahtarla suren maca donuyor", () => {
   assert.ok(session.includes(".reconnect(record.token)"));
   assert.ok(menu.includes("loadMatchReconnect()") && menu.includes("resumeSavedMatch(gameServerUrl, savedMatch)"), "menu acilista donmeyi denemiyor");
   assert.ok(scene.includes("takeResumedMatch()"), "sahne donulen odayi kullanmiyor");
-  // Baglanildiginda, yeniden baglanmada kaydediliyor; mac bitince, hata ve basarisiz donuste siliniyor.
-  assert.equal(scene.match(/this\.rememberMatchReconnect\(/g)?.length, 2);
+  // Baglanma, yeniden baglanma ve dalga degisimi kaydi tazeler.
+  assert.ok(scene.includes("snapshot.team.wave !== this.savedWave"));
+  assert.equal(scene.match(/this\.rememberMatchReconnect\(/g)?.length, 3);
   const handleResult = scene.slice(scene.indexOf("private handleMatchResult("), scene.indexOf("private handleMatchResult(") + 400);
   assert.ok(handleResult.includes("clearMatchReconnect("), "mac sonunda kayit silinmiyor");
-  assert.ok(scene.includes("clearMatchReconnect(disconnectedRoom.roomId)"), "basarisiz donuste kayit silinmiyor");
+  assert.ok(!scene.includes("clearMatchReconnect(disconnectedRoom.roomId)"), "gecici kopmada kayit silindi");
   assert.ok(scene.includes(`room.onMessage("room:error"`), "sunucunun kapatma mesaji dinlenmiyor");
 });

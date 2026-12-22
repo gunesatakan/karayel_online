@@ -16,6 +16,8 @@ import {
   CARD_RARITY_WEIGHT,
   cardAppliesToTower,
   cardCatalog,
+  drawCards,
+  drawShopOffers,
   getCardRarity,
   isEmptyTowerGrant,
   resolveTowerAttackMultipliers,
@@ -41,7 +43,7 @@ const ALL_STATS = [
   "championGold", "airKillGold", "damageGold", "multiKillGold", "overkillGold",
   "garrisonGold", "upgradeGold", "heavyKillGold", "statusKillGold",
   "hotKillGold", "slowedKillGold", "deliveryGold", "longRangeKillGold",
-  "garrisonExperience", "cleanWaveExperience", "upgradeExperienceRefund", "damageExperience", "eliteKillExperience",
+  "garrisonExperience", "cleanWaveExperience", "upgradeExperienceRefund", "damageExperience",
   "leadTargeting", "damageVsFast", "retargetDamage", "critSplash", "farCritChance", "hitSplash",
   "slowBleed", "slowVulnerability", "coolingFlat", "brakeCooling", "ventHeat", "killCooling",
   "neighborCooling", "heatBleed", "fireRateHeatRelief", "coldFireRate", "trackRhythm", "brakeDamage",
@@ -65,7 +67,7 @@ const BUILDING_ONLY_STATS = ["resourceProduction", "ammoProduction", "workerGath
  * (ucan hedef, komsusuzluk) bakiyorlar ve kart tarafinda ayni kosullar
  * kilitle duruyor (Ongorulu Takip, Gozcu Yuvasi).
  */
-const ITEM_ONLY_STATS = ["accuracyVsAir", "projectileSpeedIsolated", "damageExperience", "eliteKillExperience", "championGold", "airKillGold", "damageGold", "multiKillGold", "overkillGold", "hotKillGold", "slowedKillGold", "deliveryGold", "longRangeKillGold",
+const ITEM_ONLY_STATS = ["accuracyVsAir", "projectileSpeedIsolated", "damageExperience", "championGold", "airKillGold", "damageGold", "multiKillGold", "overkillGold", "hotKillGold", "slowedKillGold", "deliveryGold", "longRangeKillGold",
   // Isi, atis hizi ve nisan, ikinci tur: tek kuleye baglanan esya mekanikleri.
   // Kart tarafinda karsiliklari ayri (Isi Donusturucu, Asiri Hiz, Soguk Salvo,
   // Termodinamik Denge kendi statlariyla).
@@ -131,11 +133,14 @@ test("kartlar kodun destekledigi her kapsam filtresini kullanir", () => {
   }
 });
 
-test("hicbir kart sahada karsiligi olmayan bir ozellige kapsanmaz", () => {
+test("sahada karşılığı olmayan ateş kartları arşivde kalır ve dağıtılmaz", () => {
+  const drawn = drawCards({ towers: allTowers, preferredAxes: [], ownedCardIds: [], count: cardCatalog.length });
+  const missing = cardCatalog.filter(card => !drawn.includes(card)).map(card => card.id);
+  assert.deepEqual(missing.sort(), ["atesleyici", "yanici-karisim"]);
   for (const card of cardCatalog) {
     if (card.scope.kind !== "tagged") continue;
     const matches = allTowers.filter((tower) => cardAppliesToTower(card, tower));
-    assert.ok(matches.length > 0, `${card.id} hicbir kuleye uymuyor, olu icerik`);
+    assert.equal(drawn.includes(card), matches.length > 0, card.id);
   }
 });
 
@@ -181,12 +186,18 @@ test("yeni isabet kartlarinin toplami isabet tavanini asmaz", () => {
   assert.ok(total < 1, "yeni isabet kartlari toplami " + total.toFixed(2) + ", tavan 1.0");
 });
 
-test("hicbir esya sahada karsiligi olmayan bir ozellige kapsanmaz", () => {
+test("sahada karşılığı olmayan eşyalar vitrinde sunulmaz", () => {
+  const offers = drawShopOffers({ wave: 10, towers: allTowers, preferredAxes: [], ownedItemIds: [], count: shopCatalog.length });
+  const missing = [];
   for (const item of shopCatalog) {
     if (item.scope.kind !== "tagged") continue;
     const matches = allTowers.filter((tower) => shopItemAppliesToTower(item, tower));
-    assert.ok(matches.length > 0, `${item.id} hicbir kuleye uymuyor, olu icerik`);
+    if (matches.length === 0) {
+      missing.push(item.id);
+      assert.ok(!offers.includes(item), item.id);
+    }
   }
+  assert.deepEqual(missing, ["termal-funye"]);
 });
 
 /**

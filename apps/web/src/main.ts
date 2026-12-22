@@ -7,10 +7,13 @@ import { setupMenuUi } from "./menu-ui";
 import { setupTutorial } from "./tutorial";
 import { installCatalogLocale } from "./catalog-locale";
 import { getCanvasSize } from "./rendering";
+import { fullscreenState, onFullscreenChange, toggleGameFullscreen } from "./game-fullscreen";
 import { startTelemetry } from "./telemetry-boot";
 import { arcade } from "./arcade";
 import { isLocalMode } from "./local-mode";
 import "./style.css";
+import "./interface.css";
+import "./panels.css";
 
 const initialCanvas = getCanvasSize();
 
@@ -19,8 +22,6 @@ const game = new Phaser.Game({
   parent: "game",
   width: initialCanvas.width,
   height: initialCanvas.height,
-  // Saydam tuval: egik 3D gorunumde Phaser yalnizca ekran panellerini 3D'nin ustune ciziyor.
-  transparent: true,
   render: {
     antialias: true,
     antialiasGL: true,
@@ -154,12 +155,13 @@ window.addEventListener("resize", refreshScaleBounds);
  * bu hic gorunmuyordu cunku orada `visualViewport resize` ateSleniyor ve
  * yukaridaki dinleyici zaten yakaliyordu; masaustunde o olay gelmiyor.
  */
-document.addEventListener("fullscreenchange", () => {
+let autoFullscreenUsed = false;
+onFullscreenChange(() => {
+  // After Esc or a manual exit, ordinary gameplay taps must not force re-entry.
+  autoFullscreenUsed = true;
   refreshScaleBounds();
   window.setTimeout(refreshScaleBounds, 300);
 });
-
-let hasRequestedFullscreen = false;
 
 /**
  * Baska bir sayfaya gomulu (itch.io iframe'i) ve dokunmatik olmayan cihaz:
@@ -174,16 +176,13 @@ const skipAutoFullscreen = (() => {
   }
 })();
 
-function requestGameFullscreen() {
-  if (skipAutoFullscreen || hasRequestedFullscreen || document.fullscreenElement) {
-    return;
-  }
-
-  const target = document.documentElement;
-
-  hasRequestedFullscreen = true;
-  void target.requestFullscreen?.({ navigationUI: "hide" }).catch(() => {
-    hasRequestedFullscreen = false;
+function requestGameFullscreen(event: Event) {
+  if (skipAutoFullscreen || autoFullscreenUsed || fullscreenState() !== "enter") return;
+  // Touchend can bubble before the menu button's click.
+  if (event.target instanceof Element && event.target.closest('[data-hud="fullscreen"]')) return;
+  autoFullscreenUsed = true;
+  void toggleGameFullscreen().catch(() => {
+    autoFullscreenUsed = false;
   });
 }
 

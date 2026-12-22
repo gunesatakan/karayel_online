@@ -9,7 +9,7 @@
  * - isigin miktari ve halenin capi seviye 1 < 5 < 10;
  * - isik merminin tonunda ve yere indirilmis (seker renk yok);
  * - takim arkadasinin mermisi %70 isiyor, gomulen mermi sonuyor;
- * - lojistik isci %25 sonuk: ADD dokuda alfa, gelismis govde ve 3D halka
+ * - lojistik isci %25 sonuk: ADD dokuda alfa, gelismis govde
  *   ayni oranda; rol renkleri (liste, agac) degismedi.
  */
 import test from "node:test";
@@ -121,7 +121,7 @@ test("damga havuzu yokken ışık ADD katmanına gidiyor (her kademede)", () => 
   }
 });
 
-test("işçiler %25 sönük: ADD dokuda alfa, gelişmiş gövde ve 3D halka aynı oranda", () => {
+test("işçiler %25 sönük: ADD dokuda alfa, gelişmiş gövde aynı oranda", () => {
   assert.equal(workerLook.WORKER_BRIGHTNESS, 0.75);
   assert.equal(workerLook.dimWorkerColor(0xffffff), 0xbfbfbf);
   assert.equal(workerLook.dimWorkerColor(0x000000), 0x000000);
@@ -141,5 +141,4 @@ test("işçiler %25 sönük: ADD dokuda alfa, gelişmiş gövde ve 3D halka ayn�
   assert.match(scene, /sprite\.setAlpha\(drone\.mode === "attack" \? 1 : isLogisticsWorker \? 0\.95 \* WORKER_BRIGHTNESS : 0\.95\);/);
   assert.match(scene, /graphics\.fillStyle\(dimWorkerColor\(tint\), 0\.92\);/);
   assert.match(scene, /graphics\.lineStyle\(Math\.max\(1, radius \* 0\.18\), dimWorkerColor\(0xffffff\), 0\.7\);/);
-  assert.match(scene, /color: look \? dimWorkerColor\(look\.color\) : drone\.mode === "attack" \? 0xef4444 : 0x22d3ee,/);
 });

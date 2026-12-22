@@ -46,31 +46,6 @@ function buyItem(room, itemId) {
   return item;
 }
 
-test("Ganimet Kesesi düşman altınını gerçekten artırır", () => {
-  const olc = (esyali) => {
-    const room = createRoom("warrior");
-    const spot = findBuildableSpot(room, "warrior-1");
-    room.placeTower(client, { x: spot.x, y: spot.y, definitionId: "warrior-1" });
-    if (esyali) buyItem(room, "ganimet-kesesi");
-
-    const player = room.state.players.get("p1");
-    player.gold = 0;
-    room.spawnEnemy();
-    const enemy = [...room.enemies.values()][0];
-    // Odulu sabitle: olcunun konusu carpan, dusman tipinin rastgeleligi degil.
-    enemy.reward = 100;
-    room.damageEnemy(enemy, 1e9, 0, "warrior-1", "p1");
-    return player.gold;
-  };
-
-  const esyasiz = olc(false);
-  const esyali = olc(true);
-  assert.ok(esyasiz > 0, "esyasiz olcum altin vermedi");
-  assert.ok(esyali > esyasiz, `esya altini artirmadi: ${esyasiz} -> ${esyali}`);
-  // Ganimet Kesesi +%80 (S kademesindeki altin esyalari yariya indi).
-  assert.ok(Math.abs(esyali / esyasiz - 1.8) < 0.01, `beklenen x1.8, olculen x${(esyali / esyasiz).toFixed(2)}`);
-});
-
 test("Komuta Modülü takıldığı kulenin işaret gücünü artırır", () => {
   const item = getShopItem("komuta-modulu");
   const uygunKule = Object.values(towerCatalog).flat().find((tower) => canEquipShopItem(item, tower, []).ok);
@@ -222,7 +197,7 @@ const KULE_KATMANINDAN_OKUNANLAR = new Set([
   "hotKillGold", "slowedKillGold", "deliveryGold", "longRangeKillGold",
   // Tecrube primleri: hasari veren / olduren kulenin listesinden; davranislari
   // tests/experience-content.test.mjs'te gercek odada.
-  "damageExperience", "eliteKillExperience",
+  "damageExperience",
   // Isi, atis hizi ve nisan, ikinci tur: hepsi kulenin listesinden okunuyor ve
   // davranislari tests/heat-aim-redesign.test.mjs'te gercek odada olculuyor.
   "leadTargeting", "damageVsFast", "retargetDamage", "critSplash", "farCritChance", "hitSplash",
@@ -253,28 +228,4 @@ test("kuleye takılan eşyanın her statı kule katmanından okunuyor", () => {
       );
     }
   }
-});
-
-test("Eğitim Sahası takıldığı kulenin öldürmesinde tecrübeyi gerçekten artırır", () => {
-  const olc = (esyali) => {
-    const room = createRoom("warrior");
-    const spot = findBuildableSpot(room, "warrior-1");
-    room.placeTower(client, { x: spot.x, y: spot.y, definitionId: "warrior-1" });
-    const tower = [...room.towers.values()][0];
-    if (esyali) {
-      buyItem(room, "egitim-sahasi");
-      room.equipShopItem(client, { itemId: "egitim-sahasi", towerId: tower.id });
-      assert.ok(tower.equippedShopItemIds.includes("egitim-sahasi"));
-    }
-    const player = room.state.players.get("p1");
-    player.experience = 0;
-    room.spawnEnemy();
-    const enemy = [...room.enemies.values()][0];
-    Object.assign(enemy, { type: "grunt", movementKind: "ground" });
-    room.damageEnemy(enemy, 1e9, 0, "warrior-1", "p1", "true", 0, tower.level, tower.id);
-    return player.experience;
-  };
-  const sade = olc(false);
-  assert.ok(sade > 0);
-  assert.ok(Math.abs(olc(true) / sade - 1.5) < 1e-9, "Egitim Sahasi tecrubeyi %50 artirmadi");
 });

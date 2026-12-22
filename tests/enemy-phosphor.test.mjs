@@ -11,7 +11,7 @@
  * - ton yere indirilmis (seker renk yok);
  * - mermi isimasi eskisinden biraz guclu (seviye sirasi korunuyor, ayri testte);
  * - ucuz: doku dusman dokusu basina bir kez pisiriliyor, karede arama yok;
- *   dusman kalkinca isima da kalkiyor, egik 3D gorunumde cizilmiyor.
+ *   dusman kalkinca isima da kalkiyor.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -68,9 +68,8 @@ test("ucuz: isima dokusu dusman dokusu basina bir kez, karede arama ve filtre yo
   assert.match(module, /const baked = new Map/);
 });
 
-test("dusman kalkinca isima da kalkiyor; egik 3D gorunumde cizilmiyor", () => {
+test("dusman kalkinca isima da kalkiyor", () => {
   const source = read("apps/web/src/scenes/GameScene.ts");
   assert.match(source, /mover\.raceEffect\?\.destroy\(\);\s*mover\.phosphor\?\.destroy\(\);/);
-  assert.match(source, /const phosphorHidden = this\.towerLayer3d\?\.shotsActive\(\) \?\? false;/);
-  assert.match(source, /for \(const mover of this\.enemies\.values\(\)\) this\.syncEnemyPhosphor\(mover, phosphorHidden\);/);
+  assert.match(source, /for \(const mover of this\.enemies\.values\(\)\) this\.syncEnemyPhosphor\(mover\);/);
 });

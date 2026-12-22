@@ -122,12 +122,8 @@ test("baglanti: is dokulari pisiriliyor, sahne tint carpmiyor, Tamirci donmuyor,
   assert.match(scene, /if \(look\?\.shape === "plus"\) \{\n\s+sprite\.setRotation\(0\);/);
   assert.match(scene, /sprite\.rotation, look\?\.shape\);/, "gelismis Tamirci kendi artisini cizmiyor");
   assert.ok(!scene.includes('drone.mode === "crystalCollector" ? 0xa78bfa'), "eski tint tablosu duruyor");
-  // Iki cizim yolu da (2D sprite ve 3D) gorunusu iscinin isinden aliyor, kipinden degil.
-  assert.equal((scene.match(/const lookRole = getWorkerLookRole\(drone\);/g) ?? []).length, 2, "bir cizim yolu gorunusu kipten aliyor");
+  assert.equal((scene.match(/const lookRole = getWorkerLookRole\(drone\);/g) ?? []).length, 1, "isci gorunusu rolunden alinmali");
   assert.doesNotMatch(scene, /getWorkerLookRole\(drone\.mode\)/);
-  // 3D: bosta isci kendi rolunde (gri halka), dron degil.
-  assert.match(scene, /role: lookRole \?\? "drone",/);
-  assert.match(read("apps/web/src/render3d/tower-layer.ts"), /role: "gatherer" \| "carrier" \| "repairer" \| "idle" \| "drone";/);
 
   const css = read("apps/web/src/style.css");
   const rgb = (match) => (Number(match[1]) << 16) | (Number(match[2]) << 8) | Number(match[3]);

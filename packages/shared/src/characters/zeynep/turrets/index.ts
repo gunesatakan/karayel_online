@@ -48,7 +48,7 @@ export const zeynepTowers = makeTowers("zeynep", 0xec4899, [
   if (tower.id === "zeynep-3") {
     return {
       ...tower,
-      description: "Kendi hasarı ve vuruş tipi yoktur; ne yaptığı, yanındaki kulelere bağlıdır. Geçerli bir üçgen dizilimde iki Hiza Emri ile durursa çift delici mermi yollar. İki Gösteri Kulesi ile durursa ışık çarpmalarıyla yanan bir alan bırakır. Bir Hiza Emri ve bir Gösteri Kulesi ile durursa harita kenarından seken, fiziksel ve ışık karışımı delici bir ışın atar. ZentaX'ın dizilim oyununun merkezidir.",
+      description: "Kendi hasarı ve vuruş tipi yoktur; ne yaptığı, yanındaki kulelere bağlıdır. Geçerli bir üçgen dizilimde iki Hiza Emri ile durursa çift delici mermi yollar. İki Gösteri Kulesi ile durursa ışık çarpmalarıyla yanan bir alan bırakır. Bir Hiza Emri ve bir Gösteri Kulesi ile durursa harita kenarından seken ve ışık hasarı veren delici bir ışın atar. ZentaX'ın dizilim oyununun merkezidir.",
       classType: "hybrid",
       damageType: "none",
       hitType: "impact",

@@ -131,7 +131,6 @@ Sunucu kendi basina saldirmaz. Haritanin her yerinden en fazla iki kuleye baglan
 - Sunucu panelinde "Yuk dengeleme" bolumu: aktarim gucu (sonraki seviye), aktarim enerjisi (gercek saniyede 9,6) ve bag sayisi; nasil calistigi varsayilan kapali notta. Bagli kulenin panelinde "Sunucu bagi": "bostayken ortaginin alanina %N hasarla ates eder" (en yuksek seviyeli Sunucu) ya da kule aktarmiyorsa "aktarmaz".
 - Aktarilan atis (sahibin onayi): A'nin namlusu teper (A'dan mermi cikmaz); Sunucu'dan A'ya ve B'ye giden ince bag cizgileri ve kose ayraclari 220 ms boyunca kalinlasip sertlesir (`apps/web/src/vfx/atakan-signatures.ts`, `drawServerLinks`); B'nin govde merkezinden A'nin kendi mermisi ya da isini cikar. Kayan nokta, veri paketi, kod kivilcimi yok. Tel: `projectile:spawn` ve isinin `relay` alani (`ServerRelayWire`: Sunucu, A, B).
 - Reaktorun cevresine sizan elektrik arklari canli cizilir ve hafifce dalgalanir (`apps/web/src/vfx/server-reactor.ts`). Bag calismadiginda arklar soner.
-- Istege bagli egik 3D gorunum (`render3d`, varsayilan kapali) aktarimi ayirmiyor: orada atis B'nin namlusundan gorunur.
 
 **Olcum (bot, asama 1, 120 tohum, `docs/simulator.md` "Sunucu: Yuk Dengeleme"):** Sunucu'suz 6,12 dalga; Sunucu Sv 1 6,24 (+0,13 ± 0,20, 1-4. dalga sizintisi 2,31 -> 1,87); Sv 10 6,28 (+0,17 ± 0,20; 1-4. dalga 1,46). Mac basina ~106 aktarilan atis, toplam hasarin %3,8'i. Prototip (eski kod, menzil paylasimi acik: aktarim alani iki menzilden buyugu) 6,45 / 6,56 vermisti; alani ayni yapan deneme 6,38.
 
@@ -225,7 +224,7 @@ Obsesyon Kulesi ayni hedefe odaklandikca guclenir. Tank dusmanlara oncelik verir
 
 **Rol:** Hasar, AOE  
 **Sinif:** Hasar  
-**Hasar turu:** Ates  
+**Hasar turu:** Işık
 **Vurus turu:** Odaklanma
 
 Debug Lazer, dusmana mermi firlatmak yerine kule ile hedef arasinda lazer baglantisi kurar. Kucuk ama cok sik hasar vererek isaretli hedefleri eritmek icin tasarlanmistir.

@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/render3d.test.mjs"
+    "test": "node --test ../../tests/tower-sheet-readability.test.mjs ../../tests/sell-confirm.test.mjs ../../tests/build-zone-client.test.mjs"
   },
   "dependencies": {
     "@bountyboard/arcade-sdk": "1.4.12",

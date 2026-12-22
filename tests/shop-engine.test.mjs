@@ -4,6 +4,16 @@ import { drawShopOffers, getShopItemPrice, getShopRerollPrice, isShopItemAvailab
 
 const item = { id: "x", name: "X", description: "+1 test.", category: "power", price: 100, axes: [], scope: { kind: "tagged", hitTypes: ["projectile"] }, repeatable: true, maxStacks: 2, effects: [] };
 
+test("Prices compound from wave two and round up once, including repeats and reroll discounts", () => {
+  assert.equal(getShopItemPrice(item, [], undefined, 2), 110);
+  assert.equal(getShopItemPrice(item, [], undefined, 3), 121);
+  assert.equal(getShopItemPrice(item, ["x"], undefined, 3), 194);
+  assert.equal(getShopRerollPrice(0, 2), 44);
+  assert.equal(getShopRerollPrice(0, 3), 49);
+  assert.equal(getShopRerollPrice(1, 3, 0.8), 59);
+  assert.equal(getShopRerollPrice(0, 20), 245);
+});
+
 test("shop prices grow additively by purchase count", () => {
   assert.equal(getShopItemPrice(item, []), 100);
   assert.equal(getShopItemPrice(item, ["x"]), 160);
@@ -11,9 +21,9 @@ test("shop prices grow additively by purchase count", () => {
   assert.equal(getShopRerollPrice(2), 80);
 });
 
-test("catalog contains 164 valid, unique and numeric single-line items", () => {
-  assert.equal(shopCatalog.length, 164);
-  assert.equal(new Set(shopCatalog.map(({ id }) => id)).size, 164);
+test("catalog contains 159 valid, unique and numeric single-line items", () => {
+  assert.equal(shopCatalog.length, 159);
+  assert.equal(new Set(shopCatalog.map(({ id }) => id)).size, 159);
   for (const entry of shopCatalog) {
     assert.match(entry.description, /\d/);
     assert.equal(entry.description.includes("\n"), false);

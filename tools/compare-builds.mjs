@@ -135,7 +135,7 @@ export function formatMarkdown(summary, meta) {
   }
   lines.push(
     "",
-    "Aşama ırkları: " + stages.map((stage) => `${stage}: ${STAGE_RACE[stage]}`).join("; ") + ". Atakan'ın hasar türleri: Takipçi fiziksel, Obsesyon psişik, Debug Lazer ateş, Ucube/Sunucu elektrik; Zeynep: Hiza fiziksel, Gösteri ışık.",
+    "Aşama ırkları: " + stages.map((stage) => `${stage}: ${STAGE_RACE[stage]}`).join("; ") + ". Atakan'ın hasar türleri: Takipçi fiziksel, Obsesyon psişik, Debug Lazer ışık, Ucube/Sunucu elektrik; Zeynep: Hiza fiziksel, Gösteri ışık.",
     "",
     "## Bot sınırları (sonuçları okurken)",
     "",

@@ -1,13 +1,14 @@
+import { fullscreenState, onFullscreenChange, toggleGameFullscreen } from "./game-fullscreen";
+import { buildGroupFor, getRaceMatch, type BuildGroup, type getSupplyOverview } from "./match-overview";
 import { type AmmoType, ACTIVE_WORKER_ROLES } from "@karayel/shared";
 import type { WavePatternId } from "@karayel/shared";
 import type Phaser from "phaser";
-import { getTowerMaxLevel, towerCatalog, type TowerDefinition } from "@karayel/shared";
+import { getTowerMaxLevel, towerCatalog, getStage, type EnemyRace, type TowerDefinition } from "@karayel/shared";
 import { CountUpValue, FINAL_WAVE, GOLD_COUNT_UP_MS, GOLD_GAIN_LABEL_MS, HIRABLE_WORKER_ROLES, SHOP_CATEGORY_LABELS, ULTIMATE_READY_PULSE_MS, ULTIMATE_STAMP_MS, WAVE_CLEAR_LINE_STAGGER_MS, WAVE_CLEAR_STAMP_MS, WORKER_DEVELOPMENT_CELLS, WORKER_DEVELOPMENT_XP_COSTS, WORKER_ROLE_LABELS, getWorkerSkill, isWorkerSkillForRole, type HirableWorkerRole, type WorkerSkillChoice, type WorkerSkillId, cardCatalog, getCardDefinition, getCardRarity, getShopItem, isGlobalShopItem, shopCatalog, type CardDefinition, type ShopItemCategory, type ComboHudState, type UltimateStampText, type WaveClearStampText } from "@karayel/shared";
-import { AMMO_TYPE_ORDER, ammoTypeLabels, cardRarityLabels, towerAxisLabels } from "./codex";
+import { damageTypeCodex, AMMO_TYPE_ORDER, ammoTypeLabels, cardRarityLabels, towerAxisLabels } from "./codex";
 import { describeTowerAmmo, makeAmmoMarker } from "./tower-ammo";
 import { getLocale, numberLocale, onLocaleChange, t, tMaybe, upper, type MessageKey } from "./i18n";
 import { readTelemetrySetting, setTelemetryEnabled } from "./telemetry";
-import { parseTowerView, readTowerViewPreference, requestTowerCameraReset, setTowerViewPreference, supportsTowers3d } from "./render3d/renderer-mode";
 import { clampTreePan, exceedsTreeDragThreshold, formatTreePanTransform, type TreePan, type TreePanBounds } from "./worker-tree-pan";
 import { describeWorkerRow, formatWorkerCargo, formatWorkerReserve, formatWorkerRole, getWorkerPickHint, getWorkerRosterStructureKey, type WorkerRosterState } from "./worker-roster";
 import { buildTowerSheetModel, createTowerSheetPanel, getTowerSheetStructureKey, isTowerSheetExpanded, patchTowerSheet, renderTowerSheet, type TowerSheetInput, type TowerSheetModel } from "./tower-sheet";
@@ -154,6 +155,13 @@ export type TeamAssistToast = { text: string; color: string };
 type ControlState = {
   visible: boolean;
   characterName?: string;
+  stage?: number;
+  setup?: boolean;
+  waiting?: boolean;
+  multiplayer?: boolean;
+  tutorial?: boolean;
+  choosingCard?: boolean;
+  supply?: ReturnType<typeof getSupplyOverview>;
   /**
    * Gecici bildirim. Kimlik ayni kaldikca yeniden gosterilmez; ayni mesaj
    * ikinci kez gelirse yeni kimlikle gelir ve sayaci bastan baslatir.
@@ -277,8 +285,6 @@ type ControlState = {
     pendingItemName?: string;
     /** Secili esyanin takilabilecegi kule sayisi (haritada halkali). */
     pendingTargets?: number;
-    /** "Tumunu Onar": metin yapi sayisi ve bedelle; onarilacak ya da karsilanacak yapi yoksa kapali. */
-    repairAll?: { label: string; enabled: boolean };
     /** `alreadyUnlocked`: kilidi kartlardan zaten geliyor (`isShopItemAlreadyUnlocked`). */
     items: Array<{ id: string; name: string; description: string; category: string; count: number; alreadyUnlocked?: boolean }>;
   };
@@ -559,6 +565,7 @@ export function setupGameControlUi(game: Phaser.Game) {
     window.clearTimeout(noticeTimer);
     noticeTimer = undefined;
     notice.classList.remove("game-controls__notice--visible");
+    root.style.removeProperty("--shop-notice-height");
     // Bos birakiliyor ki ekran okuyucu gorunmeyen eski mesaji okumasin.
     notice.textContent = "";
   };
@@ -574,7 +581,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     if (!notice.classList.contains("game-controls__notice--visible")) {
       return;
     }
-    const anchor = root.querySelector<HTMLElement>(".game-controls__drawer, .tower-sheet--bottom")
+    const shopActions = root.querySelector<HTMLElement>(".gold-shop__actions");
+    if (shopActions) root.style.setProperty("--shop-notice-height", notice.offsetHeight + "px");
+    const anchor = shopActions ?? root.querySelector<HTMLElement>(".game-controls__drawer, .tower-sheet--bottom")
       ?? root.querySelector<HTMLElement>(".game-controls__panel");
     if (!anchor) {
       notice.style.removeProperty("bottom");
@@ -868,6 +877,8 @@ export function setupGameControlUi(game: Phaser.Game) {
   let equipPickActive = false;
   /** Son cizimde haritada hedef bekleyen beceri (`ControlState.mapTargeting`). */
   let mapTargetingActive: ControlState["mapTargeting"];
+  let buildGroup: BuildGroup = "towers";
+  let skillChoiceVisible = false;
   /**
    * Isci cekmecesinin bolumu: Yonetim (atama), Ise Al, Agac. Oyuncu secene
    * kadar bos; o zaman iscisi olan Yonetim'i, olmayan Ise Al'i gorur
@@ -875,6 +886,8 @@ export function setupGameControlUi(game: Phaser.Game) {
    */
   type WorkerTab = "manage" | "hire" | "tree";
   let workerTab: WorkerTab | undefined;
+  type InventoryTab = "items" | "cards" | "tools";
+  let inventoryTab: InventoryTab = "items";
   /**
    * Hedef secimi bitince hangi cekmece (sahibin istegi 2026-11-24: atamadan
    * sonra isci paneli acilmasin). Atama yapilinca (ya da isci kaybolunca)
@@ -910,6 +923,7 @@ export function setupGameControlUi(game: Phaser.Game) {
 
   const toggleDrawer = (next: DrawerId) => {
     openDrawer = openDrawer === next ? undefined : next;
+    if (openDrawer === "inventory") inventoryTab = "items";
     // Esya seciliyken bir cekmece acmak secimi birakiyor: serit cekmecenin
     // yerinde, ikisi birlikte duramaz. Envanter'e donmek baska esya secmek.
     if (latestState?.inventory?.pendingItemId) dispatch({ action: "cancelEquip" });
@@ -972,10 +986,32 @@ export function setupGameControlUi(game: Phaser.Game) {
   const buildTowersDrawer = (state: ControlState) => {
     const grid = document.createElement("div");
     grid.className = "game-controls__tower-grid";
-    for (const tower of state.towers ?? []) {
-      grid.append(makeTowerButton(tower));
+    const groups = [
+      ["towers", t("controls.drawer.towers")], ["wall", t("controls.build.wall")], ["supply", t("controls.build.supply")]
+    ] as const;
+    const tabs = groups.map(([id, label]) => {
+      const button = makeActionButton(label, "build-group", true, () => {
+        buildGroup = id;
+        render(latestState);
+      });
+      button.setAttribute("aria-pressed", String(buildGroup === id));
+      button.dataset.buildGroup = id;
+      return button;
+    });
+    const hint = document.createElement("p");
+    hint.className = "build-guide";
+    hint.textContent = t("controls.build.drag");
+    const stage = getStage(state.stage);
+    if (buildGroup === "towers") {
+      const race = document.createElement("b");
+      race.textContent = t("controls.build.race", { race: stage.raceName });
+      hint.append(race);
     }
-    return [grid];
+    for (const tower of state.towers ?? []) {
+      const definition = getTowerDefinitionById(tower.id);
+      if (definition && buildGroupFor(definition) === buildGroup) grid.append(makeTowerButton(tower, stage.race));
+    }
+    return { tabs: makeRow(tabs, "build-groups"), body: [hint, grid] };
   };
 
   const buildSkillsDrawer = (state: ControlState) => {
@@ -1008,17 +1044,18 @@ export function setupGameControlUi(game: Phaser.Game) {
       }
       button.className = `game-controls__skill${state.zeynepChain?.ready && !skill.disabled ? " game-controls__skill--chain-ready" : ""}${skill.mapHint ? " game-controls__skill--map-hint" : ""}`;
       button.disabled = skill.disabled;
+      const skillLabel = skill.disabled ? skill.name + "\n" + skill.label : skill.label;
       if (skill.mapHint) {
         // Dugme etiketi ustte, haritadaki jest altta soluk tek satir.
         const label = document.createElement("span");
         label.className = "game-controls__skill-label";
-        label.textContent = skill.label;
+        label.textContent = skillLabel;
         const hint = document.createElement("span");
         hint.className = "game-controls__skill-hint";
         hint.textContent = skill.mapHint;
         button.append(label, hint);
       } else {
-        button.textContent = skill.label;
+        button.textContent = skillLabel;
       }
       button.addEventListener("pointerup", () => dispatch({ action: "useSkill", slot: skill.slot }));
       return button;
@@ -1442,7 +1479,37 @@ export function setupGameControlUi(game: Phaser.Game) {
   };
 
   const buildInventoryDrawer = (state: ControlState) => {
-    const body: HTMLElement[] = [];
+    const hasActions = Boolean(state.workerBan || state.ultimate);
+    if (inventoryTab === "tools" && !hasActions) inventoryTab = "items";
+    const tabs = document.createElement("div");
+    tabs.className = "inventory-tabs";
+    tabs.setAttribute("role", "group");
+    tabs.setAttribute("aria-label", t("controls.drawer.inventory"));
+    const addTab = (id: InventoryTab, label: string, count?: number) => {
+      const tab = document.createElement("button");
+      tab.type = "button";
+      tab.dataset.inventoryTab = id;
+      tab.textContent = count ? `${label} · ${count}` : label;
+      tab.setAttribute("aria-pressed", String(id === inventoryTab));
+      tab.addEventListener("click", () => {
+        if (inventoryTab === id) return;
+        inventoryTab = id;
+        latestKey = "";
+        render(latestState);
+      });
+      tabs.append(tab);
+    };
+    addTab("items", t("controls.towerEffects.items"), state.inventory?.items.reduce((sum, item) => sum + item.count, 0));
+    addTab("cards", t("controls.towerEffects.cards"), state.ownedCardIds?.length);
+    if (hasActions) addTab("tools", t("controls.inventory.tools"));
+    const body = inventoryTab === "cards" ? [buildOwnedCards(state)]
+      : inventoryTab === "tools" ? [buildInventoryActions(state)] : [buildInventoryList(state)];
+    const drawer = makeDrawer(tabs, body, () => toggleDrawer("inventory"));
+    drawer.classList.add("inventory-drawer");
+    return drawer;
+  };
+
+  const buildInventoryList = (state: ControlState) => {
     const items = state.inventory?.items ?? [];
 
     const list = document.createElement("div");
@@ -1462,14 +1529,11 @@ export function setupGameControlUi(game: Phaser.Game) {
       button.addEventListener("pointerup", () => dispatch({ action: "selectInventoryItem", itemId: item.id }));
       list.append(button);
     }
-    body.push(list);
+    return list;
+  };
 
+  const buildInventoryActions = (state: ControlState) => {
     const actions: HTMLElement[] = [];
-    // Tumunu Onar: kac yapi ve ne kadar altin, dokunmadan once dugmede.
-    if (state.inventory?.repairAll) {
-      const repairAll = state.inventory.repairAll;
-      actions.push(makeActionButton(repairAll.label, "game-controls__repair-all", repairAll.enabled, () => dispatch({ action: "repairAll" })));
-    }
     if (state.workerBan) {
       const ban = state.workerBan;
       actions.push(makeActionButton(
@@ -1492,12 +1556,7 @@ export function setupGameControlUi(game: Phaser.Game) {
         () => dispatch({ action: "upgradeUltimatePower" })
       ));
     }
-    if (actions.length > 0) {
-      body.push(makeRow(actions));
-    }
-    // Kartlar en sonda: liste uzayabiliyor ve ustteki dugmeleri asagi itmemeli.
-    body.push(buildOwnedCards(state));
-    return body;
+    return makeRow(actions, "inventory-actions");
   };
 
   /**
@@ -1836,6 +1895,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     if (state.sell) {
       actions.push(makeActionButton(state.sell.label, "game-controls__action--sell", state.sell.enabled, () => dispatch({ action: "sellTower" })));
     }
+    if (!model.readOnly && state.equippedCapacity && state.inventory?.items.length) {
+      actions.splice(1, 0, makeActionButton(t("controls.drawer.inventory"), "tower-items", true, () => toggleDrawer("inventory")));
+    }
     const footer = makeRow(actions, "tower-sheet__actions");
 
     const sheet = document.createElement("section");
@@ -1864,6 +1926,7 @@ export function setupGameControlUi(game: Phaser.Game) {
       button.type = "button";
       button.className = `creative__tab${creativeTab === id ? " creative__tab--active" : ""}`;
       button.textContent = label;
+      button.setAttribute("aria-pressed", String(creativeTab === id));
       button.addEventListener("pointerup", () => {
         creativeTab = id;
         latestKey = "";
@@ -1968,18 +2031,23 @@ export function setupGameControlUi(game: Phaser.Game) {
     row.className = `creative__row${options.count > 0 ? " creative__row--owned" : ""}`;
     row.title = options.disabled ? options.disabledHint : options.detail;
 
-    const text = document.createElement("span");
+    const text = document.createElement("details");
     text.className = "creative__row-text";
+    const summary = document.createElement("summary");
     const name = document.createElement("strong");
     name.textContent = options.count > 1 ? `${options.name} ×${options.count}` : options.name;
     const badge = document.createElement("small");
     badge.textContent = options.badge;
-    text.append(name, badge);
+    summary.append(name, badge);
+    const description = document.createElement("span");
+    description.textContent = options.detail;
+    text.append(summary, description);
 
     const makeStep = (label: string, on: boolean, enabled: boolean) => {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "creative__step";
+      button.setAttribute("aria-label", `${label} ${options.name}`);
       button.disabled = !enabled;
       button.textContent = label;
       button.addEventListener("pointerup", () => options.onToggle(on));
@@ -1992,6 +2060,41 @@ export function setupGameControlUi(game: Phaser.Game) {
 
     row.append(text, actions);
     return row;
+  };
+
+  // The same commands as the full skills drawer. Gesture-only skills still show their hint.
+  const buildCombatBar = (state: ControlState) => {
+    const actions = (state.skills ?? []).map((skill) => {
+      const label = skill.gesture
+        ? skill.name + "\n" + (skill.gesture.ready ? t("controls.quick.drag") : skill.gesture.status)
+        : skill.disabled ? skill.name + "\n" + skill.label : skill.label;
+      const button = makeActionButton(label, "combat-key", Boolean(skill.gesture) || !skill.disabled, () =>
+        dispatch({ action: "useSkill", slot: skill.slot }));
+      const hint = skill.mapHint ?? skill.gesture?.hint;
+      if (hint) button.title = hint;
+      return button;
+    });
+    if (state.ultimate) {
+      const ult = state.ultimate;
+      const button = makeActionButton(t("controls.quick.ult") + " " + ult.charge + "%", "combat-key combat-ult", ult.ready,
+        () => dispatch({ action: "useUltimate" }));
+      applyUltimateReadyPulse(button, ult.readyPulseAt);
+      actions.push(button);
+    }
+    return makeRow(actions, "combat-bar");
+  };
+
+  const buildSupply = (state: ControlState) => {
+    const items: HTMLElement[] = [];
+    for (const resource of ["energy", "ammo"] as const) {
+      const level = state.supply?.[resource];
+      if (!level) continue;
+      const item = document.createElement("span");
+      item.dataset.level = level;
+      item.textContent = t(`controls.supply.${resource}`) + " · " + t(`controls.supply.${level}`);
+      items.push(item);
+    }
+    return makeRow(items, "supply-line");
   };
 
   const buildLauncher = (state: ControlState) => {
@@ -2007,6 +2110,21 @@ export function setupGameControlUi(game: Phaser.Game) {
       button.addEventListener("pointerup", () => {
         if (!button.disabled) toggleDrawer(id);
       });
+      button.setAttribute("aria-expanded", String(openDrawer === id));
+      const paths: Record<DrawerId, string> = {
+        towers: "M4 3v7l3 3-2 8h14l-2-8 3-3V3h-4v4h-2V3h-4v4H8V3H4ZM7 13h10M12 17v4",
+        skills: "M14 2 4 14h7l-1 8 10-13h-7Z",
+        worker: "M3 13v-2a9 9 0 0 1 18 0v2M2 13h20v3H2zM9 3v5m6-5v5M6 16a6 6 0 0 0 12 0",
+        inventory: "M4 7h16v14H4zM8 7V3h8v4M4 11l8 3 8-3M12 13v3",
+        creative: "M3 21l4-1 13-13-3-3L4 17zM14 7l3 3M5 3v6M2 6h6"
+      };
+      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      icon.setAttribute("viewBox", "0 0 24 24");
+      icon.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS(icon.namespaceURI!, "path");
+      path.setAttribute("d", paths[id]);
+      icon.append(path);
+      button.prepend(icon);
       return button;
     };
 
@@ -2023,7 +2141,7 @@ export function setupGameControlUi(game: Phaser.Game) {
       makeLaunchButton(t("controls.launch.towers"), "towers", eliminated),
       skillsButton,
       makeLaunchButton(t("controls.launch.worker"), "worker"),
-      makeLaunchButton(t("controls.launch.inventory", { count: total }), "inventory")
+      total ? makeLaunchButton(t("controls.launch.inventory", { count: total }), "inventory") : makeLaunchButton(t("controls.drawer.inventory"), "inventory")
     ];
     if (state.creative) buttons.push(makeLaunchButton(t("controls.launch.creative"), "creative"));
     if (state.defenseSummaryAvailable) buttons.push(makeActionButton(t("controls.launch.defenseSummary"), "game-controls__launch", true, () => dispatch({ action: "showDefenseSummary" })));
@@ -2081,6 +2199,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     if (state.eliminated && (openDrawer === "towers" || openDrawer === "skills")) openDrawer = undefined;
     // Bolum secimi maca ait: yeni mac varsayilandan baslar.
     if (!state.visible) workerTab = undefined;
+    const choosingSkill = Boolean(state.zeynepTier || state.ultimate?.choiceOpen);
+    if (choosingSkill && !state.eliminated && !skillChoiceVisible && !workerPickActive) openDrawer = "skills";
+    skillChoiceVisible = choosingSkill;
 
     // Model her durumda bir kez kuruluyor: hem yapi anahtari hem canli
     // sayilar ondan okunuyor.
@@ -2092,7 +2213,7 @@ export function setupGameControlUi(game: Phaser.Game) {
     // asagida erteleniyor, bildirim o dokunusun sonucunu soyluyor olabilir.
     syncNotice(state);
 
-    const key = `${buildStructureKey(state)}|${openDrawer ?? ""}`;
+    const key = `${buildStructureKey(state)}|${openDrawer ?? ""}|${buildGroup}`;
     if (key === latestKey) {
       return;
     }
@@ -2116,10 +2237,16 @@ export function setupGameControlUi(game: Phaser.Game) {
     root.classList.toggle("game-controls--hidden", !state.visible);
     root.classList.toggle("game-controls--tower-selected", Boolean(state.towerSheet));
     if (!state.visible) {
+      buildGroup = "towers";
+      openDrawer = undefined;
       clearPanel();
       return;
     }
 
+    // Keep the reading position on live updates, start a fresh roll at the top.
+    const previousOffers = state.goldShop ? root.querySelector<HTMLElement>(".gold-shop__offers") : null;
+    const offerIds = state.goldShop?.offers.map((item) => item.id).join(",") ?? "";
+    const shopScroll = previousOffers && previousOffers.dataset.offers === offerIds ? previousOffers.scrollTop : 0;
     clearPanel();
 
     // Tam ekran cekmeceler kendi kapatma dugmeleriyle geliyor; alt barla
@@ -2147,6 +2274,10 @@ export function setupGameControlUi(game: Phaser.Game) {
       actions.append(reroll, close);
       drawer.append(actions);
       root.append(drawer);
+      if (offers) {
+        offers.dataset.offers = offerIds;
+        offers.scrollTop = shopScroll;
+      }
     }
 
     const panel = document.createElement("section");
@@ -2167,17 +2298,19 @@ export function setupGameControlUi(game: Phaser.Game) {
       drawerId = "equip:pick";
       drawer = buildEquipPickStrip(state.inventory);
     } else if (openDrawer === "creative" && state.creative) {
-      drawerId = "creative";
+      drawerId = "creative:" + creativeTab;
       drawer = makeDrawer(t("controls.drawer.creative"), buildCreativeDrawer(state), () => toggleDrawer("creative"));
     } else if (openDrawer === "towers") {
-      drawerId = "towers";
-      drawer = makeDrawer(t("controls.drawer.towers"), buildTowersDrawer(state), () => toggleDrawer("towers"));
+      drawerId = "towers:" + buildGroup;
+      const build = buildTowersDrawer(state);
+      drawer = makeDrawer(build.tabs, build.body, () => toggleDrawer("towers"));
+      drawer.classList.add("build-drawer");
     } else if (openDrawer === "skills") {
       drawerId = "skills";
       drawer = makeDrawer(t("controls.drawer.skills"), buildSkillsDrawer(state), () => toggleDrawer("skills"));
     } else if (openDrawer === "inventory") {
-      drawerId = "inventory";
-      drawer = makeDrawer(t("controls.drawer.inventory"), buildInventoryDrawer(state), () => toggleDrawer("inventory"));
+      drawer = buildInventoryDrawer(state);
+      drawerId = "inventory:" + inventoryTab;
     } else if (openDrawer === "worker") {
       const built = buildWorkerDrawer(state);
       drawerId = built.id;
@@ -2197,7 +2330,18 @@ export function setupGameControlUi(game: Phaser.Game) {
       workerTreeFocus = undefined;
     }
 
+    const waveActions = !state.eliminated && state.setup === true && !state.goldShop && !state.choosingCard;
+    panel.append(buildSupply(state));
     panel.append(buildLauncher(state));
+    if (waveActions) {
+      const label = state.waiting ? t("hud.waiting") : state.tutorial ? t("hud.continue")
+        : state.multiplayer ? t("controls.wave.ready") : t("controls.wave.start");
+      const start = makeActionButton(label, "wave-start", !state.waiting, () => dispatch({ action: "continueWave" }));
+      start.dataset.hud = "continue";
+      panel.append(start);
+    } else if (!state.eliminated && state.setup === false && !state.choosingCard && !state.goldShop && state.skills?.length) {
+      if (!drawer && !sheetElement) panel.append(buildCombatBar(state));
+    }
     root.append(panel);
     // Kule paneli alta yaslaninca cekmecenin yerinde (barin hemen ustu);
     // kule ekranin alt yarisindaysa ust cubugun altina geciyor ki kule ve
@@ -2308,7 +2452,7 @@ export function setupGameControlUi(game: Phaser.Game) {
     return button;
   };
 
-  const makeTowerButton = (tower: NonNullable<ControlState["towers"]>[number]) => {
+  const makeTowerButton = (tower: NonNullable<ControlState["towers"]>[number], race: EnemyRace) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `game-controls__tower${tower.selected ? " game-controls__tower--selected" : ""}`;
@@ -2324,14 +2468,37 @@ export function setupGameControlUi(game: Phaser.Game) {
     button.title = ammo ? `${tower.name} · ${ammo.label}` : tower.name;
     const foot = document.createElement("div");
     foot.className = "game-controls__tower-foot";
-    if (ammo) {
+    if (ammo && ammo.key !== "none") {
       const tag = document.createElement("small");
       tag.className = `game-controls__tower-ammo game-controls__tower-ammo--${ammo.key}`;
       tag.append(makeAmmoMarker(ammo.key), ammo.label);
       foot.append(tag);
     }
     foot.append(price);
-    button.append(name, foot);
+    button.append(name);
+    const match = definition && getRaceMatch(definition, race);
+    if (match) {
+      const { burst, type, bonus } = match;
+      const line = document.createElement("small");
+      line.className = "build-match";
+      const name = damageTypeCodex[type].name;
+      line.textContent = (burst ? t("controls.build.curse") + " · " : "") + name + " · " +
+        (bonus ? t("format.signedPercent", { sign: bonus > 0 ? "+" : "−", v: Math.abs(bonus) }) : t("controls.build.neutral"));
+      if (bonus > 0) {
+        button.dataset.match = "strong";
+        const badge = document.createElement("b");
+        badge.textContent = t("controls.build.strong");
+        line.append(badge);
+      } else if (bonus < 0) button.dataset.match = "weak";
+      button.append(line);
+    }
+    if (definition && buildGroupFor(definition) !== "towers") {
+      const role = document.createElement("small");
+      role.className = "build-match";
+      role.textContent = definition.role;
+      button.append(role);
+    }
+    button.append(foot);
     button.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       clearActiveTowerDrag();
@@ -2619,6 +2786,7 @@ export function setupGameHudUi(game: Phaser.Game) {
         <details class="game-hud__details" data-hud-details>
           <summary><span data-hud-details-label></span><span class="game-hud__details-ready" data-hud-details-ready hidden>★</span></summary>
           <div class="game-hud__details-panel">
+            <span class="hud-room" data-hud-room></span>
     <div class="game-hud__strip" data-hud-strip>
       <span class="game-hud__strip-group" data-hud-strip-dynamic></span>
       <span class="game-hud__chip game-hud__chip--xp" data-hud-xp><i aria-hidden="true">★</i><span class="game-hud__detail-label" data-hud-xp-label></span><b data-hud-xp-value>0</b></span>
@@ -2631,7 +2799,6 @@ export function setupGameHudUi(game: Phaser.Game) {
           </div>
         </details>
         <button class="game-hud__menu-button" data-hud="menu"><svg class="game-hud__menu-glyph" viewBox="0 0 12 10" aria-hidden="true" focusable="false"><path d="M0 1h12M0 5h12M0 9h12"/></svg></button>
-        <button class="game-hud__continue" data-hud="continue" hidden></button>
       </div>
     </div>
     <div class="game-hud__forecast" data-hud-forecast hidden>
@@ -2688,7 +2855,6 @@ export function setupGameHudUi(game: Phaser.Game) {
   const pingJitterNode = root.querySelector<HTMLElement>("[data-hud-ping-jitter]")!;
   const statusNode = root.querySelector<HTMLElement>("[data-hud-status]")!;
   const popupsNode = root.querySelector<HTMLElement>("[data-hud-popups]")!;
-  const continueButton = root.querySelector<HTMLButtonElement>(".game-hud__continue")!;
 
   const setText = (node: HTMLElement, text: string) => {
     if (node.textContent !== text) node.textContent = text;
@@ -2715,6 +2881,7 @@ export function setupGameHudUi(game: Phaser.Game) {
    * Bir kez kurulan sablonun sabit metinleri ve ipuclari. Kurulumda ve dil
    * degisince cagriliyor; durumdan gelen metinler (`render`) ayrica yaziliyor.
    */
+  const detailsRoom = root.querySelector<HTMLElement>("[data-hud-room]")!;
   const detailsNode = root.querySelector<HTMLDetailsElement>("[data-hud-details]")!;
   root.addEventListener("keydown", event => {
     if (event.key === "Escape" && detailsNode.open) {
@@ -2859,7 +3026,6 @@ export function setupGameHudUi(game: Phaser.Game) {
   root.querySelectorAll<HTMLElement>("[data-hud]").forEach((element) => element.addEventListener("pointerup", (event) => {
     event.stopPropagation();
     const action = element.dataset.hud;
-    if (action === "continue") dispatch("continueWave");
     if (action === "move-base") dispatch("moveBase");
     if (action === "surround-base") dispatch("surroundBase");
     if (action === "perf") dispatch("togglePerfHud");
@@ -3368,7 +3534,7 @@ export function setupGameHudUi(game: Phaser.Game) {
   const renderStatsPopup = (next: HudState) => {
     if (!next.statsOpen) return "";
     const tab = (id: string, label: string, active: boolean) =>
-      `<button data-hud="stats-${id}" class="${active ? "is-active" : ""}">${escapeHudText(label)}</button>`;
+      `<button data-hud="stats-${id}" aria-pressed="${active}" class="${active ? "is-active" : ""}">${escapeHudText(label)}</button>`;
     return `<section class="game-hud__popup game-hud__popup--stats"><button data-hud="stats">×</button>`
       + `<strong>${escapeHudText(t("hud.stats.title"))}</strong>`
       + `<nav class="game-hud__stats-tabs">`
@@ -3396,12 +3562,15 @@ export function setupGameHudUi(game: Phaser.Game) {
    */
   const canVibrate = typeof navigator !== "undefined" && typeof navigator.vibrate === "function";
   const volumeSlider = (label: string, channel: string, value: number, extra = "") =>
-    `<label>${escapeHudText(label)} <input data-volume="${channel}" type="range" min="0" max="1" step="0.01" value="${value}"${extra}></label>`;
+    `<label>${escapeHudText(label)} <input data-volume="${channel}" type="range" min="0" max="1" step="0.01" value="${value}"${extra}><output>${Math.round(value * 100)}%</output></label>`;
   const renderAudioPopup = (next: HudState) => {
     if (!next.audioOpen) return "";
     return `<section class="game-hud__popup game-hud__popup--audio"><button data-hud="menu">×</button><strong>${escapeHudText(t("hud.menu.title"))}</strong>`
-      // Mactan cikis: cubukta ayri dugme yok (dar ekranda yer yok); sahne once onay soruyor.
+      + `<button type="button" class="game-hud__popup-resume" data-hud="suspend">${escapeHudText(t("hud.menu.return"))}</button>`
       + `<button type="button" class="game-hud__popup-quit" data-hud="quit">${escapeHudText(t("hud.quit.button"))}</button>`
+      + `<button type="button" class="game-hud__fullscreen" data-hud="fullscreen">`
+      + `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg><span></span></button>`
+      + `<p class="game-hud__popup-note" data-fullscreen-error role="status" hidden>${escapeHudText(t("hud.fullscreen.error"))}</p>`
       + `<p class="game-hud__popup-section">${escapeHudText(t("hud.audio.title"))}</p>`
       + volumeSlider(t("hud.audio.music"), "music", next.musicVolume)
       + volumeSlider(t("hud.audio.voice"), "voice", next.voiceVolume)
@@ -3417,20 +3586,20 @@ export function setupGameHudUi(game: Phaser.Game) {
       // Gizlilik: oyuncu tercihi dogrudan depoya; sahneye gitmiyor.
       + `<label>${escapeHudText(t("menu.telemetry.label"))} <input data-toggle="telemetry" type="checkbox" aria-describedby="game-hud-telemetry-note"${readTelemetrySetting() ? " checked" : ""}></label>`
       + `<p id="game-hud-telemetry-note" class="game-hud__popup-note game-hud__popup-note--muted">${escapeHudText(t("menu.telemetry.note"))}</p>`
-      // 3D kuleler (deneme): varsayilan kapali; cihaz ya da derleme desteklemiyorsa kutu hic yok.
-      + (supportsTowers3d()
-        ? `<p class="game-hud__popup-section">${escapeHudText(t("hud.view.title"))}</p>`
-          + `<label>${escapeHudText(t("hud.view.towers3d"))} <select data-tower-view aria-describedby="game-hud-towers3d-note">`
-          + (["2d", "top", "angled", "battle"] as const).map((view) => `<option value="${view}"${readTowerViewPreference() === view ? " selected" : ""}>${escapeHudText(t(`hud.view.option.${view}`))}</option>`).join("")
-          + `</select></label>`
-          + `<p id="game-hud-towers3d-note" class="game-hud__popup-note game-hud__popup-note--muted">${escapeHudText(t("hud.view.towers3dNote"))}</p>`
-          + `<p class="game-hud__popup-note game-hud__popup-note--muted">${escapeHudText(t("hud.view.cameraHelp"))}</p>`
-          // Kabin dogrudan cocugu olan dugme kapatma dugmesinin kosesine oturuyor (`> button`): sarili.
-          + `<div><button type="button" class="game-hud__popup-button" data-tower-camera-reset>${escapeHudText(t("hud.view.cameraReset"))}</button></div>`
-        : "")
       + `</section>`;
   };
   const volumeActions: Record<string, string> = { music: "setMusicVolume", voice: "setVoiceVolume", sfx: "setSfxVolume", hit: "setHitVolume" };
+
+  const syncFullscreenButton = () => {
+    const button = popupsNode.querySelector<HTMLButtonElement>('[data-hud="fullscreen"]');
+    if (!button) return;
+    const mode = fullscreenState();
+    button.disabled = mode === "unavailable";
+    button.dataset.mode = mode;
+    button.querySelector("span")!.textContent = t(`hud.fullscreen.${mode}`);
+    popupsNode.querySelector<HTMLElement>("[data-fullscreen-error]")!.hidden = true;
+  };
+  onFullscreenChange(syncFullscreenButton);
 
   let lastPopupKey = "";
   const renderPopups = (next: HudState) => {
@@ -3443,24 +3612,45 @@ export function setupGameHudUi(game: Phaser.Game) {
     const key = `${next.perfOpen ? `perf:${next.perfText}` : ""}|${audioKey}|${statsKey}`;
     if (key === lastPopupKey) return;
     lastPopupKey = key;
+    const audioTop = popupsNode.querySelector(".game-hud__popup--audio")?.scrollTop ?? 0;
+    const statsTop = popupsNode.querySelector(`[data-hud="stats-${next.statsTab}"].is-active`)
+      ? popupsNode.querySelector(".game-hud__stats-list")?.scrollTop : 0;
     popupsNode.innerHTML = `
       ${next.perfOpen ? `<section class="game-hud__popup game-hud__popup--perf"><button data-hud="perf">×</button><strong>${escapeHudText(t("hud.perf.title"))}</strong><pre>${escapeHudText(next.perfText)}</pre></section>` : ""}
       ${renderAudioPopup(next)}
       ${renderStatsPopup(next)}
     `;
+    if (audioTop) popupsNode.querySelector(".game-hud__popup--audio")?.scrollTo(0, audioTop);
+    if (statsTop) popupsNode.querySelector(".game-hud__stats-list")?.scrollTo(0, statsTop);
+    popupsNode.querySelectorAll(".game-hud__popup > button:first-child").forEach((button) => {
+      button.setAttribute("aria-label", t("controls.drawer.close"));
+    });
     popupsNode.querySelectorAll<HTMLElement>("[data-hud]").forEach((element) => element.addEventListener("pointerup", (event) => {
       event.stopPropagation();
       const action = element.dataset.hud;
       if (action === "perf") dispatch("togglePerfHud");
       if (action === "menu") dispatch("toggleAudioHud");
+      if (action === "suspend") dispatch("returnToMenu");
       if (action === "quit") dispatch("quitMatch");
       if (action === "stats") dispatch("toggleStatsHud");
       if (action === "stats-damage") dispatch("setStatsTab", 0);
       if (action === "stats-dps") dispatch("setStatsTab", 1);
       if (action === "stats-effects") dispatch("setStatsTab", 2);
     }));
+    syncFullscreenButton();
+    popupsNode.querySelector<HTMLButtonElement>('[data-hud="fullscreen"]')?.addEventListener("click", async () => {
+      const note = popupsNode.querySelector<HTMLElement>("[data-fullscreen-error]")!;
+      note.hidden = true;
+      try {
+        await toggleGameFullscreen();
+      } catch {
+        note.hidden = false;
+      }
+    });
     const hitNote = popupsNode.querySelector<HTMLElement>("[data-hit-note]");
     popupsNode.querySelectorAll<HTMLInputElement>("[data-volume]").forEach((input) => input.addEventListener("input", () => {
+      const output = input.parentElement?.querySelector("output");
+      if (output) output.value = `${Math.round(input.valueAsNumber * 100)}%`;
       const action = volumeActions[input.dataset.volume ?? ""];
       if (action) dispatch(action, Number(input.value));
       // Surukleme sirasinda panel yeniden cizilmiyor; not burada canli.
@@ -3472,11 +3662,6 @@ export function setupGameHudUi(game: Phaser.Game) {
     popupsNode.querySelectorAll<HTMLInputElement>("[data-toggle=\"atlas\"]").forEach((input) => input.addEventListener("change", () => {
       dispatch("setAtlasVoice", input.checked ? 1 : 0);
     }));
-    popupsNode.querySelectorAll<HTMLSelectElement>("[data-tower-view]").forEach((select) => select.addEventListener("change", () => {
-      const view = parseTowerView(select.value);
-      if (view) setTowerViewPreference(view);
-    }));
-    popupsNode.querySelectorAll<HTMLButtonElement>("[data-tower-camera-reset]").forEach((button) => button.addEventListener("click", () => requestTowerCameraReset()));
     popupsNode.querySelectorAll<HTMLInputElement>("[data-toggle=\"telemetry\"]").forEach((input) => input.addEventListener("change", () => {
       setTelemetryEnabled(input.checked);
     }));
@@ -3507,15 +3692,12 @@ export function setupGameHudUi(game: Phaser.Game) {
 
     // Durum satiri yalnizca soyleyecek bir sey varken yer kaplar.
     const status = state.status.trim();
-    statusNode.hidden = status.length === 0;
+    statusNode.hidden = status.length === 0 || status.startsWith("#") || (state.continueVisible && !state.continueWaiting);
     setText(statusNode, status);
+    setText(detailsRoom, statusNode.hidden ? status : "");
 
-    continueButton.hidden = !state.continueVisible;
-    // Dar cubukta "Devam" varken satir sikisiyor (CSS: Detay yazisi ve dalga bayragi cekiliyor).
-    if (root.classList.contains("has-continue") !== state.continueVisible) root.classList.toggle("has-continue", state.continueVisible);
-    continueButton.disabled = state.continueWaiting;
-    setText(continueButton, state.continueWaiting ? t("hud.waiting") : t("hud.continue"));
-
+    // Keep the extra XP counter only while the tutorial points it out.
+    xpVitalNode.hidden = !state.tutorial;
     renderPopups(state);
   };
 

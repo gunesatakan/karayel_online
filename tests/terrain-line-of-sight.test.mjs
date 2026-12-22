@@ -2,8 +2,7 @@
  * Tepeler atis hattini kesiyor (apps/server/src/rooms/MatchRoom.ts,
  * packages/shared/src/build-zones.ts).
  *
- * - Yasak bolge lekeleri sirayla tepe ve cukur (`getBuildZoneReliefs`; 3D
- *   gorunum ayni kaynaktan ciziyor, 2D isaretliyor).
+ * - Yasak bolge lekeleri sirayla tepe ve cukur (`getBuildZoneReliefs`).
  * - Kule ile kara dusmani arasinda tepe varsa kule onu hedefleyemiyor.
  *   Cukurun ustunden atis geciyor; tepenin ustundeki dusman ve ucan dusman
  *   gorunuyor.

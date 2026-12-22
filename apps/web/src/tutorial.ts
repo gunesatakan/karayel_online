@@ -338,16 +338,16 @@ export function getTutorialStepPrepare(id: TutorialStepId): TutorialPrepareId {
 export const TUTORIAL_TARGETS: Readonly<Record<TutorialStepId, readonly string[]>> = {
   // Us kurma kipinin ustteki seridi (GameScene); kutu onun altinda.
   base: [".map-pick-banner--base"],
-  tower: [".game-controls__tower-grid", '[data-launch="towers"]'],
-  wall: [".game-controls__tower-grid", '[data-launch="towers"]'],
+  tower: ['[data-build-group="towers"][aria-pressed="false"]', ".game-controls__tower-grid", '[data-launch="towers"]'],
+  wall: ['[data-build-group="wall"][aria-pressed="false"]', ".game-controls__tower-grid", '[data-launch="towers"]'],
   // Ayarlar kule panelinin "Ayarlar" bolumunde; kaydirilmadiysa panelin kendisi.
-  settings: [".ts-section--controls", ".tower-sheet"],
-  energy: [".game-controls__tower-grid", '[data-launch="towers"]'],
+  settings: ['[data-section="settings"][aria-selected="false"]', ".ts-section--controls", ".tower-sheet"],
+  energy: ['[data-build-group="supply"][aria-pressed="false"]', ".game-controls__tower-grid", '[data-launch="towers"]'],
   workerTypes: ['[data-launch="worker"]'],
   hire: [".game-controls__worker-hire", '[data-worker-tab="hire"]', '[data-launch="worker"]'],
   assign: [".game-controls__drawer.worker-pick", ".worker-list", '[data-worker-tab="manage"]', '[data-launch="worker"]'],
-  depot: [".game-controls__tower-grid", '[data-launch="towers"]'],
-  armory: [".game-controls__tower-grid", '[data-launch="towers"]'],
+  depot: ['[data-build-group="supply"][aria-pressed="false"]', ".game-controls__tower-grid", '[data-launch="towers"]'],
+  armory: ['[data-build-group="supply"][aria-pressed="false"]', ".game-controls__tower-grid", '[data-launch="towers"]'],
   production: [".ts-section--controls", ".tower-sheet"],
   chain: ['[data-launch="worker"]'],
   // Toplayici: Yonetim'de Toplama satiri, sonra haritada yatak (secim seridi).
@@ -356,7 +356,7 @@ export const TUTORIAL_TARGETS: Readonly<Record<TutorialStepId, readonly string[]
   materials: [".game-controls__drawer.worker-pick", ".worker-list", '[data-worker-tab="manage"]', '[data-launch="worker"]'],
   ammoCarrier: [".game-controls__drawer.worker-pick", ".worker-list", '[data-worker-tab="manage"]', '[data-launch="worker"]'],
   delivery: ['.ts-bar[data-key="ammo"]', ".ts-stock", ".tower-sheet"],
-  repairDepot: [".game-controls__tower-grid", '[data-launch="towers"]'],
+  repairDepot: ['[data-build-group="supply"][aria-pressed="false"]', ".game-controls__tower-grid", '[data-launch="towers"]'],
   // Bir isciyi Tamir Merkezi'ne atamak: liste, sonra serit.
   repairer: [".game-controls__drawer.worker-pick", ".worker-list", '[data-worker-tab="manage"]', '[data-launch="worker"]'],
   // Deneyim ust satirda altinin hemen yaninda; Detay panelindeki cip ve altin yedek.
@@ -632,6 +632,7 @@ export function setupTutorial(game: Phaser.Game) {
   });
 
   const hide = () => {
+    if (!root.hidden) document.body.style.removeProperty("--tutorial-overlay-top");
     root.hidden = true;
     box.hidden = true;
     frame.hidden = true;
@@ -725,6 +726,13 @@ export function setupTutorial(game: Phaser.Game) {
     const avoidRect = avoid ? measure(avoid) : undefined;
     if (avoidRect) {
       top = pickTutorialBoxTop({ viewportHeight: viewport.height, boxHeight, preferred: top, avoid: [avoidRect] });
+    }
+    // Keep the whole first offer reachable, even on a short phone.
+    if (controls.goldShop || document.querySelector("#card-root.card-draft--visible:not(.card-draft--map-pick)")) {
+      top = 8;
+      document.body.style.setProperty("--tutorial-overlay-top", `${boxHeight + 16}px`);
+    } else {
+      document.body.style.removeProperty("--tutorial-overlay-top");
     }
     box.style.transform = `translateY(${Math.round(top)}px)`;
   };

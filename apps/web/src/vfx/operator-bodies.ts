@@ -1,7 +1,6 @@
 import type Phaser from "phaser";
 import { OPERATOR_BODY_LOW_HP_RATIO, type CharacterId, type GameSnapshot, type OperatorBodySnapshot } from "@karayel/shared";
 import type { FlashSink } from "./flash-pool";
-import type { VfxGraphics } from "./kit";
 import type { VfxLod } from "./lod";
 import { WORKER_VISUAL_SCALE } from "../visual-scale";
 
@@ -133,10 +132,6 @@ type BodyView = {
   workStartedAt: number;
   wasWorking: boolean;
   seed: number;
-  /** Nefessiz resim genisligi (3D beden bundan olculuyor, buyuyup kuculmuyor). */
-  width: number;
-  /** Son can orani (0-1). */
-  hp: number;
 };
 
 export type OperatorBodyViewDeps = {
@@ -149,10 +144,6 @@ export type OperatorBodyViewDeps = {
   onLowHp?: (body: OperatorBodySnapshot) => void;
   /** Beden dustu (bir kez). */
   onDown?: (body: OperatorBodySnapshot) => void;
-  /** Can cubugu 3D'de dik tabela (egik gorunum): burada cizilmiyor. */
-  barsIn3d?: () => boolean;
-  /** Is isininin 3D yuzeyi (egik gorunum, render3d/overlay-3d); yoksa ust katmana duz. */
-  beamSurface?: () => (VfxGraphics & { clear(): unknown }) | undefined;
 };
 
 export type OperatorBodyFrame = {
@@ -178,11 +169,6 @@ export class OperatorBodyView {
     this.overlay = scene.add.graphics().setDepth(OPERATOR_BODY_DEPTHS.overlay);
   }
 
-  /** Cizilen bedenler (egik 3D gorunum onlari 3D modelle ciziyor, resimlerini gizliyor). */
-  bodies() {
-    return [...this.views.entries()].map(([id, view]) => ({ id, characterId: view.characterId, image: view.image, x: view.x, y: view.y, rotation: view.rotation, down: view.down, width: view.width, hp: view.hp }));
-  }
-
   /** Son cizilen yer (yenilgi sahnesi bedenin patlamasini oraya koyuyor). */
   position(id: string) {
     const view = this.views.get(id);
@@ -202,7 +188,6 @@ export class OperatorBodyView {
         this.shadow.clear();
         this.trail.clear();
         this.overlay.clear();
-        this.deps.beamSurface?.()?.clear();
         this.drawn = false;
       }
       return;
@@ -211,7 +196,6 @@ export class OperatorBodyView {
     this.shadow.clear();
     this.trail.clear();
     this.overlay.clear();
-    this.deps.beamSurface?.()?.clear();
     const still = this.deps.reducedMotion();
     const local = this.deps.localSessionId();
     for (const body of list) {
@@ -246,8 +230,6 @@ export class OperatorBodyView {
       workStartedAt: 0,
       wasWorking: false,
       seed: [...body.id].reduce((sum, char) => sum + char.charCodeAt(0), 0),
-      width: 0,
-      hp: 1
     };
     this.views.set(body.id, view);
     return view;
@@ -271,7 +253,6 @@ export class OperatorBodyView {
         this.deps.onDown?.(body);
       }
       // Dusmus beden: sonmus kabuk, hareketsiz.
-      view.width = size / OPERATOR_BODY_TEXTURE_CONTENT;
       view.image.setPosition(body.x, body.y).setRotation(view.rotation).setDisplaySize(size / OPERATOR_BODY_TEXTURE_CONTENT, size / OPERATOR_BODY_TEXTURE_CONTENT)
         .setTint(0x3a3633).setAlpha(0.85);
       return;
@@ -291,8 +272,7 @@ export class OperatorBodyView {
     // Bosta suzulme: hafif ve yavas; hareket azaltmada yok.
     const bob = still || body.s !== "i" ? 0 : Math.sin(now / 520 + view.seed) * 0.7 * scale;
     const breathe = still ? 1 : 1 + Math.sin(now / 760 + view.seed) * 0.012;
-    view.width = size / OPERATOR_BODY_TEXTURE_CONTENT;
-    const display = view.width * breathe;
+    const display = size / OPERATOR_BODY_TEXTURE_CONTENT * breathe;
     view.image.setPosition(body.x, body.y + bob).setRotation(view.rotation).setDisplaySize(display, display).setAlpha(1);
 
     // Golge: ucan govde yere degmiyor.
@@ -342,7 +322,7 @@ export class OperatorBodyView {
     const tx = body.wx!;
     const ty = body.wy!;
     const age = Math.max(0, now - view.workStartedAt);
-    const g: VfxGraphics = this.deps.beamSurface?.() ?? this.overlay;
+    const g = this.overlay;
     const flicker = still ? 1 : 0.75 + 0.25 * Math.sin(now / 21 + view.seed);
     const fromX = body.x + Math.sin(view.rotation) * size * 0.3;
     const fromY = body.y - Math.cos(view.rotation) * size * 0.3;
@@ -410,7 +390,6 @@ export class OperatorBodyView {
   /** Can cubugu yaralida; dusuk canda kirmizi, nabiz atan bir halka. */
   private drawHealth(view: BodyView, body: OperatorBodySnapshot, size: number, now: number, still: boolean) {
     const ratio = Math.max(0, Math.min(1, body.hp / Math.max(1, body.mhp)));
-    view.hp = ratio;
     const low = isOperatorBodyLowHp(body);
     if (low && !view.lowHp) this.deps.onLowHp?.(body);
     view.lowHp = low;
@@ -419,7 +398,7 @@ export class OperatorBodyView {
       this.overlay.lineStyle(Math.max(1, size * 0.07), 0xc8473a, pulse);
       this.overlay.strokeCircle(body.x, body.y, size * 0.7);
     }
-    if (ratio >= 0.999 || this.deps.barsIn3d?.()) return;
+    if (ratio >= 0.999) return;
     const width = Math.max(14, size * 1.05);
     const height = Math.max(2, size * 0.11);
     const x = body.x - width / 2;
