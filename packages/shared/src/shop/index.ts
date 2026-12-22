@@ -44,7 +44,6 @@ export function getShopItemOfferWeight(item: Pick<ShopItem, "rarity">) {
 export const GLOBAL_SHOP_ITEM_IDS = [
   "besinci-isci",
   "ek-yuva-magaza",
-  "faiz-hesabi",
   "nexus-kalkani",
   "riskli-yatirim",
   "bariyer",
@@ -423,7 +422,6 @@ const rawShopCatalog: ShopItem[] = [
   defineItem("bariyer", "Bariyer", "Seçilen 1 yol karesini kapatır; en fazla 3 kez.", "map", 720, { repeatable: true, maxStacks: 3 }),
   defineItem("ziftli-zemin", "Ziftli Zemin", "Seçilen 1 karede düşmanları %25 yavaşlatır; en fazla 4 kez.", "map", 300, { repeatable: true, maxStacks: 4 }),
   defineItem("nexus-kalkani", "Nexus Kalkanı", "Bu dalgadaki ilk 3 sızıntıyı engelleyen 1 kullanım sağlar; kullanılmayan haklar dalga sonunda silinir.", "utility", 260, { repeatable: true, unlocks: ["nexusShield"] }),
-  defineItem("faiz-hesabi", "Faiz Hesabı", "Dalga sonunda altının %16'sını kazandırır.", "utility", 560, { unlocks: ["goldInterest"] }),
   defineItem("ganimet-avcisi", "Ganimet Avcısı", "Takıldığı kulenin öldürdüğü düşmanlar %20 ihtimalle 4 mühimmat düşürür.", "utility", 90, { scope: { kind: "tagged", combat: true }, unlocks: ["ammoDrop"] }),
 
   // Saldiri sekline gore ayrisan esyalar. Sekil filtresi her kulede dolu oldugu

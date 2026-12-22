@@ -21,9 +21,9 @@ test("shop prices grow additively by purchase count", () => {
   assert.equal(getShopRerollPrice(2), 80);
 });
 
-test("catalog contains 159 valid, unique and numeric single-line items", () => {
-  assert.equal(shopCatalog.length, 159);
-  assert.equal(new Set(shopCatalog.map(({ id }) => id)).size, 159);
+test("catalog contains 158 valid, unique and numeric single-line items", () => {
+  assert.equal(shopCatalog.length, 158);
+  assert.equal(new Set(shopCatalog.map(({ id }) => id)).size, 158);
   for (const entry of shopCatalog) {
     assert.match(entry.description, /\d/);
     assert.equal(entry.description.includes("\n"), false);
@@ -40,7 +40,7 @@ for (const expectedId of [
   "ucaksavar-kiti", "kalkan-delici", "agir-avcisi", "son-mermi", "enkaz-alani",
   "zafer-serisi", "kidem", "kristal-rafinerisi", "bitisik-devre", "yalniz-kurt",
   "besinci-isci", "ek-yuva-magaza", "bariyer", "ziftli-zemin", "nexus-kalkani",
-  "faiz-hesabi", "ganimet-avcisi", "riskli-yatirim", "kan-bankasi"
+  "ganimet-avcisi", "riskli-yatirim", "kan-bankasi"
 ]) {
   test(`mağaza öğesi ${expectedId} çalıştırılabilir veri taşır`, () => {
     const entry = shopCatalog.find(({ id }) => id === expectedId);

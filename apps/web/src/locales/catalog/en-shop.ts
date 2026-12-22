@@ -59,7 +59,6 @@ export const enShopItems: Readonly<Record<string, { name: string; description: s
   "bariyer": { name: "Barrier", description: "Blocks 1 chosen path tile; up to 3 times." },
   "ziftli-zemin": { name: "Tarred Ground", description: "Slows enemies on 1 chosen tile by 25%; up to 4 times." },
   "nexus-kalkani": { name: "Nexus Shield", description: "Grants 1 use that blocks the first 3 leaks this wave; unused charges expire at wave end." },
-  "faiz-hesabi": { name: "Interest Account", description: "Earns 16% of your gold at the end of each wave." },
   "ganimet-avcisi": { name: "Loot Hunter", description: "Enemies killed by the equipped tower have a 20% chance to drop 4 ammo." },
   "koni-yayici": { name: "Cone Emitter", description: "Equipped tower's status effect strength +45%; cone-attack towers only." },
   "hat-namlusu": { name: "Line Barrel", description: "Equipped tower's damage +40%; line-attack towers only." },

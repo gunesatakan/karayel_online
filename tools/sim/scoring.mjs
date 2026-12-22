@@ -48,7 +48,7 @@ export const UNLOCK_DAMAGE_ADD = {
 };
 
 /** Altin kilitlerinin secim puani (hasar olcegine cevrilmis). */
-export const GOLD_UNLOCK_SCORE = { "gold:cleanWave": 0.6, "gold:critKill": 0.3, goldInterest: 0.5 };
+export const GOLD_UNLOCK_SCORE = { "gold:cleanWave": 0.6, "gold:critKill": 0.3 };
 
 /** Statlarin kaba "bir kartlik deger" agirliklari; her stat kendi olceginde. */
 export const STAT_SCORE = {

@@ -164,25 +164,11 @@ test("kritik hasar veren her esya yariya indi; fiyat ve oteki statlar ayni; TR v
   assert.equal(getShopItem("agir-cekirdek").maxStacks, 2);
 });
 
-// ------------------------------------------------------------ 6. Altin yuzdesi kartlari
+// ------------------------------------------------------------ 6. Altin yuzdesi
 
-test("dusman altini yuzdesi veren kartlar yariya indi; Savas Hazinesi'nin hasari ayni", () => {
-  const beklenen = { "ganimet-payi": 0.6, "kanli-kazanc": 1.4, "parali-asker": 1, "savas-hazinesi": 0.6 };
-  // Altin veren kartlar (artiran); Ogrenci Bursu altini tecrubeyle takas ediyor (eksi).
-  const altinKartlari = cardCatalog.filter((entry) => entry.effects.some((modifier) => modifier.stat === "goldGain" && modifier.add > 0)).map((entry) => entry.id).sort();
-  assert.deepEqual(altinKartlari, Object.keys(beklenen).sort(), "altin yuzdesi kart listesi degisti");
-  for (const [id, add] of Object.entries(beklenen)) {
-    close(getModifierAdd(card(id).effects, "goldGain"), add, id);
-    assert.ok(card(id).description.startsWith(`Düşman altını +%${Math.round(add * 100)}`), card(id).description);
-    assert.ok(enCards[id].description.startsWith(`Enemy gold +${Math.round(add * 100)}%`), enCards[id].description);
-  }
-  // Cevrim adimi ikiye katlandi: kartin kendi +%60'i yine +%9 hasar.
-  const [conversion] = card("savas-hazinesi").conversions;
-  close(conversion.ratio, 0.15);
-  assert.equal(conversion.cap, undefined);
-  close(beklenen["savas-hazinesi"] * conversion.ratio, 0.09);
-  assert.match(card("savas-hazinesi").description, /her %20'si tüm kulelerin hasarına \+%3 ekler\./);
-  assert.match(enCards["savas-hazinesi"].description, /Each 20% of enemy gold bonus adds \+3%/);
+test("dusman altini ya da tecrube yuzdesine dokunan kart yok", () => {
+  const kartlar = cardCatalog.filter((entry) => entry.effects.some((modifier) => ["goldGain", "experienceGain"].includes(modifier.stat)));
+  assert.deepEqual(kartlar.map((entry) => entry.id), []);
 });
 
 // ------------------------------------------------------------ 7. Gelistirme altini
