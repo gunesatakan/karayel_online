@@ -173,9 +173,10 @@ test("pedal: olu bolge, tam yol ve asagi cekis", async () => {
   const { throttleFromDrag } = await importWebModule("apps/web/src/throttle-ui.ts");
   assert.equal(throttleFromDrag(500, 497), 0);
   assert.equal(throttleFromDrag(500, 540), 0);
-  assert.equal(throttleFromDrag(500, 396), 1);
+  assert.equal(throttleFromDrag(500, 300), 1);
   assert.equal(throttleFromDrag(500, 100), 1);
-  assert.ok(Math.abs(throttleFromDrag(500, 445) - 0.5) < 1e-9);
+  assert.equal(throttleFromDrag(500, 380, 120), 1);
+  assert.ok(Math.abs(throttleFromDrag(500, 397) - 0.5) < 1e-9);
 });
 
 test("pedal panelin yeniden kurulmasini bekletmiyor ve panelle silinmiyor", () => {
@@ -183,4 +184,12 @@ test("pedal panelin yeniden kurulmasini bekletmiyor ve panelle silinmiyor", () =
   assert.match(ui, /if \(child !== notice && child !== throttle\.element\) child\.remove\(\);/);
   const listener = ui.slice(ui.indexOf('root.addEventListener("pointerdown"'));
   assert.ok(listener.indexOf("throttle.element.contains") < listener.indexOf("pressedPointers.add"));
+});
+
+test("pedalin yolu: dik telefonda uzun, yatik ekranda ekrana sigan boyda", async () => {
+  const { getThrottleTravel } = await importWebModule("apps/web/src/throttle-ui.ts");
+  assert.equal(getThrottleTravel(860), 200);
+  assert.equal(getThrottleTravel(640), 200, "kucuk dik telefonda yol kisaliyor");
+  // Topuz ve kenar payi (58) ile birlikte yatik ekranin yarisini gecmiyor.
+  assert.ok(getThrottleTravel(360) + 58 <= 180, "yatik ekranda yol cok uzun");
 });
