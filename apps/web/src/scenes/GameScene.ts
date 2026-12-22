@@ -13414,7 +13414,14 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       this.feedback?.vibrate(FEEDBACK_KIND_RULES.kill.vibrateMs);
     }
     // Kalabalikta yalnizca kendi agir vurusun: kritik, dusmanin caninin %40'i ve ustu.
-    if (this.clarity.busy && !(own && crit && event.r === 2)) return;
+    // Gizlenen kendi kritiginin sesi ve jackpot damgasi kaliyor.
+    if (this.clarity.busy && !(own && crit && event.r === 2)) {
+      if (own && crit) {
+        this.feedback?.playSfx("crit");
+        if (event.j) this.showJackpotStamp(event);
+      }
+      return;
+    }
     const kind: FeedbackKind = crit ? "crit" : killingBlow ? "lastHit" : "hit";
     const lifetimeMs = FEEDBACK_KIND_RULES[kind].visualMs;
     const key = own ? kind : `${kind}:team`;

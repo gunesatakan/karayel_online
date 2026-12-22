@@ -92,7 +92,12 @@ test("kalabalikta beyaz leke, yazi yigini ve ikinci cubuk yok", () => {
   assert.match(scene, /mover\.contourFlash = flashing && this\.clarity\.busy;/);
   assert.match(scene, /setVisible\(Boolean\(ownSide \|\| !this\.clarity\.busy && /);
   assert.match(scene, /if \(enemy\.maxShield > 0 && !busy\)/);
-  assert.match(scene, /if \(this\.clarity\.busy && !\(own && crit && event\.r === 2\)\) return;/);
+  const numbers = scene.slice(scene.indexOf("private showDamageNumber("));
+  const hidden = numbers.indexOf("if (this.clarity.busy && !(own && crit && event.r === 2)) {");
+  assert.ok(hidden > 0 && hidden < numbers.indexOf("pool.spawn("));
+  // Sayi gizlenince geri bildirim susmuyor: titresim once, kritik sesi ve jackpot dalin icinde.
+  assert.ok(numbers.indexOf("kill.vibrateMs") < hidden, "kritik son vurusun titresimi atlaniyor");
+  assert.match(numbers.slice(hidden, hidden + 260), /playSfx\("crit"\);\n\s*if \(event\.j\) this\.showJackpotStamp\(event\);/);
 });
 
 test("kule seviye kadrani dusman kizilini kullanmiyor", () => {
