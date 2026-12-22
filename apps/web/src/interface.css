@@ -180,7 +180,8 @@ body:has(.telemetry-notice:not([hidden])) .screen--home { padding-top: calc(env(
  */
 .game-controls--throttle :is(.game-controls__launcher, .combat-bar) { margin-right: 66px; }
 .throttle {
-  --travel: 104px;
+  /* Basista throttle-ui.ts ekrana gore yaziyor. */
+  --travel: 200px;
   --knob: 48px;
   position: absolute;
   /* Cekmecenin ve kule panelinin (3) ustunde: gaz basiliyken topuz gorunsun. */

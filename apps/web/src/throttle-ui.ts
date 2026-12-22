@@ -13,21 +13,28 @@
 import { performanceToPercent, applyThrottle, TOWER_PERFORMANCE_DEFAULT } from "@karayel/shared";
 import { t } from "./i18n";
 
-/** Tam gaz icin cekilen mesafe (CSS px) ve basta sayilmayan pay. */
-const TRAVEL_PX = 104;
+/** Tam gaz icin cekilen mesafe (CSS px); kisa (yatik) ekranda yuksekligin payi. */
+const TRAVEL_PX = 200;
+const TRAVEL_SCREEN_SHARE = 0.32;
+/** Cekisin basta sayilmayan payi. */
 const DEAD_ZONE_PX = 6;
 const SEND_INTERVAL_MS = 50;
 const SEND_STEP = 0.02;
 
 /** Parmagin dikey yolundan gaz: asagi cekmek ve ilk birkac piksel sifir. */
-export function throttleFromDrag(startY: number, y: number) {
+export function throttleFromDrag(startY: number, y: number, travel = TRAVEL_PX) {
   const pulled = startY - y - DEAD_ZONE_PX;
-  return Math.max(0, Math.min(1, pulled / (TRAVEL_PX - DEAD_ZONE_PX)));
+  return Math.max(0, Math.min(1, pulled / (travel - DEAD_ZONE_PX)));
 }
 
 /** Kolun ekrandaki yazisi: varsayilan "%0", altinda eksi. */
 export function formatPerformancePercent(percent: number) {
   return percent < 0 ? `−${t("format.percent", { v: -percent })}` : t("format.percent", { v: percent });
+}
+
+/** Bu ekranda tam gazin yolu; cizilen yol da (`--travel`) ayni sayi. */
+export function getThrottleTravel(viewportHeight: number) {
+  return Math.round(Math.min(TRAVEL_PX, viewportHeight * TRAVEL_SCREEN_SHARE));
 }
 
 export type ThrottlePedal = {
@@ -54,6 +61,7 @@ export function createThrottlePedal(send: (value: number) => void): ThrottlePeda
 
   let pointerId: number | undefined;
   let startY = 0;
+  let travel = TRAVEL_PX;
   let target = 0;
   let sent = 0;
   let sentAt = 0;
@@ -103,6 +111,12 @@ export function createThrottlePedal(send: (value: number) => void): ThrottlePeda
     frame = requestAnimationFrame(tick);
   };
 
+  /** Basista bir kez: ekran cekis ortasinda boy degistirirse gaz ziplamiyor. */
+  const measureTravel = () => {
+    travel = getThrottleTravel(window.innerHeight);
+    element.style.setProperty("--travel", `${travel}px`);
+  };
+
   const release = () => {
     pointerId = undefined;
     target = 0;
@@ -118,6 +132,7 @@ export function createThrottlePedal(send: (value: number) => void): ThrottlePeda
     event.preventDefault();
     pointerId = event.pointerId;
     startY = event.clientY;
+    measureTravel();
     try {
       element.setPointerCapture(event.pointerId);
     } catch {
@@ -128,7 +143,7 @@ export function createThrottlePedal(send: (value: number) => void): ThrottlePeda
   });
   element.addEventListener("pointermove", (event) => {
     if (event.pointerId !== pointerId) return;
-    target = throttleFromDrag(startY, event.clientY);
+    target = throttleFromDrag(startY, event.clientY, travel);
     flush(performance.now());
     wake();
   });
@@ -144,6 +159,7 @@ export function createThrottlePedal(send: (value: number) => void): ThrottlePeda
     if (!isGasKey(event)) return;
     event.preventDefault();
     if (event.repeat || pointerId !== undefined) return;
+    measureTravel();
     target = 1;
     wake();
   });
