@@ -24,6 +24,11 @@ import { lt } from "../i18n/index.js";
  *   - Haritada baska bir eylem bekliyor ya da suruyorsa (`busy`) jest hic
  *     baslamaz; suren jest olur.
  *
+ * ZentaX'ta pasta (`usesSkillWheel`, sahibin istegi 2026-12-22): tutma yok, uc
+ * beceri de duz bas-cek. Yon beceriyi secer, her biri 120 derece: sola 1.,
+ * yukari 2., saga 3. (dugmelerin soldan saga sirasi). Secim parmagi izler;
+ * birakis anindaki dilim atar. Boy kademeyi secmeye devam eder.
+ *
  * Bu dosya saf: Phaser ve oda bilmiyor. Sahne olaylari (basis, hareket,
  * birakis, kare) buraya tasiyor; karar burada, cizim ve mesaj sahnede.
  * Sahnenin gonderdigi mesaj sekmedeki dugmeyle ayni `useSkill`: beden sistemi
@@ -88,6 +93,35 @@ export function getSkillGestureTargets(characterId: CharacterId | string | undef
   if (characterId === "archer") return ["area", "none", "cast"];
   if (typeof characterId === "string" && characterId.length > 0) return ["cast", "cast", "cast"];
   return ["none", "none", "none"];
+}
+
+/** Pasta kullanan operator: uc becerisi de hedefsiz ve kademeli olan ZentaX. */
+export function usesSkillWheel(characterId: CharacterId | string | undefined) {
+  return characterId === "zeynep";
+}
+
+/** Her dilimin genisligi, derece. */
+export const SKILL_WHEEL_SLICE_DEG = 120;
+/**
+ * Dilimlerin ortasi, derece: yuva 0 sol-alt, 1 yukari, 2 sag-alt. Ekran acisi:
+ * 0 sag, 90 asagi, 180 sol, 270 yukari. Duz sol 1., duz sag 3. dilimde.
+ */
+export const SKILL_WHEEL_CENTER_DEG: readonly [number, number, number] = [150, 270, 30];
+/** Sinirda titreyen parmak dilim degistirmesin: secili dilim bu kadar tasar. */
+export const SKILL_WHEEL_STICKY_DEG = 6;
+
+function wheelDistance(angle: number, slot: number) {
+  const diff = Math.abs(angle - (SKILL_WHEEL_CENTER_DEG[slot] ?? 0)) % 360;
+  return diff > 180 ? 360 - diff : diff;
+}
+
+/** Cekilen yonun dilimi (yuva). `current`: su an secili dilim, sinirda kalici. */
+export function getSkillWheelSlot(dx: number, dy: number, current?: number) {
+  const angle = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+  if (current !== undefined && wheelDistance(angle, current) <= SKILL_WHEEL_SLICE_DEG / 2 + SKILL_WHEEL_STICKY_DEG) return current;
+  let best = 0;
+  for (const slot of [1, 2]) if (wheelDistance(angle, slot) < wheelDistance(angle, best)) best = slot;
+  return best;
 }
 
 export type SkillGestureThresholds = { min: number; medium: number; high: number; barMax: number };
@@ -161,6 +195,8 @@ export type SkillGestureContext = {
   worldPerScreenPx: number;
   /** Yuva 0, 1, 2. */
   slots: readonly SkillGestureSlotState[];
+  /** Pasta: tutma yok, yon beceriyi secer (`usesSkillWheel`). */
+  wheel?: boolean;
 };
 
 /**
@@ -213,6 +249,19 @@ function isEnabled(context: Pick<SkillGestureContext, "slots">, kind: SkillGestu
 /** Tutma jesti var mi: 1. ya da 3. becerinin jesti varsa halka dolar. */
 function canHold(context: Pick<SkillGestureContext, "slots">) {
   return isEnabled(context, "hold") || isEnabled(context, "down");
+}
+
+const KIND_BY_SLOT: readonly SkillGestureKind[] = ["hold", "drag", "down"];
+
+/** Pastada asama parmagin su anki dilimi; esigin altinda son secim kalir. */
+function followWheel(gesture: SkillGesture, x: number, y: number, context: SkillGestureContext): SkillGesture {
+  if (gesture.phase === "dead") return gesture;
+  const decided = gesture.phase !== "pending" && gesture.phase !== "held";
+  const dx = x - gesture.startX;
+  const dy = y - gesture.startY;
+  if (decided && Math.hypot(dx, dy) < getSkillGestureThresholds(context.gridSize, context.worldPerScreenPx).min) return gesture;
+  const current = decided ? SKILL_GESTURE_SLOT[gesture.phase as SkillGestureKind] : undefined;
+  return { ...gesture, phase: KIND_BY_SLOT[getSkillWheelSlot(dx, dy, current)] ?? "drag" };
 }
 
 function kill(gesture: SkillGesture): SkillGesture {
@@ -272,6 +321,8 @@ export function beginSkillGesture(
     dragged: false
   };
   if (pointer.pointerType === "mouse" && pointer.button !== undefined && pointer.button !== 0) {
+    // Pastada sag tus da ayni pasta: yon secer.
+    if (context.wheel && pointer.button === 2) return base;
     if (pointer.button !== 2 || !isEnabled(context, "down")) return undefined;
     return { ...base, phase: "down" };
   }
@@ -315,7 +366,9 @@ export function moveSkillGesture(
   context: SkillGestureContext
 ): SkillGesture | undefined {
   if (!gesture || gesture.phase === "dead" || gesture.pointerId !== pointer.pointerId) return gesture;
-  if (context.busy || !context.inside || !finite(pointer.x) || !finite(pointer.y)) return kill(gesture);
+  // Pastada hedef harita noktasi degil: kenara yakin baslayan parmak harita
+  // disina tasabilir, jest surer.
+  if (context.busy || (!context.inside && !context.wheel) || !finite(pointer.x) || !finite(pointer.y)) return kill(gesture);
   let next: SkillGesture = gesture;
   if (next.phase === "pending") next = tickSkillGesture(next, now, context) ?? next;
   if (next.phase === "pending") {
@@ -323,6 +376,7 @@ export function moveSkillGesture(
     if (Math.hypot(pointer.x - next.originX, pointer.y - next.originY) <= slop) return { ...next, endX: pointer.x, endY: pointer.y };
     next = { ...next, phase: "drag" };
   }
+  if (context.wheel) return measure(followWheel(next, pointer.x, pointer.y, context), pointer.x, pointer.y, context);
   if (next.phase === "held") {
     const dx = pointer.x - next.startX;
     const dy = pointer.y - next.startY;

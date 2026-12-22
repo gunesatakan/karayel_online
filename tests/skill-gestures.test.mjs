@@ -5,6 +5,7 @@
  *   - 2. beceri (yuva 1): duz surukle (AttackLord'da Metal Kalkan'in kendi makinesi).
  *   - 3. beceri (yuva 2): basili tut, sonra asagi surukle (dik asagidan <= 45 derece); farede sag tusla.
  *   - Ikinci parmak hicbir beceri atmaz.
+ *   - ZentaX: tutma yok; pasta (3 x 120 derece): sola 1., yukari 2., saga 3.
  *   - ZentaX: kademe cekilen boydan (DUSUK / ORTA / YUKSEK), esigin altinda iptal.
  *
  * Burasi saf durum makinesini (siniflandirma, esikler, kademe, iptal, mesgul
@@ -34,9 +35,11 @@ import {
   getSkillGestureThresholds,
   getSkillGestureTier,
   getSkillGestureTierLabel,
+  getSkillWheelSlot,
   isSkillGestureDownward,
   moveSkillGesture,
-  tickSkillGesture
+  tickSkillGesture,
+  usesSkillWheel
 } from "../packages/shared/dist/index.js";
 import { createRecorder, importWebModule } from "./helpers/web-module.mjs";
 
@@ -272,6 +275,75 @@ test("fare: ana tus tutma/surukleme, sag tusla surukleme 3. beceri (yon serbest)
   assert.equal(beginSkillGesture(undefined, mouse(50, 50, 2), T0, ctx({ slots: slots([{}, {}, { enabled: false }]) })), undefined);
 });
 
+// --- Pasta (ZentaX) -----------------------------------------------------------------------
+
+const wheelCtx = (overrides = {}) => ctx({ wheel: true, ...overrides });
+const at = (deg, length) => [Math.cos(deg * Math.PI / 180) * length, Math.sin(deg * Math.PI / 180) * length];
+
+test("pasta: yalnizca ZentaX; uc dilim 120'ser derece, sola 1., yukari 2., saga 3.", () => {
+  assert.deepEqual(["zeynep", "warrior", "archer", undefined].map(usesSkillWheel), [true, false, false, false]);
+  const count = [0, 0, 0];
+  for (let deg = 0; deg < 360; deg += 1) count[getSkillWheelSlot(...at(deg + 0.5, 100))] += 1;
+  assert.deepEqual(count, [120, 120, 120]);
+  assert.equal(getSkillWheelSlot(-1, 0), 0);
+  assert.equal(getSkillWheelSlot(0, -1), 1);
+  assert.equal(getSkillWheelSlot(1, 0), 2);
+  assert.equal(getSkillWheelSlot(-1, 2), 0);
+  assert.equal(getSkillWheelSlot(1, 2), 2);
+});
+
+test("pasta: uc beceri de tutmadan, bas-cek ile atilir; boy kademeyi tasir", () => {
+  for (const [dx, dy, slot] of [[-1, 0, 0], [0, -1, 1], [1, 0, 2]]) {
+    let g = beginSkillGesture(undefined, touch(300, 300), T0, wheelCtx());
+    g = moveSkillGesture(g, touch(300 + dx * 3 * GRID, 300 + dy * 3 * GRID), T0 + 60, wheelCtx());
+    assert.equal(g.active, true);
+    const end = endSkillGesture(g, touch(300 + dx * 3 * GRID, 300 + dy * 3 * GRID), T0 + 90, wheelCtx());
+    assert.equal(end.cast.slot, slot);
+    assert.equal(end.cast.length, 3 * GRID);
+    assert.equal(end.consumed, true);
+  }
+});
+
+test("pasta: once bekleyip cekmek de ayni; kimildamadan birakmak dokunustur", () => {
+  let g = beginSkillGesture(undefined, touch(300, 300), T0, wheelCtx());
+  g = tickSkillGesture(g, T0 + 600, wheelCtx());
+  assert.deepEqual([endSkillGesture(g, touch(301, 300), T0 + 700, wheelCtx()).cast, endSkillGesture(g, touch(301, 300), T0 + 700, wheelCtx()).consumed], [undefined, false]);
+  g = moveSkillGesture(g, touch(300, 300 - 3 * GRID), T0 + 700, wheelCtx());
+  assert.equal(endSkillGesture(g, touch(300, 300 - 3 * GRID), T0 + 750, wheelCtx()).cast.slot, 1);
+});
+
+test("pasta: secim parmagi izler, sinirda titremez; ortaya donmek iptal", () => {
+  let g = beginSkillGesture(undefined, touch(0, 0), T0, wheelCtx());
+  const go = (deg, length = 100) => { const [x, y] = at(deg, length); g = moveSkillGesture(g, touch(x, y), T0 + 60, wheelCtx()); return SKILL_GESTURE_SLOT[g.phase]; };
+  assert.equal(go(180), 0);
+  assert.equal(go(270), 1);
+  // Sinir 330: birkac derece tasinca secim kaliyor, belirgin gecince degisiyor.
+  assert.equal(go(333), 1);
+  assert.equal(go(340), 2);
+  assert.equal(go(327), 2);
+  const end = endSkillGesture(g, touch(2, 2), T0 + 200, wheelCtx());
+  assert.deepEqual([end.cast, end.consumed], [undefined, true]);
+});
+
+test("pasta: harita disina tasan parmak jesti oldurmez; ikinci parmak ve mesgul kip oldurur", () => {
+  let g = beginSkillGesture(undefined, touch(20, 300), T0, wheelCtx());
+  g = moveSkillGesture(g, touch(-100, 300), T0 + 60, wheelCtx({ inside: false }));
+  assert.equal(endSkillGesture(g, touch(-100, 300), T0 + 90, wheelCtx({ inside: false })).cast.slot, 0);
+  assert.equal(beginSkillGesture(undefined, touch(-5, 0), T0, wheelCtx({ inside: false })), undefined);
+  assert.equal(beginSkillGesture(g, touch(50, 50, 2), T0 + 70, wheelCtx()).phase, "dead");
+  assert.equal(moveSkillGesture(g, touch(-100, 300), T0 + 80, wheelCtx({ busy: true })).phase, "dead");
+});
+
+test("pasta: beklemedeki dilim atmaz, kendi bekleme suresini soyler; farede sag tus da ayni pasta", () => {
+  const cooling = wheelCtx({ slots: slots([{}, {}, { cooldownSeconds: 7.5 }]) });
+  let g = beginSkillGesture(undefined, touch(0, 0), T0, cooling);
+  const end = endSkillGesture(g, touch(4 * GRID, 0), T0 + 90, cooling);
+  assert.deepEqual([end.cast, end.cooldownSlot, end.cooldownSeconds], [undefined, 2, 8]);
+  const mouse = (x, y) => ({ pointerId: 1, pointerType: "mouse", button: 2, x, y });
+  g = beginSkillGesture(undefined, mouse(0, 0), T0, wheelCtx());
+  assert.equal(endSkillGesture(g, mouse(-4 * GRID, 0), T0 + 90, wheelCtx()).cast.slot, 0);
+});
+
 // --- Mesgul kip, bekleme, harita disi ---------------------------------------------------
 
 test("mesgul kipte (hedef secimi, yerlestirme, surukleme) jest hic baslamaz; araya giren kip jesti oldurur", () => {
@@ -392,6 +464,10 @@ test("sekme: her becerinin altinda haritadaki jesti; iki dilde", () => {
     `"scene.skill.mapHintHold": "On map: hold + drag (not down)"`,
     `"scene.skill.mapHintDrag": "On map: drag"`,
     `"scene.skill.mapHintDown": "On map: hold + drag down"`,
+    `"scene.skill.mapHintLeft": "Haritada: sola sürükle"`,
+    `"scene.skill.mapHintUp": "Haritada: yukarı sürükle"`,
+    `"scene.skill.mapHintRight": "Haritada: sağa sürükle"`,
+    `"scene.skill.mapHintLeft": "On map: drag left"`,
     `"scene.skill.gestureTierCost": "{tier} · {cost} İtibar"`,
     `"scene.skill.gestureTierCost": "{tier} · {cost} Prestige"`
   ]) {
@@ -439,6 +515,9 @@ test("kademe cubugu: DUSUK camgobegi-mavi, ORTA kehribar, YUKSEK kizil-turuncu; 
       }
     }
   }
+  for (const selected of [undefined, 0, 1, 2]) {
+    view.drawWheel({ x: 0, y: 0, thresholds, selected, tier: "medium", slices: [0, 1, 2].map((slot) => ({ text: "x", ready: slot !== 1 })), bounds: { left: 0, right: 400, top: 0, bottom: 800 } });
+  }
   view.drawHoldRing(10, 10, 0.5, 30, true);
   view.drawHoldRing(10, 10, 0.5, 30, false);
   view.drawTrace(0, 0, 100, 0, true, true, GRID);
@@ -479,11 +558,13 @@ test("iki parmak yolu tamamen gitti; tutma halkasi asagi ipucu veriyor; ogretici
   const locale = readSource("apps/web/src/locales/areas/scene.ts");
   assert.ok(!/TWO_FINGER|centroid|"two"/.test(shared), "paylasilan makinede iki parmak kaldi");
   assert.ok(!/mapHintTwo|skillGesture\.pointers/.test(scene + locale), "sahnede iki parmak kaldi");
-  const draw = scene.slice(scene.indexOf("private drawMapSkillGestureInto("), scene.indexOf("private drawMapSkillGestureInto(") + 4000);
+  const draw = scene.slice(scene.indexOf("private drawMapSkillGestureInto("), scene.indexOf("private drawMapSkillGestureInto(") + 4600);
   assert.ok(draw.includes(`gesture.phase === "held" && down?.enabled`) && draw.includes("view.drawDownHint("), "halka asagi ipucu vermiyor");
   const tr = readSource("apps/web/src/locales/tr.ts").match(/"tutorial\.skill\.body": "(.*?)",/)[1];
   const en = readSource("apps/web/src/locales/en.ts").match(/"tutorial\.skill\.body": "(.*?)",/)[1];
-  assert.ok(tr.includes("basılı tut+aşağı 3.") && !tr.includes("iki parmak"), tr);
-  assert.ok(en.includes("hold+drag down is 3") && !en.includes("two fingers"), en);
+  // Ogretici ZentaX ile oynaniyor: pasta anlatiliyor, tutma yok.
+  assert.ok(tr.includes("sola çek 1., yukarı 2., sağa 3.") && !/basılı tut|iki parmak/.test(tr), tr);
+  assert.ok(en.includes("left is command 1, up is 2, right is 3") && !/hold|two fingers/.test(en), en);
+  assert.ok(scene.includes("wheel: usesSkillWheel(this.getSkillGestureCharacterId())") && scene.includes("view.drawWheel({"));
   assert.ok(tr.length <= 170 && en.length <= 170);
 });
