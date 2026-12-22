@@ -92,7 +92,6 @@ function esyaTak(room, tower, itemId) {
   assert.ok(item, `${itemId} katalogda yok`);
   const player = room.state.players.get("p1");
   player.ownedShopItemIds.push(itemId);
-  player.inventoryItemIds.push(itemId);
   room.equipShopItem(client, { itemId, towerId: tower.id });
   return tower.equippedShopItemIds.includes(itemId);
 }
@@ -713,7 +712,7 @@ test("sunucu vitrine oyuncunun kartlarini veriyor; takma yine serbest", async ()
   assert.deepEqual(canEquipShopItem(getShopItem("jiroskop"), tower.definition, []), { ok: true });
 });
 
-test("arayuz kilidi acik esyayi vitrinde, envanterde ve takarken soyluyor", async () => {
+test("arayuz kilidi acik esyayi vitrinde ve takarken soyluyor", async () => {
   const { readFile } = await import("node:fs/promises");
   const read = async (path) => (await readFile(new URL(path, import.meta.url), "utf8")).replace(/\r\n/g, "\n");
   const controls = await read("../apps/web/src/game-control-ui.ts");
@@ -722,8 +721,8 @@ test("arayuz kilidi acik esyayi vitrinde, envanterde ve takarken soyluyor", asyn
   const dictionary = await read("../apps/web/src/locales/areas/controls.ts");
   assert.ok(dictionary.includes(`"controls.alreadyUnlocked": "zaten açık"`), "etiket metni yok");
   assert.ok(controls.includes(`t("controls.alreadyUnlocked")`), "etiket sozlukten okunmuyor");
-  assert.equal((controls.match(/item\.alreadyUnlocked \? ALREADY_UNLOCKED_TAG/g) ?? []).length, 2, "vitrin ve envanter");
-  assert.equal((scene.match(/alreadyUnlocked: this\.isShopItemAlreadyUnlockedLocally\(/g) ?? []).length, 2);
+  assert.equal((controls.match(/item\.alreadyUnlocked \? ALREADY_UNLOCKED_TAG/g) ?? []).length, 1, "vitrin");
+  assert.equal((scene.match(/alreadyUnlocked: this\.isShopItemAlreadyUnlockedLocally\(/g) ?? []).length, 1);
   assert.ok(scene.includes("this.isShopItemAlreadyUnlockedOnTower(itemId, towerId)"), "takarken uyari yok");
 });
 

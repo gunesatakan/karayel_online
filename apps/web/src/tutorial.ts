@@ -364,7 +364,8 @@ export const TUTORIAL_TARGETS: Readonly<Record<TutorialStepId, readonly string[]
   upgrade: [".game-controls__action--upgrade", ".tower-sheet"],
   workerTree: [".worker-development__viewport", '[data-worker-tab="tree"]', '[data-launch="worker"]'],
   card: [],
-  shop: [".gold-shop:not(.inventory) .gold-shop__actions"],
+  // Esya secilince magaza kapanip kule secme seridi geliyor.
+  shop: [".gold-shop__actions", ".equip-pick"],
   skill: [".game-controls__skills", '[data-launch="skills"]'],
   ultimate: [".game-controls__action--ultimate", '[data-launch="skills"]']
 };
@@ -532,7 +533,7 @@ export function getTutorialOverlayAvoid(id: TutorialStepId, overlay: { cardOpen:
 }
 
 /** Magazanin Yenile / Mağazayı Kapat satiri. */
-export const TUTORIAL_SHOP_AVOID_SELECTOR = ".gold-shop:not(.inventory) .gold-shop__actions";
+export const TUTORIAL_SHOP_AVOID_SELECTOR = ".gold-shop__actions";
 
 type ControlsStateLike = {
   visible?: boolean;

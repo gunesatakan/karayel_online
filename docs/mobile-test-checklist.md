@@ -45,10 +45,10 @@ Her maddenin sonuna ✅ / ❌ ve kısa bir not yaz. ❌ için cihaz modelini, ta
   - Hedefli kartta kule seçimi çalışıyor.
 - [ ] **Mağaza:**
   - Kaydırma çalışıyor ve "Mağazayı Kapat" görünüyor.
-  - Eşya alınıyor; Envanter'den bir kuleye takılıyor.
-  - Envanter'de eşyaya dokununca bütün çekmeceler ve kule paneli kapanıyor; takılabileceği kuleler halkalı, takılamayanlar soluk; altta tek satır şerit (eşyanın adı, kaç kule, "Takmayı iptal et"). Halkalı kuleye dokunmak önizlemeyi açıyor, kule panelini açmıyor. Başka bir çekmece açmak seçimi bırakıyor.
+  - En fazla 3 eşya var; takılacak kulesi olmayan eşyanın düğmesi kapalı ve "uygun kule yok" yazıyor.
+  - Kule eşyasına dokununca mağaza, çekmeceler ve kule paneli kapanıyor; takılabileceği kuleler halkalı, takılamayanlar soluk; altta tek satır şerit (eşyanın adı ve fiyatı, kaç kule, "Vazgeç"). Halkalı kuleye dokunmak önizlemeyi açıyor, kule panelini açmıyor; "Satın al ve tak" altını kesip eşyayı takıyor, mağaza geri geliyor. Vazgeçmek ya da başka bir çekmece açmak altın kesmeden mağazaya döndürüyor.
 - [ ] **İşçi:**
-  - İşçi › İşe Al ile işçi alınıyor; Envanter'de işçi alımı yok.
+  - İşçi › İşe Al ile işçi alınıyor; Kartlar'da işçi alımı yok.
   - Uzmanlık penceresi çıkıyor ve seçilebiliyor.
   - İşçi › Yönetim: işçiye dokununca çekmece tek satıra iniyor, harita görünüyor; kaynağa ya da binaya dokununca atanıyor, İptal geri dönüyor.
   - Dalga sürerken satırlara dokunuş kaçmıyor; yük ve kalan sayıları akıyor.

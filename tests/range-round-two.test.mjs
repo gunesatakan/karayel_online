@@ -14,7 +14,7 @@ import {
   KILL_RANGE_LONG_MAX_KILLS,
   canEquipShopItem,
   cardCatalog,
-  getInventoryEquipRejectedCue,
+  getEquipRejectedCue,
   getMapGridSize,
   getModifierAdd,
   getShopItem,
@@ -61,7 +61,6 @@ function yaninaKur(room, tower, definitionId = "warrior-4") {
 function esyaVer(room, itemId) {
   const player = room.state.players.get("p1");
   player.ownedShopItemIds.push(itemId);
-  player.inventoryItemIds.push(itemId);
 }
 
 function esyaTak(room, tower, itemId) {
@@ -158,10 +157,10 @@ test("karsit ciftler: Atis Haritasi / Av Kayit Defteri ve Erim Pompasi / Kinetik
     for (const [first, second] of [[a, b], [b, a]]) {
       const check = canEquipShopItem(item(second), kule("warrior-4"), [first]);
       assert.deepEqual(check, { ok: false, reason: "itemConflict" }, `${second} after ${first}`);
-      const cue = getInventoryEquipRejectedCue({ itemId: second, reason: "itemConflict" });
+      const cue = getEquipRejectedCue({ itemId: second, reason: "itemConflict" });
       assert.ok(cue.text.includes(item(first).name), `ret metni karsit esyayi anmiyor: ${cue.text}`);
       // Vitrin karsiti takili tek kuleye ikinciyi sunmuyor.
-      assert.equal(isShopItemAvailable(item(second), 10, [first], { towers: [{ definition: kule("warrior-4"), equippedItemIds: [first] }], inventoryItemIds: [] }), false);
+      assert.equal(isShopItemAvailable(item(second), 10, [first], { towers: [{ definition: kule("warrior-4"), equippedItemIds: [first] }] }), false);
     }
     // Gercek oda da reddediyor.
     const room = oda();
@@ -294,6 +293,7 @@ test("onizleme: Erim Pompasi menzil ve mermi hizi satirini once/sonra gosteriyor
   const tower = kur(room);
   esyaVer(room, "erim-pompasi");
   const sent = [];
+  room.state.players.get("p1").shopOffers = [{ id: "erim-pompasi" }];
   room.sendTowerPreview({ sessionId: "p1", send: (type, payload) => sent.push([type, payload]) }, { requestId: "r1", towerId: tower.id, itemId: "erim-pompasi" });
   const [, payload] = sent.find(([type]) => type === "tower:preview");
   assert.equal(payload.error, undefined, payload.error);

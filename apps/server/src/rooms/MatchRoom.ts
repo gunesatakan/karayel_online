@@ -414,7 +414,7 @@ import {
   canEquipShopItem,
   type EquipShopItemFailure,
   type ShopItemNeed,
-  getInventoryEquipRejectedCue,
+  getEquipRejectedCue,
   isGlobalShopItem,
   canTowerHoldTargetedCard,
   canTargetedCardGoToTower,
@@ -424,6 +424,7 @@ import {
   cardCatalog,
   drawCards,
   getOwnedItemUnlocks,
+  SHOP_OFFER_COUNT,
   drawShopOffers,
   getShopItem,
   getShopItemPrice,
@@ -1135,7 +1136,7 @@ function serverTextMessage(key: ServerTextKey) {
   return { message: SERVER_TEXT[key], key };
 }
 /**
- * `inventory:equip-rejected` yuku. Uyumsuz kulede esyanin istedigi kule
+ * `shop:equip-rejected` yuku. Uyumsuz kulede esyanin istedigi kule
  * yetenegi (`need`) ve anahtarli sunucu metni (`equip.incompatible.<ihtiyac>`)
  * de gidiyor; istemci kisa sebebi kendi dilinde yaziyor.
  */
@@ -1342,8 +1343,6 @@ class Player extends Schema {
   ownedCardIds: string[] = [];
   /** Satin alinan her sey; fiyat artisi ve stok limiti bunun uzerinden isler. */
   ownedShopItemIds: string[] = [];
-  /** Alinmis ama henuz bir kuleye takilmamis esyalar. */
-  inventoryItemIds: string[] = [];
   /** Altinla alinmis ek isciler; uzmanlik ilk kalici secimde belirlenir. */
   /**
    * Alinmis isciler; secilen uzmanligi ve kademesiyle.
@@ -2582,9 +2581,9 @@ type WorkerDevelopmentMessage = { role?: HirableWorkerRole; skillId?: WorkerSkil
 type ChooseUcubePerkMessage = { towerId?: string; perkId?: UcubePerkId };
 type SetMelisStanceMessage = { stance?: MelisStance };
 type ChooseCardMessage = { cardId?: string; towerId?: string };
-type BuyShopItemMessage = { itemId?: string };
+/** `towerId`: kule esyasinin takilacagi kule (kuresel esyada yok). */
+type BuyShopItemMessage = { itemId?: string; towerId?: string };
 type SetTowerTargetingMessage = { towerId?: string; mode?: TowerTargetingMode };
-type EquipShopItemMessage = { itemId?: string; towerId?: string };
 type PlaceShopMapItemMessage = { itemId?: "bariyer" | "ziftli-zemin"; x?: number; y?: number };
 
 /**
@@ -2703,7 +2702,6 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   "wall:rect": { phase: "match", fields: { definitionId: "string", c1: "number", r1: "number", c2: "number", r2: "number", axis: "string", gate: "number" }, rate: { burst: 6, perSecond: 3 } },
   upgradeTower: { phase: "match", fields: { towerId: "string" } },
   sellTower: { phase: "match", fields: { towerId: "string" } },
-  equipShopItem: { phase: "match", fields: { itemId: "string", towerId: "string" } },
   // Beceri dokunusla gidiyor; sogumasi zaten saniyeler. Kova insan elinin
   // rahatca sigdigi kadar, dongude gonderen istemciyi kesiyor.
   // `x2`/`y2`: Metal Kalkan'in ucu (AttackLord yuva 1; baslangic `x`/`y`).
@@ -2734,7 +2732,7 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   "match:end": { phase: "any", fields: {}, rate: { burst: 1, perSecond: 1 } },
   "card:sync": { phase: "any", fields: {}, rate: { burst: 5, perSecond: 1 } },
   "run:sync": { phase: "any", fields: {}, rate: { burst: 5, perSecond: 1 } },
-  "shop:buy": { phase: "match", fields: { itemId: "string" } },
+  "shop:buy": { phase: "match", fields: { itemId: "string", towerId: "string" } },
   "shop:reroll": { phase: "match", fields: {} },
   "structure:repair": { phase: "match", fields: { towerId: "string" } },
   // "Tumunu Onar": govde yok; liste ve bedel sunucuda yeniden hesaplaniyor.
@@ -4455,12 +4453,29 @@ export class MatchRoom extends Room<MatchState> {
     }
     Object.assign(this.runLedger, data.ledger);
     for (const entry of data.players) {
-      this.state.players.set(entry.id, Object.assign(new Player(), entry.data, { connected: false }));
+      this.state.players.set(entry.id, this.restorePlayer(entry.data));
     }
     this.activePaths = buildRuntimePaths(this.activeMap);
     this.markNavigationDirty();
     this.gameStarted = true;
     this.planWaveSpawns(this.wave);
+  }
+
+  /**
+   * Eski kayitlar (2026-12-22 oncesi) envanterde takilmamis esya tasiyabilir.
+   * Envanter kalkti: esya dusuyor, dalganin taban fiyati altin olarak donuyor.
+   */
+  private restorePlayer(data: ReturnType<MatchRoom["checkpointData"]>["players"][number]["data"]) {
+    const { inventoryItemIds = [], ...saved } = data as typeof data & { inventoryItemIds?: string[] };
+    const player = Object.assign(new Player(), saved, { connected: false });
+    player.shopOffers = player.shopOffers.slice(0, SHOP_OFFER_COUNT);
+    for (const itemId of inventoryItemIds) {
+      const item = getShopItem(itemId);
+      const owned = player.ownedShopItemIds.indexOf(itemId);
+      if (owned >= 0) player.ownedShopItemIds.splice(owned, 1);
+      if (item) player.gold += getShopItemPrice(item, [], undefined, this.wave);
+    }
+    return player;
   }
 
   private findSeat(secret: unknown, owners = this.seatOwners) {
@@ -4595,13 +4610,6 @@ export class MatchRoom extends Room<MatchState> {
         return;
       }
       this.sellTower(client, message);
-    });
-
-    this.onMessage("equipShopItem", (client, message: EquipShopItemMessage) => {
-      if (!this.gameStarted) {
-        return;
-      }
-      this.equipShopItem(client, message);
     });
 
     this.onMessage("useSkill", (client, message: UseSkillMessage) => {
@@ -14857,12 +14865,11 @@ export class MatchRoom extends Room<MatchState> {
 
   /**
    * Kule esyalarinin kule basina sinirlari ve fiyati icin oyuncunun yuku:
-   * kuleleri, takili esyalariyla, ve envanterde bekleyen esyalar.
+   * kuleleri, takili esyalariyla.
    */
-  private getPlayerShopLoadout(playerId: string, player: Player): ShopItemLoadout {
+  private getPlayerShopLoadout(playerId: string): ShopItemLoadout {
     return {
-      towers: Array.from(this.towers.values()).filter((tower) => tower.ownerId === playerId).map((tower) => ({ definition: tower.definition, equippedItemIds: tower.equippedShopItemIds })),
-      inventoryItemIds: player.inventoryItemIds
+      towers: Array.from(this.towers.values()).filter((tower) => tower.ownerId === playerId).map((tower) => ({ definition: tower.definition, equippedItemIds: tower.equippedShopItemIds }))
     };
   }
 
@@ -14872,6 +14879,9 @@ export class MatchRoom extends Room<MatchState> {
    * bunlardan birinde is goruyorsa sunuyor.
    */
   private getPlayerBuildableTowerDefinitions(playerId: string, player: Player): TowerDefinition[] {
+    // Ogretici: vitrindeki her kule esyasi sahadaki bir kuleye takilabilsin,
+    // yoksa magaza adimi alinabilecek esyasi olmayan bir vitrinle acilabilirdi.
+    if (this.tutorialMode) return this.getPlayerTowerDefinitions(playerId);
     return [...(towerCatalog[player.characterId as CharacterId] ?? []), ...this.getPlayerTowerDefinitions(playerId)];
   }
 
@@ -14900,7 +14910,7 @@ export class MatchRoom extends Room<MatchState> {
 
   private openPlayerSetupShop(playerId: string, player: Player) {
     player.shopRerolls = 0;
-    player.shopOffers = drawShopOffers({ wave: this.wave, preferredAxes: getCharacterCardAxes(player.characterId), towers: this.getPlayerTowerDefinitions(playerId), buildableTowers: this.getPlayerBuildableTowerDefinitions(playerId, player), ownedItemIds: player.ownedShopItemIds, ownedCardIds: player.ownedCardIds, marksAvailable: this.canTeamMarkEnemies(), excludeItemIds: this.getShopOfferExclusions(player), loadout: this.getPlayerShopLoadout(playerId, player), random: this.runtime.random });
+    player.shopOffers = drawShopOffers({ wave: this.wave, preferredAxes: getCharacterCardAxes(player.characterId), towers: this.getPlayerTowerDefinitions(playerId), buildableTowers: this.getPlayerBuildableTowerDefinitions(playerId, player), ownedItemIds: player.ownedShopItemIds, ownedCardIds: player.ownedCardIds, marksAvailable: this.canTeamMarkEnemies(), excludeItemIds: this.getShopOfferExclusions(player), loadout: this.getPlayerShopLoadout(playerId), random: this.runtime.random });
   }
 
   /**
@@ -14932,9 +14942,14 @@ export class MatchRoom extends Room<MatchState> {
     player.gold -= price;
     player.goldSpent += price;
     player.shopRerolls += 1;
-    player.shopOffers = drawShopOffers({ wave: this.wave, preferredAxes: getCharacterCardAxes(player.characterId), towers: this.getPlayerTowerDefinitions(client.sessionId), buildableTowers: this.getPlayerBuildableTowerDefinitions(client.sessionId, player), ownedItemIds: player.ownedShopItemIds, ownedCardIds: player.ownedCardIds, marksAvailable: this.canTeamMarkEnemies(), excludeItemIds: this.getShopOfferExclusions(player), loadout: this.getPlayerShopLoadout(client.sessionId, player), random: this.runtime.random });
+    player.shopOffers = drawShopOffers({ wave: this.wave, preferredAxes: getCharacterCardAxes(player.characterId), towers: this.getPlayerTowerDefinitions(client.sessionId), buildableTowers: this.getPlayerBuildableTowerDefinitions(client.sessionId, player), ownedItemIds: player.ownedShopItemIds, ownedCardIds: player.ownedCardIds, marksAvailable: this.canTeamMarkEnemies(), excludeItemIds: this.getShopOfferExclusions(player), loadout: this.getPlayerShopLoadout(client.sessionId), random: this.runtime.random });
   }
 
+  /**
+   * Magaza alimi. Kule esyasinin envanteri yok: istek hedef kuleyi de tasiyor,
+   * alim ile takma tek islem. Kule uygun degilse altin kesilmiyor, esya
+   * vitrinde kaliyor.
+   */
   private buyShopItem(client: Client, message: BuyShopItemMessage) {
     const player = this.state.players.get(client.sessionId);
     const item = message.itemId ? getShopItem(message.itemId) : undefined;
@@ -14942,20 +14957,19 @@ export class MatchRoom extends Room<MatchState> {
     // Bedel alanin ussunden (us duzeni); eski kuralda takim canindan.
     const riskPool = this.getHealthPoolFor(client.sessionId);
     if (item.id === "riskli-yatirim" && (!riskPool || riskPool.hp <= RISKY_INVESTMENT_NEXUS_COST || this.riskyInvestmentWave === this.wave)) return;
-    const price = getShopItemPrice(item, player.ownedShopItemIds, this.getPlayerShopLoadout(client.sessionId, player), this.wave);
+    const price = getShopItemPrice(item, player.ownedShopItemIds, this.getPlayerShopLoadout(client.sessionId), this.wave);
     if (player.gold < price) return;
+    const tower = isGlobalShopItem(item) ? undefined : this.equipShopItem(client, message);
+    if (!isGlobalShopItem(item) && !tower) return;
     player.gold -= price;
     player.goldSpent += price;
     player.ownedShopItemIds.push(item.id);
     this.invalidateTowerGrants();
 
-    // Kuleye takilan esyalar satin alinca hicbir sey yapmaz; envantere girer ve
-    // etkisini ancak oyuncu bir kule sectiginde gosterir.
-    if (!isGlobalShopItem(item)) {
-      player.inventoryItemIds.push(item.id);
+    if (tower) {
       // Ogretici: tek alim yeter, vitrin kapaniyor (dalga suruyor, magaza kalmasin).
       player.shopOffers = this.tutorialMode ? [] : player.shopOffers.filter(({ id }) => id !== item.id);
-      client.send("shop:purchased", { itemId: item.id, price, toInventory: true });
+      client.send("shop:purchased", { itemId: item.id, price, towerId: tower.id });
       return;
     }
 
@@ -14986,31 +15000,26 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   /**
-   * Envanterdeki bir esyayi secilen kuleye takar.
+   * Satin alinan esyayi secilen kuleye takar; takilan kuleyi, takilamadiysa
+   * `undefined` doner. Tek cagiran `buyShopItem`: teklifi ve altini o denetliyor.
    *
-   * Takma geri alinamaz oldugu icin dogrulama tamamen sunucuda: sahiplik, esyanin
-   * gercekten envanterde olmasi, kulenin esyayla uyumlulugu, esyanin kule basina
-   * siniri ve 10'lu tavan burada
-   * kontrol edilir. Arayuz ayni `canEquipShopItem` kuralini kullandigi icin
-   * normalde buraya reddedilecek bir istek gelmez.
+   * Takma geri alinamaz oldugu icin dogrulama tamamen sunucuda: sahiplik,
+   * kulenin esyayla uyumlulugu, esyanin kule basina siniri ve 10'lu tavan
+   * burada kontrol edilir. Arayuz ayni `canEquipShopItem` kuralini kullandigi
+   * icin normalde buraya reddedilecek bir istek gelmez.
    */
-  private equipShopItem(client: Client, message: EquipShopItemMessage) {
-    const player = this.state.players.get(client.sessionId);
+  private equipShopItem(client: Client, message: BuyShopItemMessage): TowerModel | undefined {
     const item = message.itemId ? getShopItem(message.itemId) : undefined;
     const tower = message.towerId ? this.towers.get(message.towerId) : undefined;
     // Yikilan yapiya esya takilmiyor: tick sonunda kalkiyor, esya kaybolurdu.
-    if (!player || !item || !tower || tower.ownerId !== client.sessionId || tower.hp <= 0) return;
-
-    const inventoryIndex = player.inventoryItemIds.indexOf(item.id);
-    if (inventoryIndex < 0) return;
+    if (!item || !tower || tower.ownerId !== client.sessionId || tower.hp <= 0) return undefined;
 
     const check = canEquipShopItem(item, tower.definition, tower.equippedShopItemIds);
     if (!check.ok) {
-      client.send("inventory:equip-rejected", getEquipRejectedPayload(item.id, tower.id, check));
-      return;
+      client.send("shop:equip-rejected", getEquipRejectedPayload(item.id, tower.id, check));
+      return undefined;
     }
 
-    player.inventoryItemIds.splice(inventoryIndex, 1);
     tower.equippedShopItemIds.push(item.id);
     this.invalidateTowerGrants();
 
@@ -15023,7 +15032,7 @@ export class MatchRoom extends Room<MatchState> {
     // Dalga ortasinda takilan Kan Bankasi bu dalganin bedelini hemen oduyor;
     // hazirlikta takilan bedeli dalga basinda oduyor (`chargeBloodBanks`).
     if (!this.setupPhase && item.unlocks?.includes("bloodBank")) this.payBloodBank(tower, 1);
-    client.send("inventory:equipped", { itemId: item.id, towerId: tower.id });
+    return tower;
   }
 
   /**
@@ -15067,18 +15076,23 @@ export class MatchRoom extends Room<MatchState> {
     const charges = this.shopPlacementCharges.get(client.sessionId);
     if (!charges || !(charges[itemId] > 0)) return;
     const cell = worldToGrid(message.x, message.y, this.activeMap);
-    if (!isInsideMap(this.activeMap, cell.col, cell.row) || getTile(this.activeMap, cell.col, cell.row) !== "road" || cell.row === 0 || cell.row === this.activeMap.rows - 1) return;
+    // Reddedilen kare hakki dusurmuyor; istemci yer secmeyi yeniden aciyor.
+    const askAgain = () => client.send("shop:placement-required", { itemId });
+    if (!isInsideMap(this.activeMap, cell.col, cell.row) || getTile(this.activeMap, cell.col, cell.row) !== "road" || cell.row === 0 || cell.row === this.activeMap.rows - 1) return askAgain();
+    // Kule ve duvar kareleri haritada "road" kaliyor: yapinin altina konan esya bosa giderdi.
+    if (this.getTowerAtCell(cell.col, cell.row)) return askAgain();
     // Us duzeninde dort kenar da dogum yeri; ussun karesine de konmuyor.
-    if (this.isBaseMode() && (cell.col === 0 || cell.col === this.activeMap.cols - 1 || this.isCellInAnyBase(cell.col, cell.row))) return;
+    if (this.isBaseMode() && (cell.col === 0 || cell.col === this.activeMap.cols - 1 || this.isCellInAnyBase(cell.col, cell.row))) return askAgain();
     // Bariyer bir yapi: kurulum yasak bolgeye konmuyor. Zift zemin etkisi,
     // yapi degil; bolgede de serilebiliyor.
     if (itemId === "bariyer" && this.getBuildZoneLookup().has(cell.col, cell.row)) {
+      askAgain();
       client.send("placement:rejected", serverTextMessage("placement.forbiddenZone"));
       return;
     }
     const key = `${cell.col}:${cell.row}`;
     if (itemId === "ziftli-zemin") {
-      if (this.tarredCells.has(key)) return;
+      if (this.tarredCells.has(key)) return askAgain();
       this.tarredCells.add(key);
     } else {
       // Tam kapatma artik yasak degil: yapilar gecilmez engel olmaktan cikip
@@ -17174,12 +17188,12 @@ export class MatchRoom extends Room<MatchState> {
     const item = message.itemId ? getShopItem(message.itemId) : undefined;
     if (!player || !tower || tower.ownerId !== client.sessionId || (!!message.cardId === !!message.itemId)) return reject("preview.invalidTarget");
     if (message.cardId && (!card || !canTargetedCardGoToTower(card, tower.definition) || !canAcceptTargetedCard(tower.targetedCardIds))) return reject("preview.cardRejected");
-    if (message.itemId && (!item || !player.inventoryItemIds.includes(item.id))) return reject("preview.itemRejected");
+    if (message.itemId && (!item || !player.shopOffers.some(({ id }) => id === item.id))) return reject("preview.itemRejected");
     if (item) {
-      // Takmayla ayni ret metni; ek ("envanterde kaldi") onizlemede yanlis olurdu.
+      // Satin almayla ayni ret metni.
       const check = canEquipShopItem(item, tower.definition, tower.equippedShopItemIds);
       if (!check.ok) {
-        const text = getInventoryEquipRejectedCue({ itemId: item.id, reason: check.reason, need: check.need }, { creative: true })?.text;
+        const text = getEquipRejectedCue({ itemId: item.id, reason: check.reason, need: check.need })?.text;
         return text ? reject(PREVIEW_EQUIP_REJECTED_KEY, text, { itemId: item.id, reason: check.reason, ...(check.need ? { need: check.need } : {}) }) : reject("preview.itemRejected");
       }
     }
@@ -19703,7 +19717,7 @@ export class MatchRoom extends Room<MatchState> {
       if (equipped >= 0) return;
       const check = canEquipShopItem(item, tower.definition, tower.equippedShopItemIds);
       if (!check.ok) {
-        client.send("inventory:equip-rejected", getEquipRejectedPayload(item.id, tower.id, check));
+        client.send("shop:equip-rejected", getEquipRejectedPayload(item.id, tower.id, check));
         return;
       }
       tower.equippedShopItemIds.push(item.id);
@@ -23717,7 +23731,6 @@ export class MatchRoom extends Room<MatchState> {
         // tasimanin karsiligi yok.
         ownedCardIds: player.ownedCardIds.length > 0 ? [...player.ownedCardIds] : undefined,
         ownedShopItemIds: [...player.ownedShopItemIds],
-        inventoryItemIds: [...player.inventoryItemIds],
         // Kopya: delta tabani bu kaydi tutuyor; dizi bir gun yerinde
         // degisirse taban da degisir ve fark hic gorulmezdi.
         shopOffers: player.shopOffers ? [...player.shopOffers] : player.shopOffers,

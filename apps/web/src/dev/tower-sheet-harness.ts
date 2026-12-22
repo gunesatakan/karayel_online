@@ -170,7 +170,6 @@ function stateFor(): Record<string, unknown> {
     equippedItems: (block.it ?? []).map((id) => ({ id, name: getShopItem(id)?.name ?? id, description: getShopItem(id)?.description ?? "" })),
     equippedCapacity: MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER,
     towerCards: { targetedCardIds: block.tc ?? [], ownerCardIds: towerId === "warrior-1" ? ["nisan-takimi", "tork-aktarimi"] : ["nisan-takimi"] },
-    inventory: { open: false, items: [] },
     skills: []
   };
 }

@@ -140,6 +140,7 @@ function previewValues(preview, label) {
 function requestPreview(room, change) {
   let preview;
   room.previewRequestTimes.clear();
+  if (change.itemId) room.state.players.get("p1").shopOffers = [{ id: change.itemId }];
   room.sendTowerPreview({ sessionId: "p1", send: (_type, value) => { preview = value; } }, { ...change, requestId: "1" });
   assert.equal(preview.error, undefined);
   return preview;
@@ -147,7 +148,6 @@ function requestPreview(room, change) {
 
 test("preview includes Kan Bankası's hit-time damage and marks only changed lines", () => {
   const { room, towers: [tower] } = setup();
-  room.state.players.get("p1").inventoryItemIds.push("kan-bankasi");
   const preview = requestPreview(room, { towerId: tower.id, itemId: "kan-bankasi" });
   const damage = previewValues(preview, "Hasar / etki");
   assert.ok(Math.abs(damage.after - damage.before * 1.2) < 0.02, `Kan Bankasi onizlemede gorunmuyor: ${damage.before} -> ${damage.after}`);

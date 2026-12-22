@@ -56,7 +56,7 @@ test("kisa hareket dokunus, esigi asan surukleme", () => {
 test("kaydirma cekmecenin yeniden kurulumundan sagkaliyor", () => {
   const ui = readSource("apps/web/src/game-control-ui.ts");
   const start = ui.indexOf("const buildWorkerDevelopmentDrawer");
-  const end = ui.indexOf("const buildInventoryDrawer");
+  const end = ui.indexOf("const buildWorkerBanRow");
   assert.ok(start > 0 && end > start);
   const builder = ui.slice(start, end);
   const outside = ui.slice(0, start);
@@ -74,7 +74,7 @@ test("kaydirma cekmecenin yeniden kurulumundan sagkaliyor", () => {
 
 test("secenege dokunmak secimi acmiyor; acma ayrintidaki dugmede", () => {
   const ui = readSource("apps/web/src/game-control-ui.ts");
-  const builder = ui.slice(ui.indexOf("const buildWorkerDevelopmentDrawer"), ui.indexOf("const buildInventoryDrawer"));
+  const builder = ui.slice(ui.indexOf("const buildWorkerDevelopmentDrawer"), ui.indexOf("const buildWorkerBanRow"));
   // Secim geri alinamaz ve telefonda aciklama ancak dokununca gorunuyor.
   const unlocks = builder.match(/action: "unlockWorkerDevelopment"/g) ?? [];
   assert.equal(unlocks.length, 1, "agacta tek acma yolu olmali");

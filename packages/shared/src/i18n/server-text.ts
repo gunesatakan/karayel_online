@@ -52,7 +52,7 @@ export const SERVER_TEXT = {
   "body.retreated": "Beden geri çekildi: görevler iptal, altın iade edildi",
   // Dalga basladi; sirada bekleyen altinla onarim dustu (onarim yalniz kurulumda).
   "body.repairSetupOnly": "Dalga başladı: onarım yalnız kurulumda, altın iade edildi",
-  // `inventory:equip-rejected` (uyumsuz kule): esyanin istedigi kule yetenegi (`ShopItemNeed`)
+  // `shop:equip-rejected` (uyumsuz kule): esyanin istedigi kule yetenegi (`ShopItemNeed`)
 "equip.incompatible.attacks": "Bu eşya bu kuleye takılamaz: yalnızca düşmana etki eden kulelere takılır.",
   "equip.incompatible.damage": "Bu eşya bu kuleye takılamaz: yalnızca hasar veren kulelere takılır.",
   "equip.incompatible.targeting": "Bu eşya bu kuleye takılamaz: yalnızca hedef seçen kulelere takılır.",
@@ -96,7 +96,7 @@ export const SERVER_TEXT = {
 export type ServerTextKey = keyof typeof SERVER_TEXT;
 
 /**
- * Onizlemede esya takilamiyor: metin `getInventoryEquipRejectedCue`den,
+ * Onizlemede esya takilamiyor: metin `getEquipRejectedCue`den,
  * parametreler `{ itemId, reason }`. Istemci ayni fonksiyonu kendi dilinde
  * cagiriyor.
  */

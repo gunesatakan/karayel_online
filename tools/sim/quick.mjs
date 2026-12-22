@@ -207,7 +207,7 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
     // degil; gercek oyuncu her hazirlik fazinda parasi yettigince alir. Teklif
     // listesi tukenene veya altin bitene kadar satin alinir.
     // Kule esyalarinin sinirlari ve fiyati kule basina; bot aldigini hemen takiyor, envanteri bos.
-    const shopLoadout = () => ({ towers: towers.map((tower) => ({ definition: tower.definition, equippedItemIds: tower.equippedShopItemIds })), inventoryItemIds: [] });
+    const shopLoadout = () => ({ towers: towers.map((tower) => ({ definition: tower.definition, equippedItemIds: tower.equippedShopItemIds })) });
     const shopOffers = drawShopOffers({ wave, preferredAxes: config.axes, towers: definitions, ownedItemIds: ownedShopItemIds, ownedCardIds, loadout: shopLoadout(), random });
     const remainingOffers = [...shopOffers];
     let shopSafety = SHOP_OFFER_COUNT;

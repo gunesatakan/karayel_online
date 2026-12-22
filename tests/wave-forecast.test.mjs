@@ -172,7 +172,6 @@ test("havayi vuramayan oyuncu kurulumda uyariliyor; Ucaksavar Kiti uyariyi kaldi
   assert.equal(tower.definition.engine.canHitAir, false);
   assert.equal(oyuncu(tel(room)).noAirDefense, true, "yere vuran kule havayi karsiliyor sayildi");
 
-  room.state.players.get("p1").inventoryItemIds.push("ucaksavar-kiti");
   room.equipShopItem(client, { itemId: "ucaksavar-kiti", towerId: tower.id });
   assert.equal("noAirDefense" in oyuncu(tel(room)), false, "kilitle havayi vuran kule sayilmadi");
 });
@@ -185,7 +184,6 @@ test("Ucaksavar Kiti yorunge kulesinde uyariyi kaldiriyor ve bicaklar ucani vuru
   assert.equal(tower.definition.engine.canHitAir, false);
   assert.equal(oyuncu(tel(room)).noAirDefense, true);
 
-  room.state.players.get("p1").inventoryItemIds.push("ucaksavar-kiti");
   room.equipShopItem(client, { itemId: "ucaksavar-kiti", towerId: tower.id });
   assert.ok(tower.equippedShopItemIds.includes("ucaksavar-kiti"), "kit takilamadi");
   assert.equal("noAirDefense" in oyuncu(tel(room)), false, "kitli yorunge kulesi sayilmadi");
@@ -213,7 +211,6 @@ test("ates etmeyen yapiya takilan Ucaksavar Kiti uyariyi kaldirmiyor", () => {
   const room = oda("onur");
   kurulumaGec(room, 5);
   const duvar = kur(room, "wall-1");
-  room.state.players.get("p1").inventoryItemIds.push("ucaksavar-kiti");
   room.equipShopItem(client, { itemId: "ucaksavar-kiti", towerId: duvar.id });
   // Kit artik ates etmeyen yapiya takilamiyor; eski kayitlardaki takili kit ise
   // yerinde kaliyor. O durum elle kuruluyor.
@@ -256,7 +253,6 @@ test("takim arkadasinin hava kulesi oyuncunun uyarisini kaldirmiyor", () => {
     characterId: "warrior",
     runModifiers: [],
     ownedShopItemIds: [],
-    inventoryItemIds: [],
     ownedCardIds: [],
     hiredWorkers: [],
     shopOffers: []

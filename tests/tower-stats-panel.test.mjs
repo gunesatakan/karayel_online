@@ -67,7 +67,6 @@ function esyaTak(room, tower, itemId) {
   const player = room.state.players.get("p1");
   assert.ok(getShopItem(itemId), `${itemId} yok`);
   player.ownedShopItemIds.push(itemId);
-  player.inventoryItemIds.push(itemId);
   const before = tower.equippedShopItemIds.length;
   room.equipShopItem(client, { itemId, towerId: tower.id });
   assert.equal(tower.equippedShopItemIds.length, before + 1, `${itemId} takilmadi`);

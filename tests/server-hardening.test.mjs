@@ -741,7 +741,7 @@ test("terk edilmis oda denetimi gercek odada acik, test duzeneginde kapali", asy
 test("tikanan istemci tikanma gecince tam kare aliyor, digeri delta", () => {
   const room = createRoom("warrior");
   const p1 = room.state.players.get("p1");
-  room.state.players.set("p2", { ...p1, id: "p2", runModifiers: [], ownedCardIds: [], ownedShopItemIds: [], inventoryItemIds: [], hiredWorkers: [] });
+  room.state.players.set("p2", { ...p1, id: "p2", runModifiers: [], ownedCardIds: [], ownedShopItemIds: [], hiredWorkers: [] });
   const frames = { p1: [], p2: [] };
   room.clients = ["p1", "p2"].map((sessionId) => ({
     sessionId,

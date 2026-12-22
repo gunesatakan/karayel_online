@@ -28,6 +28,7 @@ import {
   getBaseCenter,
   getMapGridSize,
   getMapOrigin,
+  canEquipShopItem,
   canRecordProgress
 } from "../packages/shared/dist/index.js";
 import { findBuildableSpot } from "./helpers/match-room-harness.mjs";
@@ -371,7 +372,11 @@ test("hazirlik: ulti sarji, beceri itibari, kart eli ve dalga icinde magaza", as
     // Magaza dalga icinde de satiyor; tek alimdan sonra vitrin kapaniyor.
     assert.equal(room.setupPhase, false);
     player.gold = 100_000;
-    send(room, client, "shop:buy", { itemId: player.shopOffers[0].id });
+    // Kule esyasi haritadaki kuleye takilarak aliniyor; ogretici vitrininde
+    // takilacak kulesi olmayan esya yok (adim tikanmasin).
+    const targetOf = (offer) => [...room.towers.values()].find((tower) => canEquipShopItem(offer, tower.definition, tower.equippedShopItemIds).ok)?.id;
+    for (const offer of player.shopOffers) assert.ok(offer.target === "global" || targetOf(offer), `${offer.id} hicbir kuleye takilamiyor`);
+    send(room, client, "shop:buy", { itemId: player.shopOffers[0].id, towerId: targetOf(player.shopOffers[0]) });
     assert.ok(progressOf(client).some((entry) => entry.action === "shop"), "alim sayilmadi");
     assert.equal(player.shopOffers.length, 0, "vitrin acik kaldi");
     send(room, client, "tutorial:prepare", { step: "shop" });

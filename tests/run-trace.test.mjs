@@ -362,7 +362,6 @@ test("sunucu: co-op karnesi oyuncu basina oldurmeyi yuvayla yaziyor", () => {
     skillCooldowns: [],
     hiredWorkers: [],
     ownedShopItemIds: [],
-    inventoryItemIds: [],
     shopOffers: []
   });
   savasaBasla(room);

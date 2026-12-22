@@ -39,7 +39,6 @@ function towerRoom(cardIds = [], itemIds = []) {
     const item = getShopItem(itemId);
     assert.ok(item, `${itemId} katalogda yok`);
     player.ownedShopItemIds.push(item.id);
-    player.inventoryItemIds.push(item.id);
     room.equipShopItem(client, { itemId: item.id, towerId: tower.id });
     assert.ok(tower.equippedShopItemIds.includes(item.id), `${itemId} takilamadi`);
   }

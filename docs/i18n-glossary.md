@@ -35,7 +35,6 @@ Sunucu dili hiç değiştirmez; ürettiği metin Türkçedir ve eskisiyle birebi
 | Altın | Gold |
 | Kart | Card |
 | Eşya | Item |
-| Envanter | Inventory |
 | Mağaza | Shop |
 | Yenile | Reroll |
 | İşçi | Worker |

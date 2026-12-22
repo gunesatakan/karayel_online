@@ -26,11 +26,14 @@ import type { FeedbackKind } from "./index.js";
  */
 
 /** Sunucunun `shop:purchased` yuku (MatchRoom `buyShopItem`). */
-export type ShopPurchasedMessage = { itemId?: string; price?: number; toInventory?: boolean };
-/** `inventory:equipped` (MatchRoom `equipShopItem`). */
-export type InventoryEquippedMessage = { itemId?: string; towerId?: string };
-/** `inventory:equip-rejected` (MatchRoom `equipShopItem`, `creativeToggleItem`). */
-export type InventoryEquipRejectedMessage = {
+export type ShopPurchasedMessage = {
+  itemId?: string;
+  price?: number;
+  /** Kule esyasi: alinirken takildigi kule. Kuresel esyada yok. */
+  towerId?: string;
+};
+/** `shop:equip-rejected` (MatchRoom `buyShopItem`, `creativeToggleItem`). */
+export type EquipRejectedMessage = {
   itemId?: string;
   towerId?: string;
   reason?: EquipShopItemFailure;
@@ -83,9 +86,9 @@ const WORKER_TIER_PITCH_STEPS = 2;
 /**
  * Esyanin su an takilabilecegi kule sayisi.
  *
- * Sunucunun `equipShopItem` kurali (`canEquipShopItem`): uyumlu kule, bos
- * yuva ve esyanin kule basina siniri. Magaza bu sayiyi kartin "N kulene etki eder" satiri gibi soyluyor;
- * sayi sunucunun kabul edecegi takma sayisindan farkli olamaz.
+ * Sunucunun satin alma kurali (`canEquipShopItem`): uyumlu kule, bos yuva ve
+ * esyanin kule basina siniri. Sifirsa esya satin alinamiyor; vitrin dugmeyi
+ * bu sayiyla kapatiyor.
  */
 export function countEquippableTowers(
   item: ShopItem,
@@ -101,27 +104,25 @@ export function countEquippableTowers(
 /**
  * Magaza alimi.
  *
- * Kuleye takilan esya artik envantere giriyor ve hicbir seye hemen etki
- * etmiyor; "3 kuleye etki etti" demek yalan olurdu. Dogrusu: nereye gittigi
- * ve kac kuleye takilabilecegi. Bariyer ve zift ayrica bir kare istiyor;
+ * Kule esyasi alinirken takiliyor: tek onay, hedefli kartla ayni an (guclu
+ * atim ve takma sesi). Bariyer ve zift ayrica bir kare istiyor;
  * sunucu `shop:placement-required`'i onaydan hemen once yolluyor ve tek toast
  * yeri var, o yuzden talimat onayin icine tasiniyor, ezilmiyor.
  */
 export function getShopPurchaseCue(
   message: ShopPurchasedMessage,
-  context: { equippableTowers?: number; placementPending?: boolean } = {}
+  context: { towerName?: string; placementPending?: boolean } = {}
 ): ServerConfirmationCue | undefined {
   const item = message?.itemId ? getShopItem(message.itemId) : undefined;
   if (!item) return undefined;
-  if (message.toInventory) {
-    const count = Math.max(0, Math.floor(context.equippableTowers ?? 0));
+  if (message.towerId) {
+    const name = context.towerName?.trim();
     return {
-      text: count > 0
-        ? lt(`${item.name} envantere eklendi · ${count} kulene takılabilir`, `${item.name} added to inventory · fits ${count} of your ${enPlural(count, "tower", "towers")}`)
-        : lt(`${item.name} envantere eklendi · şu an takılabileceği kulen yok`, `${item.name} added to inventory · none of your towers can take it now`),
+      text: name ? lt(`${item.name} takıldı · ${name}`, `${item.name} equipped · ${name}`) : lt(`${item.name} kuleye takıldı`, `${item.name} equipped on a tower`),
       durationMs: CONFIRMATION_NOTICE_MS,
-      sfx: "purchase",
-      step: 0
+      sfx: "equip",
+      step: 0,
+      pulse: { towerId: message.towerId, style: "equip" }
     };
   }
   if (context.placementPending) {
@@ -135,50 +136,27 @@ export function getShopPurchaseCue(
   return { text: lt(`${item.name} alındı`, `${item.name} bought`), durationMs: CONFIRMATION_NOTICE_MS, sfx: "purchase", step: 0 };
 }
 
-/** Esya kuleye takildi: hedefli kartla ayni an, guclu atim. */
-export function getInventoryEquipCue(message: InventoryEquippedMessage, towerName?: string): ServerConfirmationCue | undefined {
-  const item = message?.itemId ? getShopItem(message.itemId) : undefined;
-  if (!item) return undefined;
-  const name = towerName?.trim();
-  return {
-    text: name ? lt(`${item.name} takıldı · ${name}`, `${item.name} equipped · ${name}`) : lt(`${item.name} kuleye takıldı`, `${item.name} equipped on a tower`),
-    durationMs: CONFIRMATION_NOTICE_MS,
-    sfx: "equip",
-    step: 0,
-    pulse: message.towerId ? { towerId: message.towerId, style: "equip" } : undefined
-  };
-}
-
 /**
- * Takma reddedildi.
- *
- * Istemci esyayi secimden dusurmustu; sessiz bir ret oyuncuya esyayi
- * kaybettigini dusundururdu. Sunucu esyayi envanterde birakiyor, toast da
- * bunu soyluyor. Yaratici modda envanter yok (esya listeden dogrudan
- * takiliyor); orada "envanterde kaldi" yanlis olurdu, ek dusuyor. Ses yok:
+ * Takma reddedildi: esya alinmadi, altin kesilmedi. Kisa sebep; ses yok:
  * hata icin ayri bir ses dili yok ve bu an odul degil.
  */
-export function getInventoryEquipRejectedCue(
-  message: InventoryEquipRejectedMessage,
-  context: { creative?: boolean } = {}
-): ServerConfirmationCue | undefined {
+export function getEquipRejectedCue(message: EquipRejectedMessage): ServerConfirmationCue | undefined {
   const item = message?.itemId ? getShopItem(message.itemId) : undefined;
   if (!item) return undefined;
-  const kept = context.creative ? "" : lt(" · envanterde kaldı", " · kept in inventory");
   const text = message.reason === "towerFull"
     ? lt(`Bu kulede boş yuva yok · en fazla ${MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER} eşya`, `No free slot on this tower · max ${MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER} items`)
     : message.reason === "incompatibleTower"
       ? message.need && (SHOP_ITEM_NEEDS as readonly string[]).includes(message.need)
-        ? lt(`${item.name} bu kuleye takılamaz · ${describeShopItemNeed(message.need)}${kept}`, `${item.name} cannot go on this tower · ${describeShopItemNeed(message.need)}${kept}`)
-        : lt(`${item.name} bu kuleye takılamaz${kept}`, `${item.name} cannot go on this tower${kept}`)
+        ? lt(`${item.name} bu kuleye takılamaz · ${describeShopItemNeed(message.need)}`, `${item.name} cannot go on this tower · ${describeShopItemNeed(message.need)}`)
+        : lt(`${item.name} bu kuleye takılamaz`, `${item.name} cannot go on this tower`)
       : message.reason === "itemLimit"
-        ? lt(`${item.name} bir kuleye en fazla ${getShopItemTowerLimit(item)} kez takılır${kept}`, `${item.name}: max ${getShopItemTowerLimit(item)} per tower${kept}`)
+        ? lt(`${item.name} bir kuleye en fazla ${getShopItemTowerLimit(item)} kez takılır`, `${item.name}: max ${getShopItemTowerLimit(item)} per tower`)
         : message.reason === "itemConflict"
           ? lt(
-            `${item.name}, ${getShopItem(getExclusiveShopItemId(item.id) ?? "")?.name ?? "karşıt eşya"} ile aynı kuleye takılamaz${kept}`,
-            `${item.name} cannot share a tower with ${getShopItem(getExclusiveShopItemId(item.id) ?? "")?.name ?? "its opposing item"}${kept}`
+            `${item.name}, ${getShopItem(getExclusiveShopItemId(item.id) ?? "")?.name ?? "karşıt eşya"} ile aynı kuleye takılamaz`,
+            `${item.name} cannot share a tower with ${getShopItem(getExclusiveShopItemId(item.id) ?? "")?.name ?? "its opposing item"}`
           )
-          : lt(`${item.name} takılamadı${kept}`, `${item.name} could not be equipped${kept}`);
+          : lt(`${item.name} takılamadı`, `${item.name} could not be equipped`);
   return { text, durationMs: CONFIRMATION_NOTICE_MS, step: 0 };
 }
 

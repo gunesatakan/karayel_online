@@ -11,7 +11,7 @@ import { FINAL_WAVE } from "../balance/index.js";
 export type ShopItemCategory = "power" | "class" | "utility" | "map" | "risk";
 
 /**
- * Esyalar artik envantere girer ve tek bir kuleye takilir. Geriye yalnizca
+ * Esyalar alinirken tek bir kuleye takilir (envanter yok, 2026-12-22). Geriye yalnizca
  * kuleye takilmasi anlamsiz olanlar global kaldi: bunlar isciyi, nexusu, altin
  * ekonomisini veya harita karesini etkiliyor, bir kulenin statini degil.
  */
@@ -88,7 +88,7 @@ export type ShopItem = {
   name: string;
   description: string;
   category: ShopItemCategory;
-  /** "tower" esyalari envantere girer; "global" olanlar alinir alinmaz isler. */
+  /** "tower" esyalari alinirken bir kuleye takilir; "global" olanlar alinir alinmaz isler. */
   target: ShopItemTarget;
   price: number;
   axes: TowerAxis[];
@@ -125,8 +125,8 @@ export type ShopState = {
   rerolls: number;
 };
 
-/** Vitrindeki esya sayisi (sahibin istegi, 2026-12-08: 5 degil 4). */
-export const SHOP_OFFER_COUNT = 4;
+/** Vitrinde ayni anda en fazla bu kadar esya (sahibin karari, 2026-12-22). */
+export const SHOP_OFFER_COUNT = 3;
 /** Riskli Yatirim: her alimda nexustan giden can ve karsiliginda verilen altin. */
 export const RISKY_INVESTMENT_NEXUS_COST = 10;
 export const RISKY_INVESTMENT_GOLD = 400;
@@ -178,13 +178,13 @@ export function getShopItemCount(ownedItemIds: readonly string[], itemId: string
 }
 
 /**
- * Kule esyasi icin bakilan yuk: oyuncunun kuleleri (takili esyalariyla) ve
- * envanterde takilmayi bekleyen esyalar. Kule esyalarinin sinirlari kule
- * basina; ayni tipten ikinci kule ilkinin doldurdugu esyayi yine alabilir.
+ * Kule esyasi icin bakilan yuk: oyuncunun kuleleri, takili esyalariyla.
+ * Envanter yok, alinan esya hemen bir kuleye takiliyor. Kule esyalarinin
+ * sinirlari kule basina; ayni tipten ikinci kule ilkinin doldurdugu esyayi
+ * yine alabilir.
  */
 export type ShopItemLoadout = {
   towers: ReadonlyArray<{ definition: CardTowerProfile; equippedItemIds: readonly string[] }>;
-  inventoryItemIds: readonly string[];
 };
 
 /** Bir kulede ayni esyadan en fazla kac tane: tek seferlik 1, yiginli `maxStacks`. */
@@ -222,15 +222,14 @@ function getTowerFreeCopies(item: ShopItem, equippedItemIds: readonly string[]) 
 
 /**
  * Kule esyasinin fiyatinda sayilan adet: esyayi daha alabilecek uyumlu
- * kuleler arasinda en az kopya tasiyaninki, arti envanterde bekleyen
- * kopyalar. Yani fiyat esyanin takilacagi kuledeki sirasina gore buyuyor;
- * yeni bir kule ilk kopyayi taban fiyattan aliyor.
+ * kuleler arasinda en az kopya tasiyaninki. Yeni bir kule ilk kopyayi taban
+ * fiyattan aliyor.
  */
 function getTowerItemPriceCount(item: ShopItem, loadout: ShopItemLoadout) {
   const open = loadout.towers
     .filter((tower) => shopItemAppliesToTower(item, tower.definition) && getTowerFreeCopies(item, tower.equippedItemIds) > 0)
     .map((tower) => getShopItemCount(tower.equippedItemIds, item.id));
-  return (open.length > 0 ? Math.min(...open) : 0) + getShopItemCount(loadout.inventoryItemIds, item.id);
+  return open.length > 0 ? Math.min(...open) : 0;
 }
 
 /**
@@ -274,8 +273,8 @@ export function getShopItemLastOfferWave(item: ShopItem) {
  * Kuresel esyalarin sinirlari oyuncu basina (`ownedItemIds`). Kule
  * esyalarininki kule basina: `loadout` verilirse esya, uyumlu kulelerdeki bos
  * hak (tek seferlikse 1, yiginliysa `maxStacks`, 10'lu yuva tavani ve ayni
- * kuledeki karsit esya dahil) envanterde bekleyen kopyalardan fazlaysa
- * sunulur. Uyumlu kule henuz yoksa sunulmaya devam eder. `loadout`
+ * kuledeki karsit esya dahil) varsa sunulur. Uyumlu kule henuz yoksa
+ * sunulmaya devam eder, ama satin alinamaz (`buyShopItem`). `loadout`
  * verilmezse `ownedItemIds` tek bir kulenin yuku gibi okunur.
  */
 export function isShopItemAvailable(item: ShopItem, wave: number, ownedItemIds: readonly string[], loadout?: ShopItemLoadout) {
@@ -285,8 +284,7 @@ export function isShopItemAvailable(item: ShopItem, wave: number, ownedItemIds: 
   if (item.target === "tower" && loadout) {
     const compatible = loadout.towers.filter((tower) => shopItemAppliesToTower(item, tower.definition));
     if (compatible.length === 0) return true;
-    const free = compatible.reduce((sum, tower) => sum + getTowerFreeCopies(item, tower.equippedItemIds), 0);
-    return free > getShopItemCount(loadout.inventoryItemIds, item.id);
+    return compatible.some((tower) => getTowerFreeCopies(item, tower.equippedItemIds) > 0);
   }
   const count = getShopItemCount(ownedItemIds, item.id);
   if (!item.repeatable && count > 0) return false;
@@ -643,7 +641,7 @@ const rawShopCatalog: ShopItem[] = [
  * Efekt kapsamini hedefe gore sabitler.
  *
  * Bir kuleye takilan esyanin modifieri "tower" kapsaminda olmali, yoksa
- * `getTowerRunModifiers` onu oyuncunun tum kulelerine dagitir ve envanterin
+ * `getTowerRunModifiers` onu oyuncunun tum kulelerine dagitir ve kule secmenin
  * anlami kalmaz. Tek tek yazmak yerine burada tek yerden normalize ediliyor ki
  * yeni esya eklerken kapsam yanlis yazilamasin.
  */

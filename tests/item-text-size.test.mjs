@@ -1,5 +1,5 @@
 /**
- * Esya yazilari (magaza ve envanter).
+ * Esya yazilari (magaza).
  *
  * Sahibin istegi (2026-11-24): "Esya yazilari cok kucuk oldugu icin
  * okunamiyor. Yazi boyutunu 2 katina cikar. Tasmadigina emin ol."
@@ -16,7 +16,6 @@ import { readFileSync } from "node:fs";
 
 const css = readFileSync(new URL("../apps/web/src/style.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const SHOP = ".game-controls .gold-shop__offers button.gold-shop__item";
-const INVENTORY = ".game-controls .game-controls__inventory-list button.gold-shop__item";
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const fontSize = (source, selector) => {
   const match = source.match(new RegExp(`${escape(selector)} \\{[^}]*font-size: (\\d+)px`));
@@ -56,12 +55,10 @@ test("kule panelindeki esya cipleri iki kat; uzun ad kiriliyor, kart cipleri kom
   assert.match(ui, /detail\.className = focused\.key\.startsWith\("item:"\) \? "tower-effects__detail tower-effects__detail--item" : "tower-effects__detail";/);
 });
 
-test("esya yazilari iki kati: magaza (genis ve dar ekran) ve envanter", () => {
-  // Eski boylar: genis 9/14/11/14, dar 8/12/9/12, envanter 9/12/10/12.
+test("esya yazilari iki kati: magaza (genis ve dar ekran)", () => {
+  // Eski boylar: genis 9/14/11/14, dar 8/12/9/12.
   assert.deepEqual(["span", "strong", "small", "b"].map((part) => fontSize(css, `${SHOP} > ${part}`)), [18, 28, 22, 28]);
   assert.deepEqual(["span", "strong", "small", "b"].map((part) => fontSize(mobile, `${SHOP} > ${part}`)), [16, 24, 18, 24]);
-  assert.deepEqual(["span", "strong", "small", "b"].map((part) => fontSize(css, `${INVENTORY} > ${part}`)), [18, 24, 20, 24]);
   // Dar sutun iki kat yaziya yetmiyor: kart en az 300 piksel, telefonda tek sutun.
-  assert.match(css, /\.game-controls__inventory-list \{\n {2}display: grid;\n {2}grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 300px\), 1fr\)\);/);
   assert.match(css, /\.gold-shop__offers \{ display: grid; grid-template-columns: repeat\(auto-fill, minmax\(min\(100%, 300px\), 1fr\)\);/);
 });

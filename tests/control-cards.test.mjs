@@ -98,7 +98,6 @@ test("sogutmayi buyuten esya yavaslatmayi da buyutuyor", () => {
   const sade = 1 - enemy.coolantSlowMultiplier;
 
   const player = room.state.players.get("p1");
-  player.inventoryItemIds.push("sogutucu-kanatlar");
   room.equipShopItem(client, { itemId: "sogutucu-kanatlar", towerId: tower.id });
   const enemy2 = dusmanKoy(room, tower);
   room.applyCoolantSlow(tower, enemy2, now);
@@ -314,7 +313,6 @@ test("sure esyasi yavaslatmayi uzatiyor", () => {
   const sade = enemy.coolantSlowUntil - now;
 
   const player = room.state.players.get("p1");
-  player.inventoryItemIds.push("uzun-fitil");
   room.equipShopItem(client, { itemId: "uzun-fitil", towerId: tower.id });
   const enemy2 = dusmanKoy(room, tower);
   room.applyCoolantSlow(tower, enemy2, now);
@@ -330,7 +328,6 @@ test("sure esyalari her kuleye takilabiliyor", () => {
   const tower = kur(room, "warrior-1");
   const player = room.state.players.get("p1");
   for (const itemId of ["uzun-fitil", "agir-metabolizma", "kalici-iz"]) {
-    player.inventoryItemIds.push(itemId);
     room.equipShopItem(client, { itemId, towerId: tower.id });
     assert.ok(tower.equippedShopItemIds.includes(itemId), `${itemId} sade bir kuleye takilamadi`);
   }

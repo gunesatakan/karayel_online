@@ -56,7 +56,7 @@ const FORMER_TURKISH = {
   "body.retreated": "Beden geri çekildi: görevler iptal, altın iade edildi",
   // Yeni metin (kurulumda verilip dalgada dusen onarim, `body:task-failed`); eskisi yok.
   "body.repairSetupOnly": "Dalga başladı: onarım yalnız kurulumda, altın iade edildi",
-  // Yeni metinler (uyumsuz kuleye esya takma reddi, `inventory:equip-rejected`); eskisi yok.
+  // Yeni metinler (uyumsuz kuleye esya takma reddi, `shop:equip-rejected`); eskisi yok.
 "equip.incompatible.attacks": "Bu eşya bu kuleye takılamaz: yalnızca düşmana etki eden kulelere takılır.",
   "equip.incompatible.damage": "Bu eşya bu kuleye takılamaz: yalnızca hasar veren kulelere takılır.",
   "equip.incompatible.targeting": "Bu eşya bu kuleye takılamaz: yalnızca hedef seçen kulelere takılır.",
@@ -163,6 +163,8 @@ function setupPreviewRoom() {
 function requestPreview(room, message) {
   let preview;
   room.previewRequestTimes.clear();
+  // Yalnizca vitrindeki esya onizleniyor.
+  if (message.itemId) room.state.players.get("p1").shopOffers = [{ id: message.itemId }];
   room.sendTowerPreview({ sessionId: "p1", send: (_type, value) => { preview = value; } }, { requestId: "1", ...message });
   return preview;
 }
@@ -223,9 +225,8 @@ test("onizleme Ingilizcede: baslik, aciklama, etiketler ve red; sayilar aynen, T
 test("onizlemede takilamayan esya: anahtar ve parametre, istemci kendi dilinde yaziyor", () => {
   const { room, tower } = setupPreviewRoom();
   const player = room.state.players.get("p1");
-  // Envanterdeki esya onizlenebiliyor; kule dolunca ayni esya reddediliyor.
+  // Vitrindeki esya onizlenebiliyor; kule dolunca ayni esya reddediliyor.
   const itemId = "kan-bankasi";
-  player.inventoryItemIds.push(itemId);
   assert.equal(requestPreview(room, { towerId: tower.id, itemId }).error, undefined);
   tower.equippedShopItemIds = Array.from({ length: 10 }, () => itemId);
   const rejected = requestPreview(room, { towerId: tower.id, itemId });

@@ -82,7 +82,6 @@ function duvarKur(room) {
 function esyaVer(room, itemId) {
   const player = room.state.players.get("p1");
   player.ownedShopItemIds.push(itemId);
-  player.inventoryItemIds.push(itemId);
 }
 
 function esyaTak(room, tower, itemId) {
@@ -257,6 +256,7 @@ test("onizleme: can da olcekleniyor; zirh satiri canla kosullu zirhi takilacagi 
   const preview = (room, towerId, itemId) => {
     const sent = [];
     esyaVer(room, itemId);
+    room.state.players.get("p1").shopOffers = [{ id: itemId }];
     room.sendTowerPreview({ sessionId: "p1", send: (type, payload) => sent.push([type, payload]) }, { requestId: "r", towerId, itemId });
     const [, payload] = sent.at(-1);
     assert.equal(payload.error, undefined, payload.error);

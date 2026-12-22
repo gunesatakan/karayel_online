@@ -7,7 +7,7 @@ const MAX_AGE = 30 * 24 * 60 * 60 * 1000;
 const FORMAT = 1;
 
 // Only server-created data goes through v8. The browser holds the random owner
-// secret, never a writable copy of the player's inventory or match state.
+// secret, never a writable copy of the player's items or match state.
 export class CheckpointStore {
   constructor(private readonly directory = resolve(process.env.CHECKPOINT_DIR
     || (existsSync("/data") ? "/data/checkpoints" : "data/checkpoints"))) {}

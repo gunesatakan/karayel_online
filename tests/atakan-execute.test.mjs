@@ -42,7 +42,7 @@ function executeRoom({ coop = false } = {}) {
   if (coop) {
     room.state.players.set("p2", {
       ...p1, id: "p2", name: "Zeynep", characterId: "zeynep", slot: 1, gold: 0, experience: 0,
-      skillCooldowns: [], runModifiers: [], ownedCardIds: [], ownedShopItemIds: [], inventoryItemIds: [], hiredWorkers: []
+      skillCooldowns: [], runModifiers: [], ownedCardIds: [], ownedShopItemIds: [], hiredWorkers: []
     });
     clients.push(makeClient("p2"));
   }
@@ -262,7 +262,6 @@ test("Execute tasan hasar primi odemiyor (yapay oldurme)", () => {
   room.placeTower(clients[0], { x: spot.x, y: spot.y, definitionId: "warrior-1" });
   const tower = [...room.towers.values()].at(-1);
   player.ownedShopItemIds.push("artik-enerji-toplayici");
-  player.inventoryItemIds.push("artik-enerji-toplayici");
   room.equipShopItem(clients[0], { itemId: "artik-enerji-toplayici", towerId: tower.id });
   assert.ok(tower.equippedShopItemIds.includes("artik-enerji-toplayici"));
   room.towerCriticalRandom = () => 1;

@@ -58,7 +58,6 @@ function kartAl(room, cardId) {
 
 function esyaTak(room, tower, itemId) {
   const player = room.state.players.get("p1");
-  player.inventoryItemIds.push(itemId);
   room.equipShopItem(client, { itemId, towerId: tower.id });
   assert.ok(tower.equippedShopItemIds.includes(itemId), `${itemId} takilamadi`);
 }
