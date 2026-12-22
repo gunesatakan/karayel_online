@@ -9,12 +9,12 @@
  * sampiyonu, havayi ve ruh cekicisini hic bilmiyordu.
  *
  * Cizilen kare kenari = taban boy (tur, irk, ozel) x govde olcegi (sampiyon,
- * ruh cekici) x bombacinin gorsel olcegi x havada 1,28. Govde = kenarin
+ * ruh cekici) x bombacinin gorsel olcegi x havada 1,1. Govde = kenarin
  * yarisi x dokunun gorunen govdesinin dis bukey cokgeni (`ENEMY_BODY_OUTLINES`,
  * PNG'lerden uretilmis; yontem `tools/measure-enemy-hitboxes.mjs`), yuruyus
  * yonune donuk.
  *
- * Havadaki 1,28 bir derinlik ipucu degil, ekrandaki gercek boy: ucan
+ * Havadaki 1,1 bir derinlik ipucu degil, ekrandaki gercek boy: ucan
  * dusmanin yerde golgesi ya da ikinci bir izi yok, mermiler onunla ayni
  * duzlemde ciziliyor. Oyuncunun gordugu tek govde bu buyuk govde; mermi
  * onun dis halkasindan gecip vurmasaydi "icinden gecti" diye okunurdu.
@@ -41,11 +41,15 @@ export const ENEMY_SIZE_SCALE = 0.675;
  * Dusman turunun ekrandaki taban capi (TOWER_GRID_SIZE karesinde, olcekten
  * once). Kusatma kocu brute dokusunu kullaniyor; boyu araya oturuyor ki
  * silueti brute ile karistirilmasin.
+ *
+ * Kule yaklasik bir kare; hicbir siradan dusman o boya ulasmiyor, kule boyu
+ * sampiyona kaliyor (sahibin karari, 2026-12-22: brute 43,2 -> 36,7, koc
+ * 38 -> 35, havada 1,28 -> 1,1).
  */
 export const ENEMY_DISPLAY_SIZE: Readonly<Record<EnemyType, number>> = {
   grunt: 34,
-  siege: 38,
-  brute: 43.2,
+  siege: 35,
+  brute: 36.7,
   runner: 40,
   shooter: 38
 };
@@ -63,8 +67,8 @@ export const ENEMY_BRUTE_RACE_SCALE: Readonly<Partial<Record<EnemyRace, number>>
   fallen: 1.1
 };
 
-/** Ucan dusmanin govdesi: yerdekinden 1,28 kat (ust bas notunda neden gercek boy). */
-export const AIR_ENEMY_DISPLAY_SCALE = 1.28;
+/** Ucan dusmanin govdesi: yerdekinden 1,1 kat (ust bas notunda neden gercek boy). */
+export const AIR_ENEMY_DISPLAY_SCALE = 1.1;
 
 /**
  * Govdenin boyunu belirleyen alanlar. Istemcinin dusman kaydi (`EnemySnapshot`)

@@ -204,8 +204,9 @@ test("Gösteri hattı: hattaki düşmanlar (sunucunun sorgusu, yönlü görünen
   const lowest = (body) => -getBodyProjectionMin(body, 0, 1);
   const reachOf = (enemy, heading) => 9 + lowest(zeynep.getReceiptEnemyBody({ id: "r", x: 0, y: 0, ...enemy }, 34, heading ? { get: () => heading } : undefined).body);
   const grunt = reachOf({});
-  const brute = reachOf({ type: "brute" });
+  const brute = reachOf({ race: "fallen", type: "brute" });
   const champion = reachOf({ champion: true });
+  // Tank 2026-12-22'de kuculdu: meka tanki bu yonde piyadeden kisa, dusmusunki uzun.
   assert.ok(brute > grunt + 1 && champion > grunt + 1, `${grunt} / ${brute} / ${champion}`);
   // Yonu istemcinin gordugu: ayni yerdeki iki kosucu, biri hatta boyuyla (yon +y)
   // bakiyor ve degiyor, digeri yanini (yon +x, dar) donmus ve degmiyor.
@@ -218,7 +219,7 @@ test("Gösteri hattı: hattaki düşmanlar (sunucunun sorgusu, yönlü görünen
     { id: "on", x: 80, y: 3 },
     { id: "edge", x: 120, y: grunt - 0.05 },
     { id: "outside", x: 125, y: grunt + 0.05 },
-    { id: "brute", x: 150, y: brute - 0.05, type: "brute" },
+    { id: "brute", x: 150, y: brute - 0.05, race: "fallen", type: "brute" },
     { id: "champion", x: 160, y: champion - 0.05, champion: true },
     { id: "runner-nose", x: 40, y: runnerY, type: "runner" },
     { id: "runner-side", x: 60, y: runnerY, type: "runner" },

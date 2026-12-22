@@ -8,7 +8,8 @@
  * Dusmanlarin fosforlu efekti mermilere gore daha dusuk olsun ve oyunu
  * kastirmasin." Kilitlenen:
  * - dusman konturu ince ve duz karisimli (2026-12-22, `combat-clarity`);
- * - ton yere indirilmis (seker renk yok);
+ * - kontur tam opak, tonu yogun ve parlak; ekrandaki piksel boyunda pisiyor,
+ *   her boyda ayni incelikte (2026-12-22, "renk daha yogun parlak ve keskin");
  * - mermi isimasi eskisinden biraz guclu (seviye sirasi korunuyor, ayri testte);
  * - ucuz: doku dusman dokusu basina bir kez pisiriliyor, karede arama yok;
  *   dusman kalkinca isima da kalkiyor.
@@ -24,18 +25,33 @@ const kit = await importWebModule("apps/web/src/vfx/kit.ts");
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("dusman konturu isik degil cizgi: ince, disinda koyu golge", () => {
-  // 2026-12-22: ADD isima parlak isinin ustunde kayboluyordu. Cizgi mermi
-  // halesinden cok daha dar kaliyor ("daha ince olsun", 2026-12-13).
-  assert.ok(enemyPhosphor.ENEMY_PHOSPHOR_SPREAD > 0 && enemyPhosphor.ENEMY_PHOSPHOR_SPREAD <= 0.09);
-  assert.ok(kit.toHsl(enemyPhosphor.ENEMY_CONTOUR_SHADE).l < 0.05, "golge koyu degil");
+test("dusman konturu incecik, tam opak bir cizgi; parlamasi dar", () => {
+  assert.equal(enemyPhosphor.ENEMY_PHOSPHOR_ALPHA, 1);
+  // Kule karesi 34 birim: cizgi bunun %3'unden ince ("incecik", "daha ince olsun").
+  assert.ok(enemyPhosphor.ENEMY_CONTOUR_LINE > 0.6 && enemyPhosphor.ENEMY_CONTOUR_LINE <= 34 * 0.03);
+  assert.ok(enemyPhosphor.ENEMY_CONTOUR_GLOW_WIDTH <= enemyPhosphor.ENEMY_CONTOUR_LINE, "parlama cizgiden genis");
 });
 
-test("dusman isimasinin tonu yere indirilmis: seker renk yok", () => {
+test("dusman konturunun tonu yogun ve parlak: tam doygun, ne koyu ne pastel", () => {
   const hsl = kit.toHsl(enemyPhosphor.ENEMY_PHOSPHOR_TONE);
-  assert.ok(hsl.s <= kit.GROUNDED_MAX_SATURATION + 1e-6, `doygunluk ${hsl.s}`);
-  // 8 bitlik renk yuvarlamasi: 0,62 -> 0,6196.
-  assert.ok(hsl.l >= phosphor.PHOSPHOR_LIGHTNESS - 0.01 && hsl.l < 0.9, `aciklik ${hsl.l}`);
+  assert.ok(hsl.s >= 0.95, `doygunluk ${hsl.s}`);
+  assert.ok(hsl.l >= 0.5 && hsl.l <= 0.65, `aciklik ${hsl.l}`);
+});
+
+test("kontur ekrandaki boyda pisiyor: her boyda doku en az ekran cozunurlugunde, cizgi ayni kalinlikta", () => {
+  for (const renderScale of [1, 1.8, 3]) {
+    const { line } = enemyPhosphor.getEnemyContourWidths(renderScale);
+    for (let screen = 14 * renderScale; screen <= 55 * renderScale; screen += 1) {
+      const size = enemyPhosphor.getEnemyContourSize(screen);
+      const texture = { key: "k", size, scaleX: 1, scaleY: 1 };
+      assert.ok(size >= screen * 1.5, `${screen} piksel icin ${size}: bulanik`);
+      assert.ok(enemyPhosphor.fitsEnemyContour(texture, screen), `${screen}: secilen doku uymuyor, her karede aranir`);
+      // Ekrandaki kalinlik: doku ekrana kuculunce.
+      const drawn = (line * screen) / size;
+      const wanted = Math.max(1.4, enemyPhosphor.ENEMY_CONTOUR_LINE * renderScale);
+      assert.ok(drawn > wanted * 0.85 && drawn < wanted * 1.2, `${screen}: cizgi ${drawn.toFixed(2)} / ${wanted.toFixed(2)}`);
+    }
+  }
 });
 
 test("mermi isimasi eskisinden biraz guclu (2026-12-13)", () => {
@@ -59,8 +75,9 @@ test("ucuz: isima dokusu dusman dokusu basina bir kez, karede arama ve filtre yo
   const source = read("apps/web/src/scenes/GameScene.ts");
   const sync = source.slice(source.indexOf("private syncEnemyPhosphor("), source.indexOf("private drawEnemyFrostEffect("));
   assert.ok(sync.length > 0, "senkron bulunamadi");
-  // Doku yalnizca govdenin dokusu degisince araniyor.
+  // Doku yalnizca govdenin dokusu ya da boy basamagi degisince araniyor.
   assert.match(sync, /mover\.phosphorSource === source \? mover\.phosphorTexture : undefined/);
+  assert.match(sync, /if \(!glow \|\| !fitsEnemyContour\(glow, screenSize\)\)/);
   assert.doesNotMatch(sync, /BlendModes\.ADD/, "kontur parlak efektin ustunde de gorunmeli");
   assert.doesNotMatch(sync, /preFX|postFX|addGlow|filter/, "karede filtre/shader yok");
   const module = read("apps/web/src/vfx/enemy-phosphor.ts");

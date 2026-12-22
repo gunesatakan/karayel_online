@@ -362,9 +362,38 @@ test("cokgen tablosu dokularla guncel; her cokgen dis bukey, en fazla 12 koseli,
   assert.ok(worst.outward > 0.5, JSON.stringify(worst));
 });
 
+test("siradan dusman kuleden (bir kare) belirgin kucuk; o boya yalnizca sampiyon yaklasiyor", () => {
+  const body = createEnemyBody({ race: "meka", type: "grunt" }, 34, 0, 0);
+  const widest = (view) => {
+    writeEnemyBodyShape(body, view, 34);
+    const outline = ENEMY_BODY_OUTLINES[view.race][view.type === "siege" ? "brute" : view.type];
+    let span = 0;
+    for (let angle = 0; angle < Math.PI; angle += 0.03) {
+      let [low, high] = [Infinity, -Infinity];
+      for (let index = 0; index < outline.length; index += 2) {
+        const value = outline[index] * Math.cos(angle) + outline[index + 1] * Math.sin(angle);
+        low = Math.min(low, value);
+        high = Math.max(high, value);
+      }
+      span = Math.max(span, high - low);
+    }
+    return span * body.scale / 34;
+  };
+  for (const race of Object.keys(ENEMY_BODY_OUTLINES)) {
+    for (const movementKind of ["ground", "air"]) {
+      for (const type of ["grunt", "siege", "brute", "runner", "shooter"]) {
+        const size = widest({ race, type, movementKind });
+        assert.ok(size < 0.86, `${race} ${type} ${movementKind}: ${size.toFixed(2)} kare`);
+      }
+      // Koc brute silueti tasiyor: ondan kucuk kalmali ki karismasin.
+      assert.ok(widest({ race, type: "siege", movementKind }) < widest({ race, type: "brute", movementKind }), `${race} koc brute kadar buyuk`);
+    }
+  }
+});
+
 test("govde cizilen karenin yarisi x dokunun cokgeni: her irk, tur, sampiyon, hava, ruh cekici, bombaci, hasatci", () => {
   // Istemcinin cizdigi kare, bagimsiz yazilmis: tur boyu x irkin brute carpani x 0,675.
-  const DISPLAY = { grunt: 34, siege: 38, brute: 43.2, runner: 40, shooter: 38 };
+  const DISPLAY = { grunt: 34, siege: 35, brute: 36.7, runner: 40, shooter: 38 };
   const BRUTE_RACE = { spaceBug: 1.3, fallen: 1.1 };
   const body = createEnemyBody({ race: "meka", type: "grunt" }, 34, 0, 0);
   const check = (view, cell, half, race, art, label) => {
@@ -397,7 +426,7 @@ test("govde cizilen karenin yarisi x dokunun cokgeni: her irk, tur, sampiyon, ha
     }
   }
   writeEnemyBodyShape(body, { race: "fallen", type: "brute", movementKind: "air", ds: 10 });
-  assert.ok(body.reach > 28, `en buyuk govde ${body.reach}`);
+  assert.ok(body.reach > 22, `en buyuk govde ${body.reach}`);
 });
 
 /** Statik kaydi (istemcinin `enemy:spawn`i) ve canli kaydin irk alanlarini birlestirir. */
@@ -1655,10 +1684,11 @@ test("tikin basinda ortusen mermi: nokta dilimdeki kenar noktalarinin merminin c
   // yerde kesiyorken nokta cizimden 1,7-2,3 birim uzaktaydi. Mermiler olcek
   // 0,64'e kuculunce ornekler kaydi (kenar cizimi kesmiyordu, Ucube hic
   // degmiyordu): dusmanin yeri ve yonu yeniden secildi, kenar yine cizimi
-  // kesiyor ve eski olcutun noktasi cizimden 1,2-1,7 birim uzakta.
+  // kesiyor ve eski olcutun noktasi cizimden 1 birimden uzakta. 2026-12-22:
+  // tank kuculunce Ucube ornegi yeniden secildi.
   for (const [id, tier, flown, view, x, y, degrees] of [
     ["zeynep-1", 3, 0, { race: "meka", type: "shooter" }, -0.8, 5.7, 247],
-    ["warrior-6", 1, 100, { race: "golem", type: "brute" }, -7.2, 15.4, 354],
+    ["warrior-6", 1, 100, { race: "golem", type: "brute" }, -2.8, 12, 102],
     ["warrior-4", 1, 0, { race: "spaceBug", type: "shooter" }, 1.1, 8.9, 279]
   ]) {
     const body = createEnemyBody(view, 34, x, y);
@@ -2375,7 +2405,7 @@ test("sorgu payi en buyuk govdeyi kapsiyor; tik icinde itilen dusman ayni tikin 
   const { center, hits, room } = context;
   // Havadaki tam yigin (10) ruh cekici dusmus brute: sunucunun yigini `raceTrait.stacks`.
   const giant = enemyAt(context, center.x, center.y, { race: "fallen", type: "brute", movementKind: "air", raceTrait: { trait: "drawer", stacks: 10, baseMaxHp: 1, baseSpeed: 0 } }, [1, 0]);
-  assert.ok(giant.body.reach > 28, `${giant.body.reach}`);
+  assert.ok(giant.body.reach > 22, `${giant.body.reach}`);
   assert.ok(room.enemyBodyReachMax >= giant.body.reach, "sorgu payi en buyuk govdeyi bilmiyor");
   const shape = getProjectileShape("warrior-1", 1);
   // Govdenin ust kenarinin hemen icinden gecen mermi degiyor.
@@ -2428,11 +2458,11 @@ test("saldiri dronu cizilen govdesiyle vuruyor: dronun diski gorunen govdeye deg
 
 test("istemci carpmanin dusmanini govdenin kenarindan buluyor: merkezi daha yakin dusman degil; buyuk govde de", () => {
   const big = { id: "big", x: 0, y: 0, race: "fallen", type: "brute", movementKind: "air", ds: 10 };
-  const small = { id: "small", x: 30, y: 22, race: "meka", type: "grunt" };
+  const small = { id: "small", x: 26, y: 18, race: "meka", type: "grunt" };
   const scratch = bodies.writeSnapshotEnemyBody(bodies.createBodyScratch(), big, undefined, 34);
-  // Temas buyuk govdenin sag kenarinda (merkezden ~30 birim: eski 26 birimlik arama bulamazdi).
+  // Temas buyuk govdenin sag kenarinda (merkezden ~21 birim).
   const contact = { x: getBodyProjectionMax(scratch.body, 1, 0), y: 0 };
-  assert.ok(contact.x > 26, `${contact.x}`);
+  assert.ok(contact.x > 20, `${contact.x}`);
   assert.ok(Math.hypot(contact.x - small.x, contact.y - small.y) < Math.hypot(contact.x, contact.y), "kucuk dusman merkezce daha yakin degil");
   assert.equal(bodies.findContactEnemy([small, big], contact.x, contact.y, undefined, 34)?.id, "big");
   assert.equal(bodies.findContactEnemy([small, big], 400, 400, undefined, 34), undefined);
