@@ -607,8 +607,8 @@ export const cardCatalog: CardDefinition[] = [
   // yarinin egimini ucuzlatiyor, obru alt yariyi odullendiriyor. Ayni
   // oyunda ikisini birden almak kotu bir karar -- biri kolu yukari, obru
   // asagi cagiriyor.
-  { id: "regulator", name: "Regülatör", description: "Performans kolunun yarısı üstündeki ısı ve enerji bedeli -%35.", axes: ["dps"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "uncommon", effects: [effect("regulator", "performanceCost", -0.35)] },
-  { id: "rolanti-avantaji", name: "Rölanti Avantajı", description: "Performans kolu yarısının altında olan kulelerin hasarı +%30.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["performance:idleEdge"] },
+  { id: "regulator", name: "Regülatör", description: "Performansı varsayılanın üstüne çıkarmanın ısı ve enerji bedeli -%35.", axes: ["dps"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "uncommon", effects: [effect("regulator", "performanceCost", -0.35)] },
+  { id: "rolanti-avantaji", name: "Rölanti Avantajı", description: "Performansı varsayılanın altında olan kulelerin hasarı +%30.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["performance:idleEdge"] },
 
   // --- Tamirci ---
   //

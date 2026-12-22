@@ -413,6 +413,13 @@ export type PlayerSnapshot = {
   approval?: number;
   stress?: number;
   melisStance?: import("./index.js").MelisStance;
+  /**
+   * Gazin su an kulelere isleyen degeri (0-1, `throttle.ts`); sifirken alan yok.
+   * Kulelerin `performance` alani kolun kendi yeri olarak kaliyor: istemci gazli
+   * degeri `applyThrottle` ile buluyor, yani gaz butun kule kayitlarini her
+   * karede yeniden yollatmiyor.
+   */
+  throttle?: number;
   /** Satin alinmis ek isciler; siradaki bedel bu sayidan cikar. */
   hiredWorkers?: Array<import("./logistics/index.js").HiredWorker>;
   /**
@@ -2515,5 +2522,6 @@ export { HARVESTER_QUOTA, HARVESTER_GATHER_PER_SECOND, getHarvesterRaidCount } f
 export * from "./tutorial/index.js";
 export * from "./operator-body/index.js";
 export * from "./skill-gestures/index.js";
+export * from "./throttle.js";
 export { ZEYNEP_COMMAND_TIER_COST } from "./characters/zeynep/skills/index.js";
 export * from "./debug-sample.js";

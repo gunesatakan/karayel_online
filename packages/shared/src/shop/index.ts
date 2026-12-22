@@ -499,7 +499,7 @@ const rawShopCatalog: ShopItem[] = [
   defineItem("atis-denetleyicisi", "Atış Denetleyicisi", "Takıldığı kulenin atış hızı +%20, soğuması +%40; yalnızca dps kulelerine takılır.", "class", 115, { axes: ["dps"], scope: { kind: "tagged", axes: ["dps"] }, effects: [effect("atis-denetleyicisi", "fireRate", 0.2), effect("atis-denetleyicisi", "cooling", 0.4)] }),
   defineItem("direnc-sokucu", "Direnç Sökücü", "Takıldığı kulenin vuruşlarında düşman dirençlerinin %40’ı yok sayılır.", "power", 125, { scope: { kind: "tagged", combat: true }, axes: ["dps"], effects: [effect("direnc-sokucu", "resistancePierce", 0.4)] }),
   defineItem("zaaf-mercegi", "Zaaf Merceği", "Takıldığı kule düşmanın zayıf olduğu hasar tipinden %50 daha çok yararlanır.", "power", 115, { scope: { kind: "tagged", combat: true }, axes: ["dps"], effects: [effect("zaaf-mercegi", "weaknessBonus", 0.5)] }),
-  defineItem("asiri-surucu", "Aşırı Sürücü", "Takıldığı kulenin performans kolu yarısı üstündeki ısı ve enerji bedeli -%50.", "power", 130, { axes: ["dps"], effects: [effect("asiri-surucu", "performanceCost", -0.5)] }),
+  defineItem("asiri-surucu", "Aşırı Sürücü", "Takıldığı kulenin performansını varsayılanın üstüne çıkarmanın ısı ve enerji bedeli -%50.", "power", 130, { axes: ["dps"], effects: [effect("asiri-surucu", "performanceCost", -0.5)] }),
   defineItem("kan-bankasi", "Kan Bankası", `Takıldığı kulenin hasarı +%20 olur; karşılığında her dalga başında takılı her Kan Bankası için ${BLOOD_BANK_NEXUS_COST} nexus canı gider. Nexus canı ${BLOOD_BANK_NEXUS_COST} ya da altındaysa bedel alınmaz ve o dalga bonus işlemez.`, "risk", 75, { scope: { kind: "tagged", combat: true }, unlocks: ["bloodBank"] }),
 
   // Nisan ve kritik, ikinci tur. Kart karsiliklarinin tek kuleye baglanan

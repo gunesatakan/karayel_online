@@ -22,10 +22,12 @@ test("kenar yapisinin govdesi yalnizca durumu degisince yeniden ciziliyor", () =
   assert.doesNotMatch(body("renderAbartiEdgeBody"), /performance\.now\(\)/, "duvar govdesi saate bagli (her kare)");
 });
 
-test("performans alevi duvarda ve pilot seviyede cizilmiyor", () => {
+test("performans alevi duvarda ve pilot seviyede cizilmiyor, kule basina tek goruntu", () => {
   const flames = body("renderTowerPerformanceFlames");
   assert.match(flames, /tower\.performance === undefined \|\| this\.isEdgePlacedDefinition\(tower\.definitionId\)\) return;/);
-  assert.match(flames, /intensity < PERFORMANCE_FLAME_MIN_INTENSITY\) return;/);
+  assert.match(flames, /intensity < PERFORMANCE_FLAME_MIN_INTENSITY\) \{\s*rendered\.flame\?\.setVisible\(false\);\s*return;/);
+  assert.doesNotMatch(flames, /graphics|fillTriangle|strokeCircle/, "alev yine her karede ucgenleniyor");
+  assert.match(flames, /rendered\.flame \?\?= this\.add\.image\(/);
 });
 
 test("can cubugu tam canda gizli, duz dikdortgen ve yalnizca degisince ciziliyor", () => {

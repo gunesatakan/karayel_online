@@ -488,6 +488,10 @@ import {
   isStatusEffectActive,
   isTowerAligned,
   isTowerPerformanceIdle,
+  applyThrottle,
+  clampThrottle,
+  respondsToThrottle,
+  stepThrottle,
   type EnergyWorkerSkillId,
   getStage,
   getStageRace,
@@ -2719,6 +2723,10 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   "defense:request": { phase: "any", fields: {}, rate: { burst: 5, perSecond: 1 } },
   // Kol surukleme boyunca her karede gidiyor; son deger dusmemeli.
   setTowerPerformance: { phase: "match", fields: { towerId: "string", performance: "number" }, rate: { burst: 120, perSecond: 120 }, latestWinsBy: "towerId" },
+  // Gaz pedali: istemci saniyede en fazla 20 yolluyor. Son deger dusmemeli
+  // (birakis kaybolursa gaz basili kalirdi); alan adi yok, yani oyuncu basina
+  // tek bekleyen kayit.
+  "throttle:set": { phase: "match", fields: { value: "number" }, rate: { burst: 40, perSecond: 40 }, latestWinsBy: "player" },
   // Istemci saniyede bir yolluyor.
   "latency:ping": { phase: "any", fields: { sentAt: "number" }, rate: { burst: 4, perSecond: 2 } },
   // Izinli istemcinin bes saniyelik olcum ornegi (`debug/recorder.ts`).
@@ -2953,6 +2961,10 @@ type ToggleWallGateMessage = {
 
 type ToggleAmmoLogisticsMessage = {
   towerId?: string;
+};
+
+type SetThrottleMessage = {
+  value?: number;
 };
 
 type SetTowerPerformanceMessage = {
@@ -4183,6 +4195,8 @@ export class MatchRoom extends Room<MatchState> {
   private pendingReconnections = new Map<string, ReturnType<Room["allowReconnection"]>>();
   /** Kovayi asan "son deger kazanir" mesajlari; anahtar tur, oturum ve hedef. */
   private latestMessageStash = new Map<string, { sessionId: string; apply: () => void }>();
+  /** Gaza basan ya da gazi suzulen oyuncular; kimse basmiyorken bos. */
+  private throttles = new Map<string, { target: number; value: number }>();
   /**
    * Penceresi kapanan ya da kendi istegiyle cikan oyuncular.
    *
@@ -4651,6 +4665,7 @@ export class MatchRoom extends Room<MatchState> {
       if (summary) client.send("defense:summary", summary);
     });
     this.onMessage("setTowerPerformance", (client, message: SetTowerPerformanceMessage) => this.setTowerPerformance(client, message));
+    this.onMessage("throttle:set", (client, message: SetThrottleMessage) => this.setThrottle(client, message));
 
     this.onMessage("latency:ping", (client, message: PingMessage) => {
       const serverAt = Date.now();
@@ -4999,6 +5014,7 @@ export class MatchRoom extends Room<MatchState> {
     this.wireSyncedSessionIds.delete(sessionId);
     this.wireDeltaSessionIds.delete(sessionId);
     this.baseAwareSessionIds.delete(sessionId);
+    this.throttles.delete(sessionId);
     for (const [key, entry] of this.latestMessageStash) {
       if (entry.sessionId === sessionId) this.latestMessageStash.delete(key);
     }
@@ -6843,6 +6859,8 @@ export class MatchRoom extends Room<MatchState> {
     sectionStart = performance.now();
     this.rebuildEnemyGrid();
     this.resetAuraSlows();
+    // Duvar saatiyle: pedal oyuncunun eline cevap veriyor, oyun hizina degil.
+    this.updateThrottles(deltaTime);
     this.updateTowers(gameDeltaTime);
     this.updateSympathy();
     this.updateHeatExchange(gameDeltaTime / 1000);
@@ -8250,7 +8268,7 @@ export class MatchRoom extends Room<MatchState> {
     const modifiers = this.getTowerRunModifiers(tower);
     return calculateTowerShotEnergyCost(
       tower.definition,
-      tower.performance,
+      this.getEffectivePerformance(tower),
       getTowerShotFuelModifierMultiplier(modifiers, "energyCost"),
       this.getTowerPerformanceCostMultiplier(tower)
     ) * this.getWorkerBoostReduction(tower, "energyCost");
@@ -8269,7 +8287,7 @@ export class MatchRoom extends Room<MatchState> {
     const chilled = chilledRelief > 0 && this.isTowerTargetChilled(tower) ? Math.min(1, chilledRelief) : 0;
     return calculateTowerShotHeat(
       tower.definition,
-      tower.performance,
+      this.getEffectivePerformance(tower),
       this.getTowerSpecialHeatMultiplier(tower),
       this.getTowerPerformanceCostMultiplier(tower)
     ) * getModifierMultiplier(modifiers, "heat") * Math.max(0, 1 - relief) * Math.max(0, 1 - rhythm) * (1 - chilled);
@@ -8292,7 +8310,7 @@ export class MatchRoom extends Room<MatchState> {
    * frensiz tam hizini isi dengesiyle karsilastiriyor.
    */
   private getTowerPerformanceAttackMultiplier(tower: TowerModel, withHeat = true) {
-    const performanceMultiplier = tower.performance * 2
+    const performanceMultiplier = this.getEffectivePerformance(tower) * 2
       * (this.hasRepairPerformanceBoost(tower) ? REPAIR_PERFORMANCE_MULTIPLIER : 1);
     return withHeat ? performanceMultiplier * this.getTowerHeatFireRateMultiplier(tower) : performanceMultiplier;
   }
@@ -17637,6 +17655,66 @@ export class MatchRoom extends Room<MatchState> {
     tower.ammoLogisticsEnabled = !tower.ammoLogisticsEnabled;
   }
 
+  private setThrottle(client: Client, message: SetThrottleMessage) {
+    if (!this.gameStarted || !this.state.players.has(client.sessionId) || !isFiniteNumber(message.value)) return;
+    const target = clampThrottle(message.value);
+    const entry = this.throttles.get(client.sessionId);
+    if (entry) entry.target = target;
+    else if (target > 0) this.throttles.set(client.sessionId, { target, value: 0 });
+  }
+
+  /**
+   * Gazi bir tick ilerletir (`stepThrottle`).
+   *
+   * Kurulumda, elenmis ya da kopmus oyuncuda hedef sifir: gaz suzulerek iner.
+   * Bekleyen atis da yeni hiza cekiliyor. Yoksa 3 saniyede bir atan kule gazi
+   * ancak bir sonraki atista hisseder, birakisi da bir atis gec gorurdu.
+   */
+  private updateThrottles(deltaTime: number) {
+    if (this.throttles.size === 0) return;
+    for (const [playerId, entry] of this.throttles) {
+      const player = this.state.players.get(playerId);
+      // Kopan ya da elenen oyuncunun birakisi hic gelmeyebilir: hedef siliniyor,
+      // geri donen istemci hala basiliysa kendisi yeniden yolluyor. Kurulumda
+      // hedef duruyor: basili tutan oyuncu yeni dalgaya gazla giriyor.
+      if (!player || player.connected === false || this.isPlayerEliminated(playerId)) entry.target = 0;
+      const previous = entry.value;
+      entry.value = stepThrottle(previous, this.setupPhase ? 0 : entry.target, deltaTime);
+      if (entry.value !== previous) this.rescaleTowerTimers(playerId, previous, entry.value);
+      if (!player || (entry.value <= 0 && entry.target <= 0)) this.throttles.delete(playerId);
+    }
+  }
+
+  /**
+   * Gaz degisince kulelerin isleyen sayaclari ayni oranda. Auranin gecerlilik
+   * suresi de: aralik uzarken o eski kisa haliyle kalsa kolu dusuk aura kulesi
+   * suzulme boyunca sonerdi. Asiri yuklemenin ara tik dilimi atisin sayacinin
+   * payi, o da birlikte.
+   */
+  private rescaleTowerTimers(playerId: string, previous: number, next: number) {
+    const now = this.runtime.now();
+    for (const tower of this.towers.values()) {
+      if (tower.ownerId !== playerId || tower.performance <= 0 || !respondsToThrottle(tower.definition)) continue;
+      const ratio = applyThrottle(tower.performance, previous) / applyThrottle(tower.performance, next);
+      if (tower.cooldownMs > 0) tower.cooldownMs *= ratio;
+      if (tower.auraExpiresAt > now) tower.auraExpiresAt = now + (tower.auraExpiresAt - now) * ratio;
+      tower.debugOverdriveSubTickStepMs *= ratio;
+    }
+  }
+
+  /** Teldeki gaz; suzulmenin son kirintisi da sifirdan buyuk gorunsun. */
+  private getThrottleWire(playerId: string) {
+    const value = this.throttles.get(playerId)?.value ?? 0;
+    return value > 0 ? Math.max(0.01, Math.round(value * 100) / 100) : undefined;
+  }
+
+  /** Kolun gazli degeri: isi, enerji, atis hizi ve rolanti bunu okuyor. */
+  private getEffectivePerformance(tower: TowerModel) {
+    if (this.throttles.size === 0) return tower.performance;
+    const throttle = this.throttles.get(tower.ownerId)?.value ?? 0;
+    return throttle > 0 && respondsToThrottle(tower.definition) ? applyThrottle(tower.performance, throttle) : tower.performance;
+  }
+
   private setTowerPerformance(client: Client, message: SetTowerPerformanceMessage) {
     const tower = message.towerId ? this.towers.get(message.towerId) : undefined;
     if (!this.gameStarted || !tower || tower.ownerId !== client.sessionId) return;
@@ -21410,7 +21488,7 @@ export class MatchRoom extends Room<MatchState> {
     // Rolanti odulu: kolu asagida tutmak da bir karar olsun. Kolun ust
     // yarisi zaten atis hizi veriyor; alt yarinin tek karsiligi dusuk isi
     // ve enerjiydi, yani secim degil fedakarlikti.
-    if (this.towerHasUnlock(tower, "performance:idleEdge") && isTowerPerformanceIdle(tower.performance)) {
+    if (this.towerHasUnlock(tower, "performance:idleEdge") && isTowerPerformanceIdle(this.getEffectivePerformance(tower))) {
       add += PERFORMANCE_IDLE_EDGE_DAMAGE;
     }
     // Tamir Atesi: onarim penceresi acikken hasar. Odulu "hasar almis"
@@ -23753,6 +23831,7 @@ export class MatchRoom extends Room<MatchState> {
         approval: player.characterId === "archer" ? player.approval : undefined,
         stress: player.characterId === "archer" ? player.stress : undefined,
         melisStance: player.characterId === "archer" ? player.melisStance : undefined,
+        throttle: this.getThrottleWire(id),
         // Derin kopya: `chooseWorkerSkill` beceri listesini yerinde buyutuyor.
         // Paylasilan dizi delta tabanini da buyutur, secim hic gonderilmezdi.
         hiredWorkers: player.hiredWorkers.map(toHiredWorkerWire),

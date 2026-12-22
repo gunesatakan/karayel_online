@@ -1,4 +1,4 @@
-import { getTowerMaxLevel, getWarehouseCapacity, RESOURCE_NAMES, RESOURCE_NAMES_EN, AMMO_RECIPES, getResourceProviderCapacity, getRepairDepotCapacity, getAmmoFactoryProductionRate, getRepairPartRate, REPAIR_PART_ENERGY_COST, REPAIR_PART_IRON_COST, type EconomyStock, type ResourceKind, type AmmoType } from "@karayel/shared";
+import { performanceToPercent, getTowerMaxLevel, getWarehouseCapacity, RESOURCE_NAMES, RESOURCE_NAMES_EN, AMMO_RECIPES, getResourceProviderCapacity, getRepairDepotCapacity, getAmmoFactoryProductionRate, getRepairPartRate, REPAIR_PART_ENERGY_COST, REPAIR_PART_IRON_COST, type EconomyStock, type ResourceKind, type AmmoType } from "@karayel/shared";
 import { getLocale } from "./i18n";
 import {
   BLAST_RADIUS_CELLS,
@@ -27,6 +27,7 @@ import { ammoTypeLabels, hitTypeCodex } from "./codex";
 import { describeTowerAmmo, makeAmmoMarker, type TowerAmmoKey } from "./tower-ammo";
 import { assetUrl } from "./asset-url";
 import { lower, numberLocale, t, tMaybe, upper } from "./i18n";
+import { formatPerformancePercent } from "./throttle-ui";
 import { localizeTowerStatusText } from "./server-text";
 import { getTieredTowerArtPath, getSupplyTowerArtPath } from "./tower-art";
 
@@ -715,7 +716,7 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
     resourceRows.push({ key: "ammoType", label: t("sheet.ammoType"), value: ammo.key === "none" ? t("sheet.ammoNone") : ammo.label, ammoMarker: ammo.key, detail: [] });
   }
   if (relevance.operational) {
-    if (live.performance !== undefined) resourceRows.push({ key: "perf", label: t("sheet.performance"), value: t("format.percent", { v: Math.round(live.performance * 100) }), detail: [] });
+    if (live.performance !== undefined) resourceRows.push({ key: "perf", label: t("sheet.performance"), value: formatPerformancePercent(performanceToPercent(live.performance)), detail: [] });
   }
   // Gelismis sekmesinin kartlari: ayni sayilar, cubugun alt metni yerine
   // ayri olculer. Isi: atis basina ne kadar isiniyor, saniyede ne kadar

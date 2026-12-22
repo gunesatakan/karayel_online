@@ -172,3 +172,75 @@ body:has(.telemetry-notice:not([hidden])) .screen--home { padding-top: calc(env(
 @media (max-height: 630px) {
   .game-controls .tower-sheet[data-tab=basic]:not(.tower-sheet--expanded) { max-height: min(52dvh, var(--tower-sheet-room)); }
 }
+
+/*
+ * Gaz pedali (throttle-ui.ts). Alt barin sag ucunda, dugme satirlarinin
+ * yaninda: dururken haritadan yer almiyor. Yolu yalnizca basiliyken ya da gaz
+ * suzulurken barin ustune uzaniyor. Topuz ve dolgu yalnizca `transform`.
+ */
+.game-controls--throttle :is(.game-controls__launcher, .combat-bar) { margin-right: 66px; }
+.throttle {
+  --travel: 104px;
+  --knob: 48px;
+  position: absolute;
+  /* Cekmecenin ve kule panelinin (3) ustunde: gaz basiliyken topuz gorunsun. */
+  z-index: 5;
+  right: 7px;
+  bottom: max(5px, env(safe-area-inset-bottom));
+  width: 62px;
+  height: var(--throttle-height, 50px);
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+}
+.throttle[hidden] { display: none; }
+.throttle:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; border-radius: 10px; }
+.throttle--held { cursor: grabbing; }
+.throttle__track {
+  position: absolute;
+  inset: 0;
+  /* Suzulurken haritaya uzanan yol dokunusu yutmasin; basilan yer kutu ve topuz. */
+  pointer-events: none;
+  overflow: hidden;
+  border: 1px solid #5b3a24;
+  border-radius: 10px;
+  background: repeating-linear-gradient(0deg, #ffffff14 0 1px, transparent 1px 13px), #120e14f2;
+}
+/* Yolun tepesi tam gazdaki topuzun tepesi: dolgu ile topuz birlikte doluyor. */
+.throttle--live .throttle__track { top: calc(100% - var(--travel) - var(--knob) - 10px); border-color: #b4581f; }
+.throttle__fill {
+  position: absolute;
+  inset: 0;
+  transform: scaleY(var(--boost, 0));
+  transform-origin: bottom;
+  background: linear-gradient(0deg, #7c1d06, #ea580c 55%, #ffd166);
+  opacity: .85;
+}
+.throttle__knob {
+  position: absolute;
+  left: 5px;
+  right: 5px;
+  bottom: 5px;
+  height: min(var(--knob), calc(100% - 10px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border: 1px solid #ffb36b;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #4a3a37, #241b20);
+  box-shadow: 0 2px 6px #000a, inset 0 1px 0 #ffffff33;
+  color: #ffd9b0;
+  transform: translateY(calc(-1 * var(--travel) * var(--pull, 0)));
+  transition: transform .26s cubic-bezier(.2, 1.7, .45, 1);
+}
+.throttle--held .throttle__knob { transition: none; border-color: #ffe0b5; background: linear-gradient(180deg, #6b4632, #35211c); }
+.throttle__knob svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.throttle__knob b { font: 700 12px/1 system-ui; }
+@media (max-height: 540px) { .throttle__knob svg { display: none; } }
+@media (prefers-reduced-motion: reduce) { .throttle__knob { transition: none; } }

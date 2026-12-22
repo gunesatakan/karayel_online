@@ -136,12 +136,14 @@ export const trControls = {
   "controls.tower.wake": "Kuleyi Aç",
   "controls.tower.warmingButton": "Kule ısınıyor…",
   "controls.tower.sleep": "Beklemeye Al",
-  "controls.tower.summaryPerformance": "performans %{v}",
+  "controls.tower.summaryPerformance": "performans {v}",
   "controls.tower.summaryStandby": "beklemede",
   "controls.tower.settings": "Ayarlar",
   "controls.tower.upgrade": "Yükselt",
-  "controls.performance.label": "Performans %{v}",
+  "controls.performance.label": "Performans {v}",
   "controls.performance.aria": "Performans kolu",
+  "controls.throttle.label": "Gaz",
+  "controls.throttle.aria": "Gaz: basılı tutup yukarı çek, bütün kulelerin hızlansın",
 
   // ------------------------------------------------------------ Yaratici mod
   "controls.creative.selected": "Seçili kule: {id} · seviye {level}",
@@ -407,12 +409,14 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   "controls.tower.wake": "Wake Tower",
   "controls.tower.warmingButton": "Tower warming up…",
   "controls.tower.sleep": "Set Standby",
-  "controls.tower.summaryPerformance": "performance {v}%",
+  "controls.tower.summaryPerformance": "performance {v}",
   "controls.tower.summaryStandby": "standby",
   "controls.tower.settings": "Settings",
   "controls.tower.upgrade": "Upgrade",
-  "controls.performance.label": "Performance {v}%",
+  "controls.performance.label": "Performance {v}",
   "controls.performance.aria": "Performance lever",
+  "controls.throttle.label": "Gas",
+  "controls.throttle.aria": "Gas: hold and pull up to speed up all your towers",
 
   // ------------------------------------------------------------ Creative mode
   "controls.creative.selected": "Selected tower: {id} · level {level}",
