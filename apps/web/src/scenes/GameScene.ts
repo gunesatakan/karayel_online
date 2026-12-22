@@ -146,6 +146,10 @@ import {
   getTowerLevelExpCost,
   getTowerLevelGoldCost,
   getTowerPerformanceFlameIntensity,
+  TOWER_PERFORMANCE_DEFAULT,
+  applyThrottle,
+  respondsToThrottle,
+  performanceToPercent,
   getShopItem,
   isGlobalShopItem,
   getShopItemPrice,
@@ -390,6 +394,7 @@ import { createWaveReportElement, getWaveReportKey } from "../wave-report-ui";
 import { ammoTypeLabels, attackShapeLabels, cardRarityLabels, damageTypeCodex, hitTypeCodex, towerAxisLabels } from "../codex";
 import type { HudState, TeamAssistToast, TeamNoticeToast, TeamStreakToast, TeamUltimateChip, UltimateStampEvent } from "../game-control-ui";
 import { EMPTY_HUD_STATS, formatHudCompactNumber } from "../game-control-ui";
+import { formatPerformancePercent } from "../throttle-ui";
 import { FeedbackDirector, type FeedbackKind } from "../feedback-director";
 import {
   ATLAS_DUCK_GAIN,
@@ -603,6 +608,7 @@ type ControlActionDetail = {
     | "unlockWorkerDevelopment"
     | "setMelisStance"
     | "setTowerPerformance"
+    | "setThrottle"
     | "buyShopItem"
     | "rerollShop"
     | "closeShop"
@@ -653,6 +659,8 @@ type ControlActionDetail = {
 type TerminalProjectile = ProjectileSnapshot & { terminal?: boolean; arrived?: boolean };
 
 type RenderTower = {
+  /** Performans alevi; ilk gerektiginde kuruluyor. */
+  flame?: Phaser.GameObjects.Image;
   effect: Phaser.GameObjects.Graphics;
   linkHighlight: Phaser.GameObjects.Arc;
   /** Level dial, drawn over the sprite. Replaces the old under-sprite halo. */
@@ -1079,8 +1087,12 @@ const CAST_WAVE_TOWER_LIMIT = 8;
 /** Kule panelinin altindaki satis dugmesinin yuksekligi (dunya birimi). */
 const SELL_BUTTON_HEIGHT = 20;
 const UNDO_BUTTON_MIN_CSS_PX = 36;
-/** Performans alevinin cizildigi en dusuk yogunluk (~%54 performans); altindaki pilot isik gorunmuyordu. */
+/** Performans alevinin cizildigi en dusuk yogunluk (ekranda ~%8 performans); altindaki pilot isik gorunmuyordu. */
 const PERFORMANCE_FLAME_MIN_INTENSITY = 0.15;
+/** `perf-flame` sayfasi (`tools/build-flame.py`): satir guc kademesi, sutun kare. */
+const PERFORMANCE_FLAME_LEVELS = 4;
+const PERFORMANCE_FLAME_FRAMES = 16;
+const PERFORMANCE_FLAME_FRAME_MS = 50;
 
 /**
  * Etki kalemlerinin ekranda okunacak adlari.
@@ -1413,6 +1425,12 @@ export class GameScene extends Phaser.Scene {
    * deger aralik dolunca ve parmak kalkinca hemen gonderiliyor.
    */
   private lastPerformanceSendAt = 0;
+  /** Pedalin son yolladigi gaz; titresim yalnizca basista ve tam gaza varista. */
+  private throttleTarget = 0;
+  /** Son gelen snapshot'taki gaz (oynatilan degil) ve alevde yumusatilmis hali; oyuncu basina. */
+  private latestThrottles = new Map<string, number>();
+  private flameThrottles = new Map<string, number>();
+  private flameThrottleAt = 0;
   private pendingPerformanceSend?: { towerId: string; performance: number };
   private pendingPerformanceTimer?: number;
   private melisNightmareMapGraphics?: Phaser.GameObjects.Graphics;
@@ -2140,6 +2158,9 @@ export class GameScene extends Phaser.Scene {
     this.hudState = { ...this.hudState, tutorial: false };
     this.selectedStage = getStage(data.stage).id;
     this.roomStage = undefined;
+    this.throttleTarget = 0;
+    this.latestThrottles.clear();
+    this.flameThrottles.clear();
   }
 
   private getMapCellSize() {
@@ -4429,6 +4450,14 @@ export class GameScene extends Phaser.Scene {
           this.room?.send("worker:development", { role: detail.role, skillId: detail.skillId });
         }
         break;
+      case "setThrottle":
+        if (typeof detail.value === "number") {
+          if (this.throttleTarget <= 0 && detail.value > 0) this.feedback?.vibrate(10);
+          else if (this.throttleTarget < 1 && detail.value >= 1) this.feedback?.vibrate(18);
+          this.throttleTarget = detail.value;
+          this.room?.send("throttle:set", { value: detail.value });
+        }
+        break;
       case "setTowerPerformance":
         if (this.selectedPlacedTowerId && typeof detail.performance === "number") {
           this.room?.send("setTowerPerformance", { towerId: this.selectedPlacedTowerId, performance: detail.performance });
@@ -5041,7 +5070,7 @@ export class GameScene extends Phaser.Scene {
       ? this.optimisticPerformance.value
       : server;
     return {
-      percent: Math.round(Phaser.Math.Clamp(value, 0, 1) * 100),
+      percent: performanceToPercent(value),
       canEdit: selectedTower.ownerId === this.localSessionId
     };
   }
@@ -7571,6 +7600,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     this.noteBadgeSnapshot(hydratedSnapshot);
+    this.noteThrottles(hydratedSnapshot.players);
     runTelemetry.noteSnapshot(hydratedSnapshot, this.localSessionId);
     this.noteProjectileOwnership(hydratedSnapshot.projectiles, hydratedSnapshot.towers);
     // Yon secimden once: bu snapshot oynatilirken dokunun baktigi yon.
@@ -8340,14 +8370,18 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Kule ustundeki canli katmanlar (performans alevi, Testere bicaklari,
+   * Kule cevresindeki canli katmanlar (performans alevi, Testere bicaklari,
    * Odaklan halkasi, Zeynep emirleri, Debug Lazer prizmasi, Izolasyon alani...)
    * her karede. Eskiden yalnizca snapshot geldiginde ciziliyordu.
    */
   private renderTowerOverlays() {
+    const now = performance.now();
+    this.stepFlameThrottles(now);
     for (const [id, rendered] of this.towers) {
       const tower = this.towerSnapshots.get(id);
-      if (tower) this.renderTowerSpriteEffects(rendered.effect, tower);
+      if (!tower) continue;
+      this.renderTowerPerformanceFlames(rendered, tower, now);
+      this.renderTowerSpriteEffects(rendered.effect, tower);
     }
   }
 
@@ -8919,6 +8953,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         this.localSessionId = room.sessionId;
         setActiveLobbyRoom(room);
         this.bindRoomHandlers(room);
+        // Sunucu kopani gazdan indirdi; pedal hala basiliysa yeniden soyleniyor.
+        if (this.throttleTarget > 0) room.send("throttle:set", { value: this.throttleTarget });
         room.send("snapshot:requestFull");
         room.send("card:sync");
         this.rememberMatchReconnect(room);
@@ -11477,6 +11513,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         tower.effect.destroy();
         tower.linkHighlight.destroy();
         tower.base.destroy();
+        tower.flame?.destroy();
         tower.range.destroy();
         tower.deadZone.destroy();
         tower.isolation.destroy();
@@ -12144,7 +12181,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       this.edgeBodyKeys.set(graphics, key);
     }
     graphics.clear();
-    this.renderTowerPerformanceFlames(graphics, tower);
     this.renderOrbitBlades(graphics, tower);
     if (tower.energyState && tower.energyState !== "powered") {
       const size = Math.max(5, this.getMapCellSize() * 0.14);
@@ -12261,66 +12297,66 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     }
   }
 
-  private renderTowerPerformanceFlames(graphics: Phaser.GameObjects.Graphics, tower: TowerSnapshot) {
-    // Performansi olmayan yapi (duvar, kenar yapisi) alev almiyor; eskiden
-    // varsayilan %50 ile her duvara gorunmez bir pilot alev ciziliyordu.
+  /**
+   * Performans alevi: kule basina tek goruntu, govdenin arkasinda.
+   *
+   * Eskiden kule basina 14'e kadar dil, her biri uc dort Graphics sekliyle her
+   * karede yeniden ucgenleniyordu. Alevin ayrintisi artik onceden pisirilmis
+   * sayfada (`tools/build-flame.py`): burada yalnizca kare, boy ve alfa
+   * yaziliyor. Butun alevler ayni doku ve derinlikte, yani tek cizim cagrisi.
+   */
+  private renderTowerPerformanceFlames(rendered: RenderTower, tower: TowerSnapshot, now: number) {
+    // Performansi olmayan yapi (duvar, kenar yapisi) alev almiyor.
     if (tower.resourceProvider || tower.performance === undefined || this.isEdgePlacedDefinition(tower.definitionId)) return;
-    const intensity = getTowerPerformanceFlameIntensity(tower.performance);
-    // %50'deki pilot isik (%3 alfa) gorunmuyor ama kule basina ~225 cizim
-    // komutu her karede yeniden ucgenleniyordu.
-    if (intensity < PERFORMANCE_FLAME_MIN_INTENSITY) return;
-
-    const cellSize = this.getMapCellSize();
-    const footprintRadius = getTowerBodySize(tower.definitionId, cellSize * getTowerGridSpan(tower.definitionId)) * 0.47;
-    const phase = performance.now() / 210;
-    const flameCount = 5 + Math.round(intensity * 9);
-    const glowAlpha = 0.025 + intensity * 0.13;
-
-    graphics.fillStyle(0xef4444, glowAlpha);
-    graphics.fillCircle(tower.x, tower.y, footprintRadius * (1.08 + intensity * 0.32));
-    graphics.lineStyle(1 + intensity * 2.2, 0xf97316, 0.12 + intensity * 0.58);
-    graphics.strokeCircle(tower.x, tower.y, footprintRadius * (0.95 + Math.sin(phase) * 0.035));
-
-    for (let index = 0; index < flameCount; index += 1) {
-      const angle = (index / flameCount) * Math.PI * 2 + Math.sin(phase * 0.42 + index * 1.7) * 0.09;
-      const flicker = 0.72 + Math.sin(phase * 1.65 + index * 2.31) * 0.2 + Math.sin(phase * 2.7 + index) * 0.08;
-      const baseDistance = footprintRadius * (0.82 + intensity * 0.08);
-      const flameHeight = cellSize * (0.07 + intensity * 0.36) * flicker;
-      const halfWidth = cellSize * (0.018 + intensity * 0.075);
-      const radialX = Math.cos(angle);
-      const radialY = Math.sin(angle);
-      const tangentX = -radialY;
-      const tangentY = radialX;
-      const baseX = tower.x + radialX * baseDistance;
-      const baseY = tower.y + radialY * baseDistance;
-      const tipX = baseX + radialX * flameHeight;
-      const tipY = baseY + radialY * flameHeight;
-
-      graphics.fillStyle(0xef4444, 0.06 + intensity * 0.2);
-      graphics.fillCircle(tipX, tipY, halfWidth * (1.8 + intensity));
-      graphics.fillStyle(0xf97316, 0.18 + intensity * 0.7);
-      graphics.fillTriangle(
-        baseX + tangentX * halfWidth, baseY + tangentY * halfWidth,
-        baseX - tangentX * halfWidth, baseY - tangentY * halfWidth,
-        tipX, tipY
-      );
-      graphics.fillStyle(0xfacc15, 0.12 + intensity * 0.78);
-      graphics.fillTriangle(
-        baseX + tangentX * halfWidth * 0.42, baseY + tangentY * halfWidth * 0.42,
-        baseX - tangentX * halfWidth * 0.42, baseY - tangentY * halfWidth * 0.42,
-        baseX + radialX * flameHeight * 0.58, baseY + radialY * flameHeight * 0.58
-      );
-
-      if (intensity > 0.55 && index % 2 === 0) {
-        const emberDistance = flameHeight * (1.25 + ((index * 37) % 5) * 0.08);
-        graphics.fillStyle(index % 4 === 0 ? 0xfef08a : 0xfb923c, 0.3 + intensity * 0.55);
-        graphics.fillCircle(
-          baseX + radialX * emberDistance + tangentX * Math.sin(phase + index) * halfWidth,
-          baseY + radialY * emberDistance + tangentY * Math.sin(phase + index) * halfWidth,
-          Math.max(0.7, halfWidth * 0.28)
-        );
-      }
+    const intensity = tower.disabled || tower.standby ? 0 : getTowerPerformanceFlameIntensity(this.getEffectiveTowerPerformance(tower, this.flameThrottles));
+    if (intensity < PERFORMANCE_FLAME_MIN_INTENSITY) {
+      rendered.flame?.setVisible(false);
+      return;
     }
+    // Komsu kuleler ayni kareyi gostermesin: kare ve aci kulenin yerinden.
+    const seed = Math.abs(Math.round(tower.x * 7 + tower.y * 13));
+    const strength = (intensity - PERFORMANCE_FLAME_MIN_INTENSITY) / (1 - PERFORMANCE_FLAME_MIN_INTENSITY);
+    const level = Math.min(PERFORMANCE_FLAME_LEVELS - 1, Math.floor(strength * PERFORMANCE_FLAME_LEVELS));
+    const step = this.feedback?.reducedMotion ? 0 : Math.floor(now / PERFORMANCE_FLAME_FRAME_MS);
+    const frame = level * PERFORMANCE_FLAME_FRAMES + (step + seed) % PERFORMANCE_FLAME_FRAMES;
+    // Sayfada govdenin kenari kare yarisinin yarisinda; pay, alev govdenin altindan ciksin.
+    const size = getTowerBodySize(tower.definitionId, this.getMapCellSize() * getTowerGridSpan(tower.definitionId)) * (1.84 + strength * 0.16);
+    const flame = rendered.flame ??= this.add.image(tower.x, tower.y, "perf-flame", frame).setDepth(11.8).setRotation(seed % 6);
+    flame.setFrame(frame).setPosition(tower.x, tower.y).setDisplaySize(size, size)
+      .setAlpha(Math.min(1, 0.45 + strength * 2.2)).setVisible(true);
+  }
+
+  /**
+   * Gazi snapshot gelir gelmez okur.
+   *
+   * Dunya ~500 ms geriden oynatiliyor; pedalin gostergesi ve alev o saati
+   * beklese gaz elde bosta kalmis gibi duruyordu.
+   */
+  private noteThrottles(players: GameSnapshot["players"]) {
+    this.latestThrottles.clear();
+    for (const player of players) this.latestThrottles.set(player.id, player.throttle ?? 0);
+    this.game.events.emit("game:throttle", this.latestThrottles.get(this.localSessionId) ?? 0);
+  }
+
+  /** Alevin gazi: snapshot'in basamaklari karede yumusatiliyor. Oyuncu basina bir deger. */
+  private stepFlameThrottles(now: number) {
+    const blend = 1 - Math.exp(-Math.min(100, now - this.flameThrottleAt) / 70);
+    this.flameThrottleAt = now;
+    for (const [playerId, target] of this.latestThrottles) {
+      const current = this.flameThrottles.get(playerId) ?? 0;
+      if (target === current) continue;
+      const next = current + (target - current) * blend;
+      this.flameThrottles.set(playerId, Math.abs(target - next) < 0.004 ? target : next);
+    }
+  }
+
+  /** Kolun gazli degeri; sunucunun `getEffectivePerformance`i ile ayni kural. */
+  private getEffectiveTowerPerformance(tower: TowerSnapshot, throttles: ReadonlyMap<string, number> = this.latestThrottles) {
+    const base = tower.performance ?? TOWER_PERFORMANCE_DEFAULT;
+    const throttle = throttles.get(tower.ownerId) ?? 0;
+    if (throttle <= 0) return base;
+    const definition = towerCatalog[tower.characterId]?.find((candidate) => candidate.id === tower.definitionId);
+    return definition && respondsToThrottle(definition) ? applyThrottle(base, throttle) : base;
   }
 
   private renderAbartiEdgeBody(graphics: Phaser.GameObjects.Graphics, tower: TowerSnapshot) {
@@ -13190,6 +13226,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       0,
       1
     );
+    const effectivePerformance = this.getEffectiveTowerPerformance({ ...tower, performance: performanceRatio });
     // Cubuk blogunun disinda da okunuyor: sicaklik ve sans etiketleri bu
     // yarim genislige gore yerlesiyor.
     const splitBarWidth = (barWidth - 4) / 2;
@@ -13220,7 +13257,13 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       }
       if (hasPerformanceControl) {
         graphics.fillStyle(0x172033, 1).fillRoundedRect(barX, performanceBarY, barWidth, barHeight, 3);
-        graphics.fillStyle(0x22c55e, 1).fillRoundedRect(barX, performanceBarY, barWidth * performanceRatio, barHeight, 3);
+        // Sifir noktasi ortada (varsayilan); dolgu ondan iki yana. Gazin payi turuncu.
+        const zeroX = barX + barWidth * TOWER_PERFORMANCE_DEFAULT;
+        const leverX = barX + barWidth * performanceRatio;
+        graphics.fillStyle(performanceRatio < TOWER_PERFORMANCE_DEFAULT ? 0x38bdf8 : 0x22c55e, 1)
+          .fillRect(Math.min(zeroX, leverX), performanceBarY, Math.abs(leverX - zeroX), barHeight);
+        graphics.fillStyle(0xf97316, 1).fillRect(leverX, performanceBarY, barWidth * (effectivePerformance - performanceRatio), barHeight);
+        graphics.fillStyle(0xcbd5e1, 0.9).fillRect(zeroX - 0.5, performanceBarY - 2, 1, barHeight + 4);
         graphics.fillStyle(0xf8fafc, 1).fillCircle(barX + barWidth * performanceRatio, performanceBarY + barHeight / 2, 5);
       }
     }
@@ -13255,7 +13298,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         : t("scene.tower.luck", { v: t("format.percent", { v: Math.round(tower.misfortune ?? 0) }) }))
       .setPosition(barX + splitBarWidth + 4 + splitBarWidth / 2, panelY + 46)
       .setVisible(showsResources && hasMisfortune);
-    this.selectedPerformanceText.setText(t("scene.tower.performance", { v: t("format.percent", { v: Math.round(performanceRatio * 100) }) })).setPosition(labelCenterX, panelY + 68).setVisible(hasPerformanceControl);
+    this.selectedPerformanceText.setText(t("scene.tower.performance", { v: formatPerformancePercent(performanceToPercent(effectivePerformance)) })).setPosition(labelCenterX, panelY + 68).setVisible(hasPerformanceControl);
 
     const refundState = this.getTowerRefundState(tower);
     this.selectedSellText = this.selectedSellText ?? this.add.text(0, 0, "", {
@@ -13303,7 +13346,9 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     if (!this.performanceSliderTowerId || this.performanceSliderRight <= this.performanceSliderLeft) {
       return;
     }
-    const performance = Phaser.Math.Clamp((worldX - this.performanceSliderLeft) / (this.performanceSliderRight - this.performanceSliderLeft), 0, 1);
+    const dragged = Phaser.Math.Clamp((worldX - this.performanceSliderLeft) / (this.performanceSliderRight - this.performanceSliderLeft), 0, 1);
+    // Varsayilana (ekranda %0) donmek kolay olsun.
+    const performance = Math.abs(dragged - TOWER_PERFORMANCE_DEFAULT) < 0.025 ? TOWER_PERFORMANCE_DEFAULT : dragged;
     this.optimisticPerformance = { towerId: this.performanceSliderTowerId, value: performance };
     const tower = this.towerSnapshots.get(this.performanceSliderTowerId);
     if (tower) {
@@ -15239,7 +15284,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         maxEnergy: tower.maxEnergy,
         shotFuel: tower.shotFuel,
         resourceProvider: tower.resourceProvider,
-        performance: context.towerOperations ? tower.performance ?? 0.5 : undefined,
+        performance: context.towerOperations ? this.getEffectiveTowerPerformance(tower) : undefined,
         damageDealt: tower.damageDealt,
         currentDps: tower.currentDps,
         status: tower.status,

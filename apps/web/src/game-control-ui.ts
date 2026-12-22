@@ -1,6 +1,6 @@
 import { fullscreenState, onFullscreenChange, toggleGameFullscreen } from "./game-fullscreen";
 import { buildGroupFor, getRaceMatch, type BuildGroup, type getSupplyOverview } from "./match-overview";
-import { type AmmoType, ACTIVE_WORKER_ROLES } from "@karayel/shared";
+import { type AmmoType, ACTIVE_WORKER_ROLES, percentToPerformance } from "@karayel/shared";
 import type { WavePatternId } from "@karayel/shared";
 import type Phaser from "phaser";
 import { getTowerMaxLevel, towerCatalog, getStage, type EnemyRace, type TowerDefinition } from "@karayel/shared";
@@ -8,6 +8,7 @@ import { CountUpValue, FINAL_WAVE, GOLD_COUNT_UP_MS, GOLD_GAIN_LABEL_MS, HIRABLE
 import { damageTypeCodex, AMMO_TYPE_ORDER, ammoTypeLabels, cardRarityLabels, towerAxisLabels } from "./codex";
 import { describeTowerAmmo, makeAmmoMarker } from "./tower-ammo";
 import { getLocale, numberLocale, onLocaleChange, t, tMaybe, upper, type MessageKey } from "./i18n";
+import { createThrottlePedal, formatPerformancePercent } from "./throttle-ui";
 import { readTelemetrySetting, setTelemetryEnabled } from "./telemetry";
 import { clampTreePan, exceedsTreeDragThreshold, formatTreePanTransform, type TreePan, type TreePanBounds } from "./worker-tree-pan";
 import { describeWorkerRow, formatWorkerCargo, formatWorkerReserve, formatWorkerRole, getWorkerPickHint, getWorkerRosterStructureKey, type WorkerRosterState } from "./worker-roster";
@@ -250,7 +251,7 @@ type ControlState = {
   repair?: { label: string; enabled: boolean };
   /** "Duvarla çevrele": kulenin cevresi tek cerceve (bir parcasi kapi); kendi, kare kaplayan yapida. */
   surround?: { label: string; enabled: boolean };
-  /** Performans kolu; kaynak binalarinda yok. Deger yuzde. */
+  /** Performans kolu; kaynak binalarinda yok. Yuzde: varsayilan 0, tam acik 100, kapali -100. */
   performance?: { percent: number; canEdit: boolean };
   /** Kapi yalnizca duvarda cikar: gecisi olmayan yapida kapi da yok. */
   gate?: { open: boolean; canEdit: boolean };
@@ -326,6 +327,8 @@ type ControlAction = {
   mode?: "attack" | "repair";
   underworldMode?: "approval" | "stress";
   performance?: number;
+  /** `setThrottle`: gaz pedalinin yeri (0-1). */
+  value?: number;
   itemId?: string;
   targetingMode?: string;
   clientX?: number;
@@ -558,6 +561,11 @@ export function setupGameControlUi(game: Phaser.Game) {
   notice.setAttribute("role", "status");
   notice.setAttribute("aria-live", "polite");
   root.append(notice);
+
+  // Gaz pedali: panel gibi yeniden kurulmuyor (gerekcesi throttle-ui.ts).
+  const throttle = createThrottlePedal((value) => dispatch({ action: "setThrottle", value }));
+  root.append(throttle.element);
+  game.events.on("game:throttle", throttle.setActual);
   let shownNoticeId: number | undefined;
   let noticeTimer: number | undefined;
 
@@ -610,10 +618,10 @@ export function setupGameControlUi(game: Phaser.Game) {
     noticeTimer = window.setTimeout(hideNotice, next.durationMs);
   };
 
-  /** Paneli bosaltir; bildirim elemani yerinde kalir. */
+  /** Paneli bosaltir; bildirim ve gaz pedali yerinde kalir. */
   const clearPanel = () => {
     for (const child of Array.from(root.children)) {
-      if (child !== notice) child.remove();
+      if (child !== notice && child !== throttle.element) child.remove();
     }
   };
 
@@ -665,6 +673,8 @@ export function setupGameControlUi(game: Phaser.Game) {
   // sonsuza dek kaliyor, butun yeniden kurmalar ertelenip cekmece donuyordu --
   // ne Kuleler dugmesi ne × kapatabiliyordu, surukleme de acik kaliyordu.
   root.addEventListener("pointerdown", (event: PointerEvent) => {
+    // Gazdaki parmak paneli bekletmiyor: pedal panelle birlikte kurulmuyor.
+    if (throttle.element.contains(event.target as Node | null)) return;
     // Birincil isaretci ekranda baska parmak olmadigini soyluyor; kaybolmus bir
     // birakmadan kalan kayitlar paneli bir daha kilitlemesin.
     if (event.isPrimary) pressedPointers.clear();
@@ -1729,7 +1739,7 @@ export function setupGameControlUi(game: Phaser.Game) {
     if (rows.length === 0) return undefined;
     const summary = [
       state.targeting ? formatTargeting(state.targeting.current) : undefined,
-      state.performance ? t("controls.tower.summaryPerformance", { v: state.performance.percent }) : undefined,
+      state.performance ? t("controls.tower.summaryPerformance", { v: formatPerformancePercent(state.performance.percent) }) : undefined,
       state.standby?.active ? t("controls.tower.summaryStandby") : undefined
     ].filter(Boolean).join(" · ");
     const panel = createTowerSheetPanel(state.selectedTowerId ?? "", "controls", t("controls.tower.settings"), summary);
@@ -2016,6 +2026,15 @@ export function setupGameControlUi(game: Phaser.Game) {
     return makeRow(actions, "combat-bar");
   };
 
+  /** Gaz yalnizca dalgada: kurulumda atesleyen kule yok. Boyu yanindaki dugme satirlarinin boyu. */
+  const syncThrottle = (state: ControlState) => {
+    const visible = state.visible && !state.eliminated && state.setup === false && !state.goldShop && !state.choosingCard;
+    root.classList.toggle("game-controls--throttle", visible);
+    const launcher = visible ? root.querySelector<HTMLElement>(".game-controls__launcher") : null;
+    const last = root.querySelector<HTMLElement>(".combat-bar") ?? launcher;
+    throttle.sync(visible, launcher && last ? last.getBoundingClientRect().bottom - launcher.getBoundingClientRect().top : undefined);
+  };
+
   const buildSupply = (state: ControlState) => {
     const items: HTMLElement[] = [];
     for (const resource of ["energy", "ammo"] as const) {
@@ -2171,6 +2190,7 @@ export function setupGameControlUi(game: Phaser.Game) {
       buildGroup = "towers";
       openDrawer = undefined;
       clearPanel();
+      syncThrottle(state);
       return;
     }
 
@@ -2276,6 +2296,7 @@ export function setupGameControlUi(game: Phaser.Game) {
       if (!drawer && !sheetElement) panel.append(buildCombatBar(state));
     }
     root.append(panel);
+    syncThrottle(state);
     // Kule paneli alta yaslaninca cekmecenin yerinde (barin hemen ustu);
     // kule ekranin alt yarisindaysa ust cubugun altina geciyor ki kule ve
     // savundugu hat panelin arkasinda kalmasin.
@@ -2345,19 +2366,27 @@ export function setupGameControlUi(game: Phaser.Game) {
     row.className = "game-controls__performance";
     const label = document.createElement("span");
     label.className = "game-controls__performance-label";
-    label.textContent = t("controls.performance.label", { v: performance.percent });
+    label.textContent = t("controls.performance.label", { v: formatPerformancePercent(performance.percent) });
     const slider = document.createElement("input");
     slider.type = "range";
-    slider.min = "0";
+    // Adim 2: telde kol iki haneli (0,01), ekranda iki puan.
+    slider.min = "-100";
     slider.max = "100";
-    slider.step = "1";
+    slider.step = "2";
     slider.value = String(performance.percent);
     slider.disabled = !performance.canEdit;
     slider.className = "game-controls__performance-slider";
     slider.setAttribute("aria-label", t("controls.performance.aria"));
+    let dragging = false;
+    slider.addEventListener("pointerdown", () => { dragging = true; });
+    for (const type of ["pointerup", "pointercancel"]) slider.addEventListener(type, () => { dragging = false; });
     slider.addEventListener("input", () => {
-      label.textContent = t("controls.performance.label", { v: slider.value });
-      dispatch({ action: "setTowerPerformance", performance: Number(slider.value) / 100 });
+      // Varsayilana donmek kolay olsun: parmakla suruklerken sifirin iki yani
+      // yutuluyor. Klavyede degil: ok tusu sifirdan hic cikamazdi.
+      if (dragging && Math.abs(Number(slider.value)) <= 4) slider.value = "0";
+      const percent = Number(slider.value);
+      label.textContent = t("controls.performance.label", { v: formatPerformancePercent(percent) });
+      dispatch({ action: "setTowerPerformance", performance: percentToPerformance(percent) });
     });
     row.append(label, slider);
     return row;
@@ -2498,6 +2527,7 @@ export function setupGameControlUi(game: Phaser.Game) {
   // cekmece, sekme ve agac kaydirmasi modul degiskenlerinde, kurulustan
   // sagkaliyor. Parmak basiliyken kurma her zamanki gibi erteleniyor.
   onLocaleChange(() => {
+    throttle.applyLabels();
     latestKey = "";
     render(latestState);
   });

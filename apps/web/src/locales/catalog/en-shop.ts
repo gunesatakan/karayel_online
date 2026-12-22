@@ -97,7 +97,7 @@ export const enShopItems: Readonly<Record<string, { name: string; description: s
   "atis-denetleyicisi": { name: "Fire Controller", description: "Equipped tower's fire rate +20%, cooling +40%; DPS towers only." },
   "direnc-sokucu": { name: "Resistance Stripper", description: "The equipped tower's hits ignore 40% of enemy resistances." },
   "zaaf-mercegi": { name: "Weakness Lens", description: "Equipped tower benefits 50% more from damage types the enemy is weak to." },
-  "asiri-surucu": { name: "Overdrive", description: "Heat and energy cost of the equipped tower's performance lever above half -50%." },
+  "asiri-surucu": { name: "Overdrive", description: "Heat and energy cost of raising the equipped tower's performance above the default -50%." },
   "kan-bankasi": { name: "Blood Bank", description: "Equipped tower's damage +20%; in exchange, each equipped Blood Bank costs 5 nexus health at the start of every wave. If the nexus has 5 health or less, nothing is paid and the bonus is off that wave." },
   "jiroskop": { name: "Gyroscope", description: "Equipped tower gains +150% turn rate for 2 seconds after killing an enemy; aiming towers only." },
   "nisan-durbunu": { name: "Sniper Scope", description: "Equipped tower's lead targeting +60%: 60% of its shots are fired at the point the target will reach when the round arrives; aiming projectile and impact towers only." },
