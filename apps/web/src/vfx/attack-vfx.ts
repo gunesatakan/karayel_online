@@ -22,6 +22,7 @@
  */
 import { BALL_BODY, CELL_BODY, COMBAT_BODY, DART_BODY, ORB_BODY, PACKET_BODY, RING_BODY, getProjectileDiscSides, type ProjectileSnapshot } from "@karayel/shared";
 import { drawObsessionShot, drawUcubeShot, getAtakanShotGlowBase, getAtakanShotHue, type AtakanShotInput } from "./atakan-shots";
+import { CROWD_SHOT_TONE } from "./clarity";
 import { drawCombatProjectile } from "./combat-vfx";
 import {
   SCORCH,
@@ -44,6 +45,7 @@ import {
   whiteHot,
   strokeHex,
   strokeRing,
+  mixColor,
   toTier,
   TrailBuffer,
   type BallisticSparkOptions,
@@ -163,6 +165,8 @@ export type AttackVfxOptions = {
    * `glow` Graphics'ine tek daireyle ciziliyor (testler ve yedek).
    */
   stamps?: GlowStampSink;
+  /** Kalabalikta mermi renginin soguk tona karisma orani (`clarity`). */
+  tone?: () => number;
   /** Yanik izlerinin yuzeyi (dusmanlarin altinda); yoksa iz cizilmiyor. */
   ground?: VfxGraphics & { clear(): unknown };
 };
@@ -303,6 +307,7 @@ export class AttackVfx {
     const lod = this.options.lod;
     const still = this.still;
     const transfers = this.options.transfers;
+    const crowdTone = this.options.tone?.() ?? 0;
     transfers?.beginFrame(now, sceneScale, still, lod.level >= 2, projectiles);
     for (const projectile of projectiles) {
       if (projectile.source !== "tower") continue;
@@ -323,11 +328,12 @@ export class AttackVfx {
       // Obsesyon ve Ucube: kademe boyu degil tonu degistiriyor (atakan-shots).
       const bodyRadius = (recipe.silhouette / 2) * scale;
       const transfer = transfers?.drawShot(projectile, bodyRadius, sink, moving ? angle : undefined, own);
-      const hue = transfer?.tint ?? (profile.court
+      const base = transfer?.tint ?? (profile.court
         ? getZeynepBodyColor(projectile.definitionId, recipe.color, tier)
         : profile.silhouette === "gaze" || profile.silhouette === "arc"
           ? getAtakanShotHue(profile.silhouette, tier, recipe.color)
           : recipe.color);
+      const hue = crowdTone > 0 && !transfer ? mixColor(base, CROWD_SHOT_TONE, crowdTone) : base;
 
       // Iz: kisa ve sert; LOD'da en son kisalan (en az iki nokta). Obsesyon ve
       // Ucube kendi izlerini ciziyor (bakis kamasi, simsek); kayit yine tutuluyor.

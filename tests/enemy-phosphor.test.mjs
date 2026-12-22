@@ -7,7 +7,7 @@
  * onlari cevreleyecek sekilde bir fosforlu efekt koyalim ki belli olsunlar.
  * Dusmanlarin fosforlu efekti mermilere gore daha dusuk olsun ve oyunu
  * kastirmasin." Kilitlenen:
- * - dusman isimasi mermilerin her isik katmanindan sonuk;
+ * - dusman konturu ince ve duz karisimli (2026-12-22, `combat-clarity`);
  * - ton yere indirilmis (seker renk yok);
  * - mermi isimasi eskisinden biraz guclu (seviye sirasi korunuyor, ayri testte);
  * - ucuz: doku dusman dokusu basina bir kez pisiriliyor, karede arama yok;
@@ -24,11 +24,11 @@ const kit = await importWebModule("apps/web/src/vfx/kit.ts");
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("dusman isimasi mermilerin her isik katmanindan sonuk", () => {
-  const layers = phosphor.PHOSPHOR_GLOW.flatMap((tier) => [tier.halo, tier.bloom].filter(Boolean));
-  const dimmest = Math.min(...layers.map((layer) => layer.alpha));
-  assert.ok(enemyPhosphor.ENEMY_PHOSPHOR_ALPHA > 0, "dusman isimiyor");
-  assert.ok(enemyPhosphor.ENEMY_PHOSPHOR_ALPHA < dimmest, `dusman ${enemyPhosphor.ENEMY_PHOSPHOR_ALPHA}, mermilerin en sonugu ${dimmest}`);
+test("dusman konturu isik degil cizgi: ince, disinda koyu golge", () => {
+  // 2026-12-22: ADD isima parlak isinin ustunde kayboluyordu. Cizgi mermi
+  // halesinden cok daha dar kaliyor ("daha ince olsun", 2026-12-13).
+  assert.ok(enemyPhosphor.ENEMY_PHOSPHOR_SPREAD > 0 && enemyPhosphor.ENEMY_PHOSPHOR_SPREAD <= 0.09);
+  assert.ok(kit.toHsl(enemyPhosphor.ENEMY_CONTOUR_SHADE).l < 0.05, "golge koyu degil");
 });
 
 test("dusman isimasinin tonu yere indirilmis: seker renk yok", () => {
@@ -61,7 +61,7 @@ test("ucuz: isima dokusu dusman dokusu basina bir kez, karede arama ve filtre yo
   assert.ok(sync.length > 0, "senkron bulunamadi");
   // Doku yalnizca govdenin dokusu degisince araniyor.
   assert.match(sync, /mover\.phosphorSource === source \? mover\.phosphorTexture : undefined/);
-  assert.match(sync, /setBlendMode\(Phaser\.BlendModes\.ADD\)/);
+  assert.doesNotMatch(sync, /BlendModes\.ADD/, "kontur parlak efektin ustunde de gorunmeli");
   assert.doesNotMatch(sync, /preFX|postFX|addGlow|filter/, "karede filtre/shader yok");
   const module = read("apps/web/src/vfx/enemy-phosphor.ts");
   assert.doesNotMatch(module, /\.filter\s*=/, "tarayici filtresi yok (her tarayicida ayni)");

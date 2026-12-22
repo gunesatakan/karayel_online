@@ -56,8 +56,16 @@ export class FlashPool implements FlashSink {
   private readonly slots: LiveFlash[] = [];
   private cursor = 0;
   private liveCount = 0;
+  /** Butun parlamalarin alfa carpani (kalabalikta kisiliyor, `clarity`). */
+  dim = 1;
 
-  constructor(private readonly scene: Phaser.Scene, private readonly depth = 12.5, private readonly cap = FLASH_POOL_CAP) {}
+  constructor(private readonly scene: Phaser.Scene, private depth = 12.5, private readonly cap = FLASH_POOL_CAP) {}
+
+  setDepth(depth: number) {
+    if (depth === this.depth) return;
+    this.depth = depth;
+    for (const slot of this.slots) slot.image.setDepth(depth);
+  }
 
   flash(spec: FlashSpec) {
     if (spec.durationMs <= 0 || spec.alpha <= 0) return;
@@ -130,7 +138,7 @@ export class FlashPool implements FlashSink {
     const scaleX = size / px.width;
     const scaleY = spec.texture === "spark" ? size / Math.max(1, spec.stretch ?? 4) / px.height : size / px.height;
     image.setScale(scaleX, scaleY);
-    image.setAlpha(spec.alpha * (1 - t) * (1 - t * 0.35));
+    image.setAlpha(spec.alpha * (1 - t) * (1 - t * 0.35) * this.dim);
   }
 }
 
@@ -205,6 +213,8 @@ export class GlowStampPool implements GlowStampSink {
   private readonly images: Phaser.GameObjects.Image[] = [];
   private used = 0;
   private shown = 0;
+  /** Butun damgalarin alfa carpani (kalabalikta kisiliyor, `clarity`). */
+  dim = 1;
 
   constructor(private readonly scene: Phaser.Scene, private readonly depth = 10.85, private readonly cap = GLOW_STAMP_CAP) {}
 
@@ -222,7 +232,7 @@ export class GlowStampPool implements GlowStampSink {
     }
     this.used += 1;
     const scale = size / FLASH_TEXTURE_PX.glow.width;
-    image.setPosition(x, y).setScale(scale).setAlpha(Math.min(1, alpha));
+    image.setPosition(x, y).setScale(scale).setAlpha(Math.min(1, alpha) * this.dim);
     if (image.tintTopLeft !== tint) image.setTint(tint);
     if (!image.visible) image.setVisible(true);
   }
