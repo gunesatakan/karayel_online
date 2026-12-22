@@ -706,7 +706,7 @@ type RenderMover = {
   phosphor?: Phaser.GameObjects.Image;
   /** Isimanin dokusu ve hangi govde dokusundan pisirildigi (karede arama yok). */
   phosphorTexture?: EnemyPhosphorTexture;
-/** Vurus flasi govdede degil konturda (kalabalik sahne, `clarity`). */
+  /** Vurus flasi govdede degil konturda (kalabalik sahne, `clarity`). */
   contourFlash?: boolean;
   phosphorSource?: string;
   /** Son karede cizilen tur ve hareket bicimi; kaldirilinca olum patlamasina iz oluyor. */
@@ -13408,13 +13408,13 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const own = getDamageEventOwnerSlot(event) === localSlot;
     const crit = event.c === 1;
     const killingBlow = event.k === 1;
-    // Kalabalikta yalnizca kendi agir vurusun: kritik, dusmanin caninin %40'i ve ustu.
-    if (this.clarity.busy && !(own && crit && event.r === 2)) return;
     if (own && crit && killingBlow) {
       // Oldurme olayi kritik bayragi tasimiyor; kritik son vurus yalnizca
       // burada biliniyor. Titresimin araligini ve ayarini yonetmen tutuyor.
       this.feedback?.vibrate(FEEDBACK_KIND_RULES.kill.vibrateMs);
     }
+    // Kalabalikta yalnizca kendi agir vurusun: kritik, dusmanin caninin %40'i ve ustu.
+    if (this.clarity.busy && !(own && crit && event.r === 2)) return;
     const kind: FeedbackKind = crit ? "crit" : killingBlow ? "lastHit" : "hit";
     const lifetimeMs = FEEDBACK_KIND_RULES[kind].visualMs;
     const key = own ? kind : `${kind}:team`;
