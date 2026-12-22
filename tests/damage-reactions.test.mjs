@@ -186,6 +186,17 @@ test("Each reaction has distinct geometry even without colour, animation or high
   assert.equal(labels.size, 13);
 });
 
+test("Reaction strokes stay thin: no line wider than 14% of a map cell", async () => {
+  const { drawReaction } = await importWebModule("apps/web/src/vfx/reactions.ts");
+  for (const cell of [25, 34]) for (const kind of REACTION_IDS) {
+    const pen = new Proxy({}, { get: (_, method) => (...args) => {
+      if (method === "lineStyle") assert.ok(args[0] <= cell * 0.14, `${kind}: ${args[0].toFixed(1)} / ${cell}`);
+      return pen;
+    } });
+    drawReaction(pen, kind, 50, 50, cell, 0.4, false, false);
+  }
+});
+
 test("A real Hiza → Gösteri sequence scatters 3 fragments, 5 in a mixed Hat Mührü triangle", () => {
   for (const seal of [false, true]) {
     const {room, enemy, near, placed, cell} = setup("physical", "light", 0, seal

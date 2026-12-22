@@ -8,6 +8,14 @@ type Graphics = Phaser.GameObjects.Graphics;
 type Burst = { kind: ReactionId; x: number; y: number; start: number; duration: number };
 const TAU = 2 * Math.PI;
 const WHITE = 0xfff7ea;
+/**
+ * Reaksiyon cizgisinin birim kalinligi (34 birimlik karede) ve alt siniri.
+ * Sahibin istegi (2026-12-22): "farkli vurus turlerinin kombolanmasi ile
+ * olusan efektler fazla kalin": once 2.1 / 1.4. Yaricaplar degismedi, etki
+ * alanini onlar anlatiyor.
+ */
+const STROKE = 1.35;
+const MIN_STROKE = 0.9;
 
 /** Small silhouettes beside the health bar, separate from AttackLord's targeting mark. */
 export function drawTrace(g: Graphics, type: ReactionElement, x: number, y: number) {
@@ -44,7 +52,7 @@ export function drawReaction(g: Graphics, kind: ReactionId, x: number, y: number
   const a = Math.min(1, (1 - phase) * (kind === "solar" ? 8 : 3));
   const c = reactionColors[kind];
   const u = cell / 34;
-  const w = Math.max(1.4, 2.1 * u);
+  const w = Math.max(MIN_STROKE, STROKE * u);
   const r = (REACTIONS[kind].radius || 0.96) * cell;
   const pulse = Math.sin(Math.PI * p);
   const spokes = low ? 5 : 8;
@@ -179,7 +187,7 @@ export function drawReaction(g: Graphics, kind: ReactionId, x: number, y: number
       for (let i = 0; i < 3; i++) {
         const d = r * (0.84 - 0.2 * i + 0.08 * Math.sin(12 * p + i));
         fill(i ? 0xffbb30 : c, 0.3 + i * 0.14).fillCircle(x, y, d);
-        shard(-Math.PI / 2 + 0.22 * Math.sin(12 * p + i), 0, d * 1.55, d * 0.8, i ? 0xffbf42 : c);
+        shard(-Math.PI / 2 + 0.22 * Math.sin(12 * p + i), 0, d * 1.55, d * 0.5, i ? 0xffbf42 : c);
       }
       dot(0, 0, 3 * w, WHITE);
       break;
@@ -197,8 +205,8 @@ export function drawReaction(g: Graphics, kind: ReactionId, x: number, y: number
     case "hemorrhage":
       for (let i = -1; i <= 1; i++) {
         const dx = r * i * 0.5, dy = r * (p * p * 1.3 - Math.abs(i) * 0.38);
-        const d = r * (0.24 - 0.05 * Math.abs(i));
-        fill(c).fillTriangle(x + dx, y + dy - 2.7 * d, x + dx - d, y + dy, x + dx + d, y + dy);
+        const d = r * (0.17 - 0.035 * Math.abs(i));
+        fill(c).fillTriangle(x + dx, y + dy - 3.4 * d, x + dx - d, y + dy, x + dx + d, y + dy);
         fill(c).fillCircle(x + dx, y + dy, d);
         fill(0xffb0be).fillCircle(x + dx - d / 3, y + dy, d / 3);
       }
