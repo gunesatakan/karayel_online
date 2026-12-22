@@ -30,7 +30,7 @@ import {
   getChampionDownText,
   getComboStampText,
   getExecuteRejectText,
-  getInventoryEquipRejectedCue,
+  getEquipRejectedCue,
   getKillAssistText,
   getKillStreakBuffText,
   getMelisZoneAffectedTowerIds,
@@ -263,13 +263,13 @@ test("nisan bildirimi, kozmetik kosulu ve ustalik satiri", () => {
 test("geri bildirim: onay, ulti, seri, asist, takim ve sinerji metinleri", () => {
   const item = shopCatalog[0];
   const cues = inBoth(() => [
-    getShopPurchaseCue({ itemId: item.id, toInventory: true }, { equippableTowers: 3 }).text,
+    getShopPurchaseCue({ itemId: item.id, towerId: "t1" }).text,
     getShopPurchaseCue({ itemId: item.id }, { placementPending: true }).text,
-    getInventoryEquipRejectedCue({ itemId: item.id, reason: "towerFull" }).text,
+    getEquipRejectedCue({ itemId: item.id, reason: "towerFull" }).text,
     getStructureRepairCue({ towerId: "t1", cost: 40 }).text,
     getUltimateUpgradeCue({ level: 2 }).text
   ]);
-  assert.equal(cues.tr[0], `${item.name} envantere eklendi · 3 kulene takılabilir`);
+  assert.equal(cues.tr[0], `${item.name} kuleye takıldı`);
   assert.equal(cues.tr[3], "Yapı onarıldı (40g)");
   // Esya adi katalogdan; cumlenin geri kalani Ingilizce.
   assertEnglish(cues.en.map((text) => text.replace(item.name, "")), "onaylar");

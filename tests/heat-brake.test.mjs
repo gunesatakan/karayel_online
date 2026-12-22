@@ -208,6 +208,8 @@ function onizlemeDegeri(preview, label) {
 function onizle(room, change) {
   let preview;
   room.previewRequestTimes.clear();
+  // Yalnizca vitrindeki esya onizleniyor.
+  if (change.itemId) room.state.players.get("p1").shopOffers = [{ id: change.itemId }];
   room.sendTowerPreview({ sessionId: "p1", send: (_type, value) => { preview = value; } }, { ...change, requestId: "1" });
   assert.equal(preview.error, undefined);
   return preview;
@@ -225,7 +227,6 @@ test("onizleme atis hizi ile sogutmayi surekli atista karsilastiriyor", () => {
   assert.equal(hizliSurekli.changed, false, `isi bagliyken atis hizi karti surekli hizi degistirdi: ${hizliSurekli.before} -> ${hizliSurekli.after}`);
 
   // Sogutma Sivisi +%35 soguma: surekli hiz ayni oranda buyuyor.
-  room.state.players.get("p1").inventoryItemIds.push("sogutma-sivisi");
   const soguk = onizlemeDegeri(onizle(room, { towerId: tower.id, itemId: "sogutma-sivisi" }), "Sürekli tetikleme / sn");
   assert.equal(soguk.changed, true);
   assert.ok(Math.abs(soguk.after / soguk.before - 1.35) < 0.02, `beklenen x1.35, olculen ${soguk.before} -> ${soguk.after}`);
@@ -254,7 +255,6 @@ test("Radyator soguk kulede de surekli tetiklemeyi buyutuyor ve savasla ayni", (
 test("Dokme Radyator onizlemesi soguk kulede surekli tetiklemeyi degisti gosteriyor", () => {
   const { room, tower } = kuleliOda();
   tower.temperature = 0;
-  room.state.players.get("p1").inventoryItemIds.push("dokme-radyator");
   const surekli = onizlemeDegeri(onizle(room, { towerId: tower.id, itemId: "dokme-radyator" }), "Sürekli tetikleme / sn");
   assert.equal(surekli.changed, true, `${surekli.before} -> ${surekli.after}`);
   assert.ok(surekli.after > surekli.before);

@@ -945,7 +945,7 @@ export function createBot(ctx, rawOptions = {}) {
     let acted = false;
     for (let guard = 0; guard < 8; guard += 1) {
       const offers = (player().shopOffers ?? []).filter((item) => !SKIPPED_ITEMS.has(item.id));
-      const loadout = room.getPlayerShopLoadout(playerId, player());
+      const loadout = room.getPlayerShopLoadout(playerId);
       const priced = offers.map((item) => ({ item, price: getShopItemPrice(item, player().ownedShopItemIds, loadout, room.wave), score: shopItemScore(item) }))
         .filter((entry) => entry.price <= Math.min(player().gold, budget - spent) && (isGlobalShopItem(entry.item) || equipTarget(entry.item)));
       if (priced.length === 0) break;
@@ -957,13 +957,14 @@ export function createBot(ctx, rawOptions = {}) {
         pick = priced.filter((entry) => entry.score > 0).sort((a, b) => b.score / Math.max(1, b.price) - a.score / Math.max(1, a.price))[0];
       }
       if (!pick) break;
-      const changed = attempt("shop:buy", { itemId: pick.item.id }, () => player().ownedShopItemIds.length);
+      // Kule esyasi alinirken takiliyor (envanter yok).
+      const target = isGlobalShopItem(pick.item) ? undefined : equipTarget(pick.item);
+      const changed = attempt("shop:buy", { itemId: pick.item.id, ...(target ? { towerId: target.id } : {}) }, () => player().ownedShopItemIds.length);
       if (!changed) break;
       spent += pick.price;
       acted = true;
       decisions.push(`w${room.wave}:buy:${pick.item.id}`);
     }
-    equipInventory();
     return acted;
   }
 
@@ -971,14 +972,6 @@ export function createBot(ctx, rawOptions = {}) {
     return combatTowers()
       .filter((tower) => tower.hp > 0 && canEquipShopItem(item, tower.definition, tower.equippedShopItemIds).ok)
       .sort((a, b) => b.damageDealt - a.damageDealt || b.level - a.level)[0];
-  }
-
-  function equipInventory() {
-    for (const itemId of [...player().inventoryItemIds]) {
-      const item = shared.shopCatalog.find((entry) => entry.id === itemId);
-      const tower = item && equipTarget(item);
-      if (tower) send("equipShopItem", { itemId, towerId: tower.id });
-    }
   }
 
   // ------------------------------------------------------------ beceriler
@@ -1144,7 +1137,6 @@ export function createBot(ctx, rawOptions = {}) {
   }
 
   function finishSetup() {
-    equipInventory();
     send("wave:continue", {});
     return true;
   }

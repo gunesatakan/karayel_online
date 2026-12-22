@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CheckpointStore } from "../apps/server/dist/rooms/checkpoint-store.js";
 import { MatchRoom } from "../apps/server/dist/rooms/MatchRoom.js";
+import { getShopItem, getShopItemPrice, shopCatalog } from "../packages/shared/dist/index.js";
 import { findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
 const options = { autoStart: true, ownerSecret: "f".repeat(48), characterId: "warrior", playerName: "Atakan", stage: 2 };
@@ -138,4 +139,23 @@ test("empty room does not spawn, and combat disconnect keeps pre-wave setup", as
   const { room: next } = await create("second", { ...options, resumeCheckpoint: true });
   assert.equal(next.state.players.get("second").gold, 888);
   assert.equal(next.setupPhase, true);
+});
+
+test("eski kayittaki envanter: takilmamis esya duser, dalganin taban fiyati altin olarak doner", async t => {
+  useStore(t);
+  const { room } = await create("first");
+  const player = room.state.players.get("first");
+  player.gold = 500;
+  // Envanterli surumun kaydi: iki takilmamis esya ve dort teklif.
+  player.inventoryItemIds = ["kritik-sistem", "kaldirilmis-esya"];
+  player.ownedShopItemIds = ["ek-yuva-magaza", "kritik-sistem", "kaldirilmis-esya"];
+  player.shopOffers = shopCatalog.slice(0, 4);
+  room.saveCheckpoint();
+  room.onDispose();
+  const { room: next } = await create("second", { ...options, resumeCheckpoint: true });
+  const restored = next.state.players.get("second");
+  assert.equal(restored.gold, 500 + getShopItemPrice(getShopItem("kritik-sistem"), [], undefined, next.wave));
+  assert.deepEqual(restored.ownedShopItemIds, ["ek-yuva-magaza"]);
+  assert.equal("inventoryItemIds" in restored, false);
+  assert.equal(restored.shopOffers.length, 3);
 });

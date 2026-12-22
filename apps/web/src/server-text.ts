@@ -1,7 +1,7 @@
 import {
   PREVIEW_EQUIP_REJECTED_KEY,
   getCardDefinition,
-  getInventoryEquipRejectedCue,
+  getEquipRejectedCue,
   getRoomRejectionKey,
   getShopItem,
   type DefenseSummary,
@@ -124,7 +124,7 @@ export function localizeTowerPreview(preview: TowerPreview): LocalizedTowerPrevi
       const itemId = typeof params?.itemId === "string" ? params.itemId : undefined;
       const reason = typeof params?.reason === "string" ? params.reason as EquipShopItemFailure : undefined;
       const need = typeof params?.need === "string" ? params.need as ShopItemNeed : undefined;
-      return { title, error: getInventoryEquipRejectedCue({ itemId, reason, need }, { creative: true })?.text ?? error };
+      return { title, error: getEquipRejectedCue({ itemId, reason, need })?.text ?? error };
     }
     return { title, error: localizeServerText(error, preview.errorKey, preview.errorParams) ?? error };
   }

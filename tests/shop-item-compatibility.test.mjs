@@ -81,7 +81,6 @@ function kur(room, client, definitionId) {
 function esyaTak(room, client, tower, itemId) {
   const player = room.state.players.get(client.sessionId);
   player.ownedShopItemIds.push(itemId);
-  player.inventoryItemIds.push(itemId);
   const before = tower.equippedShopItemIds.length;
   const wasSetup = room.setupPhase;
   room.setupPhase = true;
@@ -279,7 +278,7 @@ test("kisa sebep iki dilde; sunucu metni ayni Turkceyi tasiyor", () => {
 
 // ------------------------------------------------------------ 2. Sunucu reddi
 
-test("sunucu uyumsuz kuleye takmayi reddediyor: anahtar, Turkce metin ve ihtiyac; esya envanterde kaliyor", () => {
+test("sunucu uyumsuz kuleye takmayi reddediyor: anahtar, Turkce metin ve ihtiyac; esya takilmiyor", () => {
   const { room, client, player } = oda("warrior");
   // Izolasyon once: yalniz kurulmak istiyor.
   const izolasyon = kur(room, client, "warrior-3");
@@ -294,15 +293,13 @@ test("sunucu uyumsuz kuleye takmayi reddediyor: anahtar, Turkce metin ve ihtiyac
   ];
   for (const [tower, itemId, need] of durumlar) {
     client.sent.length = 0;
-    player.inventoryItemIds.push(itemId);
     room.equipShopItem(client, { itemId, towerId: tower.id });
-    const rejected = client.sent.find((entry) => entry.type === "inventory:equip-rejected");
+    const rejected = client.sent.find((entry) => entry.type === "shop:equip-rejected");
     assert.ok(rejected, `${itemId} reddedilmedi`);
     assert.equal(rejected.payload.reason, "incompatibleTower");
     assert.equal(rejected.payload.need, need, itemId);
     assert.equal(rejected.payload.key, `equip.incompatible.${need}`);
     assert.equal(rejected.payload.message, SERVER_TEXT[`equip.incompatible.${need}`]);
-    assert.ok(player.inventoryItemIds.includes(itemId), `${itemId} envanterden dustu`);
     assert.equal(tower.equippedShopItemIds.includes(itemId), false);
   }
   // Uyan kuleye takiliyor.
@@ -314,9 +311,8 @@ test("Delici Uc Gosteri'ye ve Abarti'ya takilmiyor; Hiza Emri'ne takiliyor", () 
   const { room, client, player } = oda("zeynep");
   const gosteri = kur(room, client, "zeynep-2");
   const hiza = kur(room, client, "zeynep-1");
-  player.inventoryItemIds.push("delici-uc", "delici-uc");
   room.equipShopItem(client, { itemId: "delici-uc", towerId: gosteri.id });
-  assert.equal(client.sent.find((entry) => entry.type === "inventory:equip-rejected")?.payload.need, "pierce");
+  assert.equal(client.sent.find((entry) => entry.type === "shop:equip-rejected")?.payload.need, "pierce");
   room.equipShopItem(client, { itemId: "delici-uc", towerId: hiza.id });
   assert.deepEqual(hiza.equippedShopItemIds, ["delici-uc"]);
   assert.equal(getShopItemTowerMismatch(item("delici-uc"), kule("zeynep-8")), "pierce");
@@ -325,8 +321,8 @@ test("Delici Uc Gosteri'ye ve Abarti'ya takilmiyor; Hiza Emri'ne takiliyor", () 
 test("onizleme de ayni sebebi soyluyor", () => {
   const { room, client, player } = oda("warrior");
   const lazer = kur(room, client, "warrior-5");
-  player.inventoryItemIds.push("hafif-muhimmat");
   room.previewRequestTimes = new Map();
+  room.state.players.get("p1").shopOffers = [{ id: "hafif-muhimmat" }];
   room.sendTowerPreview(client, { requestId: "1", towerId: lazer.id, itemId: "hafif-muhimmat" });
   const preview = client.sent.find((entry) => entry.type === "tower:preview")?.payload;
   assert.ok(preview?.error, "onizleme reddetmedi");
@@ -437,7 +433,6 @@ test("Kan Bankasi: dalga ortasinda takilan kopya bu dalganin bedelini hemen oduy
   const a = kur(room, client, "warrior-1");
   room.teamHealth = 50;
   room.setupPhase = false;
-  player.inventoryItemIds.push("kan-bankasi");
   room.equipShopItem(client, { itemId: "kan-bankasi", towerId: a.id });
   assert.equal(room.teamHealth, 50 - BLOOD_BANK_NEXUS_COST);
   near(room.getTowerHitDamageAdd(a), 0.2, "bonus");

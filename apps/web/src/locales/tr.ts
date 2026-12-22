@@ -80,7 +80,7 @@ export const trCore = {
   "tutorial.card.body": "Komuta takviye sunuyor: bir kart seç. Hedefli kartlar seçtiğin kuleye, diğerleri bütün kulelerine işler.",
   "tutorial.card.reopen": "KARTLARI GÖSTER",
   "tutorial.shop.title": "EŞYA AL",
-  "tutorial.shop.body": "Altınla bir eşya al. Eşya envantere düşer; Envanter'den bir kuleye takarsın, kule başına en fazla 10.",
+  "tutorial.shop.body": "Bir eşyaya dokun, sonra haritada halkalı bir kulene dokunup onayla: eşya hemen takılır. Kule başına en fazla 10.",
   "tutorial.shop.reopen": "MAĞAZAYI AÇ",
   "tutorial.skill.title": "BECERİ",
   "tutorial.skill.body": "Komutlar İtibar harcar. Haritada: basılı tut+sürükle 1., sürükle 2., basılı tut+aşağı 3. komut; uzunluk kademeyi seçer: mavi düşük, sarı orta, kırmızı yüksek.",

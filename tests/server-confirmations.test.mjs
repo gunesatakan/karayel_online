@@ -32,8 +32,7 @@ import {
   WORKER_ROLE_LABELS,
   countEquippableTowers,
   getFeedbackPriority,
-  getInventoryEquipCue,
-  getInventoryEquipRejectedCue,
+  getEquipRejectedCue,
   getShopItem,
   getShopPurchaseCue,
   getStructureRepairCue,
@@ -48,8 +47,7 @@ import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs"
 
 const CONFIRMATIONS = [
   "shop:purchased",
-  "inventory:equipped",
-  "inventory:equip-rejected",
+  "shop:equip-rejected",
   "structure:repaired",
   "ultimate:upgraded",
   "worker:development-unlocked"
@@ -82,11 +80,11 @@ function roomWithTowers(characterId = "onur") {
 }
 
 /** Magaza yalnizca kurulumda ve teklif listesindekini satar; test o on kosulu kuruyor. */
-function buy(room, player, client, itemId) {
+function buy(room, player, client, itemId, towerId) {
   player.shopOffers = [getShopItem(itemId)];
   const previous = room.setupPhase;
   room.setupPhase = true;
-  room.buyShopItem(client, { itemId });
+  room.buyShopItem(client, { itemId, towerId });
   room.setupPhase = previous;
 }
 
@@ -143,41 +141,32 @@ test("onay sesi kalabalik dalgada dusmez ama ust uste basmada seyrelir", () => {
   assert.equal(purchases.admitSound("purchase", true, FEEDBACK_KIND_RULES.purchase.soundGapMs).play, true);
 });
 
-test("magaza: kule esyasi envantere gider, 'N kulene takilabilir' sunucunun kabul ettigi sayi", () => {
+test("magaza: takilabilir kule sayisi sunucunun kabul ettigi sayi; ret altin kesmiyor", () => {
   let mixed = 0;
   for (const itemId of ["delici-uc", "atis-denetleyicisi", "zirh-plakasi", "madenci-eldiveni", "kritik-sistem"]) {
     const { room, player, towers } = roomWithTowers("onur");
-    const client = recordingClient();
+    player.gold = 1_000_000;
     // Bir kulenin yuvalari dolu: tavan da ayni kuralin parcasi.
     towers[0].equippedShopItemIds.push(...Array(MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER).fill("hassas-tetik"));
-
-    const item = getShopItem(itemId);
-    const count = countEquippableTowers(item, clientProfiles("onur", towers));
-    const goldBefore = player.gold;
-    buy(room, player, client, itemId);
-
-    const purchased = client.sent.find((entry) => entry.type === "shop:purchased");
-    assert.ok(purchased, `${itemId} onayi gelmedi`);
-    assert.deepEqual(purchased.payload, { itemId, price: goldBefore - player.gold, toInventory: true }, "bedel gercekten odenen altin");
-    const cue = getShopPurchaseCue(purchased.payload, { equippableTowers: count });
-    assert.equal(cue.sfx, "purchase");
-    assert.equal(cue.pulse, undefined, "envantere giren esya henuz hicbir kuleyi guclendirmedi");
-    assert.equal(
-      cue.text,
-      count > 0
-        ? `${item.name} envantere eklendi · ${count} kulene takılabilir`
-        : `${item.name} envantere eklendi · şu an takılabileceği kulen yok`
-    );
-
-    // Sayinin sozu: sunucu tam olarak bu kadar kuleye takiyor.
-    player.inventoryItemIds.push(...Array(towers.length).fill(itemId));
+    const count = countEquippableTowers(getShopItem(itemId), clientProfiles("onur", towers));
     let accepted = 0;
     for (const tower of towers) {
-      const equipClient = recordingClient();
-      room.equipShopItem(equipClient, { itemId, towerId: tower.id });
-      if (equipClient.sent.some((entry) => entry.type === "inventory:equipped")) accepted += 1;
+      const client = recordingClient();
+      const gold = player.gold;
+      buy(room, player, client, itemId, tower.id);
+      const purchased = client.sent.find((entry) => entry.type === "shop:purchased");
+      if (purchased) {
+        accepted += 1;
+        assert.deepEqual(purchased.payload, { itemId, price: gold - player.gold, towerId: tower.id }, "bedel gercekten odenen altin");
+        assert.ok(purchased.payload.price > 0);
+        assert.equal(tower.equippedShopItemIds.at(-1), itemId);
+      } else {
+        assert.equal(player.gold, gold, "reddedilen alim altin kesti");
+        assert.deepEqual(client.sent.map((entry) => entry.type), ["shop:equip-rejected"]);
+        assert.deepEqual(player.shopOffers.map((offer) => offer.id), [itemId], "reddedilen esya vitrinden dustu");
+      }
     }
-    assert.equal(accepted, count, `${itemId}: toast ${count} dedi, sunucu ${accepted} kuleye takti`);
+    assert.equal(accepted, count, `${itemId}: vitrin ${count} dedi, sunucu ${accepted} kuleye takti`);
     if (count > 0 && count < towers.length) mixed += 1;
   }
   assert.ok(mixed >= 2, "ornek esyalar hem takilan hem takilamayan kule icermeli");
@@ -188,7 +177,7 @@ test("magaza: global esya 'alindi' der, bariyerin talimati onayin icinde kalir",
   const client = recordingClient();
   buy(room, player, client, "nexus-kalkani");
   const shield = client.sent.find((entry) => entry.type === "shop:purchased");
-  assert.equal(shield.payload.toInventory, undefined);
+  assert.equal(shield.payload.towerId, undefined);
   const shieldCue = getShopPurchaseCue(shield.payload);
   assert.equal(shieldCue.text, "Nexus Kalkanı alındı");
   assert.equal(shieldCue.durationMs, CONFIRMATION_NOTICE_MS);
@@ -202,51 +191,39 @@ test("magaza: global esya 'alindi' der, bariyerin talimati onayin icinde kalir",
   assert.equal(barrierCue.durationMs, CONFIRMATION_INSTRUCTION_MS);
 });
 
-test("takma: esya ve kule adi, guclu atim o kuleye; reddedilen esya envanterde kalir", () => {
+test("takma: esya ve kule adi, guclu atim o kuleye; ret kisa sebebi soyler", () => {
   const { room, player, towers } = roomWithTowers("onur");
   const target = towers.find((tower) => tower.definition.id === "onur-3");
-  player.inventoryItemIds.push("kritik-sistem", "zirh-plakasi");
 
   const client = recordingClient();
-  room.equipShopItem(client, { itemId: "kritik-sistem", towerId: target.id });
-  const equipped = client.sent.find((entry) => entry.type === "inventory:equipped");
-  assert.deepEqual(equipped.payload, { itemId: "kritik-sistem", towerId: target.id });
-  const cue = getInventoryEquipCue(equipped.payload, target.definition.name);
+  buy(room, player, client, "kritik-sistem", target.id);
+  const purchased = client.sent.find((entry) => entry.type === "shop:purchased");
+  const cue = getShopPurchaseCue(purchased.payload, { towerName: target.definition.name });
   assert.equal(cue.text, `Kritik Sistem takıldı · ${target.definition.name}`);
   assert.equal(cue.sfx, "equip");
   assert.deepEqual(cue.pulse, { towerId: target.id, style: "equip" });
 
   const rejectClient = recordingClient();
-  room.equipShopItem(rejectClient, { itemId: "zirh-plakasi", towerId: target.id });
-  const rejected = rejectClient.sent.find((entry) => entry.type === "inventory:equip-rejected");
+  buy(room, player, rejectClient, "zirh-plakasi", target.id);
+  const rejected = rejectClient.sent.find((entry) => entry.type === "shop:equip-rejected");
   assert.equal(rejected.payload.reason, "incompatibleTower");
-  assert.ok(player.inventoryItemIds.includes("zirh-plakasi"), "toast 'envanterde kaldi' diyor; gercekten kalmali");
   // Ret kisa sebebi de tasiyor: esyanin istedigi kule yetenegi ve anahtarli sunucu metni.
   assert.equal(rejected.payload.need, "class");
   assert.equal(rejected.payload.key, "equip.incompatible.class");
   assert.equal(rejected.payload.message, "Bu eşya bu kuleye takılamaz: bu kulenin sınıfına uymaz.");
-  const rejectCue = getInventoryEquipRejectedCue(rejected.payload);
-  assert.equal(rejectCue.text, "Zırh Plakası bu kuleye takılamaz · bu kulenin sınıfına uymaz · envanterde kaldı");
+  const rejectCue = getEquipRejectedCue(rejected.payload);
+  assert.equal(rejectCue.text, "Zırh Plakası bu kuleye takılamaz · bu kulenin sınıfına uymaz");
   assert.equal(rejectCue.sfx, undefined, "ret bir odul degil, ses yok");
   assert.equal(rejectCue.pulse, undefined);
-  // Yaratici modda envanter yok: esya listeden dogrudan takiliyor.
-  assert.equal(
-    getInventoryEquipRejectedCue({ itemId: "zirh-plakasi", reason: "incompatibleTower" }, { creative: true }).text,
-    "Zırh Plakası bu kuleye takılamaz",
-    "yaratici modda 'envanterde kaldi' denmez"
-  );
-  assert.equal(
-    getInventoryEquipRejectedCue({ itemId: "zirh-plakasi" }, { creative: true }).text,
-    "Zırh Plakası takılamadı"
-  );
+  assert.equal(getEquipRejectedCue({ itemId: "zirh-plakasi", reason: "incompatibleTower" }).text, "Zırh Plakası bu kuleye takılamaz");
+  assert.equal(getEquipRejectedCue({ itemId: "zirh-plakasi" }).text, "Zırh Plakası takılamadı");
 
   target.equippedShopItemIds.push(...Array(MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER).fill("hassas-tetik"));
-  player.inventoryItemIds.push("kritik-sistem");
   const fullClient = recordingClient();
-  room.equipShopItem(fullClient, { itemId: "kritik-sistem", towerId: target.id });
-  const full = fullClient.sent.find((entry) => entry.type === "inventory:equip-rejected");
+  buy(room, player, fullClient, "kritik-sistem", target.id);
+  const full = fullClient.sent.find((entry) => entry.type === "shop:equip-rejected");
   assert.equal(full.payload.reason, "towerFull");
-  assert.equal(getInventoryEquipRejectedCue(full.payload).text, `Bu kulede boş yuva yok · en fazla ${MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER} eşya`);
+  assert.equal(getEquipRejectedCue(full.payload).text, `Bu kulede boş yuva yok · en fazla ${MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER} eşya`);
 });
 
 test("onarim: toast'taki bedel gercekten odenen altin, atim onarilan kuleye", () => {
@@ -335,15 +312,15 @@ test("isci agaci: hucre adi, rol ve harcanan XP; ust kademe daha yuksek perde", 
 test("bilinmeyen ya da bozuk yuk toast acmaz", () => {
   assert.equal(getShopPurchaseCue({ itemId: "olmayan-esya" }), undefined);
   assert.equal(getShopPurchaseCue(undefined), undefined);
-  assert.equal(getInventoryEquipCue({ towerId: "t1" }), undefined);
-  assert.equal(getInventoryEquipRejectedCue({ reason: "towerFull" }), undefined);
+  assert.equal(getShopPurchaseCue({ towerId: "t1" }), undefined);
+  assert.equal(getEquipRejectedCue({ reason: "towerFull" }), undefined);
   assert.equal(getStructureRepairCue({ cost: 20 }), undefined);
   assert.equal(getUltimateUpgradeCue({ level: 0 }), undefined);
   assert.equal(getUltimateUpgradeCue({}), undefined);
   assert.equal(getWorkerDevelopmentCue({ role: "hacker", skillId: "x" }), undefined);
   assert.equal(getWorkerDevelopmentCue({ role: "repairer", skillId: "olmayan-hucre" }), undefined);
   // Kule adi bilinmiyorsa (kule o an cizilmemis) metin yine dogru ve kisa.
-  assert.equal(getInventoryEquipCue({ itemId: "kritik-sistem", towerId: "t1" }).text, "Kritik Sistem kuleye takıldı");
+  assert.equal(getShopPurchaseCue({ itemId: "kritik-sistem", towerId: "t1" }).text, "Kritik Sistem kuleye takıldı");
   assert.equal(getStructureRepairCue({ towerId: "t1", cost: 14 }).text, "Yapı onarıldı (14g)");
 });
 
@@ -355,11 +332,9 @@ test("butun onay metinleri telefonda iki satirlik toast'a sigar", () => {
       texts.push(getShopPurchaseCue({ itemId: item.id }).text);
       texts.push(getShopPurchaseCue({ itemId: item.id }, { placementPending: true }).text);
     } else {
-      texts.push(getShopPurchaseCue({ itemId: item.id, toInventory: true }, { equippableTowers: 0 }).text);
-      texts.push(getShopPurchaseCue({ itemId: item.id, toInventory: true }, { equippableTowers: 12 }).text);
-      texts.push(getInventoryEquipCue({ itemId: item.id, towerId: "t" }, longestTowerName).text);
+      texts.push(getShopPurchaseCue({ itemId: item.id, towerId: "t" }, { towerName: longestTowerName }).text);
       for (const reason of ["towerFull", "incompatibleTower", "notOwned"]) {
-        texts.push(getInventoryEquipRejectedCue({ itemId: item.id, reason }).text);
+        texts.push(getEquipRejectedCue({ itemId: item.id, reason }).text);
       }
     }
   }

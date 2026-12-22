@@ -49,7 +49,6 @@ export function createRoom(characterId) {
     skillCooldowns: [],
     runModifiers: [],
     ownedShopItemIds: [],
-    inventoryItemIds: [],
     ownedCardIds: [],
     hiredWorkers: [],
     reputation: 0,

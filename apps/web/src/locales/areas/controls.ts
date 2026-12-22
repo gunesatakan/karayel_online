@@ -9,13 +9,11 @@ export const trControls = {
   "controls.drawer.creative": "Yaratıcı mod",
   "controls.drawer.towers": "Kuleler",
   "controls.drawer.skills": "Beceriler",
-  "controls.drawer.inventory": "Envanter",
-  "controls.inventory.tools": "İşlemler",
   "controls.drawer.worker": "İşçi",
   "controls.launch.towers": "Kuleler",
   "controls.launch.skills": "Beceriler",
   "controls.launch.worker": "İşçi",
-  "controls.launch.inventory": "Envanter {count}",
+  "controls.launch.cards": "Kartlar",
   "controls.launch.creative": "Yaratıcı",
   "controls.launch.defenseSummary": "Özet",
 
@@ -84,9 +82,8 @@ export const trControls = {
   "controls.workerTree.unlock": "Aç · {cost} XP",
   "controls.workerTree.hint": "Sürükle ve ayrıntı için dokun. Her sıradan birini seç. 3, 6 ve 9. sıralar özel.",
 
-  // ------------------------------------------------------------ Envanter ve kartlar
-  "controls.inventory.empty": "Envanterin boş. Mağazadan aldığın eşyalar burada birikir.",
-  "controls.inventory.cancelEquip": "Takmayı iptal et",
+  // ------------------------------------------------------------ Esya takma ve kartlar
+  "controls.equip.cancel": "Vazgeç",
   "controls.equip.pickLabel": "Eşya takma",
   "controls.equip.pickHint": "Halkalı {n} kuleden birine dokun",
   "controls.equip.noTarget": "Bu eşyayı takabileceğin kule yok",
@@ -157,8 +154,9 @@ export const trControls = {
 
   // ------------------------------------------------------------ Magaza ve isci alimi (Isci cekmecesinin "Ise Al" bolumu)
   "controls.shop.title": "ALTIN MAĞAZASI",
-  "controls.shop.intro": "Satın almak için eşyaya dokun. Kule eşyalarını envanterden takabilirsin.",
+  "controls.shop.intro": "Almak için eşyaya dokun. Kule eşyasını hemen haritadaki bir kulene takarsın.",
   "controls.shop.new": "YENİ",
+  "controls.shop.noTower": "uygun kule yok",
   "controls.shop.reroll": "Yenile {price}g",
   "controls.shop.close": "Mağazayı Kapat",
   "controls.workerHire.button": "İşçi Al {cost}g",
@@ -284,13 +282,11 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   "controls.drawer.creative": "Creative mode",
   "controls.drawer.towers": "Towers",
   "controls.drawer.skills": "Skills",
-  "controls.drawer.inventory": "Inventory",
-  "controls.inventory.tools": "Actions",
   "controls.drawer.worker": "Worker",
   "controls.launch.towers": "Towers",
   "controls.launch.skills": "Skills",
   "controls.launch.worker": "Worker",
-  "controls.launch.inventory": "Inventory {count}",
+  "controls.launch.cards": "Cards",
   "controls.launch.creative": "Creative",
   "controls.launch.defenseSummary": "Debrief",
 
@@ -359,9 +355,8 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   "controls.workerTree.unlock": "Unlock · {cost} XP",
   "controls.workerTree.hint": "Drag to pan, tap for details. Pick one per row in order. Rows 3, 6 and 9 are special.",
 
-  // ------------------------------------------------------------ Inventory and cards
-  "controls.inventory.empty": "Inventory empty. Items bought in the shop collect here.",
-  "controls.inventory.cancelEquip": "Cancel equip",
+  // ------------------------------------------------------------ Item placement and cards
+  "controls.equip.cancel": "Cancel",
   "controls.equip.pickLabel": "Equip item",
   "controls.equip.pickHint": "Tap one of the {n} ringed towers",
   "controls.equip.noTarget": "No tower can take this item",
@@ -430,8 +425,9 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
 
   // ------------------------------------------------------------ Shop and worker hire
   "controls.shop.title": "GOLD SHOP",
-  "controls.shop.intro": "Tap an item to buy it. Equip tower items from your inventory.",
+  "controls.shop.intro": "Tap an item to buy it. Tower items go straight onto a tower you pick on the map.",
   "controls.shop.new": "NEW",
+  "controls.shop.noTower": "no tower fits",
   "controls.shop.reroll": "Reroll {price}g",
   "controls.shop.close": "Close Shop",
   "controls.workerHire.button": "Hire Worker {cost}g",

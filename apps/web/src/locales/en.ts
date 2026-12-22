@@ -80,7 +80,7 @@ const enCore: Partial<Record<MessageKey, string>> = {
   "tutorial.card.body": "Command offers reinforcements: pick a card. Targeted cards apply to the tower you choose, the rest to all your towers.",
   "tutorial.card.reopen": "SHOW CARDS",
   "tutorial.shop.title": "BUY AN ITEM",
-  "tutorial.shop.body": "Buy an item with gold. It goes to your inventory; equip it on a tower from Inventory, up to 10 per tower.",
+  "tutorial.shop.body": "Tap an item, then tap a ringed tower on the map and confirm: it is equipped right away. Up to 10 per tower.",
   "tutorial.shop.reopen": "OPEN SHOP",
   "tutorial.skill.title": "SKILL",
   "tutorial.skill.body": "Commands spend Prestige. On the map: hold+drag is command 1, drag is 2, hold+drag down is 3; length sets the tier: blue low, amber medium, red high.",

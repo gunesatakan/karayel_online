@@ -391,8 +391,6 @@ export type PlayerSnapshot = {
    */
   ownedCardIds?: string[];
   ownedShopItemIds?: string[];
-  /** Alinmis ama henuz bir kuleye takilmamis esyalar. */
-  inventoryItemIds?: string[];
   shopOffers?: import("./shop/index.js").ShopItem[];
   shopRerollPrice?: number;
   towersBuilt: number;
@@ -1257,8 +1255,7 @@ export {
   CONFIRMATION_INSTRUCTION_MS,
   CONFIRMATION_NOTICE_MS,
   countEquippableTowers,
-  getInventoryEquipCue,
-  getInventoryEquipRejectedCue,
+  getEquipRejectedCue,
   getShopPurchaseCue,
   getStructureRepairAllCue,
   getStructureRepairCue,
@@ -1268,8 +1265,7 @@ export {
 export type {
   ConfirmationPulseStyle,
   ConfirmationSfxKind,
-  InventoryEquipRejectedMessage,
-  InventoryEquippedMessage,
+  EquipRejectedMessage,
   ServerConfirmationCue,
   ShopPurchasedMessage,
   StructureRepairedAllMessage,

@@ -90,7 +90,6 @@ function uzagaKur(room, tower, definitionId = "warrior-4") {
 function esyaVer(room, itemId) {
   const player = room.state.players.get("p1");
   player.ownedShopItemIds.push(itemId);
-  player.inventoryItemIds.push(itemId);
 }
 
 function esyaTak(room, tower, itemId) {
@@ -330,6 +329,7 @@ test("onizleme: Percinli Kaplama zirh satirini, Sertlesen Govde'li kulede can es
   const sent = [];
   const spy = { sessionId: "p1", send: (type, payload) => sent.push([type, payload]) };
   esyaVer(room, "percinli-kaplama");
+  room.state.players.get("p1").shopOffers = [{ id: "percinli-kaplama" }];
   room.sendTowerPreview(spy, { requestId: "r1", towerId: tower.id, itemId: "percinli-kaplama" });
   let [, payload] = sent.at(-1);
   assert.equal(payload.error, undefined, payload.error);
@@ -344,6 +344,7 @@ test("onizleme: Percinli Kaplama zirh satirini, Sertlesen Govde'li kulede can es
   kartAl(room2, "sertlesen-govde");
   room2.advanceWaveGrowth();
   esyaVer(room2, "tampon-katman");
+  room2.state.players.get("p1").shopOffers = [{ id: "tampon-katman" }];
   room2.sendTowerPreview(spy, { requestId: "r2", towerId: grown.id, itemId: "tampon-katman" });
   [, payload] = sent.at(-1);
   assert.equal(payload.error, undefined, JSON.stringify(payload));

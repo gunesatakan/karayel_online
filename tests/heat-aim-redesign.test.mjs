@@ -64,7 +64,6 @@ function kur(room, definitionId) {
 function esyaTak(room, tower, itemId) {
   const player = room.state.players.get("p1");
   player.ownedShopItemIds.push(itemId);
-  player.inventoryItemIds.push(itemId);
   room.equipShopItem(client, { itemId, towerId: tower.id });
   assert.ok(tower.equippedShopItemIds.includes(itemId), `${itemId} ${tower.definition.id} kulesine takilamadi`);
 }
@@ -316,7 +315,6 @@ test("oncul nisan payi ongorulu atislarin orani: yigilan esya dogrusal, dagilim 
   const room = oda();
   const laser = kur(room, "warrior-5");
   const player = room.state.players.get("p1");
-  player.inventoryItemIds.push("nisan-durbunu");
   room.equipShopItem(client, { itemId: "nisan-durbunu", towerId: laser.id });
   assert.equal(laser.equippedShopItemIds.includes("nisan-durbunu"), false);
 });

@@ -9,7 +9,7 @@ import { FEEDBACK_KIND_RULES } from "./index.js";
  * Dalga sonu eskiden sessizdi: son dusman kayboluyor, iki saniye bos tahta,
  * sonra sabit "DALGA TAMAMLANDI" baslikli kart ekrani. Dalga bonusu kart
  * ekraninin hemen onunde sessizce yaziliyordu ve kartlarin nadirligi yalnizca
- * Envanter'de gorunuyordu -- nadir kart gelmesi kendi basina bir an degildi.
+ * kart listesinde gorunuyordu -- nadir kart gelmesi kendi basina bir an degildi.
  *
  * Buradaki kurallar saf: saat ve snapshot disaridan geliyor, cizim istemcide
  * (damga: apps/web/src/game-control-ui.ts, kartlar: GameScene). Testler

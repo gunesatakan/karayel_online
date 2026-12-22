@@ -9,7 +9,7 @@ import { localizeTowerName } from "./server-text";
  * satir one cikar, degismeyen geri cekilir. Onizlemede sekiz satirin cogu
  * ayni kaliyordu ve tek kazanc aralarinda kayboluyordu.
  */
-export function openDefenseDialog(title: string, lines: string[], confirm?: () => void, changed?: readonly boolean[]) {
+export function openDefenseDialog(title: string, lines: string[], confirm?: () => void, changed?: readonly boolean[], confirmLabel = t("report.dialog.apply")) {
   document.querySelector("#defense-dialog")?.remove();
   const dialog = document.createElement("dialog");
   dialog.id = "defense-dialog";
@@ -43,7 +43,7 @@ export function openDefenseDialog(title: string, lines: string[], confirm?: () =
     actions.append(element);
   };
   button(t("report.dialog.close"), () => dialog.close());
-  if (confirm) button(t("report.dialog.apply"), () => { dialog.close(); confirm(); });
+  if (confirm) button(confirmLabel, () => { dialog.close(); confirm(); });
   dialog.append(heading, content, actions);
   dialog.addEventListener("close", () => dialog.remove());
   document.body.append(dialog);

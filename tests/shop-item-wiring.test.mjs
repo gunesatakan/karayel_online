@@ -41,7 +41,6 @@ function buyItem(room, itemId) {
   if (isGlobalShopItem(item)) {
     player.runModifiers.push(...item.effects);
   } else {
-    player.inventoryItemIds.push(itemId);
   }
   return item;
 }

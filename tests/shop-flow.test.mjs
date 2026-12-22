@@ -7,7 +7,7 @@ function createPlayer() {
   return {
     name: "Test", characterId: "warrior", connected: true, gold: 1000, goldSpent: 0,
     experience: 0, towersBuilt: 0, ultimateCharge: 0, runModifiers: [], ownedCardIds: [],
-    ownedShopItemIds: [], inventoryItemIds: [], shopOffers: [], shopRerolls: 0, nexusShieldCharges: 0
+    ownedShopItemIds: [], shopOffers: [], shopRerolls: 0, nexusShieldCharges: 0
   };
 }
 
@@ -31,8 +31,8 @@ test("dalga sonunda mağaza kart seçildikten sonra açılır", () => {
   assert.ok(globalChoice);
   room.pendingCardChoices.set("p1", [globalChoice]);
   room.chooseCard({ sessionId: "p1", send() {} }, { cardId: globalChoice.id });
-  // Vitrin 4 esya (sahibin istegi, 2026-12-08).
-  assert.equal(player.shopOffers.length, 4);
+  // Vitrin en fazla 3 esya (sahibin istegi, 2026-12-22).
+  assert.equal(player.shopOffers.length, 3);
 });
 
 test("yeniden bağlantıda bekleyen kart seçimi yeni oturuma taşınır ve tekrar gönderilir", () => {

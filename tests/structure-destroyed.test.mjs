@@ -127,7 +127,6 @@ test("silinmeyi bekleyen yikik yapi satilmiyor, gelistirilmiyor, esya almiyor", 
     room.placeTower(client, { definitionId: "warrior-1", x: spot.x, y: spot.y });
     const [tower] = towersOf(room, "warrior-1");
     const player = room.state.players.get("p1");
-    player.inventoryItemIds.push("savas-tazminati");
     // Tick disinda yikiliyor (or. becerinin patlattigi bombaci): kayit bir sonraki tick'e kadar duruyor.
     room.damageTower(tower, tower.maxHp * 10, { destroy: true });
     const gold = player.gold;
@@ -138,7 +137,7 @@ test("silinmeyi bekleyen yikik yapi satilmiyor, gelistirilmiyor, esya almiyor", 
     assert.equal(tower.level, 1);
     assert.equal(player.gold, gold);
     room.equipShopItem(client, { itemId: "savas-tazminati", towerId: tower.id });
-    assert.deepEqual(player.inventoryItemIds, ["savas-tazminati"], "esya yikik yapiya gitti");
+    assert.deepEqual(tower.equippedShopItemIds, [], "esya yikik yapiya gitti");
     room.update(1000 / 60);
     assert.equal(room.towers.has(tower.id), false);
     assert.equal(player.gold, gold);
@@ -154,7 +153,6 @@ test("dalga ortasinda yikilan kule: altin primi yok, deneyim primi dalga sonunda
     room.placeTower(client, { definitionId: "warrior-1", x: spot.x, y: spot.y });
     const [tower] = towersOf(room, "warrior-1");
     const player = room.state.players.get("p1");
-    player.inventoryItemIds.push("savas-tazminati", "ders-defteri");
     room.equipShopItem(client, { itemId: "savas-tazminati", towerId: tower.id });
     room.equipShopItem(client, { itemId: "ders-defteri", towerId: tower.id });
     assert.deepEqual([...tower.equippedShopItemIds].sort(), ["ders-defteri", "savas-tazminati"]);

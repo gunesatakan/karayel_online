@@ -30,7 +30,7 @@ export type TowerSheetRect = { visible: boolean; left: number; top: number; righ
 type ZeynepTier = "small" | "medium" | "big";
 
 /**
- * Magaza ve envanter satirinin kategori etiketi. Kimlik ("utility") Turkce
+ * Magaza satirinin kategori etiketi. Kimlik ("utility") Turkce
  * arayuzun ortasinda Ingilizce kaliyordu; ad Kart Arsivi'ndekiyle ayni.
  * Bilinmeyen kategori ham haliyle kaliyor, satir bos gorunmesin.
  */
@@ -68,7 +68,7 @@ export function parseForecastEdges(key: string | undefined): number[] {
 }
 
 /**
- * Kilidi kartlardan zaten gelen esyanin etiketi (vitrin ve envanter).
+ * Kilidi kartlardan zaten gelen esyanin etiketi (vitrin).
  * Satin almayi engellemiyor; yalnizca bir sey eklemeyecegini soyluyor.
  * Fonksiyon: metin cizim aninda secili dilden okunuyor.
  */
@@ -79,6 +79,7 @@ const ALREADY_UNLOCKED_TAG = () => `<i class="gold-shop__new gold-shop__unlocked
  * "EFSANEVİ" etiketi. Nadirligi olmayan esyalarda bos; cerceveleri eskisi gibi.
  */
 const isLegendaryShopItem = (itemId: string) => getShopItem(itemId)?.rarity === "legendary";
+const NO_TOWER_TAG = () => `<i class="gold-shop__new gold-shop__no-tower">${t("controls.shop.noTower")}</i>`;
 const LEGENDARY_ITEM_TAG = () => `<i class="gold-shop__new gold-shop__legendary">${upper(cardRarityLabels.legendary)}</i>`;
 const shopItemClass = (itemId: string, category: string) =>
   `gold-shop__item gold-shop__item--${category}${isLegendaryShopItem(itemId) ? " gold-shop__item--legendary" : ""}`;
@@ -274,21 +275,20 @@ type ControlState = {
    * Secili kuleye etki eden kartlar, yalnizca kule sahibinin. `ownerCardIds`
    * sahibinin destesinden kart secim ekraninin "N kulene etki eder" satiriyla
    * ayni kuralla (`cardReachesTower`) suzulmus olanlar: bu kulede bir sey
-   * degistirmeyen oyuncu karti (altin, isci, beceri) Envanter'de kalir.
+   * degistirmeyen oyuncu karti (altin, isci, beceri) Kartlar'da kalir.
    */
   towerCards?: { targetedCardIds: string[]; ownerCardIds: string[] };
-  inventory?: {
-    open: boolean;
-    /** Bir esya secildiyse oyuncu simdi kule bekliyor demektir. */
-    pendingItemId?: string;
-    /** Secili esyanin adi (seridin basligi). */
-    pendingItemName?: string;
-    /** Secili esyanin takilabilecegi kule sayisi (haritada halkali). */
-    pendingTargets?: number;
-    /** `alreadyUnlocked`: kilidi kartlardan zaten geliyor (`isShopItemAlreadyUnlocked`). */
-    items: Array<{ id: string; name: string; description: string; category: string; count: number; alreadyUnlocked?: boolean }>;
+  /** Vitrinden secilen kule esyasi haritada kule bekliyor; henuz satin alinmadi. */
+  equipPick?: {
+    itemId: string;
+    /** Seridin basligi. */
+    itemName: string;
+    /** Takilabilecegi kule sayisi (haritada halkali). */
+    targets: number;
+    /** Onaylaninca kesilecek altin. */
+    price: number;
   };
-  goldShop?: { gold: number; rerollPrice: number; offers: Array<{ id: string; name: string; description: string; price: number; category: string; affordable: boolean; fresh?: boolean; alreadyUnlocked?: boolean }> };
+  goldShop?: { gold: number; rerollPrice: number; offers: Array<{ id: string; name: string; description: string; price: number; category: string; affordable: boolean; fresh?: boolean; alreadyUnlocked?: boolean; /** Kule esyasi, takilabilecegi kule yok: satin alinamaz. */ noTower?: boolean }> };
   targeting?: { current: string; modes: string[] };
   /**
    * Yaratici mod paneli.
@@ -861,7 +861,7 @@ export function setupGameControlUi(game: Phaser.Game) {
    * Alt bar: tek satir uc dugme, uzerinde acilan bir cekmece.
    *
    * Panel bir donem her seyi ayni anda gosteriyordu -- beceriler, ulti, kule
-   * izgarasi, envanter, isci alimi, ulti gucu ve secili kulenin butun ayarlari.
+   * izgarasi, kart listesi, isci alimi, ulti gucu ve secili kulenin butun ayarlari.
    * Dort satir ediyordu, yaklasik 136 piksel. Haritanin boyunu belirleyen tek
    * sey ust cubuk ile panelin geriye biraktigi piksel oldugu icin harita bunun
    * bedelini oduyordu: 393 piksellik bir ekranda 325 piksel kaliyordu.
@@ -871,9 +871,9 @@ export function setupGameControlUi(game: Phaser.Game) {
    * Satis dugmesi burada degil: haritada kulenin altinda zaten acilan panelin
    * icinde, yani kulenin oldugu yerde.
    */
-  type DrawerId = "towers" | "skills" | "inventory" | "creative" | "worker";
+  type DrawerId = "towers" | "skills" | "cards" | "creative" | "worker";
   let openDrawer: DrawerId | undefined;
-  /** Envanterden esya secili mi (onceki durum): secim baslayinca cekmeceler kapaniyor. */
+  /** Vitrinden kule esyasi secili mi (onceki durum): secim baslayinca cekmeceler kapaniyor. */
   let equipPickActive = false;
   /** Son cizimde haritada hedef bekleyen beceri (`ControlState.mapTargeting`). */
   let mapTargetingActive: ControlState["mapTargeting"];
@@ -886,8 +886,6 @@ export function setupGameControlUi(game: Phaser.Game) {
    */
   type WorkerTab = "manage" | "hire" | "tree";
   let workerTab: WorkerTab | undefined;
-  type InventoryTab = "items" | "cards" | "tools";
-  let inventoryTab: InventoryTab = "items";
   /**
    * Hedef secimi bitince hangi cekmece (sahibin istegi 2026-11-24: atamadan
    * sonra isci paneli acilmasin). Atama yapilinca (ya da isci kaybolunca)
@@ -923,10 +921,9 @@ export function setupGameControlUi(game: Phaser.Game) {
 
   const toggleDrawer = (next: DrawerId) => {
     openDrawer = openDrawer === next ? undefined : next;
-    if (openDrawer === "inventory") inventoryTab = "items";
     // Esya seciliyken bir cekmece acmak secimi birakiyor: serit cekmecenin
-    // yerinde, ikisi birlikte duramaz. Envanter'e donmek baska esya secmek.
-    if (latestState?.inventory?.pendingItemId) dispatch({ action: "cancelEquip" });
+    // yerinde, ikisi birlikte duramaz. Magaza geri geliyor.
+    if (latestState?.equipPick) dispatch({ action: "cancelEquip" });
     // Hedef bekleyen isci cekmecesiyle birlikte kapanir: serit gorunmezken
     // haritaya her dokunus atamaya gitmesin. Sahne durumu hemen yeniden
     // yayinliyor, asagidaki cizim onu goruyor; acilan cekmece basilan dugmenin.
@@ -1081,6 +1078,7 @@ export function setupGameControlUi(game: Phaser.Game) {
       applyUltimateReadyPulse(ultimateButton, state.ultimate.readyPulseAt);
       body.push(makeRow([ultimateButton]));
     }
+    if (state.ultimate) body.push(buildUltimatePowerRow(state.ultimate));
 
     // Surekli gorunen gostergeler de burada: alt barin tek satir kalmasi icin
     // her biri bir cekmecede durmali.
@@ -1209,7 +1207,8 @@ export function setupGameControlUi(game: Phaser.Game) {
       workerLiveCells.set(row.id, { cargo, reserve });
       list.append(button);
     }
-    return rows.length > 0 ? [intro, list] : [intro];
+    const ban = state.workerBan ? [buildWorkerBanRow(state.workerBan)] : [];
+    return rows.length > 0 ? [intro, list, ...ban] : [intro, ...ban];
   };
 
   /**
@@ -1242,13 +1241,14 @@ export function setupGameControlUi(game: Phaser.Game) {
   };
 
   /**
-   * Esya takma seridi: envanterden esya secilince butun cekmeceler kapaniyor
-   * ve bu tek satir cekmecenin yerinde duruyor (isci hedef seridiyle ayni
+   * Esya takma seridi: vitrinden kule esyasi secilince magaza ve cekmeceler
+   * kapaniyor, bu tek satir cekmecenin yerinde duruyor (isci hedef seridiyle ayni
    * dil). Harita gorunur ve dokunulur; takilabilecek kuleler haritada halkali
-   * (`renderEquipPickMarks`), takilamayanlar soluk. Serit esyanin adini, kac
-   * kuleye takilabildigini ve vazgecmeyi sunuyor.
+   * (`renderEquipPickMarks`), takilamayanlar soluk. Serit esyanin adini,
+   * bedelini, kac kuleye takilabildigini ve vazgecmeyi sunuyor; vazgecince
+   * magaza geri geliyor, altin kesilmiyor.
    */
-  const buildEquipPickStrip = (inventory: NonNullable<ControlState["inventory"]>) => {
+  const buildEquipPickStrip = (pick: NonNullable<ControlState["equipPick"]>) => {
     const strip = document.createElement("div");
     strip.className = "game-controls__drawer worker-pick equip-pick";
     strip.setAttribute("role", "group");
@@ -1258,18 +1258,17 @@ export function setupGameControlUi(game: Phaser.Game) {
     const hint = document.createElement("p");
     hint.className = "worker-pick__hint";
     const what = document.createElement("strong");
-    what.textContent = inventory.pendingItemName ?? t("controls.equip.pickLabel");
+    what.textContent = `${pick.itemName} · ${pick.price}g`;
     const how = document.createElement("span");
-    const targets = inventory.pendingTargets ?? 0;
-    how.textContent = targets > 0 ? t("controls.equip.pickHint", { n: targets }) : t("controls.equip.noTarget");
+    how.textContent = pick.targets > 0 ? t("controls.equip.pickHint", { n: pick.targets }) : t("controls.equip.noTarget");
     hint.append(what, how);
-    line.append(hint, makeActionButton(t("controls.inventory.cancelEquip"), "worker-pick__cancel", true, () => dispatch({ action: "cancelEquip" })));
+    line.append(hint, makeActionButton(t("controls.equip.cancel"), "worker-pick__cancel", true, () => dispatch({ action: "cancelEquip" })));
     strip.append(line);
     return strip;
   };
 
   /**
-   * Ise Al: kademe secimi ve alim dugmesi. Eskiden Envanter'deki bir dugmenin
+   * Ise Al: kademe secimi ve alim dugmesi. Eskiden ayri bir dugmenin
    * actigi tam ekran perdeydi; artik cekmecenin bir bolumu. Tek tip isci
    * (sahibin istegi 2026-11-24): uzmanlik secimi yok; alinan isci secili
    * geliyor ve haritada bir kaynaga ya da binaya dokunmak isini veriyor.
@@ -1478,89 +1477,29 @@ export function setupGameControlUi(game: Phaser.Game) {
     return [intro, viewport, hint];
   };
 
-  const buildInventoryDrawer = (state: ControlState) => {
-    const hasActions = Boolean(state.workerBan || state.ultimate);
-    if (inventoryTab === "tools" && !hasActions) inventoryTab = "items";
-    const tabs = document.createElement("div");
-    tabs.className = "inventory-tabs";
-    tabs.setAttribute("role", "group");
-    tabs.setAttribute("aria-label", t("controls.drawer.inventory"));
-    const addTab = (id: InventoryTab, label: string, count?: number) => {
-      const tab = document.createElement("button");
-      tab.type = "button";
-      tab.dataset.inventoryTab = id;
-      tab.textContent = count ? `${label} · ${count}` : label;
-      tab.setAttribute("aria-pressed", String(id === inventoryTab));
-      tab.addEventListener("click", () => {
-        if (inventoryTab === id) return;
-        inventoryTab = id;
-        latestKey = "";
-        render(latestState);
-      });
-      tabs.append(tab);
-    };
-    addTab("items", t("controls.towerEffects.items"), state.inventory?.items.reduce((sum, item) => sum + item.count, 0));
-    addTab("cards", t("controls.towerEffects.cards"), state.ownedCardIds?.length);
-    if (hasActions) addTab("tools", t("controls.inventory.tools"));
-    const body = inventoryTab === "cards" ? [buildOwnedCards(state)]
-      : inventoryTab === "tools" ? [buildInventoryActions(state)] : [buildInventoryList(state)];
-    const drawer = makeDrawer(tabs, body, () => toggleDrawer("inventory"));
-    drawer.classList.add("inventory-drawer");
-    return drawer;
-  };
-
-  const buildInventoryList = (state: ControlState) => {
-    const items = state.inventory?.items ?? [];
-
-    const list = document.createElement("div");
-    list.className = "game-controls__inventory-list";
-    if (items.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "inventory__empty";
-      empty.textContent = t("controls.inventory.empty");
-      list.append(empty);
-    }
-    for (const item of items) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = shopItemClass(item.id, item.category);
-      button.innerHTML = `<span>${formatShopCategory(item.category)}${isLegendaryShopItem(item.id) ? LEGENDARY_ITEM_TAG() : ""}${item.alreadyUnlocked ? ALREADY_UNLOCKED_TAG() : ""}</span><strong>${item.name}</strong><small>${item.description}</small>`
-        + (item.count > 1 ? `<b>x${item.count}</b>` : "");
-      button.addEventListener("pointerup", () => dispatch({ action: "selectInventoryItem", itemId: item.id }));
-      list.append(button);
-    }
-    return list;
-  };
-
-  const buildInventoryActions = (state: ControlState) => {
-    const actions: HTMLElement[] = [];
-    if (state.workerBan) {
-      const ban = state.workerBan;
-      actions.push(makeActionButton(
-        ban.active ? t("controls.workerBan.active") : ban.count > 0 ? t("controls.workerBan.idleCount", { count: ban.count }) : t("controls.workerBan.idle"),
-        "game-controls__worker-ban",
-        true,
-        () => dispatch({ action: "toggleWorkerBanMode" })
-      ));
-    }
-    // Ulti gucu: mevcut carpan ve siradaki bedel ayni dugmede. Oyuncunun
-    // karsilastirdigi sey bu ikisi.
-    if (state.ultimate) {
-      const ulti = state.ultimate;
-      actions.push(makeActionButton(
-        ulti.upgradeCost === undefined
-          ? t("controls.ultimate.powerMax", { multiplier: ulti.powerMultiplier })
-          : t("controls.ultimate.power", { multiplier: ulti.powerMultiplier, next: ulti.powerMultiplier * 2, cost: ulti.upgradeCost }),
-        "game-controls__ultimate-power",
-        ulti.canUpgrade,
-        () => dispatch({ action: "upgradeUltimatePower" })
-      ));
-    }
-    return makeRow(actions, "inventory-actions");
-  };
+  /** Isci yol yasagi kipi: Isci cekmecesinin Yonetim bolumunun sonunda. */
+  const buildWorkerBanRow = (ban: NonNullable<ControlState["workerBan"]>) => makeRow([makeActionButton(
+    ban.active ? t("controls.workerBan.active") : ban.count > 0 ? t("controls.workerBan.idleCount", { count: ban.count }) : t("controls.workerBan.idle"),
+    "game-controls__worker-ban",
+    true,
+    () => dispatch({ action: "toggleWorkerBanMode" })
+  )]);
 
   /**
-   * Oyuncunun sectigi kartlar.
+   * Ulti gucu: mevcut carpan ve siradaki bedel ayni dugmede. Oyuncunun
+   * karsilastirdigi sey bu ikisi. Beceriler cekmecesinde ultinin altinda.
+   */
+  const buildUltimatePowerRow = (ulti: NonNullable<ControlState["ultimate"]>) => makeRow([makeActionButton(
+    ulti.upgradeCost === undefined
+      ? t("controls.ultimate.powerMax", { multiplier: ulti.powerMultiplier })
+      : t("controls.ultimate.power", { multiplier: ulti.powerMultiplier, next: ulti.powerMultiplier * 2, cost: ulti.upgradeCost }),
+    "game-controls__ultimate-power",
+    ulti.canUpgrade,
+    () => dispatch({ action: "upgradeUltimatePower" })
+  )]);
+
+  /**
+   * Oyuncunun sectigi kartlar (Kartlar cekmecesi).
    *
    * Kart secildikten sonra ne yaptigini gormenin bir yolu yoktu; oyuncu kendi
    * kurulusunu hatirlamak zorundaydi. Aciklama hep acik: satirlar dugme
@@ -1571,13 +1510,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     const ids = state.ownedCardIds ?? [];
     const section = document.createElement("div");
     section.className = "owned-cards";
-    const header = document.createElement("span");
-    header.className = "tower-items__header";
-    header.textContent = t("controls.ownedCards.header", { count: ids.length });
-    section.append(header);
     if (ids.length === 0) {
       const empty = document.createElement("p");
-      empty.className = "inventory__empty";
+      empty.className = "owned-cards__empty";
       empty.textContent = t("controls.ownedCards.empty");
       section.append(empty);
       return section;
@@ -1895,9 +1830,6 @@ export function setupGameControlUi(game: Phaser.Game) {
     if (state.sell) {
       actions.push(makeActionButton(state.sell.label, "game-controls__action--sell", state.sell.enabled, () => dispatch({ action: "sellTower" })));
     }
-    if (!model.readOnly && state.equippedCapacity && state.inventory?.items.length) {
-      actions.splice(1, 0, makeActionButton(t("controls.drawer.inventory"), "tower-items", true, () => toggleDrawer("inventory")));
-    }
     const footer = makeRow(actions, "tower-sheet__actions");
 
     const sheet = document.createElement("section");
@@ -2115,7 +2047,7 @@ export function setupGameControlUi(game: Phaser.Game) {
         towers: "M4 3v7l3 3-2 8h14l-2-8 3-3V3h-4v4h-2V3h-4v4H8V3H4ZM7 13h10M12 17v4",
         skills: "M14 2 4 14h7l-1 8 10-13h-7Z",
         worker: "M3 13v-2a9 9 0 0 1 18 0v2M2 13h20v3H2zM9 3v5m6-5v5M6 16a6 6 0 0 0 12 0",
-        inventory: "M4 7h16v14H4zM8 7V3h8v4M4 11l8 3 8-3M12 13v3",
+        cards: "M8 3h12v15H8zM8 6H4v15h12v-3M11 7h6M11 11h6",
         creative: "M3 21l4-1 13-13-3-3L4 17zM14 7l3 3M5 3v6M2 6h6"
       };
       const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -2128,7 +2060,6 @@ export function setupGameControlUi(game: Phaser.Game) {
       return button;
     };
 
-    const total = (state.inventory?.items ?? []).reduce((sum, entry) => sum + entry.count, 0);
     const eliminated = state.eliminated === true;
     // Ulti dugmesi Beceriler cekmecesinin icinde; cekmece kapaliyken "hazir"
     // bilgisi ancak buradan gorunuyor. Kenar rengi kalici, atim bir kez.
@@ -2141,7 +2072,7 @@ export function setupGameControlUi(game: Phaser.Game) {
       makeLaunchButton(t("controls.launch.towers"), "towers", eliminated),
       skillsButton,
       makeLaunchButton(t("controls.launch.worker"), "worker"),
-      total ? makeLaunchButton(t("controls.launch.inventory", { count: total }), "inventory") : makeLaunchButton(t("controls.drawer.inventory"), "inventory")
+      makeLaunchButton(t("controls.launch.cards"), "cards")
     ];
     if (state.creative) buttons.push(makeLaunchButton(t("controls.launch.creative"), "creative"));
     if (state.defenseSummaryAvailable) buttons.push(makeActionButton(t("controls.launch.defenseSummary"), "game-controls__launch", true, () => dispatch({ action: "showDefenseSummary" })));
@@ -2186,7 +2117,7 @@ export function setupGameControlUi(game: Phaser.Game) {
     if (state.workerRoster?.picking) openDrawer = "worker";
     // Esya secimi basladi: butun cekmeceler kapaniyor, harita acik kalsin
     // (sahibin istegi, 2026-12-08). Serit cekmecenin yerinde.
-    const equipping = Boolean(state.inventory?.pendingItemId);
+    const equipping = Boolean(state.equipPick);
     if (equipping && !equipPickActive) openDrawer = undefined;
     equipPickActive = equipping;
     // Beceri haritada hedef beklemeye basladi (Yonlendirme, Infaz, sutun
@@ -2251,7 +2182,8 @@ export function setupGameControlUi(game: Phaser.Game) {
 
     // Tam ekran cekmeceler kendi kapatma dugmeleriyle geliyor; alt barla
     // iliskileri yok.
-    if (state.goldShop) {
+    // Kule secilirken magaza perdesi kalkiyor: harita gorunur ve dokunulur.
+    if (state.goldShop && !state.equipPick) {
       const drawer = document.createElement("section");
       drawer.className = "gold-shop";
       drawer.innerHTML = `<header><span>${t("controls.shop.title")}</span><strong>${state.goldShop.gold}g</strong></header><p>${t("controls.shop.intro")}</p><div class="gold-shop__offers"></div>`;
@@ -2260,10 +2192,11 @@ export function setupGameControlUi(game: Phaser.Game) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = shopItemClass(item.id, item.category);
-        button.disabled = !item.affordable;
+        // Takilacak kulesi olmayan esya satin alinamaz (envanter yok).
+        button.disabled = !item.affordable || item.noTower === true;
         // "YENİ": bu tarayicida ilk kez gorulen esya (Kart Arsivi). Fiyat ve
         // cerceve ayni kaliyor; etiket sessiz, secimi one cekmesin.
-        button.innerHTML = `<span>${formatShopCategory(item.category)}${isLegendaryShopItem(item.id) ? LEGENDARY_ITEM_TAG() : ""}${item.fresh ? `<i class="gold-shop__new">${t("controls.shop.new")}</i>` : ""}${item.alreadyUnlocked ? ALREADY_UNLOCKED_TAG() : ""}</span><strong>${item.name}</strong><small>${item.description}</small><b>${item.price}g</b>`;
+        button.innerHTML = `<span>${formatShopCategory(item.category)}${isLegendaryShopItem(item.id) ? LEGENDARY_ITEM_TAG() : ""}${item.fresh ? `<i class="gold-shop__new">${t("controls.shop.new")}</i>` : ""}${item.alreadyUnlocked ? ALREADY_UNLOCKED_TAG() : ""}${item.noTower ? NO_TOWER_TAG() : ""}</span><strong>${item.name}</strong><small>${item.description}</small><b>${item.price}g</b>`;
         button.addEventListener("pointerup", () => dispatch({ action: "buyShopItem", itemId: item.id }));
         offers?.append(button);
       }
@@ -2294,9 +2227,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     let drawerId = "";
     sheetElement = undefined;
     workerLiveCells.clear();
-    if (state.inventory?.pendingItemId && !openDrawer) {
+    if (state.equipPick && !openDrawer) {
       drawerId = "equip:pick";
-      drawer = buildEquipPickStrip(state.inventory);
+      drawer = buildEquipPickStrip(state.equipPick);
     } else if (openDrawer === "creative" && state.creative) {
       drawerId = "creative:" + creativeTab;
       drawer = makeDrawer(t("controls.drawer.creative"), buildCreativeDrawer(state), () => toggleDrawer("creative"));
@@ -2308,9 +2241,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     } else if (openDrawer === "skills") {
       drawerId = "skills";
       drawer = makeDrawer(t("controls.drawer.skills"), buildSkillsDrawer(state), () => toggleDrawer("skills"));
-    } else if (openDrawer === "inventory") {
-      drawer = buildInventoryDrawer(state);
-      drawerId = "inventory:" + inventoryTab;
+    } else if (openDrawer === "cards") {
+      drawerId = "cards";
+      drawer = makeDrawer(t("controls.ownedCards.header", { count: state.ownedCardIds?.length ?? 0 }), [buildOwnedCards(state)], () => toggleDrawer("cards"));
     } else if (openDrawer === "worker") {
       const built = buildWorkerDrawer(state);
       drawerId = built.id;

@@ -51,7 +51,7 @@ export const towerAxisLabels: Record<TowerAxis, string> = {
 };
 
 /**
- * Kart nadirliginin oyuncuya donuk adi. Kimlik ("uncommon") Envanter'de
+ * Kart nadirliginin oyuncuya donuk adi. Kimlik ("uncommon") Kartlar'da
  * ham haliyle Turkce arayuzun ortasinda Ingilizce kaliyordu.
  */
 export const cardRarityLabels: Record<CardRarity, string> = {

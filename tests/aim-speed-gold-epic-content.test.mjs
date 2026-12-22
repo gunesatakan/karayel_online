@@ -123,7 +123,7 @@ function ikinciOyuncu(room, id = "p2") {
   const first = room.state.players.get("p1");
   // Oyuncuya ait her kayit yeni: p1'in nesnelerini paylasan bir p2 testte
   // gorunmeyen bir baglanti kurardi.
-  const player = { ...first, id, slot: 1, gold: first.gold, runModifiers: [], ownedCardIds: [], ownedShopItemIds: [], inventoryItemIds: [], goldDeposits: [], shopOffers: [], bountyLedger: undefined, critKillGold: undefined };
+  const player = { ...first, id, slot: 1, gold: first.gold, runModifiers: [], ownedCardIds: [], ownedShopItemIds: [], goldDeposits: [], shopOffers: [], bountyLedger: undefined, critKillGold: undefined };
   room.state.players.set(id, player);
   return player;
 }
@@ -147,7 +147,6 @@ function kartAl(room, cardId, towerId, owner = client) {
 function esyaTak(room, tower, itemId) {
   const player = room.state.players.get("p1");
   player.ownedShopItemIds.push(itemId);
-  player.inventoryItemIds.push(itemId);
   const before = tower.equippedShopItemIds.length;
   room.equipShopItem(client, { itemId, towerId: tower.id });
   return tower.equippedShopItemIds.length === before + 1;
@@ -1153,7 +1152,7 @@ test("kart kilidi esyadan zaten geliyorsa kart taniniyor; kuleye bagli kilit her
   // Ates etmeyen yapi (duvar) hesaba girmiyor; iz okuyucu her savas kulesinde.
   const duvarli = getOwnedItemUnlocks(["iz-okuyucu"], [{ definition: takipci, equippedShopItemIds: ["iz-okuyucu"] }, { definition: kule("wall-1") }]);
   assert.equal(isCardUnlockAlreadyOwned(card("av-izi"), duvarli), true);
-  // Envanterde duran (takilmamis) kule esyasi kilit acmiyor.
+  // Sahip olunan ama hicbir kulede takili olmayan kule esyasi kilit acmiyor.
   assert.equal(isCardUnlockAlreadyOwned(card("kelle-parasi"), getOwnedItemUnlocks(["kelle-defteri"], [{ definition: takipci }])), false);
   // Hedefli kart sayilmiyor.
   assert.equal(isCardUnlockAlreadyOwned(card("hava-savunma-kiti"), getOwnedItemUnlocks([], [{ definition: takipci, equippedShopItemIds: ["ucaksavar-kiti"] }])), false);
@@ -1502,7 +1501,6 @@ test("Sessiz Mevzi yalnizca komsusuz kulede mermiyi %120 hizlandiriyor; Kin dalg
   assert.ok((() => {
     const player = zeynep.state.players.get("p1");
     player.ownedShopItemIds.push("sessiz-mevzi");
-    player.inventoryItemIds.push("sessiz-mevzi");
     zeynep.equipShopItem(client, { itemId: "sessiz-mevzi", towerId: kin.id });
     return kin.equippedShopItemIds.includes("sessiz-mevzi");
   })());

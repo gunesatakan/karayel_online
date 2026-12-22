@@ -16,7 +16,7 @@ function createPlayer(characterId = "warrior") {
   return {
     name: "Test", characterId, connected: true, gold: 1000, goldSpent: 0,
     experience: 0, towersBuilt: 0, ultimateCharge: 0, runModifiers: [], ownedCardIds: [],
-    ownedShopItemIds: [], inventoryItemIds: [], shopOffers: [], shopRerolls: 0, nexusShieldCharges: 0
+    ownedShopItemIds: [], shopOffers: [], shopRerolls: 0, nexusShieldCharges: 0
   };
 }
 

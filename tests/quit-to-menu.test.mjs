@@ -52,7 +52,6 @@ function coopRoom() {
     runModifiers: [],
     ownedCardIds: [],
     ownedShopItemIds: [],
-    inventoryItemIds: [],
     hiredWorkers: [],
     skillCooldowns: []
   });

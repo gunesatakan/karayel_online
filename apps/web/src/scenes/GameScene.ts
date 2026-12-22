@@ -148,6 +148,7 @@ import {
   getTowerLevelGoldCost,
   getTowerPerformanceFlameIntensity,
   getShopItem,
+  isGlobalShopItem,
   getShopItemPrice,
   getShopRerollPrice,
   getTowerGrantedUnlocks,
@@ -198,8 +199,7 @@ import {
   getCardRevealCues,
   getWaveClearStampText,
   countEquippableTowers,
-  getInventoryEquipCue,
-  getInventoryEquipRejectedCue,
+  getEquipRejectedCue,
   canEquipShopItem,
   getShopPurchaseCue,
   getStructureRepairCue,
@@ -284,8 +284,7 @@ import {
   type UltimateResultMessage,
   type KillStreakTier,
   type ConfirmationPulseStyle,
-  type InventoryEquipRejectedMessage,
-  type InventoryEquippedMessage,
+  type EquipRejectedMessage,
   type ServerConfirmationCue,
   type ShopPurchasedMessage,
   type StructureRepairedMessage,
@@ -623,9 +622,6 @@ type ControlActionDetail = {
     | "setAtlasVoice"
     | "returnToMenu"
     | "quitMatch"
-    | "openInventory"
-    | "closeInventory"
-    | "selectInventoryItem"
     | "cancelEquip"
     | "clearSelection";
   towerId?: string;
@@ -1300,8 +1296,7 @@ export class GameScene extends Phaser.Scene {
   private selectedCharacterId: CharacterId = "zeynep";
   private selectedCharacter: CharacterDefinition = characters[0];
   private selectedTowerDefinition: TowerDefinition = towerCatalog.zeynep[0];
-  private inventoryOpen = false;
-  /** Envanterden secilmis, kule bekleyen esya. */
+  /** Vitrinden secilmis, haritada kule bekleyen esya; henuz satin alinmadi. */
   private pendingEquipItemId?: string;
   /**
    * Hedefli kartin kulesi haritadan seciliyor: kart perdesi gizli, haritanin
@@ -1311,12 +1306,12 @@ export class GameScene extends Phaser.Scene {
   private mapPickFrame?: Phaser.GameObjects.Graphics;
   /** Secili isciyle uygun kaynaklar ve gorev binalari (isin renginde halka). */
   private workerPickMarks?: Phaser.GameObjects.Graphics;
-  /** Envanterden secilen esyanin takilabilecegi kulelerin halkalari. */
+  /** Vitrinden secilen esyanin takilabilecegi kulelerin halkalari. */
   private equipPickMarks?: Phaser.GameObjects.Graphics;
   /** Yeni alinan iscinin secimi onun anlik goruntude gorunmesini bekliyor. */
   private workerPickAwaitUntil = 0;
   private latestDefenseSummary?: DefenseSummary;
-  private pendingPreview?: { requestId: string; apply: () => void; dialog: HTMLDialogElement };
+  private pendingPreview?: { requestId: string; apply: () => void; applyLabel?: string; dialog: HTMLDialogElement };
   private previewSequence = 0;
   /**
    * Kule panelinin sunucu blogu (`tower:stats`): yalnizca secili kule icin,
@@ -2615,7 +2610,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Envanterden esya seciliyken takilabilecegi kuleler halkali: oyuncunun
+   * Vitrinden esya seciliyken takilabilecegi kuleler halkali: oyuncunun
    * kendi, ayakta ve esyanin is gordugu kuleleri (`getEquipTargetTowers`).
    * Takilamayanlar soluk (`getTowerEquipAlpha`). Isci secimindeki halkalarla
    * ayni dil (`renderWorkerPickMarks`); hareket azaltmada nabiz yok.
@@ -4441,6 +4436,11 @@ export class GameScene extends Phaser.Scene {
         break;
       case "buyShopItem":
         if (detail.itemId) {
+          const item = getShopItem(detail.itemId);
+          if (item && !isGlobalShopItem(item)) {
+            this.beginItemPurchase(item.id);
+            break;
+          }
           this.feedback?.unlockAudio();
           this.room?.send("shop:buy", { itemId: detail.itemId });
         }
@@ -4461,26 +4461,6 @@ export class GameScene extends Phaser.Scene {
         this.abartiOrientation = this.abartiOrientation === "horizontal" ? "vertical" : "horizontal";
         this.updateSelectionUi();
         break;
-      case "openInventory":
-        this.inventoryOpen = true;
-        this.pendingEquipItemId = undefined;
-        this.emitControlState();
-        break;
-      case "closeInventory":
-        this.inventoryOpen = false;
-        this.emitControlState();
-        break;
-      case "selectInventoryItem":
-        // Esya secildi: butun cekmeceler ve kule paneli kapanir (arayuz secim
-        // baslayinca cekmeceyi kapatiyor); harita acik, takilabilecegi kuleler
-        // halkali (`renderEquipPickMarks`). Oyuncu bir kuleye dokunur; Vazgec
-        // cekmecenin yerindeki seritte.
-        this.pendingEquipItemId = detail.itemId;
-        this.inventoryOpen = false;
-        this.hideZeynepTierChoicesIfOpen();
-        this.clearPlacedTowerSelection();
-        this.emitControlState();
-        break;
       case "cancelEquip":
         this.pendingEquipItemId = undefined;
         this.emitControlState();
@@ -4493,7 +4473,46 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Envanterden bir esya secildikten sonra dokunulan kule hedef olur.
+   * Kule esyasi secildi: magaza perdesi, cekmeceler ve kule paneli kapaniyor;
+   * harita acik, takilabilecegi kuleler halkali (`renderEquipPickMarks`).
+   * Alim kuleye dokunup onaylayinca oluyor; Vazgec magazaya donduruyor ve
+   * altin kesilmiyor. Uygun kule yoksa secim hic baslamiyor.
+   */
+  private beginItemPurchase(itemId: string) {
+    if (this.countEquippableLocalTowers(itemId) === 0) {
+      this.showNotice(t("controls.equip.noTarget"));
+      return;
+    }
+    this.pendingEquipItemId = itemId;
+    // Haritaya dokunus artik kule secimi: acik kalmis isci kipleri dokunusu yutmasin.
+    this.workerBanMode = false;
+    this.workerPick = undefined;
+    this.hideZeynepTierChoicesIfOpen();
+    this.clearPlacedTowerSelection();
+    this.emitControlState();
+  }
+
+  /**
+   * Teklif vitrinden dustu ya da magaza kapandi (dalga basladi; ogreticide
+   * magaza dalgada da acik): secim ve onay penceresi kapaniyor.
+   */
+  private dropStaleItemPurchase() {
+    const itemId = this.pendingEquipItemId;
+    if (!itemId) return;
+    const shopOpen = !this.latestPerfSnapshot || this.latestPerfSnapshot.setupPhase || this.tutorialMode;
+    if (shopOpen && this.localPlayerSnapshot?.shopOffers?.some((offer) => offer.id === itemId)) return;
+    this.cancelItemPurchase();
+  }
+
+  private cancelItemPurchase() {
+    if (!this.pendingEquipItemId) return;
+    this.pendingEquipItemId = undefined;
+    this.pendingPreview = undefined;
+    document.querySelector<HTMLDialogElement>("#defense-dialog")?.close();
+  }
+
+  /**
+   * Vitrinden bir esya secildikten sonra dokunulan kule hedef olur.
    *
    * Esyanin is gormedigi kule (`canEquipShopItem`, sunucunun kurali) burada
    * reddediliyor: onizleme acilmiyor, kisa sebep yaziliyor ve esya secili
@@ -4508,7 +4527,7 @@ export class GameScene extends Phaser.Scene {
     const snapshot = this.latestPerfSnapshot?.towers.find((entry) => entry.id === towerId);
     const rejection = snapshot ? this.getPendingEquipRejection(itemId, snapshot) : undefined;
     if (rejection) {
-      const text = getInventoryEquipRejectedCue({ itemId, reason: rejection.reason, need: rejection.need }, { creative: true })?.text;
+      const text = getEquipRejectedCue({ itemId, reason: rejection.reason, need: rejection.need })?.text;
       if (text) this.showNotice(text, 4200);
       return true;
     }
@@ -4521,9 +4540,10 @@ export class GameScene extends Phaser.Scene {
     this.previewTowerChange({ itemId, towerId }, () => {
       // Onizlemenin "uygula" dugmesi bir dokunus: takma sesinin baglami burada acilabilir.
       this.feedback?.unlockAudio();
-      this.room?.send("equipShopItem", { itemId, towerId });
+      this.room?.send("shop:buy", { itemId, towerId });
       this.pendingEquipItemId = undefined;
-    });
+      this.emitControlState();
+    }, t("scene.preview.buy", { price: this.getLocalShopItemPrice(itemId) }));
     return true;
   }
 
@@ -4548,10 +4568,10 @@ export class GameScene extends Phaser.Scene {
     return this.getPendingEquipRejection(itemId, tower) ? 0.35 : 1;
   }
 
-  private previewTowerChange(change: { towerId: string; cardId?: string; itemId?: string }, apply: () => void) {
+  private previewTowerChange(change: { towerId: string; cardId?: string; itemId?: string }, apply: () => void, applyLabel?: string) {
     const requestId = String(++this.previewSequence);
     const dialog = openDefenseDialog(t("scene.preview.title"), [t("scene.preview.loading")]);
-    this.pendingPreview = { requestId, apply, dialog };
+    this.pendingPreview = { requestId, apply, applyLabel, dialog };
     this.room?.send("tower:preview", { ...change, requestId });
     this.time.delayedCall(8000, () => {
       if (this.pendingPreview?.requestId !== requestId || !dialog.isConnected) return;
@@ -6864,7 +6884,7 @@ export class GameScene extends Phaser.Scene {
     if (this.draggedTowerDefinition) return "YARIM SURUKLEME";
     if (performance.now() < this.ignoreMapPointerUntil) return "beklemede";
     if (this.pendingUltimateColumn) return this.isBattlePointer(pointer) ? "ulti sutunu" : "ULTI: ARENA DISI";
-    if (this.pendingShopPlacement) return this.isBattlePointer(pointer) ? "esya yerlestirme" : "ESYA: ARENA DISI";
+    if (this.pendingShopPlacement && !this.pendingEquipItemId) return this.isBattlePointer(pointer) ? "esya yerlestirme" : "ESYA: ARENA DISI";
     if (this.workerBanMode) return this.isBattlePointer(pointer) ? "isci yasagi" : "YASAK: ARENA DISI";
     if (this.isGuidanceDragging) return "yonlendirme";
     if (!this.isBattlePointer(pointer)) return "ARENA DISI";
@@ -7149,7 +7169,9 @@ export class GameScene extends Phaser.Scene {
         return;
       }
     }
-    if (this.pendingShopPlacement && this.isBattlePointer(pointer)) {
+    // Bariyer/zift yerlesimi beklerken kule esyasi secildiyse dokunus once
+    // esyanin: yerlesim hakki beklemede kaliyor, alimdan sonra sorulmaya devam.
+    if (this.pendingShopPlacement && !this.pendingEquipItemId && this.isBattlePointer(pointer)) {
       this.room?.send("shop:place", { itemId: this.pendingShopPlacement, x: pointer.worldX, y: pointer.worldY });
       this.pendingShopPlacement = undefined;
       return;
@@ -8670,7 +8692,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       this.pendingPreview = undefined;
       // Sunucunun metinleri Turkce; secili dilde anahtar ve kimliklerden (`server-text`).
       const text = localizeTowerPreview(preview);
-      openDefenseDialog(text.title ?? t("scene.preview.fallbackTitle"), text.error ? [text.error] : [...(text.lines ?? []), "", text.description ?? ""], text.error ? undefined : pending.apply, text.error ? undefined : preview.changed);
+      openDefenseDialog(text.title ?? t("scene.preview.fallbackTitle"), text.error ? [text.error] : [...(text.lines ?? []), "", text.description ?? ""], text.error ? undefined : pending.apply, text.error ? undefined : preview.changed, pending.applyLabel);
     });
     room.onMessage("defense:summary", (summary: DefenseSummary) => {
       this.latestDefenseSummary = summary;
@@ -8730,14 +8752,11 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     // Sunucu bu onaylari yalnizca yapan oyuncuya yolluyor; hepsi ayni
     // yoldan geciyor: toast, yonetmen sesi, kule varsa atim.
     room.onMessage("shop:purchased", (message: ShopPurchasedMessage) => this.confirmServerAction(getShopPurchaseCue(message, {
-      equippableTowers: message?.toInventory ? this.countEquippableLocalTowers(message.itemId) : 0,
+      towerName: this.findTowerName(message?.towerId),
       // Kare isteyen esyanin talimati onaydan hemen once geldi; onay onu ezmesin.
       placementPending: Boolean(message?.itemId) && this.pendingShopPlacement === message.itemId
     })));
-    room.onMessage("inventory:equipped", (message: InventoryEquippedMessage) => {
-      this.confirmServerAction(getInventoryEquipCue(message, this.findTowerName(message?.towerId)));
-    });
-    room.onMessage("inventory:equip-rejected", (message: InventoryEquipRejectedMessage) => this.confirmServerAction(getInventoryEquipRejectedCue(message, { creative: this.creativeMode })));
+    room.onMessage("shop:equip-rejected", (message: EquipRejectedMessage) => this.confirmServerAction(getEquipRejectedCue(message)));
     room.onMessage("structure:repaired", (message: StructureRepairedMessage) => {
       this.confirmServerAction(getStructureRepairCue(message, this.findTowerName(message?.towerId)));
     });
@@ -9215,6 +9234,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       case "closeShop":
         // Magaza adimi gecildi: vitrin "Mağazayı Kapat" ile ayni yoldan kapaniyor.
         this.shopDismissedWave = this.latestPerfSnapshot?.team.wave ?? 0;
+        this.cancelItemPurchase();
         this.emitControlState();
         return;
       default:
@@ -9967,9 +9987,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     else play();
   }
 
-  /** Esyanin su an takilabilecegi yerel kule sayisi; sunucunun takma kuraliyla. */
   /**
-   * Esyanin kilidi kartlardan zaten geliyor mu: vitrin ve envanter etiketi.
+   * Esyanin kilidi kartlardan zaten geliyor mu: vitrin etiketi.
    * Cekilisin olu agirlik verdigi kuralla ayni fonksiyon.
    */
   private isShopItemAlreadyUnlockedLocally(itemId: string) {
@@ -9991,6 +10010,23 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     }));
   }
 
+  /** Vitrindeki fiyat; sunucunun `buyShopItem` hesabiyla ayni. */
+  private getLocalShopItemPrice(itemId: string) {
+    const item = getShopItem(itemId);
+    if (!item) return 0;
+    // Kule esyalarinin fiyati kule basina; sunucunun `getPlayerShopLoadout` yukuyle ayni.
+    const loadout = { towers: this.getLocalTowerProfiles().map(({ tower, definition }) => ({ definition, equippedItemIds: tower.equippedShopItemIds ?? [] })) };
+    return getShopItemPrice(item, this.localPlayerSnapshot?.ownedShopItemIds ?? [], loadout, this.hudState.stats.wave);
+  }
+
+  /** Kule secme seridi: esya, bedeli ve takilabilecegi (haritada halkali) kule sayisi. */
+  private getEquipPickState() {
+    const itemId = this.pendingEquipItemId;
+    if (!itemId) return undefined;
+    return { itemId, itemName: getShopItem(itemId)?.name ?? itemId, targets: this.getEquipTargetTowers().length, price: this.getLocalShopItemPrice(itemId) };
+  }
+
+  /** Esyanin su an takilabilecegi yerel kule sayisi; sunucunun takma kuraliyla. */
   private countEquippableLocalTowers(itemId?: string) {
     const item = itemId ? getShopItem(itemId) : undefined;
     if (!item) return 0;
@@ -10863,6 +10899,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   private renderHud(snapshot: GameSnapshot) {
     const player = snapshot.players.find((candidate) => candidate.id === this.localSessionId);
     this.localPlayerSnapshot = player;
+    this.dropStaleItemPurchase();
     this.playerSnapshots = snapshot.players;
     const charge = player?.ultimateCharge ?? 0;
     const gold = player?.gold ?? 0;
@@ -14653,12 +14690,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       ? getMelisZoneEffectText(selectedTower.definitionId, melisZone)
       : undefined;
     const melisZoneLabel = melisZone === "approval" ? t("scene.resource.approval") : melisZone === "stress" ? t("scene.resource.stress") : t("scene.resource.balance");
-    const ownedShopItems = this.localPlayerSnapshot?.ownedShopItemIds ?? [];
-    // Kule esyalarinin fiyati kule basina; sunucunun `getPlayerShopLoadout` yukuyle ayni.
-    const shopLoadout = {
-      towers: this.getLocalTowerProfiles().map(({ tower, definition }) => ({ definition, equippedItemIds: tower.equippedShopItemIds ?? [] })),
-      inventoryItemIds: this.localPlayerSnapshot?.inventoryItemIds ?? []
-    };
     // Hedefleme modlari artik kulenin acik kilitlerinden okunur; kilidi veren
     // sey esya da olabilir kart da, ikisini de sunucu cozup gonderiyor.
     const towerUnlockBits = selectedTower?.unlockBits;
@@ -14798,10 +14829,10 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         gold: Math.floor(this.localPlayerSnapshot.gold),
         rerollPrice: this.localPlayerSnapshot.shopRerollPrice ?? getShopRerollPrice(0, this.hudState.stats.wave),
         offers: (this.localPlayerSnapshot.shopOffers ?? []).map((item) => {
-          const price = getShopItemPrice(item, ownedShopItems, shopLoadout, this.hudState.stats.wave);
+          const price = this.getLocalShopItemPrice(item.id);
           // Teklif sunucunun kopyasi (Turkce metin); ad ve aciklama katalogdan, dile gore.
           const local = getShopItem(item.id);
-          return { id: item.id, name: local?.name ?? item.name, description: local?.description ?? item.description, price, category: item.category, affordable: this.localPlayerSnapshot!.gold >= price, fresh: shopFresh?.has(item.id) === true, alreadyUnlocked: this.isShopItemAlreadyUnlockedLocally(item.id) };
+          return { id: item.id, name: local?.name ?? item.name, description: local?.description ?? item.description, price, category: item.category, affordable: this.localPlayerSnapshot!.gold >= price, fresh: shopFresh?.has(item.id) === true, alreadyUnlocked: this.isShopItemAlreadyUnlockedLocally(item.id), noTower: !isGlobalShopItem(item) && this.countEquippableLocalTowers(item.id) === 0 };
         })
       } : undefined,
       equippedItems: selectedTower?.equippedShopItemIds?.map((itemId) => {
@@ -14814,33 +14845,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       // ayni kaliyor, yani deste her karede yeniden kurma sebebi olmuyor.
       ownedCardIds: this.localPlayerSnapshot?.ownedCardIds ?? [],
       towerCards: this.getTowerCardState(selectedTower, definition),
-      inventory: {
-        open: this.inventoryOpen,
-        pendingItemId: this.pendingEquipItemId,
-        // Seridin metni: esyanin adi ve kac kuleye takilabildigi (haritada halkali).
-        pendingItemName: this.pendingEquipItemId ? getShopItem(this.pendingEquipItemId)?.name : undefined,
-        pendingTargets: this.pendingEquipItemId ? this.getEquipTargetTowers().length : undefined,
-        // Ayni esyadan birden fazla olabilir; listede tek satirda sayilir.
-        items: Object.values(
-          (this.localPlayerSnapshot?.inventoryItemIds ?? []).reduce<Record<string, { id: string; name: string; description: string; category: string; count: number; alreadyUnlocked: boolean }>>((grouped, itemId) => {
-            const item = getShopItem(itemId);
-            const existing = grouped[itemId];
-            if (existing) {
-              existing.count += 1;
-              return grouped;
-            }
-            grouped[itemId] = {
-              id: itemId,
-              name: item?.name ?? itemId,
-              description: item?.description ?? "",
-              category: item?.category ?? "power",
-              count: 1,
-              alreadyUnlocked: this.isShopItemAlreadyUnlockedLocally(itemId)
-            };
-            return grouped;
-          }, {})
-        )
-      },
+      equipPick: this.getEquipPickState(),
       workerRoster: this.getWorkerRosterState(),
       workerHire: this.getWorkerHireState(),
       workerDevelopment: {
