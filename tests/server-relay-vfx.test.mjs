@@ -84,7 +84,7 @@ test("sahne: aktarilan atis A'nin namlusunu tepiyor, bagi kalinlastiriyor; Zeyne
   assert.match(scene, /this\.zeynepReceipt\.noteProjectileSpawn\(projectile, latestTowers, this\.updateCourtContext\(\), performance\.now\(\), relay\?\.towerId\)/, "aktarilan atis Taht'in atisi sayilmamali");
   assert.match(scene, /if \(firingTowerId\) angle = this\.towerSnapshots\.get\(firingTowerId\)\?\.facing \?\? angle;/, "A kendi namlusu dogrultusunda teper");
   assert.match(scene, /this\.fireFromTower\(definitionId, projectile\.tier, projectile\.x, projectile\.y, angle, own, projectile\.id, relay\?\.towerId\);/);
-  assert.match(scene, /let towerId: string \| undefined = firingTowerId;/, "geri tepme ates eden kulede");
+  assert.match(scene, /const towerId = firingTowerId \?\? this\.findFiringTowerId\(getProfileDefinitionId\(definitionId\), x, y\);/, "geri tepme ates eden kulede");
   assert.match(scene, /if \(relay\) this\.atakanSignatures\?\.noteServerRelay\(relay\.serverId, relay\.towerId, relay\.partnerId, performance\.now\(\)\);/);
   assert.match(scene, /if \(beam\.relay\) this\.atakanSignatures\?\.noteServerRelay\(beam\.relay\.serverId, beam\.relay\.towerId, beam\.relay\.partnerId, performance\.now\(\)\);/);
   assert.match(scene, /const own = relay \? this\.isOwnRelayShot\(relay\) : this\.isOwnShotFrom\(projectile\.x, projectile\.y\);/, "sahiplik A'nin");
