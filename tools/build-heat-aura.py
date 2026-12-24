@@ -87,7 +87,7 @@ if len(sys.argv) > 1:
     # Onizleme: ustte 10 isi seviyesi kule ustunde, altta ayni isida zaman.
     stops = np.array([[226, 5, 17], [254, 91, 5], [255, 184, 5], [252, 214, 110], [229, 229, 229], [85, 160, 251], [34, 139, 253]], float)
     color = lambda t: [np.interp(t * 6, range(7), stops[:, c]) for c in range(3)]
-    tower = Image.open(target.parent.parent / "towers/tower-warrior-1-levels-1-4.png").convert("RGBA")
+    tower = Image.open(target.parent.parent / "towers/tower-warrior-1-levels-1-4.webp").convert("RGBA")
     cell, view = 110, 220
     pv = Image.new("RGBA", (view * 10, view * 2), (30, 29, 30, 255))
     def draw(col, row, heat, frame):

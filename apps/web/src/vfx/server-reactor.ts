@@ -1,12 +1,12 @@
 /**
  * Sunucu'nun reaktoru: cekirdegin cevresine sizan elektrik arklari.
  *
- * Arklar gorselde boyaliydi ve oyunda donuk duruyordu. Dokudan silindiler
- * (`images/towers/tower-warrior-2-*`); burada canli ciziliyorlar. Kokler ve
- * uclar gorselden olculdu: alti ark, cekirdegi tutan dort kelepcenin
- * arasindaki bosluklardan (ustte iki, solda, sagda, altta iki) disa siziyor.
- * Cekirdek tam merkezde degil, kadranin yari boyunun 0,138'i kadar asagida.
- * Uc kademenin gorselinde de yerleri ayni.
+ * Gorselde (`images/towers/tower-warrior-2-*`) boyali ark yok; burada canli
+ * ciziliyorlar. Kokler ve uclar gorselden olculdu: cekirdegi sekiz kelepce
+ * tutuyor, alti ark kelepcelerin arasindaki bosluklardan disa siziyor (sag
+ * alttaki ve sol ustteki dik bosluk bos: halka duzenli bir yildiz olmasin).
+ * Cekirdek kulenin ortasinda, yalniz bir tik yukarida; uc kademenin
+ * gorselinde de yeri ayni.
  *
  * Hareket hafif: her arkin kirik noktalari kendi yavas dalgasiyla yana
  * kayiyor, uc biraz uzayip kisaliyor, parlaklik nefes aliyor. Ani yeniden
@@ -35,19 +35,19 @@ export type ServerReactorInput = {
 };
 
 /** Reaktor cekirdeginin merkezi, dokunun yari boyu biriminde (gorselden olculdu). */
-export const SERVER_REACTOR_CORE = { x: 0.003, y: 0.138 } as const;
+export const SERVER_REACTOR_CORE = { x: 0, y: -0.022 } as const;
 
 /**
  * Arklar, cekirdege gore: kokun ve ucun acisi (derece, saat yonu; 0 sag) ve
- * cekirdekten uzakligi (yari boy biriminde). Gorseldeki boyali arklardan.
+ * cekirdekten uzakligi (yari boy biriminde). Kok parlak halkada, uc metal bilezikte.
  */
 export const SERVER_REACTOR_ARCS: ReadonlyArray<{ from: number; to: number; root: number; tip: number }> = [
-  { from: -8, to: -17, root: 0.178, tip: 0.317 },
-  { from: 75, to: 74, root: 0.18, tip: 0.3 },
-  { from: 105, to: 107, root: 0.178, tip: 0.3 },
-  { from: -171, to: -163, root: 0.182, tip: 0.318 },
-  { from: -105, to: -110, root: 0.168, tip: 0.274 },
-  { from: -73, to: -69, root: 0.168, tip: 0.274 }
+  { from: 20, to: 25, root: 0.235, tip: 0.365 },
+  { from: 111, to: 116, root: 0.235, tip: 0.35 },
+  { from: 159, to: 154, root: 0.235, tip: 0.365 },
+  { from: -160, to: -155, root: 0.235, tip: 0.365 },
+  { from: -69, to: -64, root: 0.235, tip: 0.35 },
+  { from: -21, to: -26, root: 0.235, tip: 0.365 }
 ];
 
 /** Reaktorun mavisi (Sunucu'nun VFX tonu). */

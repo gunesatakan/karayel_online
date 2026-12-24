@@ -88,7 +88,7 @@ test("geliştirici yapımı varliklar CREDITS.md'de yollariyla listeli", () => {
     "apps/web/public/audio/streak-granted.mp3",
     "apps/web/public/images/enemies/enemy-grunt.png",
     "apps/web/public/images/towers/tower-zeynep-1.webp",
-    "apps/web/public/images/towers/tower-warrior-1-level-10.png",
+    "apps/web/public/images/towers/tower-warrior-1-level-10.webp",
     "apps/web/public/images/splash-siege.webp",
     "apps/web/public/images/zeynep-puppet-hands.png",
     "apps/web/public/images/melis-creepy.png",

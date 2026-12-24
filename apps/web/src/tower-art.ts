@@ -10,7 +10,7 @@ import { TOWER_BODY_VISUAL_SCALE } from "./visual-scale";
  * taban komsu karelere tasardi.
  */
 const TIERED_TOWER_ART: Readonly<Record<string, "png" | "webp">> = {
-  "warrior-1": "png",
+  "warrior-1": "webp",
   "warrior-2": "webp",
   "warrior-3": "png",
   "warrior-4": "webp",

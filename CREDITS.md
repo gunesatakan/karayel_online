@@ -95,7 +95,7 @@ kaydın eksiksiz olması için dosya yollarını gruplar hâlinde tutuyor.
 
 Oyunun bazı görselleri (düşman ve kule sprite'ları, menü ve operatör görselleri)
 üretken yapay zekâ araçlarıyla oluşturuldu; bunlardan biri yukarıda belirtilen
-OpenAI gpt-image. Lobi müziği "Last Stand" geliştirici tarafından Suno ile
+OpenAI gpt-image, AttackLord'un kuleleri ise Higgsfield üzerinden Nano Banana. Lobi müziği "Last Stand" geliştirici tarafından Suno ile
 üretildi. Oyun içi yapay zekâ komutan ATLAS'ın telsiz anonsları geliştirici
 tarafından ElevenLabs ile seslendirildi (anlık ses klonu "MorbidAI"). Yapay zekâ
 artık grafikte, müzikte **ve** seste kullanılıyor: mağaza sayfalarındaki yapay
@@ -225,11 +225,11 @@ Altı ırkın 24 görseli, 512×512 PNG; geliştirici yapımı.
 ### Kule görselleri
 
 - `apps/web/public/images/towers/tower-zeynep-1.webp`, `tower-zeynep-2.webp`, `tower-zeynep-3.webp`, `tower-zeynep-6.webp`, `tower-zeynep-7.webp`
-- `apps/web/public/images/towers/tower-warrior-1-levels-1-4.png`, `apps/web/public/images/towers/tower-warrior-1-levels-5-9.png`, `apps/web/public/images/towers/tower-warrior-1-level-10.png`
-- `apps/web/public/images/towers/tower-warrior-2-levels-1-4.webp`, `apps/web/public/images/towers/tower-warrior-2-levels-5-9.webp`, `apps/web/public/images/towers/tower-warrior-2-level-10.webp` (Sunucu; geliştirici yapımı, ChatGPT üzerinden OpenAI gpt-image ile; reaktörün çevresindeki boyalı elektrik arkları silindi (oyun onları canlı çiziyor), diske ortalanarak 128×128'e küçültüldü)
-- `apps/web/public/images/towers/tower-warrior-4-levels-1-4.webp`, `apps/web/public/images/towers/tower-warrior-4-levels-5-9.webp`, `apps/web/public/images/towers/tower-warrior-4-level-10.webp` (Obsesyon; geliştirici yapımı, ChatGPT üzerinden OpenAI gpt-image ile; seviye 1–4 görselindeki işlenmiş dama deseni gerçek saydamlığa çevrildi, diske ortalanarak 128×128'e küçültüldü)
-- `apps/web/public/images/towers/tower-warrior-5-levels-1-4.webp`, `apps/web/public/images/towers/tower-warrior-5-levels-5-9.webp`, `apps/web/public/images/towers/tower-warrior-5-level-10.webp` (Debug Lazer; geliştirici yapımı, ChatGPT üzerinden OpenAI gpt-image ile; diske ortalanarak 128×128'e küçültüldü)
-- `apps/web/public/images/towers/tower-warrior-6-levels-1-4.webp`, `apps/web/public/images/towers/tower-warrior-6-levels-5-9.webp`, `apps/web/public/images/towers/tower-warrior-6-level-10.webp` (Ucube; geliştirici yapımı, ChatGPT üzerinden OpenAI gpt-image ile; saydam arka plan korunup diske ortalanarak 256×256'ya küçültüldü)
+- `apps/web/public/images/towers/tower-warrior-1-levels-1-4.webp`, `apps/web/public/images/towers/tower-warrior-1-levels-5-9.webp`, `apps/web/public/images/towers/tower-warrior-1-level-10.webp` (Takipçi; geliştirici yapımı, Higgsfield üzerinden Nano Banana ile; diske ortalanıp 128×128'e küçültüldü)
+- `apps/web/public/images/towers/tower-warrior-2-levels-1-4.webp`, `apps/web/public/images/towers/tower-warrior-2-levels-5-9.webp`, `apps/web/public/images/towers/tower-warrior-2-level-10.webp` (Sunucu; geliştirici yapımı, Higgsfield üzerinden Nano Banana ile; diske ortalanıp 128×128'e küçültüldü (reaktörün arklarını oyun canlı çiziyor))
+- `apps/web/public/images/towers/tower-warrior-4-levels-1-4.webp`, `apps/web/public/images/towers/tower-warrior-4-levels-5-9.webp`, `apps/web/public/images/towers/tower-warrior-4-level-10.webp` (Obsesyon; geliştirici yapımı, Higgsfield üzerinden Nano Banana ile; diske ortalanıp 128×128'e küçültüldü)
+- `apps/web/public/images/towers/tower-warrior-5-levels-1-4.webp`, `apps/web/public/images/towers/tower-warrior-5-levels-5-9.webp`, `apps/web/public/images/towers/tower-warrior-5-level-10.webp` (Debug Lazer; geliştirici yapımı, Higgsfield üzerinden Nano Banana ile; diske ortalanıp 128×128'e küçültüldü)
+- `apps/web/public/images/towers/tower-warrior-6-levels-1-4.webp`, `apps/web/public/images/towers/tower-warrior-6-levels-5-9.webp`, `apps/web/public/images/towers/tower-warrior-6-level-10.webp` (Ucube; geliştirici yapımı, Higgsfield üzerinden Nano Banana ile; diske ortalanıp 256×256'e küçültüldü)
 
 ### Menü ve operatör görselleri
 
