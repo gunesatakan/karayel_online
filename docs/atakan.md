@@ -46,10 +46,10 @@ Tek basina duran Atakan kuleleri daha verimli calisir. Dogru moduler kurulumla A
 - Komsu sayimi kule sahibine bakmaz ve duvar disindaki her yapiyi (Sunucu, lojistik
   binalari dahil) komsu sayar; Sunucu yalnizca bonusu kendisi almaz.
 - Duvar komsu sayilmaz (`countsAsTower`): kuleyi duvarla cevrelemek pasifi kapatmaz.
-- Pasif aktifken (`ATAKAN_ISOLATION_MULTIPLIER = 1.5`, `packages/shared/src/balance/index.ts`):
-  - Kule hasari `x1.5` olur.
+- Pasif aktifken (`ATAKAN_ISOLATION_DAMAGE_MULTIPLIER = 1.25`, `ATAKAN_ISOLATION_RANGE_MULTIPLIER = 1.5`, `packages/shared/src/balance/index.ts`):
+  - Kule hasari `x1.25` olur (2026-12-25; once `x1.5`). Sonuc tam sayiya yuvarlanir: 2 -> 3, 5 -> 6.
   - Kule menzili `x1.5` olur.
-  - Atis araligi degismez (`ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER = 1`); DPS kazanci hasarin kendisi kadar, `x1.5`. Eskiden hasar `x1.12`, aralik `x0.9` idi.
+  - Atis araligi degismez (`ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER = 1`); DPS kazanci hasarin kendisi kadar, `x1.25`. Eskiden hasar `x1.12`, aralik `x0.9` idi.
 - Sunucu kulesi pasiften etkilenmez.
 
 ## Kuleler
@@ -86,7 +86,7 @@ Takipci, Atakan'in takim hasarini acan temel kulesidir. Dengeli tek hedef hasari
 
 - Takipci vurdugu hedefe `Takipte` uygular.
 - Isaret suresi 6.5 saniyedir (oyun suresi; gercek ~8.1 sn). Sure esyalari isareti de uzatir.
-- Takipte olan dusmanlar, Takipci haricindeki kaynaklardan yigin basina `+%30` hasar alir (`TRACKING_MARK_DAMAGE_PER_STACK = 0.3`, `packages/shared/src/tower-rules.ts`): 1 yiginda `x1.3`.
+- Takipte olan dusmanlar, Takipci haricindeki kaynaklardan 1 / 2 / 3 yiginda `+%15 / +%30 / +%60` hasar alir (`TRACKING_MARK_DAMAGE_BY_STACKS`, `packages/shared/src/tower-rules.ts`); dogrudan vurusta en az +1.
 - Takipci kuleleri (takim arkadasininki dahil) isaretin kendisinden bonus hasar almaz.
 - Debug Lazer, normal hedef seciminde Takipte dusmanlara oncelik verir.
 - Atakan ultisindeki drone'lar, oyuncunun sectigi moda gore dusmana kamikaze saldirisi yapar veya usse can dondurur.
@@ -112,7 +112,7 @@ Sunucu kendi basina saldirmaz. Haritanin her yerinden en fazla iki kuleye baglan
 - Bagli kule (A) once kendi menzilinde, normal hedef secimiyle bakar. Hedef yoksa ortaginin (B) konumundan ve B'nin menzilinde, A'nin kendi hedefleme kipiyle (ilk, en guclu, isaretli...) ve A'nin hedefleyebildigi dusmanlar arasindan secer (Debug Lazer havayi vuramaz; siperin ardi B'nin yerinden bakilir). B'nin alani Debug Lazer asiri yuklemesinde bile normal menzilidir (haritayi kaplamaz).
 - A hedefe doner (kendi donus hiziyla; kaba nisanda hedef konisine girene kadar); atis B'nin govde merkezinden cikar, B'den hedefe gider (namlu agzi ve koni sapmasi yok; oncul nisan varsa B'nin yerinden). A kendi atis araligiyla atar, kendi mermi/enerji/isisini harcar; B hicbir sey harcamaz, kendi atisi aksamaz.
 - Hedef namlunun kilidi gibi tutulur: hedef gecerli kaldikca ve A ona henuz atmadiysa ya da kilit suresi (1,5 sn + kart payi) dolmadiysa ayni hedef. A kendi menzilinde hedef bulunca aktarim biter.
-- Hasar = A'nin hasari x aktarim gucu (Sunucu seviyesine gore, tablo asagida). A'nin kart, esya ve yalnizlik (x1,5) carpanlari gecerli. Ayni cifti birden cok Sunucu bagliyorsa en yuksek seviyelisi (esitlikte once baglayan); enerjisi yetmeyen Sunucu aday degil.
+- Hasar = A'nin hasari eksi kayip (10 - Sunucu seviyesi, tablo asagida), en az 1. A'nin kart, esya ve yalnizlik (x1,25) carpanlari gecerli. Ayni cifti birden cok Sunucu bagliyorsa en yuksek seviyelisi (esitlikte once baglayan); enerjisi yetmeyen Sunucu aday degil.
 - Oldurme, altin, deneyim, kart ve kule yiginlari A'nindir. Takipci isaretini koyar; Obsesyon'un odagi surer; Ucube ve "kesintisiz ates" yiginlari (Isinma Turu) aktarim hedefi buldukca hedefsiz sayilmaz, surer. Cifte Namlu'nun ikinci mermisi de B'den cikar.
 - Mesafeye bakan her sey aktarimda atisin ciktigi yerden ve B'nin alaniyla olculur: merminin olu bolgesi (B'nin en kisa menzili; A'nin olu bolgesi degil), Lazer Telemetre'nin "menzilin dis yarisi" kritigi ve Uzak Menzil'in oldurme altini (`relayOrigin`, `getActiveRelayOrigin`). Aktarilan vurus A'nin menzilinin hep disinda oldugu icin A'dan olculseydi her vurus "uzak" sayilirdi.
 - Debug Lazer: normal isin aktarilir (B'nin merkezinden hedefe, A'nin isini). Aktarilan isinla oldurulen isaretli dusman asiri yuklemeyi tetiklemez; asiri yukleme turu aktarilmaz.
@@ -124,15 +124,15 @@ Sunucu kendi basina saldirmaz. Haritanin her yerinden en fazla iki kuleye baglan
 
 | Lv | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Aktarim gucu | %33 | %38 | %43 | %48 | %53 | %58 | %63 | %68 | %73 | %100 |
+| Aktarim kaybi (hasar) | 9 | 8 | 7 | 6 | 5 | 4 | 3 | 2 | 1 | 0 |
 
 **Panel ve gorsel:**
 
-- Sunucu panelinde "Yuk dengeleme" bolumu: aktarim gucu (sonraki seviye), aktarim enerjisi (gercek saniyede 9,6) ve bag sayisi; nasil calistigi varsayilan kapali notta. Bagli kulenin panelinde "Sunucu bagi": "bostayken ortaginin alanina %N hasarla ates eder" (en yuksek seviyeli Sunucu) ya da kule aktarmiyorsa "aktarmaz".
+- Sunucu panelinde "Yuk dengeleme" bolumu: aktarilan hasar ("−9 hasar", sonraki seviye), aktarim enerjisi (gercek saniyede 9,6) ve bag sayisi; nasil calistigi varsayilan kapali notta. Bagli kulenin panelinde "Sunucu bagi": "bostayken ortaginin alanina ates eder (−N hasar)" (en yuksek seviyeli Sunucu) ya da kule aktarmiyorsa "aktarmaz".
 - Aktarilan atis (sahibin onayi): A'nin namlusu teper (A'dan mermi cikmaz); Sunucu'dan A'ya ve B'ye giden ince bag cizgileri ve kose ayraclari 220 ms boyunca kalinlasip sertlesir (`apps/web/src/vfx/atakan-signatures.ts`, `drawServerLinks`); B'nin govde merkezinden A'nin kendi mermisi ya da isini cikar. Kayan nokta, veri paketi, kod kivilcimi yok. Tel: `projectile:spawn` ve isinin `relay` alani (`ServerRelayWire`: Sunucu, A, B).
 - Reaktorun cevresine sizan elektrik arklari canli cizilir ve hafifce dalgalanir (`apps/web/src/vfx/server-reactor.ts`). Bag calismadiginda arklar soner.
 
-**Olcum (bot, asama 1, 120 tohum, `docs/simulator.md` "Sunucu: Yuk Dengeleme"):** Sunucu'suz 6,12 dalga; Sunucu Sv 1 6,24 (+0,13 ± 0,20, 1-4. dalga sizintisi 2,31 -> 1,87); Sv 10 6,28 (+0,17 ± 0,20; 1-4. dalga 1,46). Mac basina ~106 aktarilan atis, toplam hasarin %3,8'i. Prototip (eski kod, menzil paylasimi acik: aktarim alani iki menzilden buyugu) 6,45 / 6,56 vermisti; alani ayni yapan deneme 6,38.
+**Olcum (yuzdeli eski kuralla; bot, asama 1, 120 tohum, `docs/simulator.md` "Sunucu: Yuk Dengeleme"):** Sunucu'suz 6,12 dalga; Sunucu Sv 1 6,24 (+0,13 ± 0,20, 1-4. dalga sizintisi 2,31 -> 1,87); Sv 10 6,28 (+0,17 ± 0,20; 1-4. dalga 1,46). Mac basina ~106 aktarilan atis, toplam hasarin %3,8'i. Prototip (eski kod, menzil paylasimi acik: aktarim alani iki menzilden buyugu) 6,45 / 6,56 vermisti; alani ayni yapan deneme 6,38.
 
 ### 3. Izolasyon Kulesi
 
@@ -205,7 +205,7 @@ Obsesyon Kulesi ayni hedefe odaklandikca guclenir. Tank dusmanlara oncelik verir
 **Odak mekanigi:**
 
 - Ayni hedefe vurdukca `focusStacks` artar (yeni hedefe ilk vurus 0 yiginla).
-- Her stack hasari `%20` artirir; en fazla 10 stack (`x3`).
+- Her stack vurusa duz hasar ekler: Lv1-4 `+1`, Lv5-9 `+2`, Lv10 `+3`; en fazla 10 stack (`+10 / +20 / +30`). Puan yalnizlik carpanindan sonra eklenir.
 - Hedef degisirse stack sifirlanir.
 - Tank dusmanlara oncelik verir (hedefleme `strongest`).
 
@@ -315,7 +315,7 @@ Atis araligi carpani = 1 - stack * 0.04539
 |---:|---|---|
 | 4 | Zincir | Vurdugu hedefe en yakin 2 dusmana (3 kare icinde) seker. Seken hasar ana hasarin Lv4 %46, Lv5 %48, Lv6 %50, Lv7 %72, Lv8 %85, Lv9 %93, Lv10 %100'u. |
 | 4 | Geri Itme | Vurdugu dusmani yolda 18 birim geri iter. |
-| 6 | Kalibrasyon | Hasar %20 artar. |
+| 6 | Kalibrasyon | Her vurus +1 hasar verir. |
 | 6 | Genis Sarj | Max stack 10'dan 15'e cikar. |
 | 8 | Genis Govde | Menzil 2 katina cikar, azami cani 2 katina cikar ve cani dolar. |
 | 8 | Sogukkanlilik | 20 saniyelik zorunlu kapanma kalkar; hasar Lv8 x1.5, Lv9 x1.4, Lv10 x1.3. |
@@ -331,7 +331,7 @@ Atakan'in 3 aktif becerisi vardir.
 **Cooldown:** 16 saniye  
 **Sure:** 3 saniye (oyun suresi; gercek 3,75 sn)
 
-Oyuncu haritada basili tutup surukleyerek bir alan secer. Bu sure boyunca mermi ve carpma vuruslu kuleler menzil sinirina takilmadan o alandaki dusmanlara saldirabilir; alandaki dusmanlar ayni sure boyunca %30 fazla hasar alir.
+Oyuncu haritada basili tutup surukleyerek bir alan secer. Bu sure boyunca mermi ve carpma vuruslu kuleler menzil sinirina takilmadan o alandaki dusmanlara saldirabilir; alandaki dusmanlara her vurus ayni sure boyunca +2 hasar verir (`PROJECTILE_GUIDANCE_DAMAGE_BONUS`). Takip isaretini ezmez, ustune eklenir.
 
 **Mevcut uygulama:**
 
@@ -487,7 +487,7 @@ Altin oranlari (`TOWER_LEVEL_GOLD_COST_RATIOS`):
 
 Her saldiran kulenin on seviyelik tam sayi hasar listesi vardir (`damageByLevel`, `packages/shared/src/characters/*/turrets/index.ts`). Oyuncu hesabi kafadan yapabilsin diye (2026-12-24, "tek haneli denge") genel yuzdeli egri kalkti.
 
-Pasif, kart ve esya yuzdeleri bu sayinin uzerine biner. Vurus yine tam sayi iner; artan kusurat kulede birikip sonraki vurusa eklenir (`takeWholeDamage`): 2 hasar +%25, dort vurusta 2+3+2+3 = 10.
+Pasif ve seviye secimi carpanlari bu sayinin uzerine biner ve sonuc tam sayiya yuvarlanir; duz puanlar (Obsesyon yigini, oldurme serisi, Kalibrasyon, isci etkileri, Yonlendirme) en son eklenir. Vurus yine tam sayi iner; artan kusurat kulede birikip sonraki vurusa eklenir (`takeWholeDamage`): 2 hasar +%25, dort vurusta 2+3+2+3 = 10.
 
 Ucube Sogukkanlilik (8. seviye secimi): Lv8 `x1.5`, Lv9 `x1.4`, Lv10 `x1.3`.
 
@@ -572,20 +572,20 @@ Takipci'nin isaret mekanigi level esiklerine gore stacklenir:
 
 ### Sunucu - Level Statlari
 
-Sunucu saldirmaz; hasar, atis araligi ve DPS'i yoktur. Level aktarim gucunu (bagli kulenin ortaginin alanina ates ettigi hasar payi) ve upgrade maliyetini degistirir.
+Sunucu saldirmaz; hasar, atis araligi ve DPS'i yoktur. Level aktarim kaybini (bagli kulenin ortaginin alanina atarken eksik vurdugu hasar) ve upgrade maliyetini degistirir.
 
-| Lv | Aktarim gucu | Sonraki seviye (deneyim / altin) |
+| Lv | Aktarim kaybi (hasar) | Sonraki seviye (deneyim / altin) |
 |---:|---:|---:|
-| 1 | %33 | 148 / 74 |
-| 2 | %38 | 296 / 104 |
-| 3 | %43 | 444 / 133 |
-| 4 | %48 | 592 / 1480 |
-| 5 | %53 | 1480 / 178 |
-| 6 | %58 | 1776 / 222 |
-| 7 | %63 | 2072 / 281 |
-| 8 | %68 | 2368 / 355 |
-| 9 | %73 | 5328 / 5920 |
-| 10 | %100 | - |
+| 1 | 9 | 148 / 74 |
+| 2 | 8 | 296 / 104 |
+| 3 | 7 | 444 / 133 |
+| 4 | 6 | 592 / 1480 |
+| 5 | 5 | 1480 / 178 |
+| 6 | 4 | 1776 / 222 |
+| 7 | 3 | 2072 / 281 |
+| 8 | 2 | 2368 / 355 |
+| 9 | 1 | 5328 / 5920 |
+| 10 | 0 | - |
 
 Aktarimda enerji: oyun saniyesinde 12 (gercek saniyede 9,6). Toplam deneyim 14.504 (normal formulle 6.660; 10. seviye Debug Lazer 6.750).
 
@@ -608,18 +608,18 @@ Izole auranin suresi yoktur: dusman aurada oldugu surece yavaslar (eski tablodak
 
 ### Obsesyon Kulesi - Level Statlari
 
-| Lv | Hasar | Atis araligi | Menzil | DPS | DPS (10 yigin, x3) | Sonraki seviye (deneyim / altin) |
+| Lv | Hasar | Atis araligi | Menzil | DPS | DPS (10 yigin) | Sonraki seviye (deneyim / altin) |
 |---:|---:|---:|---:|---:|---:|---:|
 | 1 | 5 | 760 ms (0.95 sn) | 39.3 | 5.3 | 15.8 | 216 / 108 |
-| 2 | 6 | 760 ms (0.95 sn) | 43.0 | 6.3 | 18.9 | 432 / 151 |
-| 3 | 8 | 760 ms (0.95 sn) | 46.7 | 8.4 | 25.3 | 648 / 194 |
-| 4 | 9 | 760 ms (0.95 sn) | 50.3 | 9.5 | 28.4 | 864 / 2160 |
-| 5 | 11 | 760 ms (0.95 sn) | 54.0 | 11.6 | 34.7 | 1080 / 259 |
-| 6 | 13 | 760 ms (0.95 sn) | 57.7 | 13.7 | 41.1 | 1296 / 324 |
-| 7 | 14 | 760 ms (0.95 sn) | 61.3 | 14.7 | 44.2 | 1512 / 410 |
-| 8 | 16 | 760 ms (0.95 sn) | 65.0 | 16.8 | 50.5 | 1728 / 518 |
-| 9 | 18 | 760 ms (0.95 sn) | 68.7 | 18.9 | 56.8 | 1944 / 8640 |
-| 10 | 20 | 760 ms (0.95 sn) | 72.3 | 21.1 | 63.2 | - |
+| 2 | 6 | 760 ms (0.95 sn) | 43.0 | 6.3 | 16.8 | 432 / 151 |
+| 3 | 8 | 760 ms (0.95 sn) | 46.7 | 8.4 | 18.9 | 648 / 194 |
+| 4 | 9 | 760 ms (0.95 sn) | 50.3 | 9.5 | 20.0 | 864 / 2160 |
+| 5 | 11 | 760 ms (0.95 sn) | 54.0 | 11.6 | 32.6 | 1080 / 259 |
+| 6 | 13 | 760 ms (0.95 sn) | 57.7 | 13.7 | 34.7 | 1296 / 324 |
+| 7 | 14 | 760 ms (0.95 sn) | 61.3 | 14.7 | 35.8 | 1512 / 410 |
+| 8 | 16 | 760 ms (0.95 sn) | 65.0 | 16.8 | 37.9 | 1728 / 518 |
+| 9 | 18 | 760 ms (0.95 sn) | 68.7 | 18.9 | 40.0 | 1944 / 8640 |
+| 10 | 20 | 760 ms (0.95 sn) | 72.3 | 21.1 | 52.6 | - |
 
 Obsesyon stackleri bu tablonun uzerine eklenir:
 
@@ -695,7 +695,7 @@ Efektif atis araligi = level atis araligi * stack carpani
 Seviye secimleri 4, 6, 8 ve 10. seviyede acilir (bkz. Ucube bolumu):
 
 - Seviye 4: Zincir (en yakin 2 dusmana seker; Lv4 `%46`, Lv5 `%48`, Lv6 `%50`, Lv7 `%72`, Lv8 `%85`, Lv9 `%93`, Lv10 `%100`) ya da Geri Itme (18 birim).
-- Seviye 6: Kalibrasyon (hasar %20) ya da Genis Sarj (max stack 15).
+- Seviye 6: Kalibrasyon (+1 hasar) ya da Genis Sarj (max stack 15).
 - Seviye 8: Genis Govde (menzil ve can 2 kat) ya da Sogukkanlilik (hararet yok, Lv8 x1.5 / Lv9 x1.4 / Lv10 x1.3 hasar).
 - Seviye 10: Asiri Yuk (hasar %100) ya da Derin Sarj (max stack 20).
 
@@ -706,21 +706,21 @@ Asagidaki degerler oyun hizinin `%20` yavaslatilmis hali dahil edilerek, gercek 
 | Lv | Takipci DPS | Obsesyon DPS (0 / 10 yigin) | Debug Lazer DPS | Debug Lazer overdrive DPS (tek hedef, Lv5+) | Ucube DPS (10 yigin) | Ucube DPS (15 yigin, Genis Sarj, Lv6+) |
 |---:|---:|---:|---:|---:|---:|---:|
 | 1 | 2.2 | 5.3 / 15.8 | 5.9 | - | 1.6 | - |
-| 2 | 3.5 | 6.3 / 18.9 | 6.1 | - | 3.1 | - |
-| 3 | 3.8 | 8.4 / 25.3 | 9.4 | - | 3.1 | - |
-| 4 | 4.1 | 9.5 / 28.4 | 9.7 | - | 4.7 | - |
-| 5 | 4.4 | 11.6 / 34.7 | 10.0 | 26.7 | 4.7 | - |
-| 6 | 6.3 | 13.7 / 41.1 | 13.9 | 34.7 | 6.2 | 10.7 |
-| 7 | 6.9 | 14.7 / 44.2 | 14.5 | 36.2 | 6.2 | 10.7 |
-| 8 | 7.6 | 16.8 / 50.5 | 18.9 | 45.5 | 7.8 | 13.3 |
-| 9 | 10.6 | 18.9 / 56.8 | 19.8 | 47.6 | 9.4 | 16.0 |
-| 10 | 12.0 | 21.1 / 63.2 | 25.0 | 58.3 | 10.9 | 18.7 |
+| 2 | 3.5 | 6.3 / 16.8 | 6.1 | - | 3.1 | - |
+| 3 | 3.8 | 8.4 / 18.9 | 9.4 | - | 3.1 | - |
+| 4 | 4.1 | 9.5 / 20.0 | 9.7 | - | 4.7 | - |
+| 5 | 4.4 | 11.6 / 32.6 | 10.0 | 26.7 | 4.7 | - |
+| 6 | 6.3 | 13.7 / 34.7 | 13.9 | 34.7 | 6.2 | 10.7 |
+| 7 | 6.9 | 14.7 / 35.8 | 14.5 | 36.2 | 6.2 | 10.7 |
+| 8 | 7.6 | 16.8 / 37.9 | 18.9 | 45.5 | 7.8 | 13.3 |
+| 9 | 10.6 | 18.9 / 40.0 | 19.8 | 47.6 | 9.4 | 16.0 |
+| 10 | 12.0 | 21.1 / 52.6 | 25.0 | 58.3 | 10.9 | 18.7 |
 
 Bu tabloya gore:
 
 - Debug Lazer stacksiz karsilastirmada cogu seviyede onde kalir (Lv10'da `25 DPS`). Overdrive kirisin altindaki hedefe x2.3-2.7 verir. Sik ve kucuk vurdugu icin zirhtan en cok o etkilenir.
-- Obsesyon ayni hedefte 10 stackte `x3` ile en guclu tek hedef kulesidir (Lv10 `~63 DPS`).
-- Takipci'nin kendi DPS'i en dusuklerdendir (Lv10 `12`); degeri isaretin takima verdigi `+%30 / %60 / %90`'dan gelir.
+- Obsesyon ayni hedefte 10 stackte (Lv10 `+30` hasar) en guclu tek hedef kulelerindendir (Lv10 `~53 DPS`).
+- Takipci'nin kendi DPS'i en dusuklerdendir (Lv10 `12`); degeri isaretin takima verdigi `+%15 / %30 / %60`'dan gelir.
 - Ucube secimsiz 10 stackte Obsesyonun ve Debug Lazerin belirgin altinda kalir (Lv10 `11 DPS`); gucu seviye secimleriyle acilir.
 
 ## Durum Etkileri ve Etiketler
@@ -732,14 +732,14 @@ Kill streak anonslari (NOT BAD haric) sadece ses/gorsel degildir; streak'i yapan
 | Streak | Esik | Turret buff'i |
 |---|---|---|
 | Not Bad | 1,5 saniyede 3 kill | Yok (yalnizca anons) |
-| Good | 2 saniyede 5 kill | +%10 hasar |
-| Granted | 5 saniyede 10 kill | +%20 hasar |
-| Unstoppable | 8 saniyede 15 kill | +%20 hasar, odaklanma haric +%20 saldiri hizi |
-| Rampage | 13 saniyede 24 kill | +%20 hasar, +%20 saldiri hizi, tum dusmanlara 3 sn Korku |
-| Slaughter | 18 saniyede 32 kill | +%25 hasar, +%25 saldiri hizi, 3 sn Korku |
-| Legendary | 22 saniyede 39 kill | +%25 hasar, +%25 saldiri hizi, 3 sn Korku |
-| I Made You For This | 25 saniyede 44 kill | +%30 hasar, +%30 saldiri hizi, 3 sn Korku |
-| What Are You | 29 saniyede 50 kill | +%35 hasar, +%35 saldiri hizi, 3 sn Korku |
+| Good | 2 saniyede 5 kill | +1 hasar |
+| Granted | 5 saniyede 10 kill | +1 hasar |
+| Unstoppable | 8 saniyede 15 kill | +1 hasar, odaklanma haric +%25 saldiri hizi |
+| Rampage | 13 saniyede 24 kill | +1 hasar, +%25 saldiri hizi, tum dusmanlara 3 sn Korku |
+| Slaughter | 18 saniyede 32 kill | +2 hasar, +%25 saldiri hizi, 3 sn Korku |
+| Legendary | 22 saniyede 39 kill | +2 hasar, +%25 saldiri hizi, 3 sn Korku |
+| I Made You For This | 25 saniyede 44 kill | +2 hasar, +%50 saldiri hizi, 3 sn Korku |
+| What Are You | 29 saniyede 50 kill | +3 hasar, +%50 saldiri hizi, 3 sn Korku |
 
 Saldiri hizi bonusu hicbir kademede odaklanma (focus) vuruslu kulelere islemez; Atakan'da bu Debug Lazer'dir.
 
@@ -749,7 +749,7 @@ Her streak tetiklendikten sonra ayni dalgada 60 saniye tekrar tetiklenemez. Dalg
 
 - Kaynak: Takipci.
 - Sure: 6.5 saniye (oyun suresi).
-- Etki: Stack basina Takipci haricindeki hasar kaynaklarindan %30 daha fazla hasar.
+- Etki: Takipci haricindeki hasar kaynaklarindan 1 / 2 / 3 stackte %15 / %30 / %60 daha fazla hasar.
 - Stack limitleri: Lv1-4 en fazla 1, Lv5-9 en fazla 2, Lv10 en fazla 3.
 - Debug Lazer hedef seciminde Takipte dusmanlari onceliklendirir.
 - Atakan saldiri drone'lari Takipte onceligi kullanmaz; once en az drone'un gittigi, sonra en yakin dusmana saldirir.

@@ -51,8 +51,8 @@ const SLOW_MS_PER_LEVEL = 90;
 const UCUBE_STACK_LIMITS = { default: 10, wide: 15, deep: 20 };
 /** Sunucu: `getUcubeLateDamageMultiplier` (Sogukkanlilik; secim 8. seviyede). */
 const UCUBE_ENDURANCE = { 8: 1.5, 9: 1.4, 10: 1.3 };
-/** Sunucu: `hasUcubePerk(..., "damage-step")` x1,2 ve `"damage-double"` x2. */
-const UCUBE_DAMAGE_STEP = 1.2;
+/** Sunucu: `hasUcubePerk(..., "damage-step")` +1 hasar ve `"damage-double"` x2. */
+const UCUBE_DAMAGE_STEP = 1;
 const UCUBE_DAMAGE_DOUBLE = 2;
 
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -181,6 +181,8 @@ section("Ucube yigin araligi", table(
 
 const deep = ucubeDps(10, UCUBE_STACK_LIMITS.deep);
 const wide = ucubeDps(10, UCUBE_STACK_LIMITS.wide);
+// Carpan tam sayiya yuvarlaniyor, duz puan en son ekleniyor (sunucu: `getTowerDamageBreakdown`).
+const steppedDamage = Math.round(deep.damage * UCUBE_ENDURANCE[10]) + UCUBE_DAMAGE_STEP;
 section("Ucube Lv10 secim ornekleri (tek hedef, isi yok sayilir)", table(
   ["Secimler", "Vurus hasari", "DPS"],
   [
@@ -188,7 +190,7 @@ section("Ucube Lv10 secim ornekleri (tek hedef, isi yok sayilir)", table(
     ["Genis Sarj (15 yigin)", f1(wide.damage), f1(wide.dps)],
     ["Genis Sarj + Sogukkanlilik + Asiri Yuk (15 yigin)", f1(wide.damage * UCUBE_ENDURANCE[10] * UCUBE_DAMAGE_DOUBLE), f1(wide.dps * UCUBE_ENDURANCE[10] * UCUBE_DAMAGE_DOUBLE)],
     ["Derin Sarj (20 yigin)", f1(deep.damage), f1(deep.dps)],
-    ["Kalibrasyon + Sogukkanlilik + Derin Sarj (20 yigin)", f1(deep.damage * UCUBE_DAMAGE_STEP * UCUBE_ENDURANCE[10]), f1(deep.dps * UCUBE_DAMAGE_STEP * UCUBE_ENDURANCE[10])]
+    ["Kalibrasyon + Sogukkanlilik + Derin Sarj (20 yigin)", f1(steppedDamage), f1(deep.dps * steppedDamage / deep.damage)]
   ],
   { textFirst: true }
 ));

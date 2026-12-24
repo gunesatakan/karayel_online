@@ -1228,6 +1228,12 @@ const ATAKAN_ULTIMATE_CHARGE_MULTIPLIER = 1 / 3;
 const PROJECTILE_GUIDANCE_RADIUS = 78;
 /** Yonlendirme alanindaki dusmana inen her dogrudan vurusun duz hasar eki. */
 const PROJECTILE_GUIDANCE_DAMAGE_BONUS = 2;
+/**
+ * Kulenin vurusu degil, biraktigi ya da kurdugu seyin tikleri: Taht Muhru'nun
+ * yanan hatti ve Oluler Bagi. Duz hasar puani her tike eklenseydi "+1 hasar"
+ * saniyede birkac kez islerdi.
+ */
+const FLAT_DAMAGE_EXEMPT_SOURCES: ReadonlySet<string> = new Set(["zeynep-3-burn", "archer-4-underworld-link"]);
 /** Siper Ustasi: tamir suren kulenin her vurustan dustugu hasar. */
 const REPAIR_BULWARK_DAMAGE_REDUCTION = 4;
 /** Ozel Mühimmat atislarinin duz hasar eki. */
@@ -3651,6 +3657,8 @@ export class MatchRoom extends Room<MatchState> {
   private readonly neighborRangeReceivers = new Map<string, TowerModel[]>();
   /** Sicrama vurusu suruyor (`applyTowerHitSplashes`): yeniden sicrama ve kritik yok. */
   private hitSplashActive = false;
+  /** Ayni vurusun ikinci hasar parcasi (Kirik Ayna'nin gercek hasari): duz puan ilk parcada eklendi. */
+  private hitFlatSpent = false;
   /**
    * Bu tikte uygulanan efsanevi etkilerin istemci olaylari; tik sonunda tek
    * `legendary:procs` yayininda gidiyor (`flushLegendaryProcs`). Gec oyunda
@@ -17298,7 +17306,10 @@ export class MatchRoom extends Room<MatchState> {
       // Vurus aninda eklenen kule bonuslari da sayiya dahil; yoksa Kan
       // Bankasi gibi her vurusa +%20 veren bir esya hicbir sey degistirmiyor
       // gorunuyordu.
-      ["damage", (value) => this.getTowerDamage(value) * (1 + this.getTowerHitDamageAdd(value, now)) + this.getTowerHitFlatDamage(value, now)],
+      ["damage", (value) => {
+        const own = this.getTowerDamage(value);
+        return own > 0 ? own * (1 + this.getTowerHitDamageAdd(value, now)) + this.getTowerHitFlatDamage(value, now) : own;
+      }],
       ["interval", (value) => this.getTowerEffectInterval(value) / 1000],
       ["range", (value) => this.getTowerRange(value)], ["maxHp", (value) => value.maxHp],
       ...shotStats,
@@ -17431,7 +17442,7 @@ export class MatchRoom extends Room<MatchState> {
     const breakdown = this.getTowerDamageBreakdown(tower);
     const hitAdd = this.getTowerHitDamageAdd(tower, now);
     const resolvedDamage = resolveModifierBreakdown(breakdown);
-    const hitFlat = this.getTowerHitFlatDamage(tower, now);
+    const hitFlat = resolvedDamage > 0 ? this.getTowerHitFlatDamage(tower, now) : 0;
     const damage = resolvedDamage * (1 + hitAdd) + hitFlat;
     const dealsDamage = towerDealsDamage(definition) && damage > 0;
     if (dealsDamage) {
@@ -17911,14 +17922,16 @@ export class MatchRoom extends Room<MatchState> {
       rawDamage *= 0.5;
       tower.ammoEvacuationUntil = 0;
     }
-    if (this.isTowerUnderRepair(tower) && this.hasWorkerSkillForOwner(tower.ownerId, "repairer", "repair-bulwark")) {
+    // Duz azaltmalar zirh gibi vurus basina bir kez, hedefte: kirisin ustlendigi
+    // pay (`shared`) ayni vurusun parcasi.
+    if (!options.shared && this.isTowerUnderRepair(tower) && this.hasWorkerSkillForOwner(tower.ownerId, "repairer", "repair-bulwark")) {
       rawDamage -= REPAIR_BULWARK_DAMAGE_REDUCTION;
     }
-    rawDamage -= this.getWorkerBoost(tower, "damageTaken", now)?.value ?? 0;
+    if (!options.shared) rawDamage -= this.getWorkerBoost(tower, "damageTaken", now)?.value ?? 0;
     const modifiers = this.getTowerRunModifiers(tower);
     // Inatci Siper: vurustan onceki cana bakiyor. Butun azaltmalar duz puan,
     // zirh gibi; hangisi kacirirsa kacirsin vurus en az 1.
-    rawDamage -= getWoundedDamageReduction(getModifierAdd(modifiers, "woundedDamageReduction"), tower.hp, tower.maxHp);
+    if (!options.shared) rawDamage -= getWoundedDamageReduction(getModifierAdd(modifiers, "woundedDamageReduction"), tower.hp, tower.maxHp);
     // Karsi atak ve yikim zirhi deliyor: oransal hasar zirhla kirpilmasin.
     // Percinli Kaplama'nin duz puani kulenin zirhina ekleniyor (`getTowerArmor`).
     const effectiveArmor = options.pierceArmor ? 0 : applyTowerAuraModifier(this.getTowerArmor(tower), this.getTowerAuraModifiers(tower), "armor");
@@ -21870,7 +21883,7 @@ export class MatchRoom extends Room<MatchState> {
     const carrier = directHit ? damageSourceTower! : enemy;
     const markedMultiplier = vulnerability * markMultiplier;
     // Duz puanlar (isci etkileri, Yonlendirme) yuzdelerden sonra, isaretten once.
-    const flatDamage = directHit
+    const flatDamage = directHit && !this.hitFlatSpent && !FLAT_DAMAGE_EXEMPT_SOURCES.has(sourceDefinitionId)
       ? this.getTowerHitFlatDamage(damageSourceTower!, now) + (guided ? PROJECTILE_GUIDANCE_DAMAGE_BONUS : 0)
       : 0;
     const whole = takeWholeDamage(
@@ -22391,7 +22404,12 @@ export class MatchRoom extends Room<MatchState> {
     if (tower.melisEvolutionLevel >= 2) {
       killed = this.damageEnemy(target, releasedDamage * (1 - MELIS_BROKEN_MIRROR_TRUE_DAMAGE_RATIO), 0, tower.definition.id, tower.ownerId, "psychic", 0, tower.level, tower.id, "impact");
       if (!killed && this.enemies.has(target.id)) {
-        killed = this.damageEnemy(target, releasedDamage * MELIS_BROKEN_MIRROR_TRUE_DAMAGE_RATIO, 0, tower.definition.id, tower.ownerId, "true", 0, tower.level, tower.id, "impact");
+        this.hitFlatSpent = true;
+        try {
+          killed = this.damageEnemy(target, releasedDamage * MELIS_BROKEN_MIRROR_TRUE_DAMAGE_RATIO, 0, tower.definition.id, tower.ownerId, "true", 0, tower.level, tower.id, "impact");
+        } finally {
+          this.hitFlatSpent = false;
+        }
       }
     } else {
       killed = this.damageEnemy(target, releasedDamage, 0, tower.definition.id, tower.ownerId, "psychic", 0, tower.level, tower.id, "impact");

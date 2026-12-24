@@ -113,3 +113,51 @@ test("isci kasasi vurustan 3 dusuyor, kucuk vurusta en az 1 kaliyor", () => {
   assert.equal(kayip(plain, 20) - kayip(armored, 20), 3);
   assert.equal(kayip(armored, 2), 1);
 });
+
+test("sureli tikler duz puan almiyor; ikinci hasar parcasi puani ikinci kez eklemiyor", () => {
+  const room = oda();
+  const tower = kur(room, "warrior-4");
+  room.isEnemyInProjectileGuidance = () => true;
+  const tik = (source) => {
+    const enemy = hedef(room);
+    const before = enemy.hp;
+    room.damageEnemy(enemy, 5, 0, source, "p1", "true", 0, 1, tower.id, "aura");
+    return before - enemy.hp;
+  };
+  assert.equal(tik("zeynep-3-burn"), 5);
+  assert.equal(tik("archer-4-underworld-link"), 5);
+  assert.equal(tik("warrior-4"), 7, "kontrol: vurus puan aliyor");
+  room.hitFlatSpent = true;
+  assert.equal(tik("warrior-4"), 5);
+});
+
+test("Kirik Ayna'nin iki parcali patlamasi Yonlendirme'nin +2'sini bir kez aliyor", () => {
+  const kayip = (guided) => {
+    const room = clearBuildZones(createRoom("archer"));
+    room.broadcast = () => {};
+    room.setupPhase = false;
+    room.towerCriticalRandom = () => 1;
+    const tower = kur(room, "archer-5");
+    tower.melisEvolutionLevel = 2;
+    tower.melisMirrorCharge = 100;
+    const enemy = hedef(room);
+    room.isEnemyInProjectileGuidance = () => guided;
+    const calls = [];
+    const damage = room.damageEnemy.bind(room);
+    room.damageEnemy = (...args) => { calls.push(args[0].id); return damage(...args); };
+    room.fireMelisBrokenMirrorExplosion(tower, enemy);
+    assert.equal(calls.length, 2, "olcum bos: patlama iki parca degil");
+    assert.equal(room.hitFlatSpent, false);
+    return 1e6 - enemy.hp;
+  };
+  assert.equal(kayip(true) - kayip(false), 2);
+});
+
+test("Yuk Dagitici Kiris'e giden payda duz azaltma ikinci kez dusulmuyor", () => {
+  const room = oda();
+  const carrier = kur(room, "warrior-1");
+  room.grantWorkerBoost(carrier, "damageTaken", 3, 60_000);
+  const before = carrier.hp;
+  room.damageTower(carrier, 10, { pierceArmor: true, shared: true });
+  assert.equal(before - carrier.hp, 10);
+});

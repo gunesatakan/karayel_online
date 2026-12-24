@@ -91,7 +91,7 @@ test("kurulan duvar normal kuleden daha çok can taşır", () => {
 test("towerHealth kartları duvara da işler", () => {
   // Karar bilincli: duvar ormek roguelike katmaniyla sinerji tasisin.
   const room = createRoom("warrior");
-  room.state.players.get("p1").runModifiers.push({ source: "card:kalin-zirh", scope: "player", stat: "towerHealth", add: 0.8 });
+  room.state.players.get("p1").runModifiers.push({ source: "card:kalin-zirh", scope: "player", stat: "towerHealth", add: 80 });
   const spot = findEdgeSpot(room, "vertical", WALL_TOWER_ID);
   assert.ok(spot, "duvar icin kenar bulunamadi");
   room.placeTower({ sessionId: "p1" }, { x: spot.x, y: spot.y, definitionId: WALL_TOWER_ID });
