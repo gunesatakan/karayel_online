@@ -8271,9 +8271,6 @@ export class GameScene extends Phaser.Scene {
     const previousEnemies = new Map(previous.enemies.map((enemy) => [enemy.id, enemy]));
     const enemies = next.enemies.map((enemy) => {
       const oldEnemy = previousEnemies.get(enemy.id);
-      const pathDistance = oldEnemy
-        ? Phaser.Math.Linear(oldEnemy.pathDistance, enemy.pathDistance, alpha)
-        : enemy.pathDistance;
       // Katlanma sicramasi ve kazicinin cikisi isinlanma: iki kare arasinda
       // kaydirilmiyor, yeni yerde beliriyor.
       const teleported = Boolean(oldEnemy && ((oldEnemy.fj && !enemy.fj) || (oldEnemy.bu && !enemy.bu)));
@@ -8283,7 +8280,6 @@ export class GameScene extends Phaser.Scene {
         ...enemy,
         x: lerpPosition ? Phaser.Math.Linear(oldEnemy!.x, enemy.x, alpha) : enemy.x,
         y: lerpPosition ? Phaser.Math.Linear(oldEnemy!.y, enemy.y, alpha) : enemy.y,
-        pathDistance,
         hp: oldEnemy ? Phaser.Math.Linear(oldEnemy.hp, enemy.hp, alpha) : enemy.hp,
         shield: oldEnemy ? Phaser.Math.Linear(oldEnemy.shield, enemy.shield, alpha) : enemy.shield,
         // Iki snapshot arasinda yon onceki snapshot'in: sunucu bu araliktaki

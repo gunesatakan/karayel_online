@@ -14121,6 +14121,8 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private getCrystalTrapMultiplier(enemy: EnemyModel, now: number) {
+    // Tuzak neredeyse hic yok; her dusman her tikte dugum listesini kuruyordu.
+    if (this.crystalTrapUntil.size === 0) return 1;
     let multiplier = 1;
     for (const node of this.getCrystalNodes()) {
       const until = Array.from(this.crystalTrapUntil.entries())
@@ -23851,7 +23853,6 @@ export class MatchRoom extends Room<MatchState> {
         hp: roundNetworkNumber(Math.max(0, enemy.hp)),
         armor: this.getEffectiveArmor(enemy, now),
         shield: roundNetworkNumber(Math.max(0, enemy.shield)),
-        pathDistance: roundNetworkNumber(enemy.pathDistance),
         trackingStacks: this.getTrackingStackCount(enemy, now),
         isTracked: this.getTrackingStackCount(enemy, now) > 0,
         // Isareti koyan kule (Atakan imzasi `k`): istemci nisangahi kulenin
