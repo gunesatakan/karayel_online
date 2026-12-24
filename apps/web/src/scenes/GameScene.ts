@@ -8,6 +8,7 @@ import { getSupplyOverview } from "../match-overview";
 import { buildWorkerRoster, findTappedWorker, getWorkerRosterRole, isWorkerPostTower, listResourceNodes, resolveWorkerMapTarget, type WorkerPick, type WorkerRosterState } from "../worker-roster";
 import { getTowerMaxLevel } from "@karayel/shared";
 import Phaser from "phaser";
+import { installAdaptiveArcs } from "../vfx/adaptive-arcs";
 import { openConfirmDialog, openDefenseDialog, defenseSummaryLines } from "../defense-ui";
 import { TOWER_STATS_REFRESH_MS, type TowerStatsWire } from "@karayel/shared";
 import { isTutorialPrepareId, type TutorialProgressMessage } from "@karayel/shared";
@@ -2175,6 +2176,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create() {
+    installAdaptiveArcs(Phaser.GameObjects.Graphics.prototype);
     configureHiDpiCamera(this);
     this.events.on(Phaser.Scenes.Events.ADDED_TO_SCENE, this.trackTextResolution, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
