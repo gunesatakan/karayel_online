@@ -218,21 +218,22 @@ export type KillStreakRule = {
   tier: KillStreakTier;
   windowMs: number;
   kills: number;
-  damageMultiplier: number;
+  /** Kulenin her vurusuna eklenen duz hasar (0 = yok). */
+  damageBonus: number;
   hasteMultiplier: number;
   fearAllMs: number;
 };
 
 export const KILL_STREAK_RULES: readonly KillStreakRule[] = [
-  { tier: "whatAreYou", windowMs: 29000, kills: 50, damageMultiplier: 1.35, hasteMultiplier: 1.35, fearAllMs: 3000 },
-  { tier: "madeForThis", windowMs: 25000, kills: 44, damageMultiplier: 1.3, hasteMultiplier: 1.3, fearAllMs: 3000 },
-  { tier: "legendary", windowMs: 22000, kills: 39, damageMultiplier: 1.25, hasteMultiplier: 1.25, fearAllMs: 3000 },
-  { tier: "slaughter", windowMs: 18000, kills: 32, damageMultiplier: 1.25, hasteMultiplier: 1.25, fearAllMs: 3000 },
-  { tier: "rampage", windowMs: 13000, kills: 24, damageMultiplier: 1.2, hasteMultiplier: 1.2, fearAllMs: 3000 },
-  { tier: "unstoppable", windowMs: 8000, kills: 15, damageMultiplier: 1.2, hasteMultiplier: 1.2, fearAllMs: 0 },
-  { tier: "granted", windowMs: 5000, kills: 10, damageMultiplier: 1.2, hasteMultiplier: 1, fearAllMs: 0 },
-  { tier: "good", windowMs: 2000, kills: 5, damageMultiplier: 1.1, hasteMultiplier: 1, fearAllMs: 0 },
-  { tier: "notBad", windowMs: 1500, kills: 3, damageMultiplier: 1, hasteMultiplier: 1, fearAllMs: 0 }
+  { tier: "whatAreYou", windowMs: 29000, kills: 50, damageBonus: 3, hasteMultiplier: 1.5, fearAllMs: 3000 },
+  { tier: "madeForThis", windowMs: 25000, kills: 44, damageBonus: 2, hasteMultiplier: 1.5, fearAllMs: 3000 },
+  { tier: "legendary", windowMs: 22000, kills: 39, damageBonus: 2, hasteMultiplier: 1.25, fearAllMs: 3000 },
+  { tier: "slaughter", windowMs: 18000, kills: 32, damageBonus: 2, hasteMultiplier: 1.25, fearAllMs: 3000 },
+  { tier: "rampage", windowMs: 13000, kills: 24, damageBonus: 1, hasteMultiplier: 1.25, fearAllMs: 3000 },
+  { tier: "unstoppable", windowMs: 8000, kills: 15, damageBonus: 1, hasteMultiplier: 1.25, fearAllMs: 0 },
+  { tier: "granted", windowMs: 5000, kills: 10, damageBonus: 1, hasteMultiplier: 1, fearAllMs: 0 },
+  { tier: "good", windowMs: 2000, kills: 5, damageBonus: 1, hasteMultiplier: 1, fearAllMs: 0 },
+  { tier: "notBad", windowMs: 1500, kills: 3, damageBonus: 0, hasteMultiplier: 1, fearAllMs: 0 }
 ];
 
 /** Sunucunun oyuncu basina tuttugu oldurme zamanlarinin ufku: en uzun kademe penceresi. */
@@ -245,8 +246,8 @@ export const KILL_STREAK_MIN_KILLS = Math.min(...KILL_STREAK_RULES.map((rule) =>
  * yazilmiyor (daha yuksek bir buff'in suresini de uzatmiyor), kuleler
  * parlamiyor, afiste guc satiri yok.
  */
-export function killStreakRuleGrantsBuff(rule: Pick<KillStreakRule, "damageMultiplier" | "hasteMultiplier" | "fearAllMs">) {
-  return rule.damageMultiplier > 1 || rule.hasteMultiplier > 1 || rule.fearAllMs > 0;
+export function killStreakRuleGrantsBuff(rule: Pick<KillStreakRule, "damageBonus" | "hasteMultiplier" | "fearAllMs">) {
+  return rule.damageBonus > 0 || rule.hasteMultiplier > 1 || rule.fearAllMs > 0;
 }
 
 /** Seri buff'inin suresi (oyun zamani, ms); gercek saatte `/ GAME_SPEED_MULTIPLIER`. */
@@ -389,21 +390,18 @@ export const STRUCTURE_BREACH_HEALTH_RATIO = 0.3;
 export const SIEGE_STRUCTURE_DAMAGE_MULTIPLIER = 4;
 
 /**
- * Atakan'in yalnizlik pasifinin carpani: menzil ve hasar.
- *
- * Tek sayi, iki eksen: menzil ve hasar bununla carpiliyor. Atis hizi artik
- * pasifin parcasi degil (`ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER`); eskiden
- * aralik da bu sayiya boluniyordu ve yalniz kule x2,25 DPS aliyordu. Simdi
- * DPS kazanci hasarin kendisi kadar: x1,5.
- *
- * Once hasar ve aralik icin iki ayri sayi vardi (1,12 ve 0,9) ve birbirini
- * tutmuyorlardi. Bugun ikinci eksen bilerek kapali ve kendi adiyla duruyor:
+ * Atakan'in yalnizlik pasifinin hasar carpani: x1,25 (sahibin karari,
+ * 2026-12-25; once x1,5). Sonuc tam sayiya yuvarlaniyor: 2 -> 3, 5 -> 6.
+ * Atis hizi pasifin parcasi degil (`ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER`);
  * DPS hesaplari (`getAtakanIsolationDpsMultiplier`) ikisini birden okuyor.
  *
  * Yalnizlik **kuleyle** olculur: duvar bozmaz (bkz. `countsAsTower`).
  * Duvarla cevrelemek pasifi kapatmaz, cunku duvar kule degil.
  */
-export const ATAKAN_ISOLATION_MULTIPLIER = 1.5;
+export const ATAKAN_ISOLATION_DAMAGE_MULTIPLIER = 1.25;
+
+/** Yalnizligin menzil carpani. Hasar x1,25'e indi, menzil x1,5 kaldi. */
+export const ATAKAN_ISOLATION_RANGE_MULTIPLIER = 1.5;
 
 /**
  * Yalnizligin atis hizi carpani: 1, yani atis hizi bonusu yok.

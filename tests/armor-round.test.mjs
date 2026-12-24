@@ -223,13 +223,13 @@ test("Agir Plaka: zirh +6, onarim bedeli +%30", () => {
   assert.ok(room.getStructureRepairCost(tower) > room.getStructureRepairCost(twin), "onarim pahalilasmadi");
 });
 
-test("Kompozit Govde: can +%45 (oranli) ve zirh +2", () => {
+test("Kompozit Govde: can +50 ve zirh +2", () => {
   const room = oda();
   const tower = kur(room);
   const base = tower.maxHp;
   tower.hp = base / 2;
   esyaTak(room, tower, "kompozit-govde");
-  near(tower.maxHp, base * (1 + itemAdd("kompozit-govde", "towerHealth")), "azami can");
+  near(tower.maxHp, base + itemAdd("kompozit-govde", "towerHealth"), "azami can");
   near(tower.hp / tower.maxHp, 0.5, "can orani korunuyor");
   assert.equal(room.getTowerArmor(tower), BASE_ARMOR + itemAdd("kompozit-govde", "armorFlat"));
 });
@@ -293,18 +293,18 @@ test("Dehset Zirhi yalnizca hasar veren kuleye gidiyor; oteki hedefli kartlar de
 
 // ------------------------------------------------------------- menzil
 
-test("Kutle Telemetresi: azami can tabani her %100 astiginda menzil +%12; kendi cani, can esyalari ve buyume sayiliyor", () => {
+test("Kutle Telemetresi: azami can tabani her 100 can astiginda menzil +%10; kendi cani, can esyalari ve buyume sayiliyor", () => {
   const room = oda();
   const tower = kur(room);
   const baseHp = tower.maxHp;
   const baseRange = room.getTowerRange(tower);
   const per = itemAdd("kutle-telemetresi", "healthRange");
   esyaTak(room, tower, "kutle-telemetresi");
-  near(tower.maxHp, baseHp * 1.4, "kendi cani");
+  near(tower.maxHp, baseHp + 40, "kendi cani");
   near(room.getTowerRange(tower), baseRange * (1 + per * 0.4), "kendi caniyla");
   esyaTak(room, tower, "celik-dokum");
-  near(room.getTowerRange(tower), baseRange * (1 + per * (tower.maxHp / baseHp - 1)), "can esyasiyla");
-  assert.ok(room.getTowerRange(tower) > baseRange * (1 + per * 0.9), "can buyudukce menzil buyumedi");
+  near(room.getTowerRange(tower), baseRange * (1 + per * (tower.maxHp - baseHp) / 100), "can esyasiyla");
+  assert.ok(room.getTowerRange(tower) > baseRange * (1 + per * 0.85), "can buyudukce menzil buyumedi");
   // Hasar menzili dusurmuyor: azami cana bakiyor.
   const full = room.getTowerRange(tower);
   tower.hp = tower.maxHp * 0.2;
@@ -318,6 +318,7 @@ test("Kutle Telemetresi: azami can tabani her %100 astiginda menzil +%12; kendi 
   assert.ok(JSON.stringify(block.r).includes("shop:kutle-telemetresi"), "menzil dokumunde Kutle Telemetresi yok");
   // Paylasilan formul.
   near(getHealthRangeAdd(0.12, 300, 100), 0.24);
+  near(getHealthRangeAdd(0.1, 250, 150), 0.1, "taban buyuse de 100 can bir pay");
   assert.equal(getHealthRangeAdd(0.12, 80, 100), 0, "tabanin altinda pay yok");
 });
 

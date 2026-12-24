@@ -199,8 +199,8 @@ export const trMenu = {
 
   // ------------------------------------------------------------ Kule dosyasi: Sunucu'nun Yuk Dengelemesi
   "menu.tower.relay": "Yük dengeleme",
-  "menu.tower.relayPower": "Aktarım gücü",
-  "menu.tower.relayPowerHint": "Bağlı kule boştayken ortağının alanına bu güçle ateş eder: seviye başına +5 puan, 10. seviyede tam güç.",
+  "menu.tower.relayPower": "Aktarılan hasar",
+  "menu.tower.relayPowerHint": "Bağlı kule boştayken ortağının alanına bu kadar eksik hasarla ateş eder (en az 1): kayıp her seviyede 1 azalır, 10. seviyede tam hasar.",
   "menu.tower.relayEnergy": "Aktarım enerjisi",
   "menu.tower.relayEnergyValue": "{v}/sn",
   "menu.tower.relayEnergyHint": "Yalnız aktarım sırasında; Sunucu boştayken enerji yakmaz, enerjisi yetmezse aktarım olmaz.",
@@ -218,8 +218,8 @@ export const trMenu = {
   "menu.tower.evolutions": "Evrimler",
 
   // ------------------------------------------------------------ Kule dosyasi: denge notlari
-  "menu.tower.balance.warrior-2": "Aktarım gücü seviyeye göre %33, %38, %43, %48, %53, %58, %63, %68, %73; 10. seviyede %100. Aktarılan her atışta Sunucu 12 × ateş edenin atış aralığı (oyun saniyesi) kadar enerji çeker: oyun saniyesinde 12. Aynı çifti birden çok Sunucu bağlıyorsa en yüksek seviyelisi geçerli. Deneyim bedeli 6–9. seviyelerde iki, 10. seviyede dört kat (toplam 14.504).",
-  "menu.tower.balance.warrior-4": "Çarpma vuruşlu olduğu için seviye ile atış hızı artmaz, DPS artışı hasara taşınır. Yaklaşık taban DPS: 6. seviye 14, 8. seviye 17, 10. seviye 21; aynı hedefte 10 yığınla üç katı.",
+  "menu.tower.balance.warrior-2": "Aktarılan atış 1. seviyede 9 eksik vurur, her seviyede kayıp 1 azalır; 10. seviyede tam hasar. Aktarılan her atışta Sunucu 12 × ateş edenin atış aralığı (oyun saniyesi) kadar enerji çeker: oyun saniyesinde 12. Aynı çifti birden çok Sunucu bağlıyorsa en yüksek seviyelisi geçerli. Deneyim bedeli 6–9. seviyelerde iki, 10. seviyede dört kat (toplam 14.504).",
+  "menu.tower.balance.warrior-4": "Çarpma vuruşlu olduğu için seviye ile atış hızı artmaz, DPS artışı hasara taşınır. Yaklaşık taban DPS: 6. seviye 14, 8. seviye 17, 10. seviye 21; aynı hedefte 10 yığın vuruş başına +10 hasar ekler (5. seviyede +20, 10. seviyede +30).",
   "menu.tower.balance.warrior-5": "Gerçek atış aralığı 1. seviyede 0.34 sn, 5. seviyede 0.30 sn, 10. seviyede 0.24 sn. Overdrive 5. seviyede açılır: 3 saniyede tam tur atan tek ışın (yavaş başlar, hızlanır, sonda yavaşlar). 10. seviyede 4 saniye ve iki ışın: aynı yönden çıkıp biri saat yönünde diğeri tersine tam tur atar. Overdrive ışınları normal lazerin iki katı sık vurur; enerji ve ısı yine normal atış ritminde harcanır. Birden fazla ışının altında kalan düşman her vuruşta bir kez hasar alır.",
   "menu.tower.balance.warrior-6": "Seçimler 4, 6, 8 ve 10. seviyede açılır. 10. seviyede seçimsiz ve 10 yığınla yaklaşık 11 DPS verir; hasar seçimleri ve Derin Şarj'la (20 yığın) tek hedefte yaklaşık 100 DPS'ye çıkar.",
 
@@ -589,8 +589,8 @@ export const enMenu: Readonly<Record<keyof typeof trMenu, string>> = {
 
   // ------------------------------------------------------------ Kule dosyasi: Sunucu'nun Yuk Dengelemesi
   "menu.tower.relay": "Load balancing",
-  "menu.tower.relayPower": "Relay power",
-  "menu.tower.relayPowerHint": "When idle, a linked tower fires into its partner's range at this power: +5 points per level, full power at level 10.",
+  "menu.tower.relayPower": "Relayed damage",
+  "menu.tower.relayPowerHint": "When idle, a linked tower fires into its partner's range with this much less damage (at least 1): the loss shrinks by 1 per level, full damage at level 10.",
   "menu.tower.relayEnergy": "Relay energy",
   "menu.tower.relayEnergyValue": "{v}/s",
   "menu.tower.relayEnergyHint": "Only while relaying; the Server burns no energy when idle, and if it runs short nothing is relayed.",
@@ -608,8 +608,8 @@ export const enMenu: Readonly<Record<keyof typeof trMenu, string>> = {
   "menu.tower.evolutions": "Evolutions",
 
   // ------------------------------------------------------------ Kule dosyasi: denge notlari
-  "menu.tower.balance.warrior-2": "Relay power by level: 33%, 38%, 43%, 48%, 53%, 58%, 63%, 68%, 73%; 100% at level 10. For every relayed shot the Server draws 12 × the firing tower's fire interval (game seconds) of energy: 12 per game second. If several Servers link the same pair, the highest level one applies. Experience cost is doubled at levels 6–9 and quadrupled at level 10 (14,504 in total).",
-  "menu.tower.balance.warrior-4": "As an impact tower, its fire rate does not rise with level; DPS growth goes into damage. Approximate base DPS: level 6 14, level 8 17, level 10 21; three times that with 10 stacks on one target.",
+  "menu.tower.balance.warrior-2": "A relayed shot deals 9 less damage at level 1 and the loss shrinks by 1 per level; full damage at level 10. For every relayed shot the Server draws 12 × the firing tower's fire interval (game seconds) of energy: 12 per game second. If several Servers link the same pair, the highest level one applies. Experience cost is doubled at levels 6–9 and quadrupled at level 10 (14,504 in total).",
+  "menu.tower.balance.warrior-4": "As an impact tower, its fire rate does not rise with level; DPS growth goes into damage. Approximate base DPS: level 6 14, level 8 17, level 10 21; 10 stacks on one target add +10 damage per hit (+20 at level 5, +30 at level 10).",
   "menu.tower.balance.warrior-5": "Real fire interval is 0.34 s at level 1, 0.30 s at level 5, 0.24 s at level 10. Overdrive unlocks at level 5: a single beam making a full turn in 3 seconds (starts slow, speeds up, slows down at the end). At level 10 it lasts 4 seconds with two beams: both leave the same direction, one turns clockwise and the other counterclockwise, each making a full turn. Overdrive beams hit twice as often as the normal laser, while energy and heat are still spent at the normal fire rate. An enemy under more than one beam is hit once per tick.",
   "menu.tower.balance.warrior-6": "Choices unlock at levels 4, 6, 8 and 10. At level 10 it deals about 11 DPS with 10 stacks and no choices; with the damage choices and Deep Charge (20 stacks) it reaches about 100 DPS on one target.",
 

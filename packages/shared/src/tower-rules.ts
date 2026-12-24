@@ -25,16 +25,26 @@ export const ORBIT_CONTINUOUS_ENERGY_PER_SECOND = 1;
 export const ORBIT_CONTINUOUS_HEAT_PER_SECOND = 9;
 export const ENERGY_OUTAGE_TRACKING_DELAY_MS = 1000;
 export const ENERGY_OUTAGE_AURA_DELAY_MS = 2000;
+/** Kulenin seviye basamagi: 1-4 -> 1, 5-9 -> 2, 10 -> 3 (Takipci'nin isareti, Obsesyon'un yigini). */
+export function getTowerLevelTier(level: number): 1 | 2 | 3 {
+  return level >= 10 ? 3 : level >= 5 ? 2 : 1;
+}
+
 /**
- * Takipci'nin Takip isaretinin yigin basina hasar eki.
- *
- * Isaretli dusman tum takimdan `1 + yigin x bu` kat hasar aliyor; yigin
- * tavani kulenin seviyesinden (1-4: 1, 5-9: 2, 10: 3). Yani 1. seviyede
- * %30, 5. seviyede %60, 10. seviyede %90 -- isaret toplami
- * `getMarkDamageMultiplier`in +%100 tavanina takiliyor. Motor tanimindaki
- * `appliesMark.damageMultiplier` da bu sayidan: tek yigin.
+ * Takipci'nin Takip isareti: isaretli dusmanin tum takimdan aldigi fazla
+ * hasar, yigin sayisina gore (sahibin karari, 2026-12-25: %15 / %30 / %60).
+ * Yigin tavani kulenin seviyesinden (`getTowerLevelTier`), yani 1. seviyede
+ * %15, 5. seviyede %30, 10. seviyede %60. Vurus tam sayiya yuvarlaniyor ve
+ * isaret en az +1 ekliyor (`amplifyWholeDamage`). Motor tanimindaki
+ * `appliesMark.damageMultiplier` da bu tablodan: tek yigin.
  */
-export const TRACKING_MARK_DAMAGE_PER_STACK = 0.3;
+export const TRACKING_MARK_DAMAGE_BY_STACKS: readonly [number, number, number] = [0.15, 0.3, 0.6];
+
+/** Isaretin fazla hasar payi; yigin yoksa 0. */
+export function getTrackingMarkDamage(stacks: number) {
+  if (!(stacks >= 1)) return 0;
+  return TRACKING_MARK_DAMAGE_BY_STACKS[Math.min(TRACKING_MARK_DAMAGE_BY_STACKS.length, Math.floor(stacks)) - 1];
+}
 export const TOWER_OPERATING_ENERGY_BY_HIT_TYPE: Record<HitType, number> = {
   none: 0,
   projectile: 0.6,

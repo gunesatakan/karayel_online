@@ -25,7 +25,7 @@ export type TowerStatSource = [source: string, value: number];
 /**
  * Bir statin gecerli degeri ve dokumu.
  *
- * Dokum her zaman kapanir: `b * (1 + Σs) * Πm = v` (yuvarlamaya kadar).
+ * Dokum her zaman kapanir: `b * (1 + Σs) * Πm + Σp = v` (yuvarlamaya kadar).
  * Sunucu tanimadigi farki "etc" carpanina yaziyor, panel boylece hicbir
  * zaman toplami tutmayan bir liste gostermiyor.
  */
@@ -38,6 +38,8 @@ export type TowerStatValue = {
   s?: TowerStatSource[];
   /** Carpanlar (performans, isi, karakter ve diger). */
   m?: TowerStatSource[];
+  /** Carpanlardan sonra eklenen duz puanlar (Obsesyon yigini, oldurme serisi: "+2 hasar"). */
+  p?: TowerStatSource[];
 };
 
 /**
@@ -179,16 +181,18 @@ export type TowerStatCombine = "relative" | "absolute" | "none";
  * tabandan cikarip kalan farki `etc` kalemine yazar. Sunucu ve test ayni
  * kurali kullaniyor.
  */
-export function closeTowerStatValue(value: number, base: number, sources: TowerStatSource[] = [], multipliers: TowerStatSource[] = [], combine: TowerStatCombine = "relative"): TowerStatValue {
+export function closeTowerStatValue(value: number, base: number, sources: TowerStatSource[] = [], multipliers: TowerStatSource[] = [], combine: TowerStatCombine = "relative", points: TowerStatSource[] = []): TowerStatValue {
   const stat: TowerStatValue = { v: roundTowerStat(value) };
   const kept = sources.filter(([, add]) => Math.abs(add) >= 0.0005);
   const keptMultipliers = multipliers.filter(([, multiplier]) => Math.abs(multiplier - 1) >= 0.0005);
   const sum = kept.reduce((total, [, add]) => total + add, 0);
+  const keptPoints = points.filter(([, add]) => Math.abs(add) >= 0.0005);
+  const flat = keptPoints.reduce((total, [, add]) => total + add, 0);
   if (combine === "relative") {
     const known = keptMultipliers.reduce((product, [, multiplier]) => product * multiplier, 1);
     const expected = base * (1 + sum) * known;
     if (expected > 0 && value > 0) {
-      const residual = value / expected;
+      const residual = (value - flat) / expected;
       if (Math.abs(residual - 1) >= 0.005) keptMultipliers.push(["etc", residual]);
     }
   } else if (combine === "absolute") {
@@ -198,6 +202,7 @@ export function closeTowerStatValue(value: number, base: number, sources: TowerS
   if (Math.abs(base - value) > Math.max(1e-6, Math.abs(value) * 1e-4)) stat.b = roundTowerStat(base);
   if (kept.length > 0) stat.s = kept.map(([source, add]) => [source, roundTowerStat(add)]);
   if (keptMultipliers.length > 0) stat.m = keptMultipliers.map(([source, multiplier]) => [source, roundTowerStat(multiplier)]);
+  if (keptPoints.length > 0) stat.p = keptPoints.map(([source, add]) => [source, roundTowerStat(add)]);
   return stat;
 }
 

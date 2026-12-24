@@ -249,7 +249,7 @@ test("three visible professions have research with actual resource-specific effe
   for (const role of ACTIVE_WORKER_ROLES) assert.equal(WORKER_DEVELOPMENT_CELLS[role].length, 9);
   const room = createRoom("warrior"); const unit = worker(room, "crystalCollector", {});
   room.state.players.get("p1").workerSkillIds = ["gather-iron-1"];
-  assert.equal(room.getEconomyResearchMultiplier(unit, "gather", "iron"), 1.3);
+  assert.equal(room.getEconomyResearchMultiplier(unit, "gather", "iron"), 1.25);
   assert.equal(room.getEconomyResearchMultiplier(unit, "gather", "energy"), 1);
 });
 
@@ -293,8 +293,8 @@ test("generic research enforces cell order and applies only the selected resourc
   assert.deepEqual(player.workerSkillIds, ["gather-energy-1"]);
   room.unlockWorkerDevelopment(client, { role: "crystalCollector", skillId: "gatherLoad-gunpowder-1" });
   const unit = worker(room, "crystalCollector", {});
-  assert.equal(room.getEconomyResearchMultiplier(unit, "gather", "energy"), 1.3);
-  assert.equal(room.getEconomyResearchMultiplier(unit, "gatherLoad", "gunpowder"), 1.3);
+  assert.equal(room.getEconomyResearchMultiplier(unit, "gather", "energy"), 1.25);
+  assert.equal(room.getEconomyResearchMultiplier(unit, "gatherLoad", "gunpowder"), 1.25);
   assert.equal(room.getEconomyResearchMultiplier(unit, "gather", "iron"), 1);
 });
 
@@ -585,6 +585,6 @@ test("transport research follows the carried cargo, not a chosen product", () =>
   assert.equal(bullets.materials.gunpowder, 5);
   bullets.materials.gunpowder = 20;
   room.updateAssignedWorker(unit, 1);
-  assert.deepEqual([unit.cargoResource, unit.cargo, unit.targetTowerId], ["mystic", 5 * 1.3, auras.id]);
-  assert.ok(Math.abs(speed() - gunpowderSpeed * 1.3) < 1e-9, "tasima hizi tasinan yukun turunu izlemiyor");
+  assert.deepEqual([unit.cargoResource, unit.cargo, unit.targetTowerId], ["mystic", 5 * 1.25, auras.id]);
+  assert.ok(Math.abs(speed() - gunpowderSpeed * 1.25) < 1e-9, "tasima hizi tasinan yukun turunu izlemiyor");
 });

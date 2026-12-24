@@ -11,7 +11,7 @@
  * kendi kule modelini, istemci anlik goruntudeki kuleleri katalog tanimiyla
  * eslestirip veriyor.
  */
-import { ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER, ATAKAN_ISOLATION_MULTIPLIER } from "../balance/index.js";
+import { ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER, ATAKAN_ISOLATION_DAMAGE_MULTIPLIER } from "../balance/index.js";
 import { countsAsTower, occupiesTowerSlot } from "../characters/index.js";
 import type { TowerDefinition } from "../characters/common/types.js";
 import { lt, ltFixed } from "../i18n/index.js";
@@ -39,10 +39,14 @@ export type SynergyMap = Parameters<typeof worldToGrid>[2];
  * Dizilim oyundaki en zor yerlesim sarti: tam ikili ya da tam ucgen ucluk
  * kurulacak, gruba dorduncu kule girerse buff bozulacak. Karsiligi +%15 ve
  * +%32 idi, yani tek bir kule seviyesinden azdi; oyunun en derin karar agaci
- * en az odullendiren mekanikti. Ucluk artik neredeyse iki katina cikariyor.
+ * en az odullendiren mekanikti.
+ *
+ * Hasar (sahibin karari, 2026-12-25): ikili x1,5, uclu x1,25. Uclu atis
+ * araligini daha cok kisalttigi icin iki dizilimin DPS'i birbirine yakin
+ * (x1,70 ve x1,64).
  */
-export const ZEYNEP_FORMATION_PAIR_DAMAGE_MULTIPLIER = 1.2;
-export const ZEYNEP_FORMATION_TRIO_DAMAGE_MULTIPLIER = 1.45;
+export const ZEYNEP_FORMATION_PAIR_DAMAGE_MULTIPLIER = 1.5;
+export const ZEYNEP_FORMATION_TRIO_DAMAGE_MULTIPLIER = 1.25;
 export const ZEYNEP_FORMATION_PAIR_FIRE_INTERVAL_MULTIPLIER = 0.88;
 export const ZEYNEP_FORMATION_TRIO_FIRE_INTERVAL_MULTIPLIER = 0.76;
 
@@ -134,14 +138,14 @@ export function isStructureIsolated(
   return true;
 }
 
-/** Yapinin su anki yalnizlik carpani: odul alabiliyor ve yalnizsa carpan, yoksa 1. */
+/** Yapinin su anki yalnizlik hasar carpani: odul alabiliyor ve yalnizsa carpan, yoksa 1. */
 export function getAtakanIsolationMultiplier(
   structure: SynergyStructure,
   structures: Iterable<Pick<SynergyStructure, "id" | "x" | "y" | "definition">>,
   map: SynergyMap
 ) {
   return receivesAtakanIsolationBonus(structure) && isStructureIsolated(structure, structures, map)
-    ? ATAKAN_ISOLATION_MULTIPLIER
+    ? ATAKAN_ISOLATION_DAMAGE_MULTIPLIER
     : 1;
 }
 
@@ -149,11 +153,11 @@ export function getAtakanIsolationMultiplier(
  * Yalnizligin DPS'e toplam etkisi.
  *
  * Hasar carpani ile atis hizi carpaninin carpimi. Atis hizi carpani bugun 1
- * (yalnizlik yalnizca hasar ve menzil veriyor), yani DPS kazanci x1,5; atis
+ * (yalnizlik yalnizca hasar ve menzil veriyor), yani DPS kazanci x1,25; atis
  * hizi bonusu geri gelirse onizleme ve pay kendiliginden ona uyar.
  */
 export function getAtakanIsolationDpsMultiplier() {
-  return ATAKAN_ISOLATION_MULTIPLIER * ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER;
+  return ATAKAN_ISOLATION_DAMAGE_MULTIPLIER * ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER;
 }
 
 /* ------------------------------------------------------------------------ */

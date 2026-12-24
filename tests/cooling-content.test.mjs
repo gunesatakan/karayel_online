@@ -68,7 +68,7 @@ test("Isı Perdesi soğumayı hızlandırır ve menzili kısar", () => {
   assert.ok(kart, "Isi Perdesi katalogda yok");
   assert.deepEqual(
     kart.effects.map((modifier) => [modifier.stat, modifier.add]),
-    [["cooling", 0.4], ["range", -0.1]]
+    [["cooling", 0.5], ["range", -0.1]]
   );
 
   const sade = towerRoom();
@@ -78,8 +78,8 @@ test("Isı Perdesi soğumayı hızlandırır ve menzili kısar", () => {
   const kartliDusus = coolOneSecond(kartli.room, kartli.tower, 80);
   assert.ok(kartliDusus > sadeDusus, `soguma artmadi: ${kartliDusus} <= ${sadeDusus}`);
   assert.ok(
-    Math.abs(kartliDusus / sadeDusus - 1.4) < 0.05,
-    `beklenen x1.4, olculen x${(kartliDusus / sadeDusus).toFixed(2)}`
+    Math.abs(kartliDusus / sadeDusus - 1.5) < 0.05,
+    `beklenen x1.5, olculen x${(kartliDusus / sadeDusus).toFixed(2)}`
   );
 
   assert.ok(

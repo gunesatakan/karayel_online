@@ -198,8 +198,8 @@ test("nisan alan mermi kulesi: kart, esya ve Epik cevrimle blok savasin sayilari
 
   // DPS: `damageEnemy`in ortalama vurusu (kritik zari iki yoluyla) x tetik/sn.
   close(block.dps, ortalamaVurus(room, tower, block) * block.f.v, "DPS", 1e-3);
-  // Takipci isaretliyor: seviye 4'te tek yigin, +%30.
-  assert.deepEqual(block.fe?.find(([kind]) => kind === "mark"), ["mark", 0.3, 6500]);
+  // Takipci isaretliyor: seviye 4'te tek yigin, +%15.
+  assert.deepEqual(block.fe?.find(([kind]) => kind === "mark"), ["mark", 0.15, 6500]);
 });
 
 test("aura kulesi (Abarti): yalnizca etki ritmi ve etkisi; saldiri, kritik, nisan yok", () => {
@@ -257,12 +257,12 @@ test("dokumde kart paylari ham, karakter havuzu ayri carpan: hasar ve atis hizi 
   const room = oda();
   const tower = kur(room, "warrior-1");
   tower.runModifiers.push({ source: "card:test", scope: "tower", stat: "damage", add: -0.1 });
-  kartAl(room, "seri-atis", tower.id); // atis hizi +%20
+  kartAl(room, "seri-atis", tower.id); // atis hizi +%25
   const block = room.getTowerStatsBlock(tower, "p1");
   assert.ok(room.getAtakanPassiveMultiplier(tower) > 1, "olcum bos: yalnizlik pasifi yok");
   assert.deepEqual(block.d.s.find(([source]) => source === "card:test"), ["card:test", -0.1], "kart payi havuzla carpilmis gorunuyor");
-  assert.ok(block.d.m.some(([source, value]) => source === "character:atakan-passive" && Math.abs(value - 1.5) < 1e-3), "pasif hasarda ayri carpan degil");
-  assert.deepEqual(block.f.s.find(([source]) => source === "card:seri-atis"), ["card:seri-atis", 0.2]);
+  assert.ok(block.d.m.some(([source, value]) => source === "character:atakan-passive" && Math.abs(value - 1.25) < 1e-3), "pasif hasarda ayri carpan degil");
+  assert.deepEqual(block.f.s.find(([source]) => source === "card:seri-atis"), ["card:seri-atis", 0.25]);
   // Yalnizlik artik atis hizi vermiyor: atis hizi dokumunde pasif kalemi yok.
   assert.equal((block.f.m ?? []).some(([source]) => source === "character:atakan-passive"), false, "pasif atis hizinda gorunuyor");
   assertRelativeBreakdown(block.d, "hasar");
@@ -295,9 +295,9 @@ test("calisma enerjisi: kart carpani dahil, updateTowers'in harcadigi", () => {
   const tower = kur(room, "warrior-1");
   const plain = room.getTowerStatsBlock(tower, "p1").oe;
   assert.ok(plain > 0, "calisma enerjisi yok");
-  kartAl(room, "uyku-modu", tower.id); // calisma enerjisi -%40
+  kartAl(room, "uyku-modu", tower.id); // calisma enerjisi -%50
   const reduced = room.getTowerStatsBlock(tower, "p1").oe;
-  close(reduced, plain * 0.6, "kart carpani");
+  close(reduced, plain * 0.5, "kart carpani");
   // Gercek harcama: bir oyun saniyesi, ates etmeden (hedef yok).
   room.enemies.clear();
   tower.energy = 50;

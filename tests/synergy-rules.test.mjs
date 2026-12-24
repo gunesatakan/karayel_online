@@ -14,7 +14,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  ATAKAN_ISOLATION_MULTIPLIER,
+  ATAKAN_ISOLATION_DAMAGE_MULTIPLIER,
   WALL_TOWER_ID,
   computeSynergyState,
   countsAsTower,
@@ -157,10 +157,10 @@ function eskiYalniz(tower, all) {
 function eskiPasif(tower, all) {
   if (!countsAsTower(tower.definition)) return 1;
   return tower.characterId === "warrior" && tower.definition.id !== "warrior-2" && eskiYalniz(tower, all)
-    ? ATAKAN_ISOLATION_MULTIPLIER
+    ? ATAKAN_ISOLATION_DAMAGE_MULTIPLIER
     : 1;
 }
-const ESKI_CARPAN = { pairDamage: 1.2, trioDamage: 1.45, pairInterval: 0.88, trioInterval: 0.76 };
+const ESKI_CARPAN = { pairDamage: 1.5, trioDamage: 1.25, pairInterval: 0.88, trioInterval: 0.76 };
 function eskiOran(level) {
   return level <= 0 ? 0 : Math.min(Math.max(level, 1), 10) / 10;
 }
@@ -252,9 +252,9 @@ test("yalniz Atakan kulesi carpani alir; duvar yalnizligi bozmaz", () => {
   const kule = yapi("warrior-1", 3, 4);
   const all = [kule, duvar(3, 4, "warrior"), yapi("warrior-4", 7, 8)];
   ayniSonuc(all, "yalniz");
-  assert.equal(getAtakanIsolationMultiplier(kule, all, map), ATAKAN_ISOLATION_MULTIPLIER);
+  assert.equal(getAtakanIsolationMultiplier(kule, all, map), ATAKAN_ISOLATION_DAMAGE_MULTIPLIER);
   // Atis hizi bonusu yok: DPS kazanci hasar carpaninin kendisi.
-  assert.equal(getAtakanIsolationDpsMultiplier(), ATAKAN_ISOLATION_MULTIPLIER);
+  assert.equal(getAtakanIsolationDpsMultiplier(), ATAKAN_ISOLATION_DAMAGE_MULTIPLIER);
 });
 
 test("bitisik reaktor yalnizligi bozar", () => {
@@ -293,7 +293,7 @@ test("karisik sahipli ve kaynak binali dizilim; Abarti ve Saray Arsivi disarida"
   ayniSonuc(all, "karisik");
 });
 
-test("dizilim carpanlari eski sayilarla ayni", () => {
+test("dizilim carpanlari: ikili x1,5, uclu x1,25; seviye oraniyla", () => {
   for (const size of [0, 2, 3, 4]) {
     for (const level of [0, 1, 3, 7, 10, 12]) {
       const state = { zeynepFormationSize: size, zeynepFormationLevel: level };
@@ -395,7 +395,7 @@ test("onizleme metni kisa ve sayilari kuraldan aliyor", () => {
   const ad = (structure) => structure.definition.name;
   const takipci = yapi("warrior-1", 3, 4);
   const yalniz = describeSynergyPreview(previewSynergyPlacement(yapi("warrior-4", 7, 8), [takipci], map, gridSize), ad);
-  assert.deepEqual(yalniz, { headline: { text: "Yalnız ×1,50 DPS", tone: "gain" } });
+  assert.deepEqual(yalniz, { headline: { text: "Yalnız ×1,25 DPS", tone: "gain" } });
 
   const bitisik = describeSynergyPreview(previewSynergyPlacement(yapi("warrior-4", 4, 4), [takipci], map, gridSize), ad);
   assert.deepEqual(bitisik, { headline: { text: "Yalnızlık yok", tone: "blocked" }, warning: "Bozar: Takipçi" });
@@ -403,8 +403,8 @@ test("onizleme metni kisa ve sayilari kuraldan aliyor", () => {
   const a = yapi("zeynep-1", 3, 8, { level: 3 });
   const b = yapi("zeynep-2", 4, 8, { level: 3 });
   const ikili = describeSynergyPreview(previewSynergyPlacement(yapi("zeynep-6", 3, 9, { level: 3 }), [a, b], map, gridSize), ad);
-  // Uclu tam carpan 1,45; seviye 3'te oran 0,3, yani 1 + 0,45 x 0,3.
-  assert.equal(ikili.headline?.text, "DİZİLİM ×1,14 · Sv 3", "carpan seviye oranindan gelmeli");
+  // Uclu tam carpan 1,25; seviye 3'te oran 0,3, yani 1 + 0,25 x 0,3.
+  assert.equal(ikili.headline?.text, "DİZİLİM ×1,07 · Sv 3", "carpan seviye oranindan gelmeli");
   const c = yapi("zeynep-6", 3, 9);
   const bozan = describeSynergyPreview(previewSynergyPlacement(yapi("zeynep-1", 4, 9), [a, b, c], map, gridSize), ad);
   assert.deepEqual(bozan, { warning: "Bozar: Dizilim" });
@@ -414,7 +414,7 @@ test("onizleme metni kisa ve sayilari kuraldan aliyor", () => {
 });
 
 test("damga metinleri ve yonetmen kurali", () => {
-  assert.equal(getSynergyStampText("isolationGained"), "Yalnız ×1,50");
+  assert.equal(getSynergyStampText("isolationGained"), "Yalnız ×1,25");
   assert.equal(getSynergyStampText("isolationLost"), "Yalnızlık bozuldu");
   assert.equal(getSynergyStampText("formationFormed"), "Dizilim kuruldu");
   assert.equal(getSynergyStampText("formationBroken"), "Dizilim bozuldu");

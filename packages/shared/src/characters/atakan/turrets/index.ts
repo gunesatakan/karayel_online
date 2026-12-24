@@ -1,13 +1,10 @@
 import type { TowerDefinition } from "../../common/types.js";
 import { attachTowerEngine } from "../../common/engine.js";
-import { ISOLATION_SLOW_FRACTION_LEVEL_1, ISOLATION_SLOW_FRACTION_LEVEL_10, NON_FIRING_INTERVAL_MS, TRACKING_MARK_DAMAGE_PER_STACK } from "../../../tower-rules.js";
-import { SERVER_RELAY_DAMAGE_BY_LEVEL } from "../../../server-relay/index.js";
+import { ISOLATION_SLOW_FRACTION_LEVEL_1, ISOLATION_SLOW_FRACTION_LEVEL_10, NON_FIRING_INTERVAL_MS, getTrackingMarkDamage } from "../../../tower-rules.js";
+import { getServerRelayDamageLoss } from "../../../server-relay/index.js";
 
-/** Takip isaretinin yuzdesi: yigin sayisi kadar kat (1, 2, 3). */
-const trackingPercent = (stacks: number) => Math.round(TRACKING_MARK_DAMAGE_PER_STACK * stacks * 100);
-
-/** Sunucu'nun aktarim gucu (yuzde), seviyeye gore. */
-const relayPercent = (level: number) => Math.round(SERVER_RELAY_DAMAGE_BY_LEVEL[level - 1] * 100);
+/** Takip isaretinin yuzdesi, yigin sayisina gore (1, 2, 3). */
+const trackingPercent = (stacks: number) => Math.round(getTrackingMarkDamage(stacks) * 100);
 
 const color = 0x22c55e;
 
@@ -44,7 +41,7 @@ export const atakanTowers: TowerDefinition[] = ([
     characterId: "warrior",
     name: "Sunucu",
     role: "Yük dengeleme",
-    description: `Kendisi saldırmaz; haritanın her yerinden iki kuleye bağlanır. Bağlı kule kendi menzilinde hedef bulamazsa ortağının menzilindeki düşmana ateş eder: hedefe döner, atış ortağın üstünden çıkar. Aktarılan atış ateş eden kulenin hasarının %${relayPercent(1)}'ü kadardır (her seviyede +5 puan, 10. seviyede %${relayPercent(10)}); kartlar, eşyalar ve yalnızlık geçerli, öldürme ve altın ateş edene yazılır. Ateş eden kule kendi atış hızıyla atar, kendi mermisini ve ısısını harcar; ortak hiçbir şey harcamaz. Aktarım Sunucu'nun enerjisini hızla tüketir (her aktarılan atışta, ateş edenin atış aralığı boyunca); Sunucu boştayken enerji yakmaz, enerjisi yetmezse aktarım olmaz. Aktaranlar tek hedefe mermi atan kuleler ve Debug Lazer'in normal ışınıdır; aura kuleleri ve kendi döngüsü olan kuleler aktarmaz. 6–9. seviyelerin deneyim bedeli iki, 10. seviyeninki dört kat. AttackLord'un yalnızlık pasifinden etkilenmez.`,
+    description: `Kendisi saldırmaz; haritanın her yerinden iki kuleye bağlanır. Bağlı kule kendi menzilinde hedef bulamazsa ortağının menzilindeki düşmana ateş eder: hedefe döner, atış ortağın üstünden çıkar. Aktarılan atış, ateş eden kulenin hasarından ${getServerRelayDamageLoss(1)} eksik vurur (en az 1); her seviyede kayıp 1 azalır, 10. seviyede atış tam hasarla iner. Kartlar, eşyalar ve yalnızlık geçerli, öldürme ve altın ateş edene yazılır. Ateş eden kule kendi atış hızıyla atar, kendi mermisini ve ısısını harcar; ortak hiçbir şey harcamaz. Aktarım Sunucu'nun enerjisini hızla tüketir (her aktarılan atışta, ateş edenin atış aralığı boyunca); Sunucu boştayken enerji yakmaz, enerjisi yetmezse aktarım olmaz. Aktaranlar tek hedefe mermi atan kuleler ve Debug Lazer'in normal ışınıdır; aura kuleleri ve kendi döngüsü olan kuleler aktarmaz. 6–9. seviyelerin deneyim bedeli iki, 10. seviyeninki dört kat. AttackLord'un yalnızlık pasifinden etkilenmez.`,
     classType: "hybrid",
     damageType: "electric",
     hitType: "impact",
@@ -82,7 +79,7 @@ export const atakanTowers: TowerDefinition[] = ([
     characterId: "warrior",
     name: "Obsesyon Kulesi",
     role: "Tek hedef hasarı",
-    description: "Aynı düşmana üst üste vurdukça her vuruşta hasarını %20 artırır; hedef değiştiğinde birikim sıfırlanır. Bu yüzden hedefini rastgele seçmez, en kalın düşmanı önceliklendirir. Çarpma vuruşlu olduğu için seviye aldıkça atış hızı değil hasarı büyür.",
+    description: "Aynı düşmana üst üste her vuruşta hasarı +1 artar (5. seviyede +2, 10. seviyede +3), en fazla 10 kez; hedef değiştiğinde birikim sıfırlanır. Bu yüzden hedefini rastgele seçmez, en kalın düşmanı önceliklendirir. Çarpma vuruşlu olduğu için seviye aldıkça atış hızı değil hasarı büyür.",
     classType: "damage",
     damageType: "psychic",
     hitType: "impact",

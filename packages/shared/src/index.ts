@@ -74,7 +74,7 @@ export const UCUBE_PERK_TIERS: UcubePerkTier[] = [
   {
     level: 6,
     options: [
-      { id: "damage-step", name: "Kalibrasyon", description: "Hasar %20 artar." },
+      { id: "damage-step", name: "Kalibrasyon", description: "Her vuruş +1 hasar verir." },
       { id: "stacks-15", name: "Genis Sarj", description: "Atis hizi yigin tavani 10'dan 15'e cikar." }
     ]
   },
@@ -1735,7 +1735,9 @@ export {
   ORBIT_CONTINUOUS_HEAT_PER_SECOND,
   ENERGY_OUTAGE_TRACKING_DELAY_MS,
   ENERGY_OUTAGE_AURA_DELAY_MS,
-  TRACKING_MARK_DAMAGE_PER_STACK,
+  TRACKING_MARK_DAMAGE_BY_STACKS,
+  getTowerLevelTier,
+  getTrackingMarkDamage,
   TOWER_OPERATING_ENERGY_BY_HIT_TYPE,
   getTowerFuelCostMultiplier,
   getTowerShotFuel,
@@ -1799,7 +1801,7 @@ export {
   noteSlowKind
 } from "./statuses/index.js";
 export type { ApplyStatusEffectOptions, StatusEffectLevel, StatusEffectRuntimeState } from "./statuses/index.js";
-export { applyTowerStack, getTowerStackMultiplier, resetTowerStack } from "./stacks/index.js";
+export { applyTowerStack, getTowerStackFlatDamage, getTowerStackMultiplier, resetTowerStack } from "./stacks/index.js";
 export type { ApplyTowerStackOptions, TowerStackRuntimeState } from "./stacks/index.js";
 export {
   MAX_TARGETED_CARDS_PER_TOWER,
@@ -2028,7 +2030,8 @@ export {
   ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE_MULTIPLIER,
   ENEMY_STRUCTURE_DAMAGE_FINAL_WAVE_MULTIPLIER,
   getEnemyStructureDamageMultiplier,
-  ATAKAN_ISOLATION_MULTIPLIER,
+  ATAKAN_ISOLATION_DAMAGE_MULTIPLIER,
+  ATAKAN_ISOLATION_RANGE_MULTIPLIER,
   ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER,
   SIEGE_STRUCTURE_DAMAGE_MULTIPLIER,
   SIEGE_FIRST_WAVE,

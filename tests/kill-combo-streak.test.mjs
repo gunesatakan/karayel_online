@@ -203,16 +203,16 @@ test("bayat oldurme olayi komboya sayilmiyor (yeniden baglanma)", () => {
 });
 
 test("seri esikleri ve buff'i sahibin dokuz kademeli tablosu; afisin ikinci satiri tablodan", () => {
-  assert.deepEqual(KILL_STREAK_RULES.map((rule) => [rule.tier, rule.windowMs, rule.kills, rule.damageMultiplier, rule.hasteMultiplier, rule.fearAllMs]), [
-    ["whatAreYou", 29000, 50, 1.35, 1.35, 3000],
-    ["madeForThis", 25000, 44, 1.3, 1.3, 3000],
-    ["legendary", 22000, 39, 1.25, 1.25, 3000],
-    ["slaughter", 18000, 32, 1.25, 1.25, 3000],
-    ["rampage", 13000, 24, 1.2, 1.2, 3000],
-    ["unstoppable", 8000, 15, 1.2, 1.2, 0],
-    ["granted", 5000, 10, 1.2, 1, 0],
-    ["good", 2000, 5, 1.1, 1, 0],
-    ["notBad", 1500, 3, 1, 1, 0]
+  assert.deepEqual(KILL_STREAK_RULES.map((rule) => [rule.tier, rule.windowMs, rule.kills, rule.damageBonus, rule.hasteMultiplier, rule.fearAllMs]), [
+    ["whatAreYou", 29000, 50, 3, 1.5, 3000],
+    ["madeForThis", 25000, 44, 2, 1.5, 3000],
+    ["legendary", 22000, 39, 2, 1.25, 3000],
+    ["slaughter", 18000, 32, 2, 1.25, 3000],
+    ["rampage", 13000, 24, 1, 1.25, 3000],
+    ["unstoppable", 8000, 15, 1, 1.25, 0],
+    ["granted", 5000, 10, 1, 1, 0],
+    ["good", 2000, 5, 1, 1, 0],
+    ["notBad", 1500, 3, 0, 1, 0]
   ]);
   assert.equal(KILL_STREAK_MAX_WINDOW_MS, 29000);
   assert.equal(KILL_STREAK_MIN_KILLS, 3);
@@ -221,11 +221,11 @@ test("seri esikleri ve buff'i sahibin dokuz kademeli tablosu; afisin ikinci sati
   assert.equal(getKillStreakBuffRealMs(), 3750, "3000 oyun-ms gercek saatte 3.75 sn");
 
   assert.equal(getKillStreakBuffText("notBad"), "", "NOT BAD gucsuz: guc satiri yok");
-  assert.equal(getKillStreakBuffText("good"), "+%10 hasar · 3 sn");
-  assert.equal(getKillStreakBuffText("granted"), "+%20 hasar · 3 sn");
-  assert.equal(getKillStreakBuffText("unstoppable"), "+%20 hasar · +%20 atış hızı · 3 sn");
-  assert.equal(getKillStreakBuffText("rampage"), "+%20 hasar · +%20 atış hızı · düşmanlar korkar · 3 sn");
-  assert.equal(getKillStreakBuffText("whatAreYou"), "+%35 hasar · +%35 atış hızı · düşmanlar korkar · 3 sn");
+  assert.equal(getKillStreakBuffText("good"), "+1 hasar · 3 sn");
+  assert.equal(getKillStreakBuffText("granted"), "+1 hasar · 3 sn");
+  assert.equal(getKillStreakBuffText("unstoppable"), "+1 hasar · +%25 atış hızı · 3 sn");
+  assert.equal(getKillStreakBuffText("rampage"), "+1 hasar · +%25 atış hızı · düşmanlar korkar · 3 sn");
+  assert.equal(getKillStreakBuffText("whatAreYou"), "+3 hasar · +%50 atış hızı · düşmanlar korkar · 3 sn");
 });
 
 test("dokuz kademe: sira, esikler kesin artiyor, pencereler azalmiyor, NOT BAD guc vermiyor", () => {
@@ -235,7 +235,7 @@ test("dokuz kademe: sira, esikler kesin artiyor, pencereler azalmiyor, NOT BAD g
     const [lower, higher] = [ladder[index - 1], ladder[index]];
     assert.ok(higher.kills > lower.kills, `${higher.tier} esigi ${lower.tier}'den yuksek`);
     assert.ok(higher.windowMs >= lower.windowMs, `${higher.tier} penceresi azalmiyor`);
-    assert.ok(higher.damageMultiplier >= lower.damageMultiplier && higher.hasteMultiplier >= lower.hasteMultiplier, `${higher.tier} gucu azalmiyor`);
+    assert.ok(higher.damageBonus >= lower.damageBonus && higher.hasteMultiplier >= lower.hasteMultiplier, `${higher.tier} gucu azalmiyor`);
     assert.ok(getKillStreakTierRank(higher.tier) > getKillStreakTierRank(lower.tier));
   }
   const notBad = getKillStreakRule("notBad");
@@ -325,12 +325,12 @@ test("sunucu: seri buff'i afisin yazdigi ve parlamanin surdugu kadar; parlayan k
       const firing = countsAsTower(tower.definition) && occupiesTowerSlot(tower.definition) && isOperationalTower(tower.definition);
       assert.equal(glowing.includes(tower.id), mine && firing, `${tower.definition.id}: parlama`);
       if (!mine) {
-        assert.equal(room.getTowerStreakDamageMultiplier(tower, now()), 1, "takim arkadasinin kulesi buff almiyor");
+        assert.equal(room.getTowerStreakDamageBonus(tower, now()), 0, "takim arkadasinin kulesi buff almiyor");
         continue;
       }
       assert.equal(tower.streakDamageUntil - grantedAt, getKillStreakBuffRealMs(), "parlama suresi sunucunun buff suresi");
       if (firing) {
-        assert.equal(room.getTowerStreakDamageMultiplier(tower, now()), granted.damageMultiplier, "afisin '+%10'u");
+        assert.equal(room.getTowerStreakDamageBonus(tower, now()), granted.damageBonus, "afisin '+1'i");
       }
     }
     assert.ok(glowing.length >= 1, "en az bir ates eden kule parlamali");
@@ -339,7 +339,7 @@ test("sunucu: seri buff'i afisin yazdigi ve parlamanin surdugu kadar; parlayan k
 
     advance(getKillStreakBuffRealMs());
     const mineFiring = towers.find((tower) => glowing.includes(tower.id));
-    assert.equal(room.getTowerStreakDamageMultiplier(mineFiring, now()), 1, "3.75 sn sonra buff bitti, parlama da");
+    assert.equal(room.getTowerStreakDamageBonus(mineFiring, now()), 0, "3.75 sn sonra buff bitti, parlama da");
   });
 });
 

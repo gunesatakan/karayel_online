@@ -313,10 +313,10 @@ test("canin yuzdesiyle isleyen tikler: kucuk canli dusmanda da isliyor, isaret t
   for (let index = 0; index < 5; index += 1) toplam += tick(room, kucuk, 13 * 0.025 * 0.48);
   assert.equal(toplam, 1);
 
-  // Uzun vadede yuzde ve isaret tam karsiligini veriyor (400 x 0,1 x 1,3 = 52).
+  // Uzun vadede yuzde ve isaret tam karsiligini veriyor (400 x 0,1 x 1,15 = 46).
   const isaretli = spawnPlainEnemy(room, { hp: 1000 });
   room.applyTrackingStacks(isaretli, room.runtime.now() + 60_000, 1);
   toplam = 0;
   for (let index = 0; index < 400; index += 1) toplam += tick(room, isaretli, 0.1);
-  assert.ok(Math.abs(toplam - 52) <= 1, `isaretli tik toplami ${toplam}`);
+  assert.ok(Math.abs(toplam - 46) <= 1, `isaretli tik toplami ${toplam}`);
 });

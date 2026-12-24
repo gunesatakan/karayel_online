@@ -1,4 +1,5 @@
 import type { TowerStackDefinition, TowerStackResetReason, TowerStackTrigger } from "../characters/common/types.js";
+import { getTowerLevelTier } from "../tower-rules.js";
 
 export type TowerStackRuntimeState = {
   id: string;
@@ -55,12 +56,23 @@ export function resetTowerStack(
   return definition.resetOn === reason ? undefined : current;
 }
 
+/** `damageFlat` yigininin vurus basina ekledigi tam hasar puani; oteki yiginlarda 0. */
+export function getTowerStackFlatDamage(
+  state: TowerStackRuntimeState | undefined,
+  definition: TowerStackDefinition,
+  level: number,
+  now: number
+) {
+  if (!state || definition.stat !== "damageFlat" || (state.expiresAt > 0 && state.expiresAt <= now)) return 0;
+  return state.value * (definition.perLevelTier ? getTowerLevelTier(level) : 1);
+}
+
 export function getTowerStackMultiplier(
   state: TowerStackRuntimeState | undefined,
   definition: TowerStackDefinition,
   now: number
 ) {
-  if (!state || (state.expiresAt > 0 && state.expiresAt <= now)) {
+  if (!state || definition.stat === "damageFlat" || (state.expiresAt > 0 && state.expiresAt <= now)) {
     return 1;
   }
   if (definition.stat === "damage") {

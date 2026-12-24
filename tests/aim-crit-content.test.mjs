@@ -287,7 +287,7 @@ test("isarete bagli secenekler isaretsiz takimda geri cekiliyor", () => {
 
 // ---------------------------------------------------- 4. Sunucu: donus
 
-test("Doner Kaide namluyu %45 hizli dondururken atis hizindan %5 aliyor", () => {
+test("Doner Kaide namluyu %50 hizli dondururken atis hizindan %5 aliyor", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   const sade = nisanAl(room, tower, Math.PI / 2, 0.1).donus;
@@ -296,7 +296,7 @@ test("Doner Kaide namluyu %45 hizli dondururken atis hizindan %5 aliyor", () => 
 
   kartAl(room, "doner-kaide");
   const kartli = nisanAl(room, tower, Math.PI / 2, 0.1).donus;
-  assert.ok(Math.abs(kartli - sade * 1.45) < 1e-9, `donus ${kartli} / ${sade * 1.45}`);
+  assert.ok(Math.abs(kartli - sade * 1.5) < 1e-9, `donus ${kartli} / ${sade * 1.5}`);
   assert.ok(Math.abs(room.getTowerFireInterval(tower) - sadeAralik / 0.95) < 1e-6, "atis hizi cezasi yok");
 });
 
@@ -316,7 +316,7 @@ test("Doner Kaide ikinci kez alindiginda toplaniyor", () => {
   kartAl(room, "doner-kaide");
   kartAl(room, "doner-kaide");
   const donus = nisanAl(room, tower, Math.PI / 2, 0.1).donus;
-  assert.ok(Math.abs(donus - TOWER_TURN_RATE_RADIANS_PER_SECOND * 0.1 * 1.9) < 1e-9, `donus ${donus}`);
+  assert.ok(Math.abs(donus - TOWER_TURN_RATE_RADIANS_PER_SECOND * 0.1 * 2) < 1e-9, `donus ${donus}`);
 });
 
 for (const [ad, ver] of [
@@ -358,7 +358,7 @@ test("Jiroskop baska kulenin oldurmesiyle tetiklenmiyor ve kilitsiz kule pencere
 
 // --------------------------------------------------- 4. Sunucu: isabet
 
-test("Nisan Kertigi ates konisini 20 dereceden 14 dereceye daraltiyor ve donusu %15 yavaslatiyor", () => {
+test("Nisan Kertigi ates konisini 20 dereceden 15 dereceye daraltiyor ve donusu %10 yavaslatiyor", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   const derece = (value) => value * Math.PI / 180;
@@ -367,9 +367,9 @@ test("Nisan Kertigi ates konisini 20 dereceden 14 dereceye daraltiyor ve donusu 
 
   kartAl(room, "nisan-kertigi");
   assert.equal(nisanAl(room, tower, derece(16), 0).hizali, false, "koni daralmadi");
-  assert.equal(nisanAl(room, tower, derece(13.5), 0).hizali, true, "koni 14 dereceden dar");
+  assert.equal(nisanAl(room, tower, derece(14.5), 0).hizali, true, "koni 15 dereceden dar");
   const kartli = nisanAl(room, tower, Math.PI / 2, 0.1).donus;
-  assert.ok(Math.abs(kartli - sade * 0.85) < 1e-9, `donus ${kartli}`);
+  assert.ok(Math.abs(kartli - sade * 0.9) < 1e-9, `donus ${kartli}`);
 });
 
 test("Nisan Durbunu takildigi kulede her atisi ongorulu yapiyor; koniyi daraltmiyor, bedelsiz", () => {

@@ -601,19 +601,19 @@ test("istemci epigi kart seciminde, Kart Arsivi'nde, destede ve raporda ayri ciz
 
 // ---------------------------------------------------- 4. Sunucu: donus hizi
 
-test("Servo Takviyesi namluyu %60 hizli dondururken calisma enerjisini %20 artiriyor, nisan almayan kuleye dokunmuyor", () => {
+test("Servo Takviyesi namluyu %50 hizli dondururken calisma enerjisini %25 artiriyor, nisan almayan kuleye dokunmuyor", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   const sunucu = kur(room, "warrior-2");
   const sade = donus(room, tower);
   near(sade, TOWER_TURN_RATE_RADIANS_PER_SECOND * 0.1, "taban donus");
   kartAl(room, "servo-takviyesi");
-  near(donus(room, tower), sade * 1.6, "kartli donus");
-  near(getModifierAdd(room.getTowerRunModifiers(tower), "operatingEnergyCost"), 0.2);
+  near(donus(room, tower), sade * 1.5, "kartli donus");
+  near(getModifierAdd(room.getTowerRunModifiers(tower), "operatingEnergyCost"), 0.25);
   assert.equal(getModifierAdd(room.getTowerRunModifiers(sunucu), "turnRate"), 0);
   assert.equal(getModifierAdd(room.getTowerRunModifiers(sunucu), "operatingEnergyCost"), 0, "ceza nisan almayana gitti");
   kartAl(room, "servo-takviyesi");
-  near(donus(room, tower), sade * 2.2, "ikinci kopya");
+  near(donus(room, tower), sade * 2, "ikinci kopya");
 });
 
 for (const [ad, ver] of [
@@ -667,7 +667,7 @@ test("Bilyali Yatak dort kez takiliyor ve toplaniyor", () => {
   const tower = kur(room, "warrior-1");
   const sade = donus(room, tower);
   for (let index = 0; index < 4; index += 1) assert.ok(esyaTak(room, tower, "bilyali-yatak"));
-  near(donus(room, tower), sade * 1.8, "dort yatak");
+  near(donus(room, tower), sade * 2, "dort yatak");
 
   const sunucu = kur(room, "warrior-2");
   for (const id of THEMES.turn.items) assert.equal(esyaTak(room, sunucu, id), false, `${id} Sunucu'ya takildi`);
@@ -755,15 +755,15 @@ test("mermi hizi esyalari: hiz ve menzil takildigi kulede, bedelsiz", () => {
   const ray = kur(room, "warrior-4");
   const raySade = mermiHizi(room, ray);
   assert.ok(esyaTak(room, ray, "manyetik-ray"));
-  near(mermiHizi(room, ray), raySade * 1.9);
+  near(mermiHizi(room, ray), raySade * 2);
   near(getModifierAdd(room.getTowerRunModifiers(ray), "shotFuelCost"), 0, "yakit cezasi geri geldi");
 
   const oda2 = kur(room, "warrior-6");
   const odaSade = mermiHizi(room, oda2);
   const menzil = room.getTowerRange(oda2);
   assert.ok(esyaTak(room, oda2, "genlesme-odasi"));
-  near(mermiHizi(room, oda2), odaSade * 1.6);
-  near(room.getTowerRange(oda2), menzil * 1.16);
+  near(mermiHizi(room, oda2), odaSade * 1.5);
+  near(room.getTowerRange(oda2), menzil * 1.1);
   near(getModifierAdd(room.getTowerRunModifiers(oda2), "heat"), 0, "isi cezasi geri geldi");
 
   const hafif = kur(room, "warrior-1");
@@ -802,18 +802,18 @@ test("Tork Aktarimi kartlardan ve esyalardan gelen donus hizini okuyor, kosullu 
   const sade = room.getTowerFireInterval(tower);
   kartAl(room, "tork-aktarimi");
   kartAl(room, "servo-takviyesi");
-  // +%50 (kart) + %60 (Servo) = %110 -> atis hizi +%22.
-  near(room.getTowerFireInterval(tower), sade / 1.22, "kart");
+  // +%50 (kart) + %50 (Servo) = %100 -> atis hizi +%20.
+  near(room.getTowerFireInterval(tower), sade / 1.2, "kart");
   assert.ok(esyaTak(room, tower, "bilyali-yatak"));
-  near(room.getTowerFireInterval(tower), sade / 1.26, "kart + esya");
+  near(room.getTowerFireInterval(tower), sade / 1.25, "kart + esya");
   kartAl(room, "av-refleksi");
   tower.killSnapUntil = Date.now() + 2000;
-  near(room.getTowerFireInterval(tower), sade / 1.56, "oldurme penceresi (tavansiz)");
+  near(room.getTowerFireInterval(tower), sade / 1.55, "oldurme penceresi (tavansiz)");
   tower.killSnapUntil = Date.now() - 1;
-  near(room.getTowerFireInterval(tower), sade / 1.26, "pencere bitince");
+  near(room.getTowerFireInterval(tower), sade / 1.25, "pencere bitince");
 });
 
-test("Kinetik Erim tek basina mermi hizi +%50 ve menzil +%20 veriyor; +%40'de duruyor; isin kulesine islemiyor", () => {
+test("Kinetik Erim tek basina mermi hizi +%50 ve menzil +%25 veriyor; yatirimla artiyor; isin kulesine islemiyor", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   const lazer = kur(room, "warrior-5");
@@ -822,8 +822,8 @@ test("Kinetik Erim tek basina mermi hizi +%50 ve menzil +%20 veriyor; +%40'de du
   const lazerSade = room.getTowerRange(lazer);
   kartAl(room, "kinetik-erim");
   near(mermiHizi(room, tower), sadeHiz * 1.5, "kendi mermi hizi bonusu");
-  near(room.getTowerRange(tower) / sade, 1.2, "tek basina");
-  for (const [speed, range] of [[0, 0.2], [0.25, 0.3], [0.5, 0.4], [2, 1]]) {
+  near(room.getTowerRange(tower) / sade, 1.25, "tek basina");
+  for (const [speed, range] of [[0, 0.25], [0.25, 0.375], [0.5, 0.5], [2, 1.25]]) {
     tower.runModifiers = tower.runModifiers.filter((modifier) => modifier.source !== "test:seviye");
     tower.runModifiers.push(testMod("projectileSpeed", speed));
     near(room.getTowerRange(tower) / sade, 1 + range, `hiz +${speed}`);
@@ -832,8 +832,8 @@ test("Kinetik Erim tek basina mermi hizi +%50 ve menzil +%20 veriyor; +%40'de du
   const bobinli = kur(room, "warrior-4");
   const bobinSade = room.getTowerRange(bobinli);
   kartAl(room, "hizlandirici-bobin");
-  // Bobin cekilmeden once de kartin +%50'si +%20 veriyordu; bobinle +%150 -> +%60 menzil.
-  near(room.getTowerRange(bobinli) / (bobinSade / 1.2), 1 - 0.08 + 0.6, "bobin + cevrim");
+  // Bobin cekilmeden once de kartin +%50'si +%25 veriyordu; bobinle +%150 -> +%75 menzil.
+  near(room.getTowerRange(bobinli) / (bobinSade / 1.25), 1 - 0.1 + 0.75, "bobin + cevrim");
 });
 
 // ---------------------------------------------------- 4. Sunucu: altin
@@ -1233,8 +1233,8 @@ test("isabet ya da mermi hizi veren hicbir esya bir bedel tasimiyor", () => {
   // Bedeli kaldirilan alti esya: yalnizca olumlu etkiler, fiyat ve kapsam ayni.
   // Nisan Durbunu yeniden tasarlandi (oncul nisan); bedelsizligi tests/heat-aim-redesign.test.mjs'te.
   const expected = {
-    "manyetik-ray": [["projectileSpeed", 0.9]],
-    "genlesme-odasi": [["projectileSpeed", 0.6], ["range", 0.16]],
+    "manyetik-ray": [["projectileSpeed", 1]],
+    "genlesme-odasi": [["projectileSpeed", 0.5], ["range", 0.1]],
     "hafif-cekirdek": [["projectileSpeed", 1.5]]
   };
   for (const [id, effects] of Object.entries(expected)) {
@@ -1286,11 +1286,11 @@ test("Irtifa Olcer yalnizca ucan hedefe donuk namluda koniyi daraltiyor; iki kop
     return room.aimTowerAt(tower, enemy, 0);
   };
   assert.equal(hizali(10, { movementKind: "ground" }), true, "yer hedefinde koni daraldi");
-  // %60: 20 -> 8 derece.
-  assert.equal(hizali(8.5, { movementKind: "air" }), false, "ucan hedefte koni daralmadi");
-  assert.equal(hizali(7.5, { movementKind: "air" }), true);
+  // %50: 20 -> 10 derece.
+  assert.equal(hizali(10.5, { movementKind: "air" }), false, "ucan hedefte koni daralmadi");
+  assert.equal(hizali(9.5, { movementKind: "air" }), true);
   assert.ok(esyaTak(room, tower, "irtifa-olcer"));
-  // %120 -> isabet tavani 1.0: koni tabanina (0,5 derece) iniyor.
+  // %100 -> isabet tavani 1.0: koni tabanina (0,5 derece) iniyor.
   assert.equal(hizali(1, { movementKind: "air" }), false);
 });
 
@@ -1300,25 +1300,25 @@ test("Gauss Bobini mermiyi hizlandiriyor, menzil kuleye ulasiyor", () => {
   const bobinSade = mermiHizi(room, bobinli);
   const menzil = room.getTowerRange(bobinli);
   for (let index = 0; index < 3; index += 1) assert.ok(esyaTak(room, bobinli, "gauss-bobini"));
-  near(mermiHizi(room, bobinli), bobinSade * 1.6, "uc bobin");
-  near(room.getTowerRange(bobinli), menzil * 1.18, "uc bobin menzil");
+  near(mermiHizi(room, bobinli), bobinSade * 1.75, "uc bobin");
+  near(room.getTowerRange(bobinli), menzil * 1.15, "uc bobin menzil");
 });
 
-test("Sessiz Mevzi yalnizca komsusuz kulede mermiyi %120 hizlandiriyor; Kin dalgasi ve Kinetik Erim de goruyor", () => {
+test("Sessiz Mevzi yalnizca komsusuz kulede mermiyi %100 hizlandiriyor; Kin dalgasi ve Kinetik Erim de goruyor", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   const sade = mermiHizi(room, tower);
   assert.ok(esyaTak(room, tower, "sessiz-mevzi"));
   room.isTowerIsolated = () => true;
-  near(mermiHizi(room, tower), sade * 2.2, "komsusuz");
+  near(mermiHizi(room, tower), sade * 2, "komsusuz");
   room.isTowerIsolated = () => false;
   near(mermiHizi(room, tower), sade, "komsulu");
-  // Kinetik Erim gercek (kosullu) hizi okuyor: +%120 ve kartin +%50 hizi -> menzil +%68.
+  // Kinetik Erim gercek (kosullu) hizi okuyor: +%100 ve kartin +%50 hizi -> menzil +%75.
   // (Atakan pasifi de komsusuzlukta menzili buyuttugu icin olcum hep komsusuzken.)
   room.isTowerIsolated = () => true;
   const menzil = room.getTowerRange(tower);
   kartAl(room, "kinetik-erim");
-  near(room.getTowerRange(tower) / menzil, 1.68, "komsusuzken Kinetik Erim");
+  near(room.getTowerRange(tower) / menzil, 1.75, "komsusuzken Kinetik Erim");
 
   const zeynep = oda("zeynep");
   const kin = kur(zeynep, "zeynep-6");
@@ -1330,7 +1330,7 @@ test("Sessiz Mevzi yalnizca komsusuz kulede mermiyi %120 hizlandiriyor; Kin dalg
     return kin.equippedShopItemIds.includes("sessiz-mevzi");
   })());
   zeynep.isTowerIsolated = () => true;
-  near(mermiHizi(zeynep, kin), kinSade * 2.2, "Kin dalgasi");
+  near(mermiHizi(zeynep, kin), kinSade * 2, "Kin dalgasi");
 });
 
 test("Sessiz Mevzi gercek yerlesimde komsuluk kuralini kullaniyor", () => {
@@ -1339,7 +1339,7 @@ test("Sessiz Mevzi gercek yerlesimde komsuluk kuralini kullaniyor", () => {
   assert.equal(room.isTowerIsolated(tower), true, "tek kule komsusuz degil");
   const sade = (() => { const enemy = dusman(room, tower); room.spawnTowerProjectile(tower, enemy); const p = [...room.projectiles.values()].at(-1); return Math.hypot(p.vx, p.vy); })();
   assert.ok(esyaTak(room, tower, "sessiz-mevzi"));
-  near(mermiHizi(room, tower), sade * 2.2);
+  near(mermiHizi(room, tower), sade * 2);
 });
 
 test("kosulsuz isabet yalnizca kartlardan: isabet esyalari oncul nisana tasindi", () => {

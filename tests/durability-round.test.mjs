@@ -22,8 +22,9 @@ import {
   getMapGridSize,
   getModifierAdd,
   getShopItem,
-  getVeteranHealthMultiplier,
-  getWoundedDamageMultiplier,
+  getStructureMaxHealth,
+  getVeteranHealthBonus,
+  getWoundedDamageReduction,
   towerCatalog
 } from "../packages/shared/dist/index.js";
 import { importWebModule } from "./helpers/web-module.mjs";
@@ -140,7 +141,7 @@ test("katalog: uc kart ve uc esya, normal nadirlik ve fiyat araliginda, ikisi de
   }
 });
 
-test("Sertlesen Govde: ayakta biten her dalga azami cani +%8 buyutuyor, tavan 8 dalga; yikik yapi buyumuyor", () => {
+test("Sertlesen Govde: ayakta biten her dalga azami cani +10 buyutuyor, tavan 8 dalga; yikik yapi buyumuyor", () => {
   const room = oda();
   const tower = kur(room);
   const fallen = uzagaKur(room, tower);
@@ -152,18 +153,18 @@ test("Sertlesen Govde: ayakta biten her dalga azami cani +%8 buyutuyor, tavan 8 
   fallen.hp = 0;
   tower.hp = tower.maxHp / 2;
   room.advanceWaveGrowth();
-  near(tower.maxHp, base * (1 + per), "bir dalga");
+  near(tower.maxHp, base + per, "bir dalga");
   near(tower.hp / tower.maxHp, 0.5, "can orani korunuyor");
   near(fallen.maxHp, fallenBase, "yikik yapi");
   for (let wave = 0; wave < VETERAN_HEALTH_MAX_WAVES + 3; wave += 1) room.advanceWaveGrowth();
-  near(tower.maxHp, base * getVeteranHealthMultiplier(per, VETERAN_HEALTH_MAX_WAVES), "tavan");
-  near(tower.maxHp, base * 1.64, "+%64");
+  near(tower.maxHp, base + getVeteranHealthBonus(per, VETERAN_HEALTH_MAX_WAVES), "tavan");
+  near(tower.maxHp, base + 80, "+80");
 
   // Kart alindiktan sonra kurulan yapi sifirdan sayiyor.
   const late = uzagaKur(room, fallen);
   const lateBase = late.maxHp;
   room.advanceWaveGrowth();
-  near(late.maxHp, lateBase * (1 + per), "sonra kurulan yapi");
+  near(late.maxHp, lateBase + per, "sonra kurulan yapi");
 });
 
 test("Sertlesen Govde oteki can kurallariyla: esya orani, onarim bedeli, yaratici yeniden kurulum", () => {
@@ -172,7 +173,7 @@ test("Sertlesen Govde oteki can kurallariyla: esya orani, onarim bedeli, yaratic
   const base = tower.maxHp;
   kartAl(room, "sertlesen-govde");
   for (let wave = 0; wave < 4; wave += 1) room.advanceWaveGrowth();
-  const grown = base * getVeteranHealthMultiplier(cardAdd("sertlesen-govde", "veteranHealth"), 4);
+  const grown = base + getVeteranHealthBonus(cardAdd("sertlesen-govde", "veteranHealth"), 4);
   near(tower.maxHp, grown, "dort dalga");
   // Onarim bedeli eksik canin oranina bakiyor: buyuyen can onarimi pahalilastirmiyor.
   tower.hp = tower.maxHp / 2;
@@ -180,16 +181,16 @@ test("Sertlesen Govde oteki can kurallariyla: esya orani, onarim bedeli, yaratic
   const fresh = uzagaKur(room, tower);
   fresh.hp = fresh.maxHp / 2;
   assert.equal(grownCost, room.getStructureRepairCost(fresh), "ayni yarim can, ayni bedel");
-  // Can esyasi buyumenin ustune carpiyor (carpanlar ayri).
+  // Can esyasi buyumenin ustune ekleniyor (hepsi duz can).
   esyaTak(room, tower, "celik-dokum");
-  near(tower.maxHp, grown * (1 + itemAdd("celik-dokum", "towerHealth")), "Celik Dokum");
+  near(tower.maxHp, grown + itemAdd("celik-dokum", "towerHealth"), "Celik Dokum");
   // Yaratici yeniden kurulum sayaci tutuyor.
   const before = tower.maxHp;
   room.rebuildCreativeLoadout("p1");
   near(tower.maxHp, before, "yeniden kurulum", 1e-6);
 });
 
-test("Inatci Siper: cani yarinin altindaki yapi %40 az hasar aliyor, zirhtan once", () => {
+test("Inatci Siper: cani yarinin altindaki yapi 5 az hasar aliyor, zirhtan once", () => {
   const room = oda();
   const tower = kur(room);
   kartAl(room, "inatci-siper");
@@ -198,8 +199,10 @@ test("Inatci Siper: cani yarinin altindaki yapi %40 az hasar aliyor, zirhtan onc
   tower.hp = tower.maxHp * WOUNDED_DAMAGE_REDUCTION_HP_RATIO;
   assert.equal(vurus(room, tower, 20), 20 - BASE_ARMOR, "tam esikte indirim yok");
   tower.hp = tower.maxHp * 0.4;
-  near(vurus(room, tower, 20), 20 * (1 - reduction) - BASE_ARMOR, "esigin altinda");
-  near(getWoundedDamageMultiplier(reduction, 10, 100), 0.6, "carpan");
+  near(vurus(room, tower, 20), 20 - reduction - BASE_ARMOR, "esigin altinda");
+  assert.equal(getWoundedDamageReduction(reduction, 10, 100), 5);
+  assert.equal(getWoundedDamageReduction(reduction, 50, 100), 0, "esikte");
+  assert.equal(vurus(room, tower, 4), 1, "vurus en az 1");
   // Duvara da isliyor (genel kart, yapi erisimi).
   assert.equal(getCardTowerReach(card("inatci-siper")), "structure");
   assert.equal(cardReachesTower(card("inatci-siper"), kule("wall-1")), true);
@@ -232,7 +235,7 @@ test("Son Nefes: dalga basina bir kez 1 canla birakiyor, 3 sn hasarsiz; yikim at
   assert.equal(fresh.hp, LAST_STAND_HP, "sonraki dalgada yeniden");
 }));
 
-test("Yuk Dagitici Kiris: bitisikteki yapinin hasarinin %35'i kirise, zirhsiz; uzaktaki yapi paylasmiyor; yeniden paylasim yok", () => {
+test("Yuk Dagitici Kiris: bitisikteki yapinin hasarinin yarisi kirise, zirhsiz; uzaktaki yapi paylasmiyor; yeniden paylasim yok", () => {
   const room = oda();
   const tower = kur(room);
   const carrier = yaninaKur(room, tower);
@@ -279,7 +282,7 @@ test("Yuk Dagitici Kiris duvar hattinda: duvara takili kiris bitisik kulenin has
   near(wallBefore - wall.hp, 100 * share, "duvar payi aldi");
 });
 
-test("Oz Onarim Cekirdegi: 4 sn hasarsiz yapi saniyede %3 yeniliyor; yalnizca dalgada", () => saatli((clock) => {
+test("Oz Onarim Cekirdegi: 4 sn hasarsiz yapi saniyede 3 can yeniliyor; yalnizca dalgada", () => saatli((clock) => {
   const room = oda();
   const tower = kur(room);
   esyaTak(room, tower, "oz-onarim-cekirdegi");
@@ -290,7 +293,7 @@ test("Oz Onarim Cekirdegi: 4 sn hasarsiz yapi saniyede %3 yeniliyor; yalnizca da
   assert.equal(tower.hp, hurt, "yeni vurulan yapi yenilenmiyor");
   clock.now += oyunMs(IDLE_REGEN_DELAY_MS) + 1;
   room.updateTowerIdleRegen(tower, room.runtime.now(), 1000);
-  near(tower.hp, hurt + tower.maxHp * regen, "bir oyun saniyesi");
+  near(tower.hp, hurt + regen, "bir oyun saniyesi");
   // Yeni vurus sayaci sifirliyor.
   room.damageTower(tower, 5);
   const struck = tower.hp;
@@ -350,7 +353,7 @@ test("onizleme: Percinli Kaplama zirh satirini, Sertlesen Govde'li kulede can es
   assert.equal(payload.error, undefined, JSON.stringify(payload));
   const hp = payload.lineKeys.indexOf("preview.stat.maxHp");
   assert.equal(payload.changed[hp], true);
-  const after = grown.maxHp * (1 + itemAdd("tampon-katman", "towerHealth"));
+  const after = grown.maxHp + itemAdd("tampon-katman", "towerHealth");
   assert.ok(payload.lines[hp].endsWith(after.toFixed(2)), payload.lines[hp]);
 });
 

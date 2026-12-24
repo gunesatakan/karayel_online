@@ -33,12 +33,12 @@ for (const [character, id] of [
     // Ucube'nin kendi ritmi test edilen karttan bağımsız tutulur.
     const base = room.getTowerFireInterval(tower);
     warmUp(room, tower);
-    near(room.getTowerFireInterval(tower), base / 1.3);
-    pick(room, "seri-atis", tower.id);
     near(room.getTowerFireInterval(tower), base / 1.5);
+    pick(room, "seri-atis", tower.id);
+    near(room.getTowerFireInterval(tower), base / 1.75);
     room.enemies.clear();
     room.updateGrantedActiveSeconds(tower, 16);
-    near(room.getTowerFireInterval(tower), base / 1.2);
+    near(room.getTowerFireInterval(tower), base / 1.25);
   });
 }
 
@@ -52,7 +52,7 @@ test("Taht Mührü: bütün sentez aralıklarına hız yığını uygulanır", (
     delete tower.stackStates["card-isinma-turu"];
     const base = room.getTowerFireInterval(tower);
     tower.stackStates["card-isinma-turu"] = state;
-    near(room.getTowerFireInterval(tower), base / 1.3);
+    near(room.getTowerFireInterval(tower), base / 1.5);
   }
 });
 
@@ -83,7 +83,7 @@ test("Ucube'nin özel aralık eğrisi hız kartıyla birlikte korunur", () => {
   const interval = base * (1 - 15 * 0.04539007092198582);
   near(room.getTowerFireInterval(tower), interval);
   warmUp(room, tower);
-  near(room.getTowerFireInterval(tower), interval / 1.3);
+  near(room.getTowerFireInterval(tower), interval / 1.5);
 });
 
 for (const advanced of [false, true]) {

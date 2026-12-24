@@ -250,7 +250,7 @@ import {
   SERVER_LINK_LIMIT,
   SERVER_RELAY_ENERGY_PER_SECOND,
   canTowerRelayThroughServer,
-  getServerRelayDamageFraction,
+  getServerRelayDamageLoss,
   ATAKAN_EXECUTE_SLOT,
   ATAKAN_SHIELD_SLOT,
   beginMetalShieldGesture,
@@ -15380,9 +15380,9 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
    */
   /**
    * Kule panelinin Yuk Dengelemesi (`tower-sheet` "Yük dengeleme"): Sunucu'nun
-   * kendisinde aktarim gucu (simdiki, sonraki seviye), aktarimdaki enerji ve
-   * bag sayisi; Sunucu'ya bagli kulede ortaginin alanina hangi gucle ates
-   * ettigi. Kurallar sunucuyla ayni (`server-relay`): birden cok Sunucu
+   * kendisinde aktarim kaybi (simdiki, sonraki seviye), aktarimdaki enerji ve
+   * bag sayisi; Sunucu'ya bagli kulede ortaginin alanina ne kadar eksik
+   * hasarla ates ettigi. Kurallar sunucuyla ayni (`server-relay`): birden cok Sunucu
    * bagliyorsa en yuksek seviyelisi; aktaramayan kule (aura, kendi dongusu)
    * yalnizca ortagina alan veriyor.
    */
@@ -15390,8 +15390,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     if (tower.definitionId === "warrior-2") {
       return {
         role: "server",
-        power: getServerRelayDamageFraction(tower.level),
-        nextPower: tower.level < 10 ? getServerRelayDamageFraction(tower.level + 1) : undefined,
+        loss: getServerRelayDamageLoss(tower.level),
+        nextLoss: tower.level < 10 ? getServerRelayDamageLoss(tower.level + 1) : undefined,
         energyPerSecond: SERVER_RELAY_ENERGY_PER_SECOND,
         links: tower.linkedTowerIds?.length ?? 0,
         linkLimit: SERVER_LINK_LIMIT
@@ -15399,7 +15399,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     }
     const server = this.getLinkingServer(tower.id);
     if (!server) return undefined;
-    return { role: "linked", power: getServerRelayDamageFraction(server.level), serverLevel: server.level, relays: this.canSnapshotTowerRelay(tower) };
+    return { role: "linked", loss: getServerRelayDamageLoss(server.level), serverLevel: server.level, relays: this.canSnapshotTowerRelay(tower) };
   }
 
   /** Kuleyi baglayan en yuksek seviyeli Sunucu (anlik goruntudeki baglar); yoksa yok. */
@@ -15451,7 +15451,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         notes.push({
           section: "relay",
           text: this.canSnapshotTowerRelay(tower)
-            ? t("scene.sheet.serverLinked", { v: t("format.percent", { v: Math.round(getServerRelayDamageFraction(server.level) * 100) }) })
+            ? t("scene.sheet.serverLinked", { v: getServerRelayDamageLoss(server.level) > 0 ? t("sheet.relay.loss", { v: getServerRelayDamageLoss(server.level) }) : t("sheet.relay.full") })
             : t("scene.sheet.serverLinkedHost")
         });
       }

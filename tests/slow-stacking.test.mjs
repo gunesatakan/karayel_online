@@ -179,14 +179,14 @@ test("butun soguk kaynaklari strongest ve kendi etki anahtariyla", () => {
 
 // ------------------------------------------------------------ gercek oda
 
-test("oda: %40 vurus yavaslatmasi + %15 Zincirleme Buz -> hiz 0,51", () => {
+test("oda: %40 vurus yavaslatmasi + %10 Zincirleme Buz -> hiz 0,54", () => {
   const room = oda();
   const tower = kur(room);
   const enemy = dusmanKoy(room, tower);
   const now = Date.now();
   room.addEnemySlowFloor(enemy, 0.6, now + 4000, tower.id, now);
   room.applyEnemyStatusEffect(enemy, zincirlemeBuz(), now + 1);
-  close(hiz(room, enemy), 0.51);
+  close(hiz(room, enemy), 0.54);
 });
 
 test("oda: ayni tanimdan iki Izolasyon eklenmiyor; baska bir etki carpiliyor", () => {
@@ -215,8 +215,8 @@ test("oda: ayni kart sogugu bircok kuleden eklenmiyor", () => {
   const enemy = dusmanKoy(room, a);
   room.damageEnemyFromTower(a, enemy, 1, 0);
   room.damageEnemyFromTower(b, enemy, 1, 0);
-  close(getActiveStatusMagnitude(enemy.statusEffects.chill, Date.now()), 0.15, "iki kulenin ayni sogugu toplandi");
-  close(hiz(room, enemy), 0.85);
+  close(getActiveStatusMagnitude(enemy.statusEffects.chill, Date.now()), 0.1, "iki kulenin ayni sogugu toplandi");
+  close(hiz(room, enemy), 0.9);
 });
 
 test("oda: Buz Serpintisi ve Zincirleme Buz ayni kulede farkli etki, carpiliyor", () => {
@@ -228,10 +228,10 @@ test("oda: Buz Serpintisi ve Zincirleme Buz ayni kulede farkli etki, carpiliyor"
   const enemy = dusmanKoy(room, serpintili);
 
   room.damageEnemyFromTower(serpintili, enemy, 1, 0);
-  close(getActiveStatusMagnitude(enemy.statusEffects.chill, Date.now()), 1 - 0.8 * 0.85, "iki soguk da uygulanmadi");
-  // Yalnizca karti olan kule ayni %15'i yeniden uyguluyor: degisiklik yok.
+  close(getActiveStatusMagnitude(enemy.statusEffects.chill, Date.now()), 1 - 0.75 * 0.9, "iki soguk da uygulanmadi");
+  // Yalnizca karti olan kule ayni %10'u yeniden uyguluyor: degisiklik yok.
   room.damageEnemyFromTower(yalnizKart, enemy, 1, 0);
-  close(hiz(room, enemy), 0.68);
+  close(hiz(room, enemy), 0.675);
 });
 
 test("oda: tavan -- cok sayida farkli guclu yavaslatma hizi 0,1'de tutuyor, donma ayri", () => {
@@ -326,5 +326,5 @@ test("oda: yavaslatma direnci etkiler birlesmeden once uygulaniyor", () => {
   room.applyTowerEnemyAuras(tower);
   close(enemy.auraSlowMultiplier, 0.75, "direnc auraya islemedi");
   room.applyEnemyStatusEffect(enemy, zincirlemeBuz(), Date.now());
-  close(hiz(room, enemy), 0.75 * 0.85);
+  close(hiz(room, enemy), 0.75 * 0.9);
 });

@@ -17,7 +17,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ATAKAN_ISOLATION_MULTIPLIER,
+  ATAKAN_ISOLATION_DAMAGE_MULTIPLIER,
   COMBO_STAMP_GAP_MS,
   COMBO_STAMP_KINDS,
   COMBO_STAMP_MAX_LIVE,
@@ -65,10 +65,10 @@ test("pay formulu: dealt × (1 − 1/DPS carpani); carpan yoksa sifir", () => {
 });
 
 test("yalnizlik: yalniz kulede hasar ve atis hizi birlikte, degilse sifir", () => {
-  // Atis hizi bonusu yok: DPS carpani hasar carpaninin kendisi (x1,5).
-  const dps = ATAKAN_ISOLATION_MULTIPLIER;
+  // Atis hizi bonusu yok: DPS carpani hasar carpaninin kendisi (x1,25).
+  const dps = ATAKAN_ISOLATION_DAMAGE_MULTIPLIER;
   close(getAtakanIsolationShare(1000, true), 1000 * (1 - 1 / dps), "yalniz");
-  close(getAtakanIsolationShare(1000, true), 333.3333333333, "1,5 kat DPS");
+  close(getAtakanIsolationShare(1000, true), 200, "1,25 kat DPS");
   assert.equal(getAtakanIsolationShare(1000, false), 0, "yalniz degil: pay yok");
 });
 
@@ -171,7 +171,7 @@ test("sunucu: yalniz Atakan kulesinin payi ozete yaziliyor; yalnizlik kapaliyken
   room.clients = [client];
   room.broadcast = () => {};
   const tower = place(room, client, "warrior-1");
-  assert.equal(room.getAtakanPassiveMultiplier(tower), ATAKAN_ISOLATION_MULTIPLIER, "tek kule yalniz");
+  assert.equal(room.getAtakanPassiveMultiplier(tower), ATAKAN_ISOLATION_DAMAGE_MULTIPLIER, "tek kule yalniz");
   const enemy = dummy(room);
 
   const before = tower.damageDealt;

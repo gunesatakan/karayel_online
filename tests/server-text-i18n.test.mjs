@@ -287,7 +287,7 @@ const STATUS_SAMPLES = [
   // `getTowerStatus`in obur dallari: kalan Sentez/Kopya kipleri, frensiz Ayna,
   // kalkanli enerjisiz fabrika ve Ingilizce kalan Streak'in yanindaki fren.
   "Sentez 1+2", "Kopya 2", "Ayna 100%", "Fabrika Enerjisiz · Kalkan 12", "Cephane Hammaddesi Yok · Kalkan 1",
-  "Enerji Deposu 0/100", "Streak +20%/+10% · Isı freni %10", "Streak +15% · Isı freni %99", "Ayna 40% · Isı freni %1"
+  "Enerji Deposu 0/100", "Streak +1/+25% · Isı freni %10", "Streak +2 · Isı freni %99", "Ayna 40% · Isı freni %1"
 ];
 
 const INSIGHT_SAMPLES = [
@@ -308,7 +308,7 @@ const INSIGHT_SAMPLES = [
   "Enerji Deposu 40/100 | Enerji: kaynak deposu boş",
   "Saldırı döngüsü | Bag 1/2 | Ruh 4 | Onay · Isı freni %30 | Mühimmat: 12.0 yolda",
   "Saldırı döngüsü | Overdrive | Bu dalga: döngü 9 sn · hedef 0 sn · mühimmat 0 sn · enerji 0 sn · soğuma 0 sn",
-  "Saldırı döngüsü | Streak +20% · Isı freni %50 | Yalnızlık açık: hasar ×1.25",
+  "Saldırı döngüsü | Streak +1 · Isı freni %50 | Yalnızlık açık: hasar ×1.25",
   "Destek döngüsü | Sunucu | Enerji: 3.5 yolda",
   "Isiniyor 3sn | Enerji: kaynak deposu boş | Mühimmat: yol kapalı",
   "Saldırı döngüsü | Sentez 1+2 | Dizilim 3: en düşük seviye 1 (Hiza Emri)",
@@ -343,11 +343,11 @@ test("kule durumu ve ozeti: Ingilizcede kaliplardan, Turkcede birebir ayni", () 
   assert.equal(en1("Ucgen bekliyor"), "Awaiting triangle");
   assert.equal(en1("Hedef bekliyor | Ucgen bekliyor | Enerji: kaynak binası yok | Mühimmat: kaynak binası yok"),
     "Awaiting target | Awaiting triangle | Energy: no source building | Ammo: no source building");
-  assert.equal(en1("Saldırı döngüsü | Streak +20% · Isı freni %50 | Yalnızlık açık: hasar ×1.25"),
-    "Attack cycle | Streak +20% · Heat brake 50% | Isolation on: damage ×1.25");
+  assert.equal(en1("Saldırı döngüsü | Streak +1 · Isı freni %50 | Yalnızlık açık: hasar ×1.25"),
+    "Attack cycle | Streak +1 · Heat brake 50% | Isolation on: damage ×1.25");
   // Ingilizce kalanlar ve tanimayan metin degismiyor.
   assert.equal(en1("Overdrive"), "Overdrive");
-  assert.equal(en1("Streak +20%/+10%"), "Streak +20%/+10%");
+  assert.equal(en1("Streak +1/+25%"), "Streak +1/+25%");
   assert.equal(en1("Yeni bir durum"), "Yeni bir durum");
   assert.equal(en1(""), "");
   assert.equal(en1(undefined), "");

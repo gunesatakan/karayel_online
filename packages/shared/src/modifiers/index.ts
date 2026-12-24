@@ -321,19 +321,19 @@ export type ModifierStat =
   | "ambushRange"
   /**
    * Dayaniklilik turu (`durability-mechanics` modulu). `towerHealth`in
-   * yaninda: hicbiri duz azami can degil.
+   * (azami cana duz puan) yaninda.
    *
    * - `veteranHealth`: dalga sonunda ayakta duran yapinin azami canina dalga
-   *   basina bu pay, en fazla `VETERAN_HEALTH_MAX_WAVES` dalga; carpan
-   *   `towerHealth` toplamindan ayri carpiliyor (kart: Sertlesen Govde).
-   * - `woundedDamageReduction`: cani yarinin altindaki yapinin aldigi hasar
-   *   bu kadar azaliyor (kart: Inatci Siper).
+   *   basina bu kadar puan, en fazla `VETERAN_HEALTH_MAX_WAVES` dalga
+   *   (kart: Sertlesen Govde).
+   * - `woundedDamageReduction`: cani yarinin altindaki yapi her vurustan
+   *   bu kadar puan dusuyor (kart: Inatci Siper).
    * - `lastStand`: dalga basina bir kez oldurucu vurus yapiyi 1 canla
    *   birakiyor; deger, ardindan hasar almadigi oyun saniyesi (kart: Son Nefes).
    * - `damageShare`: takildigi yapi bitisikteki dost yapilarin hasarinin bu
    *   payini ustleniyor (esya: Yuk Dagitici Kiris).
    * - `idleRegen`: hasar almadan `IDLE_REGEN_DELAY_MS` gecen yapi saniyede
-   *   azami caninin bu payini yeniliyor, yalnizca dalgada (esya: Oz Onarim
+   *   bu kadar can yeniliyor, yalnizca dalgada (esya: Oz Onarim
    *   Cekirdegi).
    * - `armorFlat`: yapinin zirhina duz puan; zirh her vurustan dusuluyor
    *   (esya: Percinli Kaplama).
@@ -357,7 +357,7 @@ export type ModifierStat =
    * - `armorFear`: kule her oyun saniyesi zar atiyor; 6 gelirse sonraki
    *   vurusu dusmani zirh puani basina bu kadar oyun saniyesi korkutuyor,
    *   en fazla `ARMOR_FEAR_MAX_MS` (kart: Dehset Zirhi).
-   * - `healthRange`: kulenin azami cani tabanini her %100 astiginda menzile
+   * - `healthRange`: kulenin azami canina eklenen her 100 can icin menzile
    *   bu pay, tavansiz (esya: Kutle Telemetresi).
    */
   | "highHealthArmor"

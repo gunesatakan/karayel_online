@@ -13,7 +13,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER, ATAKAN_ISOLATION_MULTIPLIER, getAtakanIsolationDpsMultiplier, getMapGridSize } from "../packages/shared/dist/index.js";
+import { ATAKAN_ISOLATION_DAMAGE_MULTIPLIER, ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER, ATAKAN_ISOLATION_RANGE_MULTIPLIER, getAtakanIsolationDpsMultiplier, getMapGridSize } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
@@ -60,24 +60,24 @@ function bitisigeKoy(room, kule, definitionId) {
   return undefined;
 }
 
-test("yalnızlık menzil ve hasarı aynı sayıdan alır, atış hızına dokunmaz", () => {
+test("yalnızlık menzili x1,5, hasarı x1,25 yapar, atış hızına dokunmaz", () => {
   for (const id of ATIS_KULELERI) {
     const room = oda();
     const kule = kur(room, id);
     const yalniz = oku(room, kule);
-    assert.equal(yalniz.carpan, ATAKAN_ISOLATION_MULTIPLIER, `${id}: carpan`);
+    assert.equal(yalniz.carpan, ATAKAN_ISOLATION_DAMAGE_MULTIPLIER, `${id}: carpan`);
 
     assert.ok(bitisigeKoy(room, kule, "warrior-1"), `${id}: bitisige kule konulamadi`);
     const komsulu = oku(room, kule);
     assert.equal(komsulu.carpan, 1, `${id}: komsu varken pasif kapanmadi`);
 
     assert.ok(
-      Math.abs(yalniz.menzil / komsulu.menzil - ATAKAN_ISOLATION_MULTIPLIER) < 1e-9,
+      Math.abs(yalniz.menzil / komsulu.menzil - ATAKAN_ISOLATION_RANGE_MULTIPLIER) < 1e-9,
       `${id}: menzil x${yalniz.menzil / komsulu.menzil}`
     );
     assert.ok(
-      // Vurus tam sayi: x1,5 en yakin tam sayiya yuvarlaniyor (5 -> 8).
-      yalniz.hasar === Math.round(komsulu.hasar * ATAKAN_ISOLATION_MULTIPLIER),
+      // Vurus tam sayi: x1,25 en yakin tam sayiya yuvarlaniyor (5 -> 6).
+      yalniz.hasar === Math.round(komsulu.hasar * ATAKAN_ISOLATION_DAMAGE_MULTIPLIER),
       `${id}: hasar x${yalniz.hasar / komsulu.hasar}`
     );
     // Atis hizi bonusu yok: aralik ayni kaliyor.
@@ -89,11 +89,11 @@ test("yalnızlık menzil ve hasarı aynı sayıdan alır, atış hızına dokunm
   }
 });
 
-test("bileşik kazanç x1,5 DPS: hasar çarpanı kadar", () => {
+test("bileşik kazanç x1,25 DPS: hasar çarpanı kadar", () => {
   // Hasar ve hiz carpimdan geciyor; hiz ekseni 1. Tek eksen sessizce
   // degisirse bu esitlik bozulur.
-  const beklenen = ATAKAN_ISOLATION_MULTIPLIER * ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER;
-  assert.equal(beklenen, 1.5);
+  const beklenen = ATAKAN_ISOLATION_DAMAGE_MULTIPLIER * ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER;
+  assert.equal(beklenen, 1.25);
   assert.equal(getAtakanIsolationDpsMultiplier(), beklenen);
   for (const id of ATIS_KULELERI) {
     const room = oda();
@@ -115,11 +115,11 @@ test("duvarlar yalnızlığı bozmaz", () => {
     const room = oda();
     const kule = kur(room, id);
     const once = oku(room, kule);
-    assert.equal(once.carpan, ATAKAN_ISOLATION_MULTIPLIER, `${id}: kule bastan yalniz degil`);
+    assert.equal(once.carpan, ATAKAN_ISOLATION_DAMAGE_MULTIPLIER, `${id}: kule bastan yalniz degil`);
 
     assert.ok(bitisigeKoy(room, kule, "wall-1"), `${id}: bitisige duvar orulemedi`);
     const sonra = oku(room, kule);
-    assert.equal(sonra.carpan, ATAKAN_ISOLATION_MULTIPLIER, `${id}: duvar pasifi kapatti`);
+    assert.equal(sonra.carpan, ATAKAN_ISOLATION_DAMAGE_MULTIPLIER, `${id}: duvar pasifi kapatti`);
     assert.equal(sonra.menzil, once.menzil, `${id}: duvar menzili degistirdi`);
     assert.equal(sonra.hasar, once.hasar, `${id}: duvar hasari degistirdi`);
     assert.equal(sonra.aralik, once.aralik, `${id}: duvar atis araligini degistirdi`);

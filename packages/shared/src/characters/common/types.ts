@@ -56,14 +56,16 @@ export type TowerStatusEffectDefinition = {
   slowByLevel?: TowerSlowCurve;
 };
 export type TowerStackTrigger = "hit" | "kill" | "wave" | "sameTarget" | "activeSecond";
-/** fireRate is attack-speed gain; fireIntervalReduction explicitly shortens the interval. */
-export type TowerStackStat = "damage" | "fireRate" | "fireIntervalReduction" | "slow" | "storedDamage";
+/** fireRate is attack-speed gain; fireIntervalReduction explicitly shortens the interval; damageFlat adds whole damage points per hit. */
+export type TowerStackStat = "damage" | "damageFlat" | "fireRate" | "fireIntervalReduction" | "slow" | "storedDamage";
 export type TowerStackResetReason = "targetChange" | "noTarget" | "waveEnd";
 export type TowerStackDefinition = {
   id: string;
   trigger: TowerStackTrigger;
   stat: TowerStackStat;
   perStack: number;
+  /** damageFlat: puan kulenin seviye basamagiyla carpilir (`getTowerLevelTier`: x1, x2, x3). */
+  perLevelTier?: boolean;
   max?: number;
   decayMs?: number;
   resetOn?: TowerStackResetReason;

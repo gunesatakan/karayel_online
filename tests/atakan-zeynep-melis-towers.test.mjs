@@ -244,8 +244,9 @@ test("durum, birikim, aura, tetikleyici ve yerleşim sistemleri veriyle tanıml�
   assert.deepEqual(byId["warrior-4"].stacks[0], {
     id: "obsession",
     trigger: "sameTarget",
-    stat: "damage",
-    perStack: 0.2,
+    stat: "damageFlat",
+    perStack: 1,
+    perLevelTier: true,
     max: 10,
     resetOn: "targetChange"
   });

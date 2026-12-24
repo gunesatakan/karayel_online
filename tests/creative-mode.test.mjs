@@ -131,8 +131,8 @@ test("kart eklenip cikarilinca can tavani basladigi sayiya doner", () => {
 
   room.creativeToggleCard(client, { cardId: kart.id, on: true });
   assert.ok(
-    Math.abs(tower.maxHp - baslangic * (1 + canArtisi)) < 1e-9,
-    `kart eklenince can ${tower.maxHp}, beklenen ${baslangic * (1 + canArtisi)}`
+    Math.abs(tower.maxHp - (baslangic + canArtisi)) < 1e-9,
+    `kart eklenince can ${tower.maxHp}, beklenen ${baslangic + canArtisi}`
   );
 
   room.creativeToggleCard(client, { cardId: kart.id, on: false });

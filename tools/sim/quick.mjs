@@ -11,7 +11,7 @@
  * Sabitler paylasilan paketten ve sunucudan okunuyor (kopya sayi yok):
  * baslangic altini (`getPlayerStartGold`), seviye altin bedeli
  * (`getTowerLevelGoldCost`), irk zaaf/direnci (`enemyRaceDefinitions`,
- * iki kat / yari), Atakan yalnizlik carpani (`ATAKAN_ISOLATION_MULTIPLIER`), dalga
+ * iki kat / yari), Atakan yalnizlik carpani (`ATAKAN_ISOLATION_DAMAGE_MULTIPLIER`), dalga
  * sayisi (`getArenaWaveEnemyCount`), kart ve esya degerleri katalogdan.
  */
 import { getPlayerStartGold } from "../../apps/server/dist/rooms/MatchRoom.js";
@@ -22,7 +22,7 @@ import {
   pickWaveEnemyType,
   getStageRace,
   enemyRaceDefinitions,
-  ATAKAN_ISOLATION_MULTIPLIER,
+  ATAKAN_ISOLATION_DAMAGE_MULTIPLIER,
   FINAL_WAVE,
   ENEMY_REWARD_MULTIPLIER,
   getEnemyGoldWaveMultiplier,
@@ -84,7 +84,7 @@ function raceDamageMultiplier(definition, stage) {
 
 /** Atakan kuleleri (Sunucu haric) bot gibi yalniz kuruluyor varsayimi. */
 function isolationMultiplier(definition) {
-  return definition.id.startsWith("warrior-") && definition.id !== "warrior-2" ? ATAKAN_ISOLATION_MULTIPLIER : 1;
+  return definition.id.startsWith("warrior-") && definition.id !== "warrior-2" ? ATAKAN_ISOLATION_DAMAGE_MULTIPLIER : 1;
 }
 
 /**
@@ -367,7 +367,7 @@ function getWallHealth(playerModifiers) {
   const TOWER_BASE_HP = 100;
   return TOWER_BASE_HP
     * getStructureHealthMultiplier(wallTower, 1)
-    * getModifierMultiplier(playerModifiers, "towerHealth");
+    + getModifierAdd(playerModifiers, "towerHealth");
 }
 
 /**
@@ -656,7 +656,7 @@ const STAT_SCORE = {
   airDamage: 1, damageVsShielded: 1, damageVsBrute: 1, markAmplification: 1.5,
   range: 1.5, accuracy: 1, turnRate: 0.6, projectileSpeed: 0.5,
   shotFuelCost: -1.5, ammoCost: -1, energyCost: -1, operatingEnergyCost: -0.8,
-  cooling: 1, heat: -0.8, towerHealth: 1, goldGain: 2,
+  cooling: 1, heat: -0.8, towerHealth: 0.01, goldGain: 2,
   statusDuration: 0.8, statusMagnitude: 0.8, armorBreak: 0.15,
   ammoEmptyDamage: 0.3, ultimateCharge: 1, skillCooldown: -1,
   targetLockMs: 0.0002, resourceProduction: 0.5, ammoProduction: 0.5,
@@ -683,14 +683,14 @@ const STAT_SCORE = {
   focusRange: 3.6, heatRange: 0.45, wallRange: 3, rangeFlat: 0.9, killRange: 5, neighborRange: 2,
   // Ikinci kisim: uzun oldurme sayaci ~8 oldurmede; pusu yalnizca menzile ilk girista.
   killRangeLong: 12, ambushRange: 0.5,
-  // Dayaniklilik turu, can puaniyla (+%100 can = 1) karsiligi: Sertlesen
-  // Govde kosu ortalamasinda ~+%32 (dalga basina 0,08 -> 4), Inatci Siper
-  // alt yarida 1/0,6 omur ~+%33 etkin can (0,4 -> 0,8), Son Nefes dalga
+  // Dayaniklilik turu, can puaniyla (+100 can = 1) karsiligi: Sertlesen
+  // Govde kosu ortalamasinda ~+%32 (dalga basina 10 -> 0,04), Inatci Siper
+  // alt yarida 1/0,6 omur ~+%33 etkin can (5 -> 0,064), Son Nefes dalga
   // basina bir vurus ve 3 sn ~+%20 (3 sn -> 0,07), Kiris komsuya ~+%35
-  // (0,35 -> 1), Oz Onarim dalga ortasi molalarinda ~+%45 (0,03 -> 15),
+  // (0,35 -> 1), Oz Onarim dalga ortasi molalarinda ~+%45 (3 -> 0,15),
   // Percinli Kaplama erken piyadede ~+%40, kusatmada ~%5: ortalama ~+%24 (4 -> 0,06).
-  veteranHealth: 4, woundedDamageReduction: 0.8, lastStand: 0.07,
-  damageShare: 1, idleRegen: 15, armorFlat: 0.06,
+  veteranHealth: 0.04, woundedDamageReduction: 0.064, lastStand: 0.07,
+  damageShare: 1, idleRegen: 0.15, armorFlat: 0.06,
   // Zirh turu, ayni olcekle: Tam Govde canin ust bandinda (puanin ~yarisi),
   // Katmanli Zirh kosu ortalamasinda ~3 puan (1 -> 0,18), Reaktif Zirh alt
   // yarida zirhi ikiye katliyor (~+3 puan, 1 -> 0,1), Dehset Zirhi ~6 sn'de

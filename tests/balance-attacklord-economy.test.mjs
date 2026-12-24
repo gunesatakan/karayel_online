@@ -13,7 +13,7 @@ import {
   RACE_RESISTANCE,
   RACE_WEAKNESS,
   TOWER_LEVEL_GOLD_COST_RATIOS,
-  TRACKING_MARK_DAMAGE_PER_STACK,
+  TRACKING_MARK_DAMAGE_BY_STACKS,
   calculateDamageTaken,
   cardCatalog,
   characters,
@@ -76,31 +76,31 @@ test("AttackLord kulelerinin taban menzili yariya indi; Sunucu global kaldi", ()
 test("oda: AttackLord kulesinin sahadaki menzili yari, yalnizlik x1,5 ustune biniyor", () => {
   const room = oda();
   const kule = kur(room, "warrior-1");
-  assert.equal(room.getAtakanPassiveMultiplier(kule), 1.5, "tek kule yalniz");
+  assert.equal(room.getAtakanPassiveMultiplier(kule), 1.25, "tek kule yalniz");
   close(room.getTowerRange(kule), getTowerBaseLevelRange(tower("warrior-1"), 1) * room.getMapWorldScale() * 1.5);
 });
 
 // ------------------------------------------------------------ 2. Yalnizlik metni
 
-test("yalnizlik metni TR ve EN: hasar ve menzil x1,5, atis hizi yok, x1,5 DPS", () => {
+test("yalnizlik metni TR ve EN: menzil x1,5, hasar x1,25, atis hizi yok", () => {
   const tr = characters.find((entry) => entry.id === "warrior").passive;
   const en = enCharacters.warrior.passive;
-  assert.match(tr, /menzili x1\.5, hasarı x1\.5 olur, atış hızı değişmez — toplamda x1\.5 DPS/);
-  assert.match(en, /range x1\.5, damage x1\.5, fire rate unchanged — x1\.5 DPS in total/);
-  for (const text of [tr, en]) assert.doesNotMatch(text, /2[.,]25|0[.,]67/);
+  assert.match(tr, /menzili x1\.5, hasarı x1\.25 olur, atış hızı değişmez\./);
+  assert.match(en, /range x1\.5, damage x1\.25, fire rate unchanged\./);
+  for (const text of [tr, en]) assert.doesNotMatch(text, /2[.,]25|0[.,]67|hasarı x1\.5|damage x1\.5/);
 });
 
 // ------------------------------------------------------------ 3. Takip isareti
 
-test("Takip isareti yigin basina +%30 (eskiden +%20); motor tanimi ve metinler ayni", () => {
-  assert.equal(TRACKING_MARK_DAMAGE_PER_STACK, 0.3);
-  close(tower("warrior-1").engine.appliesMark.damageMultiplier, 1.3);
-  assert.match(tower("warrior-1").description, /%30 fazla hasar alır \(5\. seviyede %60, 10\. seviyede %90\)/);
-  assert.match(enTowers["warrior-1"].description, /takes 30% more damage .*\(60% at level 5, 90% at level 10\)/);
+test("Takip isareti %15 / %30 / %60; motor tanimi ve metinler ayni", () => {
+  assert.deepEqual(TRACKING_MARK_DAMAGE_BY_STACKS, [0.15, 0.3, 0.6]);
+  close(tower("warrior-1").engine.appliesMark.damageMultiplier, 1.15);
+  assert.match(tower("warrior-1").description, /%15 fazla hasar alır \(5\. seviyede %30, 10\. seviyede %60\)/);
+  assert.match(enTowers["warrior-1"].description, /takes 15% more damage .*\(30% at level 5, 60% at level 10\)/);
 });
 
-test("oda: isaretli dusman seviyeye gore x1,3 / x1,6 / x1,9 hasar aliyor", () => {
-  for (const [level, beklenen] of [[1, 1.3], [5, 1.6], [10, 1.9]]) {
+test("oda: isaretli dusman seviyeye gore x1,15 / x1,3 / x1,6 hasar aliyor", () => {
+  for (const [level, beklenen] of [[1, 1.15], [5, 1.3], [10, 1.6]]) {
     const room = oda();
     const vuran = kur(room, "warrior-4");
     room.towerCriticalRandom = () => 1;

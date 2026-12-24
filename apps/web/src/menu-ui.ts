@@ -44,7 +44,7 @@ import {
   KIN_SLOW_FAR_FRACTION,
   GAME_SPEED_MULTIPLIER,
   SERVER_RELAY_ENERGY_PER_SECOND,
-  getServerRelayDamageFraction,
+  getServerRelayDamageLoss,
   getTowerLevelExpCost,
   getTowerLevelGoldCost,
   getTowerMaxLevel,
@@ -2344,7 +2344,7 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
       kind: "stats",
       label: t("menu.tower.relay"),
       rows: [
-        { label: t("menu.tower.relayPower"), value: `${percent(getServerRelayDamageFraction(1))} → ${percent(getServerRelayDamageFraction(10))}`, hint: t("menu.tower.relayPowerHint") },
+        { label: t("menu.tower.relayPower"), value: `${t("sheet.relay.loss", { v: getServerRelayDamageLoss(1) })} → ${t("sheet.relay.full")}`, hint: t("menu.tower.relayPowerHint") },
         {
           label: t("menu.tower.relayEnergy"),
           value: t("menu.tower.relayEnergyValue", { v: new Intl.NumberFormat(getLocale() === "tr" ? "tr-TR" : "en-US", { maximumFractionDigits: 1 }).format(energy) }),

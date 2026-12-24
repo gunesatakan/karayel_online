@@ -102,8 +102,8 @@ test("onarım hızı kartı gerçekten daha hızlı onarır", () => {
   const kartsiz = olc(false);
   const kartli = olc(true);
   assert.ok(
-    Math.abs(kartli - kartsiz * 1.6) < 1e-6,
-    `kartsiz ${kartsiz}, kartli ${kartli}, beklenen ${kartsiz * 1.6}`
+    Math.abs(kartli - kartsiz * 1.5) < 1e-6,
+    `kartsiz ${kartsiz}, kartli ${kartli}, beklenen ${kartsiz * 1.5}`
   );
 });
 
@@ -173,7 +173,7 @@ test("Soğutmalı Kaynak yalnızca onarım penceresinde soğutur", () => {
   const pencereli = room.getTowerCoolingPerSecond(kule);
 
   assert.ok(
-    Math.abs(pencereli - penceresiz * 2.2) < 1e-6,
+    Math.abs(pencereli - penceresiz * 2) < 1e-6,
     `pencerede ${pencereli}, disinda ${penceresiz}`
   );
 });
