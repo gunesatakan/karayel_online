@@ -396,6 +396,7 @@ import { ammoTypeLabels, attackShapeLabels, cardRarityLabels, damageTypeCodex, h
 import type { HudState, TeamAssistToast, TeamNoticeToast, TeamStreakToast, TeamUltimateChip, UltimateStampEvent } from "../game-control-ui";
 import { EMPTY_HUD_STATS, formatHudCompactNumber } from "../game-control-ui";
 import { formatPerformancePercent } from "../throttle-ui";
+import { getWallArcFrame, WALL_ARC_CELL_PX, WALL_ARC_FRAME_HEIGHT, WALL_ARC_FRAME_WIDTH, WALL_ARC_OFF_FRAME, WALL_ARC_SELECTED_WIDEN } from "../wall-arc";
 import { getHeatAuraAlpha, getHeatAuraScale, getHeatAuraTints, getHeatColor, HEAT_AURA_FRAME_MS, HEAT_AURA_FRAMES, stepShownHeat } from "../heat-aura";
 import { FeedbackDirector, type FeedbackKind } from "../feedback-director";
 import {
@@ -485,6 +486,8 @@ const EQUIP_TARGET_COLOR = 0x5eead4;
 
 /** Yollanan cercevenin "Örülüyor…" suresi: beden yurur ve parcalari sirayla orer. */
 const WALL_RECT_PENDING_MS = 30_000;
+/** Duvar onizlemesi de ark gibi ince; dokunma alani tam kalinlikta kaliyor. */
+const WALL_PREVIEW_THICKNESS = 0.5;
 
 /** Cercevenin yonsuz anahtari (koseler sirasiz). */
 function getWallRectKey(rect: { from: WallCorner; to: WallCorner }) {
@@ -663,6 +666,8 @@ type TerminalProjectile = ProjectileSnapshot & { terminal?: boolean; arrived?: b
 type RenderTower = {
   /** Performans alevi; ilk gerektiginde kuruluyor. */
   heatAura?: Phaser.GameObjects.Image;
+  /** Duvarin elektrik arki (`wall-arc.ts`); yalnizca duvarda. */
+  wallArc?: Phaser.GameObjects.Image;
   /** Halede gosterilen, yumusatilmis isi (0-100). */
   shownHeat?: number;
   effect: Phaser.GameObjects.Graphics;
@@ -3372,11 +3377,11 @@ export class GameScene extends Phaser.Scene {
     grid.setVisible(true);
     this.drawWallLineGrid();
     preview.pieces.forEach((piece, index) => {
-      const rect = this.getAbartiEdgeSegmentRect(piece.segment);
+      const rect = this.getAbartiEdgeSegmentRect(piece.segment, WALL_PREVIEW_THICKNESS);
       const fill = !piece.valid ? 0xef4444 : piece.funded ? 0x22c55e : 0xf59e0b;
       const stroke = !piece.valid ? 0xfca5a5 : piece.funded ? 0x86efac : 0xfcd34d;
       grid.fillStyle(fill, 0.42);
-      grid.lineStyle(2, stroke, 0.95);
+      grid.lineStyle(1, stroke, 0.95);
       const width = rect.right - rect.left;
       const height = rect.bottom - rect.top;
       if (frame && index === frame.gate) {
@@ -3889,9 +3894,10 @@ export class GameScene extends Phaser.Scene {
     }
 
     const long = this.getEdgeLength(definitionId) === 1 ? 0.92 : 1.7;
+    const thin = 0.24 * (definitionId === WALL_TOWER_ID ? WALL_PREVIEW_THICKNESS : 1);
     return {
-      width: size * (orientation === "vertical" ? 0.24 : long),
-      height: size * (orientation === "vertical" ? long : 0.24)
+      width: size * (orientation === "vertical" ? thin : long),
+      height: size * (orientation === "vertical" ? long : thin)
     };
   }
 
@@ -4636,9 +4642,10 @@ export class GameScene extends Phaser.Scene {
         this.getEdgeLength(previewDefinitionId)
       );
       grid.fillStyle(canPlace ? 0x22c55e : 0xef4444, 0.42);
-      grid.lineStyle(2, canPlace ? 0x86efac : 0xfca5a5, 0.95);
+      const wall = previewDefinitionId === WALL_TOWER_ID;
+      grid.lineStyle(wall ? 1 : 2, canPlace ? 0x86efac : 0xfca5a5, 0.95);
       for (const segment of segments) {
-        const rect = this.getAbartiEdgeSegmentRect(segment);
+        const rect = this.getAbartiEdgeSegmentRect(segment, wall ? WALL_PREVIEW_THICKNESS : 1);
         grid.fillRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
         grid.strokeRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
       }
@@ -4865,10 +4872,10 @@ export class GameScene extends Phaser.Scene {
     return isInsideMap(this.selectedMapData, col, row) && getTile(this.selectedMapData, col, row) === "tower";
   }
 
-  private getAbartiEdgeSegmentRect(segment: { orientation: TowerOrientation; col: number; row: number }) {
+  private getAbartiEdgeSegmentRect(segment: { orientation: TowerOrientation; col: number; row: number }, thicknessShare = 1) {
     const gridSize = this.getMapCellSize();
     const origin = getMapOrigin(this.selectedMapData);
-    const thickness = Math.max(4, gridSize * 0.16);
+    const thickness = Math.max(4, gridSize * 0.16) * thicknessShare;
     if (segment.orientation === "vertical") {
       const x = origin.x + segment.col * gridSize;
       const y1 = origin.y + segment.row * gridSize;
@@ -8377,6 +8384,7 @@ export class GameScene extends Phaser.Scene {
       const tower = this.towerSnapshots.get(id);
       if (!tower) continue;
       this.renderTowerHeatAura(rendered, tower, now, deltaMs);
+      if (tower.definitionId === WALL_TOWER_ID) this.renderWallArc(rendered, tower, now);
       this.renderTowerSpriteEffects(rendered.effect, tower);
     }
   }
@@ -9148,6 +9156,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       tower.healthBar.setVisible(false);
       // Kenar yapisinin govdesi bu yuzeyde: patlayan duvarin yerinde enkaz kaliyor.
       if (state === "husk") tower.effect.setVisible(false);
+      if (state === "husk") tower.wallArc?.setVisible(false);
+      else tower.wallArc?.setFrame(WALL_ARC_OFF_FRAME);
     }
     for (const [id, enemy] of this.enemies) {
       const alpha = stage.enemyAlpha(id);
@@ -11510,6 +11520,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         tower.linkHighlight.destroy();
         tower.base.destroy();
         tower.heatAura?.destroy();
+        tower.wallArc?.destroy();
         tower.range.destroy();
         tower.deadZone.destroy();
         tower.isolation.destroy();
@@ -12319,6 +12330,23 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   }
 
   /**
+   * Duvarin arki: karenin iki kosesindeki uclar arasinda, tam kenar boyunca.
+   * Gorunurluk burada yazilmiyor: mac sonunda patlayan duvari sahne gizliyor.
+   */
+  private renderWallArc(rendered: RenderTower, tower: TowerSnapshot, now: number) {
+    const vertical = tower.orientation === "vertical";
+    const seed = Math.abs(Math.round(tower.x * 7 + tower.y * 13));
+    const off = tower.disabled === true || (tower.hp !== undefined && tower.hp <= 0);
+    const frame = getWallArcFrame(this.feedback?.reducedMotion ? 0 : now, seed, tower.gate === true, off);
+    const unit = this.getMapCellSize() / WALL_ARC_CELL_PX;
+    const widen = tower.id === this.selectedPlacedTowerId ? WALL_ARC_SELECTED_WIDEN : 1;
+    const arc = rendered.wallArc ??= this.add.image(tower.x, tower.y, "wall-arc", frame).setDepth(12.3)
+      .setFlip(seed % 2 === 1, seed % 4 > 1);
+    arc.setFrame(frame).setPosition(tower.x, tower.y).setRotation(vertical ? Math.PI / 2 : 0)
+      .setDisplaySize(WALL_ARC_FRAME_WIDTH * unit, WALL_ARC_FRAME_HEIGHT * unit * widen);
+  }
+
+  /**
    * Gazi snapshot gelir gelmez okur.
    *
    * Dunya ~500 ms geriden oynatiliyor; pedalin gostergesi o saati
@@ -12340,7 +12368,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   }
 
   private renderAbartiEdgeBody(graphics: Phaser.GameObjects.Graphics, tower: TowerSnapshot) {
-    if (!this.isEdgePlacedDefinition(tower.definitionId)) {
+    // Duvarin govdesi elektrik arki (`renderWallArc`); burasi yalnizca Abarti.
+    if (!this.isEdgePlacedDefinition(tower.definitionId) || tower.definitionId === WALL_TOWER_ID) {
       return;
     }
 
