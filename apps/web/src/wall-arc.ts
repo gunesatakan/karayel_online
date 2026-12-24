@@ -6,14 +6,15 @@
  * cagrisi: her karede ucgenlenen bir Graphics degil.
  */
 export const WALL_ARC_FRAME_WIDTH = 256;
-export const WALL_ARC_FRAME_HEIGHT = 64;
+export const WALL_ARC_FRAME_HEIGHT = 32;
 /** Karenin iki ucu arasindaki mesafe, dokunun pikselinde. */
 export const WALL_ARC_CELL_PX = 208;
-export const WALL_ARC_FULL_FRAMES = 16;
-export const WALL_ARC_GATE_FRAMES = 15;
+export const WALL_ARC_FULL_FRAMES = 32;
+export const WALL_ARC_GATE_FRAMES = 31;
 /** Guc yok: ark sonuk, yalnizca uclar. */
-export const WALL_ARC_OFF_FRAME = 31;
-export const WALL_ARC_FRAME_MS = 60;
+export const WALL_ARC_OFF_FRAME = 63;
+/** Dongu ~2,9 sn: ark titremiyor, agir agir dalgalaniyor. */
+export const WALL_ARC_FRAME_MS = 90;
 /** Secili duvarin arki bu kat kalin. */
 export const WALL_ARC_SELECTED_WIDEN = 1.5;
 

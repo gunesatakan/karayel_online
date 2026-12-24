@@ -16,21 +16,21 @@ const method = (name) => {
   return scene.slice(start, scene.indexOf("\n  }\n", start));
 };
 
-test("kareler: kapali duvar 0-15, kapi 16-30, gucsuz 31; dongu tasmiyor", () => {
+test("kareler: kapali duvar 0-31, kapi 32-62, gucsuz 63; dongu tasmiyor", () => {
   const seen = { full: new Set(), gate: new Set() };
   for (let step = 0; step < 200; step += 1) {
     seen.full.add(arc.getWallArcFrame(step * arc.WALL_ARC_FRAME_MS, 5, false, false));
     seen.gate.add(arc.getWallArcFrame(step * arc.WALL_ARC_FRAME_MS, 5, true, false));
   }
-  assert.deepEqual([...seen.full].sort((a, b) => a - b), Array.from({ length: 16 }, (_, i) => i));
-  assert.deepEqual([...seen.gate].sort((a, b) => a - b), Array.from({ length: 15 }, (_, i) => 16 + i));
-  assert.equal(arc.getWallArcFrame(1234, 5, true, true), 31);
+  assert.deepEqual([...seen.full].sort((a, b) => a - b), Array.from({ length: 32 }, (_, i) => i));
+  assert.deepEqual([...seen.gate].sort((a, b) => a - b), Array.from({ length: 31 }, (_, i) => 32 + i));
+  assert.equal(arc.getWallArcFrame(1234, 5, true, true), 63);
   assert.notEqual(arc.getWallArcFrame(0, 1, false, false), arc.getWallArcFrame(0, 2, false, false));
 });
 
 test("kare duzeni goruntuyu ureten betikle ayni", () => {
   const tool = read("tools/build-wall-arc.py");
-  assert.match(tool, new RegExp(`^W, H, COLS, ROWS, SS = ${arc.WALL_ARC_FRAME_WIDTH}, ${arc.WALL_ARC_FRAME_HEIGHT}, 4, 8, 2$`, "m"));
+  assert.match(tool, new RegExp(`^W, H, COLS, ROWS, SS = ${arc.WALL_ARC_FRAME_WIDTH}, ${arc.WALL_ARC_FRAME_HEIGHT}, 4, 16, 2$`, "m"));
   assert.match(tool, new RegExp(`^CELL_PX, CELL = ${arc.WALL_ARC_CELL_PX}, 34$`, "m"));
   assert.match(tool, new RegExp(`^FULL, GATE = ${arc.WALL_ARC_FULL_FRAMES}, ${arc.WALL_ARC_GATE_FRAMES}$`, "m"));
   assert.match(read("apps/web/src/scenes/PreloaderScene.ts"), /spritesheet\("wall-arc", assetUrl\("images\/vfx\/wall-arc\.webp"\), \{ frameWidth: WALL_ARC_FRAME_WIDTH, frameHeight: WALL_ARC_FRAME_HEIGHT \}\)/);
