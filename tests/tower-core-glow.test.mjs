@@ -8,7 +8,7 @@ const core = await importWebModule("apps/web/src/tower-core-glow.ts");
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const at = (glow, now, still = false) => ({ ...core.stepCoreGlow(glow, now, still) });
 
-test("ates eden her AttackLord kulesinin ve kademesinin kendi satiri var; otekilerde yok", () => {
+test("ates eden her AttackLord ve ZentaX kulesinin ve kademesinin kendi satiri var; otekilerde yok", () => {
   const rows = new Set();
   for (const id of ["warrior-1", "warrior-2", "warrior-3", "warrior-4", "warrior-5", "warrior-6"]) {
     for (const level of [1, 5, 10]) rows.add(core.getCoreGlowRow(id, level));
@@ -16,7 +16,15 @@ test("ates eden her AttackLord kulesinin ve kademesinin kendi satiri var; otekil
   }
   assert.equal(rows.size, 18);
   assert.equal(Math.max(...rows), 17 * 9);
-  for (const id of ["warrior-7", "zeynep-1", "archer-1", "warehouse-1"]) assert.equal(core.getCoreGlowRow(id, 1), -1);
+  // ZentaX: her seviyede ayni gorsel, tek satir.
+  for (const id of ["zeynep-1", "zeynep-2", "zeynep-3", "zeynep-6"]) {
+    rows.add(core.getCoreGlowRow(id, 1));
+    assert.equal(core.getCoreGlowRow(id, 10), core.getCoreGlowRow(id, 1));
+  }
+  assert.equal(rows.size, 22);
+  assert.equal(Math.max(...rows), 21 * 9);
+  // Ates etmeyenler: Saray Arsivi, Abarti, ikmal kuleleri.
+  for (const id of ["warrior-7", "zeynep-7", "zeynep-8", "zeynep-9", "archer-1", "warehouse-1"]) assert.equal(core.getCoreGlowRow(id, 1), -1);
 });
 
 test("isik atistan once kristalde basliyor, atis aninda namluda, sonra sonuyor", () => {
@@ -80,6 +88,36 @@ test("isinin kulesi kimliginden, cift kiriste de", () => {
   assert.equal(core.getBeamTowerId("showcase-t-1", has), undefined);
 });
 
+test("ZentaX'in isinla vuran kulesi: atis isin ilk goruldugunde bir kez, atan kulenin kimligiyle", async () => {
+  const zeynep = await importWebModule("apps/web/src/vfx/zeynep-signatures.ts");
+  const shots = [];
+  const tracker = new zeynep.ZeynepReceiptTracker(() => {}, (towerId, definitionId) => shots.push(`${towerId}:${definitionId}`));
+  const towers = [
+    { id: "gosteri", definitionId: "zeynep-2", x: 100, y: 100, level: 1, ownerId: "me" },
+    { id: "taht", definitionId: "zeynep-3", x: 300, y: 100, level: 1, ownerId: "me" },
+    { id: "kin", definitionId: "zeynep-6", x: 500, y: 100, level: 1, ownerId: "me" }
+  ];
+  const context = { gridSize: 34, worldScale: 1, isOwnOwner: () => true };
+  const beam = (id, definitionId, x) => ({ id, definitionId, x1: x, y1: 100, x2: x, y2: 200, width: 8, color: 0xffffff });
+  // Taht Gosteri'yi kopyalayinca isin "zeynep-2" kimlikli ama Taht'tan cikiyor.
+  const beams = [beam("a", "zeynep-2", 100), beam("b", "zeynep-2", 300), beam("c", "zeynep-6", 500)];
+  tracker.noteSnapshot(beams, [], towers, context, 0);
+  tracker.noteSnapshot(beams, [], towers, context, 66);
+  assert.deepEqual(shots, ["gosteri:zeynep-2", "taht:zeynep-3", "kin:zeynep-6"]);
+  tracker.noteSnapshot([], [], towers, context, 132);
+  tracker.noteSnapshot([beam("d", "zeynep-3-kin-showcase", 300), beam("e", "zeynep-3-burn", 300), beam("f", "zeynep-3-burn-trail", 300)], [], towers, context, 198);
+  assert.deepEqual(shots.slice(3), ["taht:zeynep-3", "taht:zeynep-3"], "yanigin izi ayri atis degil");
+  // Ayna isini: kuyrugu ilk goruldugunde Taht'tan 50 birim uzakta ve Kin'in yaninda; atan yine Taht.
+  const near = [...towers, { id: "kin2", definitionId: "zeynep-6", x: 352, y: 104, level: 1, ownerId: "me" }];
+  const ray = { ...beam("g", "zeynep-3-ray", 350), x2: 440, y2: 100 };
+  tracker.noteSnapshot([ray], [], near, context, 264);
+  assert.equal(shots.at(-1), "taht:zeynep-3");
+  assert.equal(shots.length, 6);
+  // Baska yone giden uzak isin kimseye yazilmiyor.
+  tracker.noteSnapshot([ray, { ...ray, id: "h", y1: 300, y2: 300 }], [], near, context, 330);
+  assert.equal(shots.length, 6);
+});
+
 test("sahne: isik govdenin tepmesi yazildiktan sonra ciziliyor, kuleyle birlikte siliniyor", () => {
   const scene = read("apps/web/src/scenes/GameScene.ts").replaceAll("\r\n", "\n");
   assert.match(scene, /this\.updateAnimatedTowers\(now\);\n\s+this\.renderTowerCoreGlows\(now\);/);
@@ -91,9 +129,10 @@ test("sayfa araciyla ve yukleyiciyle ayni olcude", () => {
   const bytes = readFileSync(new URL("../apps/web/public/images/vfx/tower-core-glow.webp", import.meta.url));
   assert.equal(bytes.subarray(12, 16).toString("latin1"), "VP8X");
   assert.equal(bytes.readUIntLE(24, 3) + 1, core.CORE_GLOW_CELL * 9);
-  assert.equal(bytes.readUIntLE(27, 3) + 1, core.CORE_GLOW_CELL * 18);
+  assert.equal(bytes.readUIntLE(27, 3) + 1, core.CORE_GLOW_CELL * 22);
   const tool = read("tools/build-tower-core-glow.py");
   assert.match(tool, new RegExp(`CELL = ${core.CORE_GLOW_CELL}\\b`));
   assert.match(tool, /TOWERS = \["warrior-1", "warrior-3", "warrior-4", "warrior-5", "warrior-6", "warrior-2"\]/);
+  assert.match(tool, /COURT = \{"zeynep-1": .*"zeynep-2": .*"zeynep-3": .*"zeynep-6": /);
   assert.match(read("apps/web/src/scenes/PreloaderScene.ts"), /spritesheet\("tower-core-glow"/);
 });
