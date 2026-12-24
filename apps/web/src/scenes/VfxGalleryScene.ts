@@ -1,6 +1,7 @@
 import { installCatalogLocale } from "../catalog-locale";
 import { ReactionGallery } from "../vfx/reaction-gallery";
 import Phaser from "phaser";
+import { installAdaptiveArcs } from "../vfx/adaptive-arcs";
 import { AIR_ENEMY_DISPLAY_SCALE, getDeathBurstShape, towerCatalog, type BeamSnapshot, type ProjectileSnapshot } from "@karayel/shared";
 import { configureHiDpiCamera } from "../rendering";
 import { AttackVfx } from "../vfx/attack-vfx";
@@ -287,6 +288,7 @@ export class VfxGalleryScene extends Phaser.Scene {
   }
 
   create() {
+    installAdaptiveArcs(Phaser.GameObjects.Graphics.prototype);
     configureHiDpiCamera(this);
     this.cameras.main.setBackgroundColor("#000000");
     const beamGraphics = this.add.graphics().setDepth(10);

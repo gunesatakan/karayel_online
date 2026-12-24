@@ -514,7 +514,6 @@ export type EnemySnapshot = {
   shield: number;
   maxShield: number;
   movementKind: MovementKind;
-  pathDistance: number;
   pathId?: number;
   isTracked?: boolean;
   trackingStacks?: number;

@@ -38,7 +38,8 @@ test("sabit düşman alanları wire snapshotta yok, değişken alanlar kalır", 
   assert.equal(enemy.attack, undefined);
   assert.equal(typeof enemy.hp, "number");
   assert.equal(typeof enemy.armor, "number");
-  assert.equal(typeof enemy.pathDistance, "number");
+  // Yol mesafesi sunucunun ic sayaci: istemci okumuyordu, telde yok.
+  assert.equal("pathDistance" in enemy, false);
 });
 
 test("enemy:spawn doğan düşman başına bir kez tam sabit veri yollar", () => {
