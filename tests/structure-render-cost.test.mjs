@@ -22,12 +22,13 @@ test("kenar yapisinin govdesi yalnizca durumu degisince yeniden ciziliyor", () =
   assert.doesNotMatch(body("renderAbartiEdgeBody"), /performance\.now\(\)/, "duvar govdesi saate bagli (her kare)");
 });
 
-test("performans alevi duvarda ve pilot seviyede cizilmiyor, kule basina tek goruntu", () => {
-  const flames = body("renderTowerPerformanceFlames");
-  assert.match(flames, /tower\.performance === undefined \|\| this\.isEdgePlacedDefinition\(tower\.definitionId\)\) return;/);
-  assert.match(flames, /intensity < PERFORMANCE_FLAME_MIN_INTENSITY\) \{\s*rendered\.flame\?\.setVisible\(false\);\s*return;/);
-  assert.doesNotMatch(flames, /graphics|fillTriangle|strokeCircle/, "alev yine her karede ucgenleniyor");
-  assert.match(flames, /rendered\.flame \?\?= this\.add\.image\(/);
+test("isi halesi kenar yapisinda ve soguk kulede cizilmiyor, kule basina tek goruntu", () => {
+  const aura = body("renderTowerHeatAura");
+  assert.match(aura, /tower\.temperature === undefined \|\| this\.isEdgePlacedDefinition\(tower\.definitionId\)\) return;/);
+  assert.match(aura, /if \(heat <= 0 \|\| tower\.disabled\) \{\s*rendered\.heatAura\?\.setVisible\(false\);\s*return;/);
+  assert.doesNotMatch(aura, /graphics|fillTriangle|strokeCircle/, "hale her karede ucgenleniyor");
+  assert.doesNotMatch(aura, /erformance|hrottle/, "hale isiya degil performansa bakiyor");
+  assert.match(aura, /rendered\.heatAura \?\?= this\.add\.image\(/);
 });
 
 test("can cubugu tam canda gizli, duz dikdortgen ve yalnizca degisince ciziliyor", () => {

@@ -28,6 +28,7 @@ import { describeTowerAmmo, makeAmmoMarker, type TowerAmmoKey } from "./tower-am
 import { assetUrl } from "./asset-url";
 import { lower, numberLocale, t, tMaybe, upper } from "./i18n";
 import { formatPerformancePercent } from "./throttle-ui";
+import { getHeatCssColor } from "./heat-aura";
 import { localizeTowerStatusText } from "./server-text";
 import { getTieredTowerArtPath, getSupplyTowerArtPath } from "./tower-art";
 
@@ -148,6 +149,8 @@ export type TowerSheetBar = {
   /** Esik cizgisinin adi (ipucu); yoksa isi freni. */
   markerLabel?: string;
   tone?: "ok" | "warn" | "hot";
+  /** Dolgunun kendi rengi (isi); tonun rengini eziyor. */
+  color?: string;
   sub?: string;
 };
 
@@ -214,6 +217,8 @@ export type TowerSheetSpecCard = {
   marker?: number;
   markerLabel?: string;
   tone?: "ok" | "warn" | "hot";
+  /** Dolgunun kendi rengi (isi); tonun rengini eziyor. */
+  color?: string;
   /** Mühimmat kartinda turun isareti ve adi. */
   ammoMarker?: TowerAmmoKey;
   caption?: string;
@@ -687,6 +692,7 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
       ratio: temperature / 100,
       marker: brake,
       tone: temperature >= (stats?.hl ?? 100) - 5 ? "hot" : brake !== undefined && temperature > TOWER_HEAT_BRAKE_TEMPERATURE ? "warn" : "ok",
+      color: getHeatCssColor(temperature),
       sub: heatParts.length > 0 ? heatParts.join(" · ") : undefined
     });
   }
@@ -753,6 +759,7 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
       marker: brakeAt !== undefined ? brakeAt / 100 : undefined,
       markerLabel: t("sheet.heatBrakeMarker"),
       tone: temperature >= (stats?.hl ?? 100) - 5 ? "hot" : brakeAt !== undefined && temperature > brakeAt ? "warn" : "ok",
+      color: getHeatCssColor(temperature),
       caption: [
         coolingSources.length > 0 ? coolingSources.join(" · ") : undefined,
         stats?.hl !== undefined && stats.hl < 100 ? t("sheet.heat.lock", { v: stats.hl }) : undefined
@@ -1231,6 +1238,13 @@ function setTone(element: HTMLElement | undefined, tone: string | undefined) {
   if (element.dataset.tone !== next) element.dataset.tone = next;
 }
 
+function setFill(element: HTMLElement | undefined, tone: string | undefined, color: string | undefined) {
+  setTone(element, tone);
+  if (!element || element.dataset.color === (color ?? "")) return;
+  element.dataset.color = color ?? "";
+  element.style.background = color ?? "";
+}
+
 const domId = (model: TowerSheetModel, suffix: string) => `ts-${model.towerId}-${suffix}`.replace(/[^a-zA-Z0-9_-]/g, "_");
 
 /**
@@ -1557,7 +1571,7 @@ function buildSpecCard(card: TowerSheetSpecCard, keep: (key: string, element: HT
   track.setAttribute("aria-valuenow", String(Math.round(card.ratio * 100)));
   const fill = keep(`spf:${card.key}`, el("span", "ts-spec__fill"));
   fill.style.setProperty("--fill", card.ratio.toFixed(3));
-  setTone(fill, card.tone);
+  setFill(fill, card.tone, card.color);
   track.append(fill);
   if (card.marker !== undefined) {
     const marker = el("span", "ts-spec__marker");
@@ -1705,7 +1719,7 @@ function buildBar(bar: TowerSheetBar, keep: (key: string, element: HTMLElement) 
   track.setAttribute("aria-valuenow", String(Math.round(bar.ratio * 100)));
   const fill = keep(`bf:${bar.key}`, el("span", "ts-bar__fill"));
   fill.style.setProperty("--fill", bar.ratio.toFixed(3));
-  setTone(fill, bar.tone);
+  setFill(fill, bar.tone, bar.color);
   track.append(fill);
   if (bar.marker !== undefined) {
     const marker = el("span", "ts-bar__marker");
@@ -1832,7 +1846,7 @@ export function patchTowerSheet(sheet: HTMLElement, model: TowerSheetModel) {
       const fill = registry.get(`bf:${bar.key}`);
       const ratio = bar.ratio.toFixed(3);
       if (fill && fill.style.getPropertyValue("--fill") !== ratio) fill.style.setProperty("--fill", ratio);
-      setTone(fill, bar.tone);
+      setFill(fill, bar.tone, bar.color);
       const track = registry.get(`bt:${bar.key}`);
       const now = String(Math.round(bar.ratio * 100));
       if (track && track.getAttribute("aria-valuenow") !== now) track.setAttribute("aria-valuenow", now);
@@ -1847,7 +1861,7 @@ export function patchTowerSheet(sheet: HTMLElement, model: TowerSheetModel) {
     const fill = registry.get(`spf:${card.key}`);
     const ratio = card.ratio.toFixed(3);
     if (fill && fill.style.getPropertyValue("--fill") !== ratio) fill.style.setProperty("--fill", ratio);
-    setTone(fill, card.tone);
+    setFill(fill, card.tone, card.color);
     const track = registry.get(`spt:${card.key}`);
     const now = String(Math.round(card.ratio * 100));
     if (track && track.getAttribute("aria-valuenow") !== now) track.setAttribute("aria-valuenow", now);

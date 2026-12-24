@@ -43,7 +43,7 @@ export class PreloaderScene extends Phaser.Scene {
     }
     for (let stage = 1; stage <= 5; stage++) this.load.image(`terrain-stage-${stage}`, assetUrl(`images/terrain/stage-${stage}.jpg`));
     for (const kind of ["energy", "gunpowder", "mystic", "plasma", "iron"]) this.load.image(`resource-${kind}`, assetUrl(`images/resources/resource-${kind}.png`));
-    this.load.spritesheet("perf-flame", assetUrl("images/vfx/perf-flame.webp"), { frameWidth: 128, frameHeight: 128 });
+    this.load.spritesheet("heat-aura", assetUrl("images/vfx/heat-aura.webp"), { frameWidth: 128, frameHeight: 128 });
     this.load.image("zeynep-puppet-hands", assetUrl("images/zeynep-puppet-hands.png"));
     // Operator bedenleri (ZentaX, AttackLord): tepeden bakis, saydam (tools/build-operator-bodies.mjs).
     for (const [characterId, path] of Object.entries(OPERATOR_BODY_TEXTURE_PATHS)) {

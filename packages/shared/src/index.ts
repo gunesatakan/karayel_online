@@ -1748,7 +1748,6 @@ export {
   getTowerPerformanceHeatMultiplier,
   isTowerPerformanceIdle,
   getTowerPerformanceEnergyMultiplier,
-  getTowerPerformanceFlameIntensity,
   calculateTowerShotHeat,
   getOrbitRotationSpeed,
   getOrbitBladeLength,
