@@ -2,9 +2,9 @@
  * Sunucu'nun reaktor arklari (apps/web/src/vfx/server-reactor.ts).
  *
  * Sahibin istegi: gorseldeki reaktorun cevresine sizan elektrik arklari
- * resimde donuk duruyordu; hafifce dalgalaniyormus gibi canlansinlar. Reaktor
- * tam merkezde degil. Kilitlenen:
- * - arklar kulenin merkezinin degil, asagidaki cekirdegin cevresinde;
+ * resimde donuk duruyordu; hafifce dalgalaniyormus gibi canlansinlar.
+ * Kilitlenen:
+ * - arklar gorseldeki (ortadaki) cekirdegin cevresinde, kelepcelere binmeden;
  * - hareket yumusak: ardisik karelerde noktalar az kayiyor (titreme yok),
  *   ama zamanla bicim degisiyor;
  * - hareket azaltmada bicim ve parlaklik sabit;
@@ -36,8 +36,15 @@ function paths(calls) {
 
 const core = (x = 100, y = 200, half = HALF) => ({ x: x + reactor.SERVER_REACTOR_CORE.x * half, y: y + reactor.SERVER_REACTOR_CORE.y * half });
 
-test("arklar merkezdeki değil aşağıdaki reaktör çekirdeğinin çevresinde", () => {
-  assert.ok(reactor.SERVER_REACTOR_CORE.y > 0.1, "cekirdek merkezin altinda olmali");
+test("arklar ortadaki reaktör çekirdeğinin çevresinde, kelepçelerin arasında", () => {
+  assert.ok(Math.hypot(reactor.SERVER_REACTOR_CORE.x, reactor.SERVER_REACTOR_CORE.y) < 0.05, "cekirdek ortada olmali");
+  // Gorselde kelepceler 45 derecede bir; ark kelepcenin ustune cizilmemeli.
+  for (const { from, to } of reactor.SERVER_REACTOR_ARCS) {
+    for (const angle of [from, to]) {
+      const off = Math.abs(angle - Math.round(angle / 45) * 45);
+      assert.ok(off > 15, `${angle} derece kelepceye biniyor`);
+    }
+  }
   const arcs = paths(draw());
   assert.equal(arcs.length, reactor.SERVER_REACTOR_ARCS.length * 2, "ark basina isima ve cekirdek");
   const centre = core();
@@ -51,7 +58,6 @@ test("arklar merkezdeki değil aşağıdaki reaktör çekirdeğinin çevresinde"
   const meanX = roots.reduce((sum, point) => sum + point.x, 0) / roots.length;
   const meanY = roots.reduce((sum, point) => sum + point.y, 0) / roots.length;
   assert.ok(Math.hypot(meanX - centre.x, meanY - centre.y) < 0.03 * HALF, "kokler cekirdegi cevrelemiyor");
-  assert.ok(Math.hypot(meanX - 100, meanY - 200) > 0.1 * HALF, "kokler kulenin merkezini cevreliyor");
 });
 
 test("dalgalanma yumuşak: kareden kareye az, zamanla belirgin kayıyor", () => {
@@ -85,11 +91,12 @@ test("biçim dokunun boyu ve dönüşüyle birlikte", () => {
     assert.ok(Math.abs((large[index][k].x - 100) - (point.x - 100) * 2) < 1e-6);
     assert.ok(Math.abs((large[index][k].y - 200) - (point.y - 200) * 2) < 1e-6);
   }));
-  // Ceyrek tur: asagidaki cekirdek sola donuyor.
+  // Ceyrek tur: her nokta merkezin cevresinde 90 derece donuyor.
   const turned = paths(draw({ rotation: Math.PI / 2 }));
-  const roots = turned.map((arc) => arc[0]);
-  const meanX = roots.reduce((sum, point) => sum + point.x, 0) / roots.length;
-  assert.ok(meanX < 100 - 0.1 * HALF, "donen dokuda cekirdek yerinde kaldi");
+  small.forEach((arc, index) => arc.forEach((point, k) => {
+    assert.ok(Math.abs((turned[index][k].x - 100) + (point.y - 200)) < 1e-6);
+    assert.ok(Math.abs((turned[index][k].y - 200) - (point.x - 100)) < 1e-6);
+  }));
 });
 
 test("kademe 3 çatal kazanıyor; takım arkadaşının arkları soluk", () => {

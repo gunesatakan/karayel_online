@@ -323,6 +323,9 @@ terminal yeşili. Süsleme yok; her parça bir işlev gibi görünmeli.
 
 Hepsinin vurgu rengi `#22c55e`.
 
+> Aşağıdaki 1, 2, 4, 5 ve 6 numaralı istemler ilk taslaktır. Oyundaki görsellerin
+> istemleri ve kuralları: [attacklord-tower-sprites.md](attacklord-tower-sprites.md).
+
 ### 1. Takipçi — `tower-warrior-1` — **döner**
 
 ```
@@ -382,9 +385,7 @@ clearly larger and heavier than the other towers
 
 Geç oyun kulesi: diğerlerinden belirgin biçimde büyük ve düzensiz durmalı.
 
-**Oyunda:** 2×2 kaplar. Resimler (`tower-warrior-6-levels-1-4.webp` vb.) bakır
-kiremit taban ve sağa bakan kalın bir topla üretildi; diske ortalanıp 256×256'ya
-küçültüldü. Mermi topun ağzından çıkar ve iki kat kalın çizilir.
+**Oyunda:** 2×2 kaplar; mermi topun ağzından çıkar ve iki kat kalın çizilir.
 
 ### 7. Derleyici — `tower-warrior-7` — **öneri, veride yok** — sabit
 

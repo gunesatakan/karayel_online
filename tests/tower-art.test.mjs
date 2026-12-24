@@ -37,7 +37,7 @@ test("kademe resmi seviyenin kademesine gore seciliyor; digerleri tek resim", ()
   }
   assert.equal(art.getTowerTextureKey("zeynep-1", 10), "tower-zeynep-1");
   assert.equal(art.getTieredTowerArtPath("warrior-4", 5), "images/towers/tower-warrior-4-levels-5-9.webp");
-  assert.equal(art.getTieredTowerArtPath("warrior-1", 10), "images/towers/tower-warrior-1-level-10.png");
+  assert.equal(art.getTieredTowerArtPath("warrior-1", 10), "images/towers/tower-warrior-1-level-10.webp");
   assert.equal(art.getTieredTowerArtPath("zeynep-1", 5), undefined);
 });
 
