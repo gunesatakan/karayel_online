@@ -3,13 +3,14 @@ import { WaveDamageLabel, waveDamageRank, waveLeader } from "../vfx/wave-damage"
 import type { ProjectileTransferEvent } from "@karayel/shared";
 import { drawTrace, ReactionVfx } from "../vfx/reactions";
 import { HARVESTER_QUOTA } from "@karayel/shared";
-import { BASE_MAX_HP, BASE_SIZE_CELLS, createBuildZoneLookup, getBaseCenter, getBaseEdgeMargin, isCellInBase, type ArenaEdge, type BasePlacementIssue, type BaseSnapshot } from "@karayel/shared";
+import { BASE_MAX_HP, BASE_SIZE_CELLS, createBuildZoneLookup, getBaseCenter, getBaseEdgeMargin, isCellInBase, type ArenaEdge, type BasePlacementIssue, type BaseSnapshot, type ReactionElement } from "@karayel/shared";
 import { getSupplyOverview } from "../match-overview";
 import { buildWorkerRoster, findTappedWorker, getWorkerRosterRole, isWorkerPostTower, listResourceNodes, resolveWorkerMapTarget, type WorkerPick, type WorkerRosterState } from "../worker-roster";
 import { getTowerMaxLevel } from "@karayel/shared";
 import Phaser from "phaser";
 import { installAdaptiveArcs } from "../vfx/adaptive-arcs";
 import { STAMP_PRUNE_AT, ShapeStamps, type ShapeStamp } from "../vfx/shape-stamps";
+import { getBarStampWidth, StampLayer, type BarStamp } from "../vfx/stamp-layer";
 import { openConfirmDialog, openDefenseDialog, defenseSummaryLines } from "../defense-ui";
 import { TOWER_STATS_REFRESH_MS, type TowerStatsWire } from "@karayel/shared";
 import { isTutorialPrepareId, type TutorialProgressMessage } from "@karayel/shared";
@@ -712,10 +713,10 @@ type RenderTower = {
   key: string;
 };
 
+type EnemyBarStamps = Record<"back" | "hp" | "shield" | "championBack" | "championHp" | "championShield" | "championFrame", BarStamp>;
+
 type RenderMover = {
   sprite: Phaser.Physics.Arcade.Sprite;
-  healthBar?: Phaser.GameObjects.Graphics;
-  shieldHalo?: Phaser.GameObjects.Arc;
   marker?: Phaser.GameObjects.Text;
   curseMarker?: Phaser.GameObjects.Text;
   doubtMarker?: Phaser.GameObjects.Text;
@@ -1669,6 +1670,12 @@ export class GameScene extends Phaser.Scene {
   private streakGlows: StreakGlow[] = [];
   private readonly streakGlowImages: Phaser.GameObjects.Image[] = [];
   private shapeStamps?: ShapeStamps;
+  /** Dusmanlarin can cubuklari ve kalkan halkalari: hazir resimden, katman basina tek nesne. */
+  private enemyBarLayer?: StampLayer;
+  private enemyShieldGroundLayer?: StampLayer;
+  private enemyShieldAirLayer?: StampLayer;
+  private enemyBarStamps?: EnemyBarStamps;
+  private readonly enemyShieldStamps = new Map<number, { fill: ShapeStamp; ring: ShapeStamp }>();
   private backgroundMusic?: HTMLAudioElement;
   private backgroundMusicPath = "";
   private gameAudioUnlocked = false;
@@ -2403,6 +2410,9 @@ export class GameScene extends Phaser.Scene {
     this.shapeStamps?.destroy();
     const stamps = new ShapeStamps(this, () => getSceneRenderScale(this));
     this.shapeStamps = stamps;
+    this.enemyBarLayer = new StampLayer(this, 16);
+    this.enemyShieldGroundLayer = new StampLayer(this, getEnemyDepth(false) - 0.08);
+    this.enemyShieldAirLayer = new StampLayer(this, getEnemyDepth(true) - 0.08);
     this.streakGlowImages.length = 0;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       stamps.destroy();
@@ -5964,8 +5974,6 @@ export class GameScene extends Phaser.Scene {
     mover.raceUntargetable = burrowed || phased;
     if (mover.sprite.visible === burrowed) mover.sprite.setVisible(!burrowed);
     if (burrowed) {
-      mover.healthBar?.clear();
-      mover.shieldHalo?.setVisible(false);
       mover.bleedEffect?.setVisible(false);
       mover.frostEffect?.setVisible(false);
     } else if (phased) {
@@ -9192,8 +9200,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       const alpha = stage.enemyAlpha(id);
       if (alpha >= 1) continue;
       enemy.sprite.setAlpha(alpha);
-      enemy.healthBar?.setVisible(false);
-      enemy.shieldHalo?.setVisible(false);
       enemy.marker?.setVisible(false);
     }
   }
@@ -11075,6 +11081,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const slowTierLevel = slowCommand ? getZeynepCommandTierLevel(slowCommand.tier) : 0;
     const now = performance.now();
     this.removedEnemyTraces.prune(now);
+    this.beginEnemyStamps();
 
     for (const [id, mover] of this.enemies) {
       if (!activeIds.has(id)) {
@@ -11100,8 +11107,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         mover.marker?.destroy();
         mover.curseMarker?.destroy();
         mover.doubtMarker?.destroy();
-        mover.healthBar?.destroy();
-        mover.shieldHalo?.destroy();
         mover.armorBreakIcon?.destroy();
         mover.bleedEffect?.destroy();
         mover.frostEffect?.destroy();
@@ -11135,13 +11140,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         // dondurulmemis dokuyla basliyor, asagida bu snapshot'in yonu yaziliyor
         // (`getEnemySpriteRotation`).
         sprite.setRotation(0);
-        // 48 parca: bu boyda daireden sapma ekran pikselinin onda birinden az, kose sayisi yari.
-        mover.shieldHalo = this.add.circle(enemy.x, enemy.y, 18, 0x38bdf8, 0.08)
-          .setIterations(1 / 48)
-          .setStrokeStyle(2, 0x60a5fa, 0.86)
-          .setDepth(ENEMY_GROUND_DEPTH - 0.08)
-          .setVisible(false);
-        mover.healthBar = this.add.graphics().setDepth(16);
         mover.bleedEffect = this.add.graphics().setDepth(ENEMY_GROUND_DEPTH - 0.06).setVisible(false);
         mover.frostEffect = this.add.graphics().setDepth(ENEMY_GROUND_DEPTH + 0.1).setVisible(false);
         mover.marker = this.add.text(enemy.x, enemy.y - 22, "T", {
@@ -11261,18 +11259,14 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       mover.air = enemy.movementKind === "air";
       mover.teamSide = isExecuteTeamSide(enemy);
       mover.displaySize = displayedEnemySize;
-      const shieldRadius = displayedEnemySize * 0.48;
       const statusYOffset = Math.max(18, displayedEnemySize * 0.42);
-      mover.shieldHalo?.setPosition(enemy.x, enemy.y);
-      if (mover.shieldHalo) setDepthIfChanged(mover.shieldHalo, getEnemyDepth(enemy.movementKind === "air") - 0.08);
-      // Yaricap degisince daire yeniden ucgenleniyor; ayni yaricapi yazma.
-      if (mover.shieldHalo && mover.shieldHalo.radius !== shieldRadius) mover.shieldHalo.setRadius(shieldRadius);
-      mover.shieldHalo?.setFillStyle(0x38bdf8, hasShield ? 0.04 + shieldRatio * 0.08 : 0);
-      mover.shieldHalo?.setStrokeStyle(1.5, 0x60a5fa, hasShield ? 0.42 + shieldRatio * 0.45 : 0);
-      mover.shieldHalo?.setVisible(hasShield);
       this.drawEnemyBleedEffect(mover.bleedEffect, enemy, displayedEnemySize);
       this.drawEnemyFrostEffect(mover.frostEffect, enemy, displayedEnemySize);
-      this.drawEnemyHealthBar(mover.healthBar, enemy, displayedEnemySize);
+      // Yer altindaki ve mac sonunda dagilan dusmanin halkasi da cubugu da yok.
+      if (!raceView?.burrow && (this.matchEndStage?.enemyAlpha(enemy.id) ?? 1) >= 1) {
+        if (hasShield) this.stampEnemyShield(enemy, displayedEnemySize * 0.48, 1 + slowPulse, shieldRatio);
+        this.stampEnemyHealthBar(enemy, displayedEnemySize);
+      }
       if (mover.crown) {
         // Sampiyon isareti govdenin ustunde sabit (sallanma yok).
         mover.crown.setPosition(enemy.x, enemy.y - displayedEnemySize * 0.5 - 6);
@@ -13485,10 +13479,66 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     this.room?.send("setTowerPerformance", pending);
   }
 
-  private drawEnemyHealthBar(graphics: Phaser.GameObjects.Graphics | undefined, enemy: EnemySnapshot, displayedSize: number) {
-    if (!graphics) {
-      return undefined;
+  /** Karenin damgalari: cubuklar hep ayni birkac doku, halkalar gordukce aliniyor. */
+  private beginEnemyStamps() {
+    this.enemyBarLayer?.begin();
+    this.enemyShieldGroundLayer?.begin();
+    this.enemyShieldAirLayer?.begin();
+    this.enemyShieldStamps.clear();
+    const stamps = this.shapeStamps;
+    if (!stamps) return;
+    const bar = (name: string, color: number, height: number, radius: number): BarStamp => {
+      const width = getBarStampWidth(radius);
+      const stamp = stamps.get(`bar|${name}|${height}|${radius}`, Math.max(width, height) / 2 + 1, (graphics) => {
+        graphics.fillStyle(color, 1).fillRoundedRect(-width / 2, -height / 2, width, height, radius);
+      });
+      return { stamp, width, height };
+    };
+    const frameWidth = getBarStampWidth(2);
+    this.enemyBarStamps = {
+      back: bar("back", 0x020617, 4, 2),
+      hp: bar("hp", 0xef4444, 2, 1),
+      shield: bar("shield", 0x38bdf8, 2, 1),
+      championBack: bar("back", 0x020617, 5, 2),
+      championHp: bar("hp", 0xef4444, 3, 1),
+      championShield: bar("shield", 0x38bdf8, 3, 1),
+      championFrame: {
+        width: frameWidth,
+        height: 6,
+        stamp: stamps.get("bar|frame", frameWidth / 2 + 1.5, (graphics) => {
+          graphics.lineStyle(1, CHAMPION_BAR_FRAME, 1).strokeRoundedRect(-frameWidth / 2, -3, frameWidth, 6, 2);
+        })
+      }
+    };
+  }
+
+  /** `radius` yavaslatma nabziyla oynuyor; damga nabizsiz boyda, `pulse` ile buyuyor. */
+  private stampEnemyShield(enemy: EnemySnapshot, radius: number, pulse: number, ratio: number) {
+    const layer = enemy.movementKind === "air" ? this.enemyShieldAirLayer : this.enemyShieldGroundLayer;
+    const stamps = this.shapeStamps;
+    if (!layer || !stamps) return;
+    const rest = Math.round(radius / pulse * 100) / 100;
+    let stamp = this.enemyShieldStamps.get(rest);
+    if (!stamp) {
+      stamp = {
+        fill: stamps.get(`shield-fill|${rest}`, rest + 2, (graphics) => graphics.fillStyle(0x38bdf8, 1).fillCircle(0, 0, rest)),
+        ring: stamps.get(`shield-ring|${rest}`, rest + 2, (graphics) => graphics.lineStyle(1.5, 0x60a5fa, 1).strokeCircle(0, 0, rest))
+      };
+      this.enemyShieldStamps.set(rest, stamp);
     }
+    layer.add(stamp.fill, enemy.x, enemy.y, 0.04 + ratio * 0.08, radius / rest);
+    layer.add(stamp.ring, enemy.x, enemy.y, 0.42 + ratio * 0.45, radius / rest);
+  }
+
+  private stampReactionTrace(layer: StampLayer, type: ReactionElement, x: number, y: number) {
+    const stamp = this.shapeStamps?.get(`trace|${type}`, 6, (graphics) => drawTrace(graphics, type, 0, 0));
+    if (stamp) layer.add(stamp, x, y);
+  }
+
+  private stampEnemyHealthBar(enemy: EnemySnapshot, displayedSize: number) {
+    const layer = this.enemyBarLayer;
+    const stamps = this.enemyBarStamps;
+    if (!layer || !stamps) return;
     // Sampiyonun cubugu genis, kalin ve altin cerceveli: erimesi okunsun,
     // "bu sefer ne kadar surdu" sorusu cubuktan da izlenebilsin.
     const champion = Boolean(enemy.champion);
@@ -13499,24 +13549,24 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     // Ruh cekicinin azami cani yiginla buyuyor; statik kayit dogumdaki degeri tasiyor.
     const maxHp = enemy.maxHp * getRaceMaxHpScale(readRaceTraitView(enemy));
     const hpRatio = Phaser.Math.Clamp(enemy.hp / Math.max(1, maxHp), 0, 1);
-    graphics.clear();
     // Kalabalikta tek cubuk: kalkani govdenin halkasi, izi ise tepkimenin kendisi soyluyor.
     const busy = this.clarity.busy && !champion;
     // Hic hasar almamis dusmanda cubuk yok (kule ve iscilerde de oyle): cubuk
     // "buna vuruyorsun" demek, kalabalikta da oyle okunuyor. Sampiyonda hep var.
     if (!champion && hpRatio >= 1 && enemy.shield >= enemy.maxShield) {
-      if (enemy.et && !busy) drawTrace(graphics, enemy.et, enemy.x, y + height / 2);
+      if (enemy.et && !busy) this.stampReactionTrace(layer, enemy.et, enemy.x, y + height / 2);
       return;
     }
-    graphics.fillStyle(0x020617, 0.92).fillRoundedRect(x - 1, y - 1, width + 2, height + 2, 2);
-    if (champion) graphics.lineStyle(1, CHAMPION_BAR_FRAME, 0.95).strokeRoundedRect(x - 1.5, y - 1.5, width + 3, height + 3, 2);
-    graphics.fillStyle(0xef4444, 1).fillRoundedRect(x, y, width * hpRatio, height, 1);
-    if (enemy.et && !busy) drawTrace(graphics, enemy.et, x - 6, y + height / 2);
+    const back = champion ? stamps.championBack : stamps.back;
+    layer.addBar(back, x - 1, y - 1, width + 2, 0.92);
+    if (champion) layer.addBar(stamps.championFrame, x - 1.5, y - 1.5, width + 3, 0.95);
+    layer.addBar(champion ? stamps.championHp : stamps.hp, x, y, width * hpRatio);
+    if (enemy.et && !busy) this.stampReactionTrace(layer, enemy.et, x - 6, y + height / 2);
     if (enemy.maxShield > 0 && !busy) {
       const shieldRatio = Phaser.Math.Clamp(enemy.shield / Math.max(1, enemy.maxShield), 0, 1);
       const shieldY = y + height + 2;
-      graphics.fillStyle(0x020617, 0.92).fillRoundedRect(x - 1, shieldY - 1, width + 2, height + 2, 2);
-      graphics.fillStyle(0x38bdf8, 1).fillRoundedRect(x, shieldY, width * shieldRatio, height, 1);
+      layer.addBar(back, x - 1, shieldY - 1, width + 2, 0.92);
+      layer.addBar(champion ? stamps.championShield : stamps.shield, x, shieldY, width * shieldRatio);
     }
   }
 
@@ -14006,6 +14056,9 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const used = new Set<string>();
     for (const tower of this.towers.values()) used.add(tower.halo.texture.key).add(tower.ground.texture.key);
     for (const image of this.streakGlowImages) if (image.visible) used.add(image.texture.key);
+    this.enemyBarLayer?.collectKeys(used);
+    this.enemyShieldGroundLayer?.collectKeys(used);
+    this.enemyShieldAirLayer?.collectKeys(used);
     stamps.prune(used);
   }
 

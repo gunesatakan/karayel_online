@@ -243,13 +243,13 @@ export function drawPetrifyPlating(graphics: Phaser.GameObjects.Graphics, x: num
     const inner = radius - thickness * 0.4;
     const outer = radius + thickness * (0.6 + noise(seed + index) * 0.4);
     graphics.fillStyle(PETRIFY_PLATE_COLOR, alpha);
-    graphics.beginPath();
-    graphics.moveTo(x + Math.cos(a0) * inner, y + Math.sin(a0) * inner);
-    graphics.lineTo(x + Math.cos(a0) * outer, y + Math.sin(a0) * outer);
-    graphics.lineTo(x + Math.cos(a1) * outer, y + Math.sin(a1) * outer);
-    graphics.lineTo(x + Math.cos(a1) * inner, y + Math.sin(a1) * inner);
-    graphics.closePath();
-    graphics.fillPath();
+    // Levha duz bir dortgen: iki ucgen, yol ucgenlemesinin (her karede) bedeli yok.
+    const ax = x + Math.cos(a0) * inner;
+    const ay = y + Math.sin(a0) * inner;
+    const bx = x + Math.cos(a1) * outer;
+    const by = y + Math.sin(a1) * outer;
+    graphics.fillTriangle(ax, ay, x + Math.cos(a0) * outer, y + Math.sin(a0) * outer, bx, by);
+    graphics.fillTriangle(ax, ay, bx, by, x + Math.cos(a1) * inner, y + Math.sin(a1) * inner);
     // Ust pah: isik ust soldan.
     if (Math.sin((a0 + a1) / 2) < 0) {
       graphics.lineStyle(1, PETRIFY_LIGHT_COLOR, alpha * 0.9);

@@ -18,7 +18,8 @@ export const STAMP_OVERSAMPLE = 2;
 /** Bu kadar doku birikince kullanilmayanlar birakiliyor. */
 export const STAMP_PRUNE_AT = 48;
 
-export type ShapeStamp = { key: string; scale: number };
+/** `half`: dokunun yari kenari, dunya biriminde. */
+export type ShapeStamp = { key: string; scale: number; half: number };
 
 /**
  * Dokunun kenari (piksel): dordun kati, boylece merkez ekran pikselleriyle
@@ -70,7 +71,7 @@ export class ShapeStamps {
     texture?.draw(image, side / 2, side / 2);
     image.destroy();
     this.scene.textures.remove(fineKey);
-    const stamp = { key, scale: 1 / pixelsPerUnit };
+    const stamp = { key, scale: 1 / pixelsPerUnit, half: side / 2 / pixelsPerUnit };
     this.stamps.set(stampId, stamp);
     return stamp;
   }
