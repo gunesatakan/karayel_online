@@ -41,7 +41,6 @@ import {
   getTowerDisplayStats,
   getTowerSlowDurationMs,
   getTowerHitSlowFraction,
-  getCriticalSlowFraction,
   KIN_SLOW_FAR_FRACTION,
   GAME_SPEED_MULTIPLIER,
   SERVER_RELAY_ENERGY_PER_SECOND,
@@ -2255,14 +2254,13 @@ function skillToDetail(skill: SkillDefinition): DetailItem {
  */
 function formatSlowStrengthRow(tower: TowerDefinition) {
   const slow = tower.engine?.statusEffects?.find((effect) => effect.type === "slow");
-  // Yuzde isareti dile gore (TR "%40", EN "40%"); kart adi katalogdan.
+  // Yuzde isareti dile gore (TR "%40", EN "40%").
   const yuzde = (value: number) => t("format.percent", { v: Math.round(value * 100) });
-  const card = getCardDefinition("buz-kirigi")?.name ?? "Buz Kırığı";
   if (slow?.scaling === "distance") {
     return [{
       label: t("menu.tower.slowStrength"),
       value: t("menu.tower.slowByDistance", { from: yuzde(0), to: yuzde(KIN_SLOW_FAR_FRACTION) }),
-      hint: t("menu.tower.slowByDistanceHint", { far: yuzde(KIN_SLOW_FAR_FRACTION), card, max: yuzde(getCriticalSlowFraction(KIN_SLOW_FAR_FRACTION)) })
+      hint: t("menu.tower.slowByDistanceHint", { far: yuzde(KIN_SLOW_FAR_FRACTION) })
     }];
   }
   const level1 = getTowerHitSlowFraction(tower, 1);
@@ -2272,9 +2270,7 @@ function formatSlowStrengthRow(tower: TowerDefinition) {
   return [{
     label: t("menu.tower.slowStrength"),
     value: grows ? `${yuzde(level1)} → ${yuzde(level10)}` : yuzde(level1),
-    hint: grows
-      ? t("menu.tower.slowGrowsHint", { card, max: yuzde(getCriticalSlowFraction(level10)) })
-      : t("menu.tower.slowFlatHint", { card, max: yuzde(getCriticalSlowFraction(level1)) })
+    hint: grows ? t("menu.tower.slowGrowsHint") : t("menu.tower.slowFlatHint")
   }];
 }
 

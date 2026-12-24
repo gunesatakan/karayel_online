@@ -12,7 +12,6 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardCatalog, shopCatalog } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
 const TURLER = ["grunt", "runner", "shooter", "siege", "brute"];
@@ -25,14 +24,6 @@ const STAT = {
 };
 
 const client = { sessionId: "p1", send() {} };
-
-test("her dusman turunun en az bir karti ya da esyasi var", () => {
-  const hepsi = [...cardCatalog, ...shopCatalog];
-  for (const tur of TURLER) {
-    const sahipler = hepsi.filter((entry) => entry.effects.some(({ stat }) => stat === STAT[tur]));
-    assert.ok(sahipler.length > 0, `${tur} turune karsi hicbir icerik yok`);
-  }
-});
 
 /** Kuleyi kurar, dusmani istenen turde sabitler ve tek atisin hasarini olcer. */
 function vurus(tur, modifiers) {
@@ -84,19 +75,4 @@ test("tur bonusu yalnizca o ture isler", () => {
       `${tur} bonusu ${baskaTur} turune de isledi`
     );
   }
-});
-
-test("kalabalik karti sayiyla gelen iki turu birden tutar", () => {
-  const kart = cardCatalog.find(({ id }) => id === "kalabalik-bastirma");
-  assert.ok(kart, "Kalabalık Bastırma katalogda yok");
-  const statlar = new Set(kart.effects.map(({ stat }) => stat));
-  assert.ok(statlar.has("damageVsGrunt") && statlar.has("damageVsRunner"));
-});
-
-test("yapiya saldiran iki tur bir bedelle geliyor", () => {
-  const kart = cardCatalog.find(({ id }) => id === "karsi-batarya");
-  assert.ok(kart, "Karşı Batarya katalogda yok");
-  const statlar = new Set(kart.effects.map(({ stat }) => stat));
-  assert.ok(statlar.has("damageVsShooter") && statlar.has("damageVsSiege"));
-  assert.ok(kart.effects.some(({ stat, add }) => stat === "range" && add < 0), "bedeli yok");
 });

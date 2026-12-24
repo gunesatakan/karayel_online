@@ -22,8 +22,6 @@ import assert from "node:assert/strict";
 import { FINAL_WAVE, WAVE_PATTERN_IDS, getArenaWaveEnemyCount, getWavePatternSequence, getWaveAirMode, getWaveSpawnCount, isFlyingWaveSpawn } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
-const client = { sessionId: "p1", send() {} };
-
 function oda(characterId = "onur") {
   const room = createRoom(characterId);
   room.broadcast = () => {};
@@ -163,7 +161,7 @@ test("ucansiz dalgada kip alani yok, dalga sirasinda kip su anki dalgayi anlatiy
   assert.equal(suren.enemiesLeft, havada.waveTarget + getHarvesterRaidCount(15), "dogan dusman kalan sayacindan dustu");
 });
 
-test("havayi vuramayan oyuncu kurulumda uyariliyor; Ucaksavar Kiti uyariyi kaldiriyor", () => {
+test("havayi vuramayan oyuncu kurulumda uyariliyor", () => {
   const room = oda("onur");
   kurulumaGec(room, 5);
   assert.equal(oyuncu(tel(room)).noAirDefense, true, "kulesiz oyuncu uyarilmadi");
@@ -171,53 +169,6 @@ test("havayi vuramayan oyuncu kurulumda uyariliyor; Ucaksavar Kiti uyariyi kaldi
   const tower = kur(room, "onur-3");
   assert.equal(tower.definition.engine.canHitAir, false);
   assert.equal(oyuncu(tel(room)).noAirDefense, true, "yere vuran kule havayi karsiliyor sayildi");
-
-  room.equipShopItem(client, { itemId: "ucaksavar-kiti", towerId: tower.id });
-  assert.equal("noAirDefense" in oyuncu(tel(room)), false, "kilitle havayi vuran kule sayilmadi");
-});
-
-test("Ucaksavar Kiti yorunge kulesinde uyariyi kaldiriyor ve bicaklar ucani vuruyor", () => {
-  const room = oda("onur");
-  kurulumaGec(room, 5);
-  const tower = kur(room, "onur-1");
-  assert.equal(tower.definition.engine.attack.executor, "orbit");
-  assert.equal(tower.definition.engine.canHitAir, false);
-  assert.equal(oyuncu(tel(room)).noAirDefense, true);
-
-  room.equipShopItem(client, { itemId: "ucaksavar-kiti", towerId: tower.id });
-  assert.ok(tower.equippedShopItemIds.includes("ucaksavar-kiti"), "kit takilamadi");
-  assert.equal("noAirDefense" in oyuncu(tel(room)), false, "kitli yorunge kulesi sayilmadi");
-
-  // Uyari kalktiysa soz tutulmali: bicaklar bir donem yalnizca tanima
-  // bakiyor ve kitli kulede de ucani geciyordu.
-  room.setupPhase = false;
-  room.spawnEnemy();
-  const enemy = [...room.enemies.values()].at(-1);
-  const bicak = room.getOrbitBladeLengthForTower(tower);
-  Object.assign(enemy, { x: tower.x + bicak * 0.6, y: tower.y, hp: 1e9, maxHp: 1e9, shield: 0, armor: 0, movementKind: "air" });
-  let now = Date.now();
-  for (let tick = 0; tick < 200; tick += 1) {
-    tower.energy = tower.maxEnergy;
-    tower.temperature = 0;
-    tower.heatLocked = false;
-    room.enemySpatialGrid.rebuild(room.enemies.values());
-    now += 50;
-    room.updateOrbitTower(tower, 0.05, now);
-  }
-  assert.ok(enemy.hp < 1e9, "kitli yorunge kulesi ucan dusmana hic vurmadi");
-});
-
-test("ates etmeyen yapiya takilan Ucaksavar Kiti uyariyi kaldirmiyor", () => {
-  const room = oda("onur");
-  kurulumaGec(room, 5);
-  const duvar = kur(room, "wall-1");
-  room.equipShopItem(client, { itemId: "ucaksavar-kiti", towerId: duvar.id });
-  // Kit artik ates etmeyen yapiya takilamiyor; eski kayitlardaki takili kit ise
-  // yerinde kaliyor. O durum elle kuruluyor.
-  assert.equal(duvar.equippedShopItemIds.includes("ucaksavar-kiti"), false, "kit duvara takildi");
-  duvar.equippedShopItemIds.push("ucaksavar-kiti");
-  room.invalidateTowerGrants();
-  assert.equal(oyuncu(tel(room)).noAirDefense, true, "duvara takili kit havayi karsiliyor sayildi");
 });
 
 test("havayi vuran kule sayiliyor, yikik olan sayilmiyor", () => {

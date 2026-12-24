@@ -21,12 +21,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  canEquipShopItem,
   getModifierAdd,
   getShopItem,
   isGlobalShopItem,
-  shopCatalog,
-  towerCatalog
+  shopCatalog
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
@@ -44,58 +42,6 @@ function buyItem(room, itemId) {
   }
   return item;
 }
-
-test("Komuta Modülü takıldığı kulenin işaret gücünü artırır", () => {
-  const item = getShopItem("komuta-modulu");
-  const uygunKule = Object.values(towerCatalog).flat().find((tower) => canEquipShopItem(item, tower, []).ok);
-  assert.ok(uygunKule, "Komuta Modulu hicbir kuleye takilamiyor");
-
-  const room = createRoom(uygunKule.characterId);
-  const spot = findBuildableSpot(room, uygunKule.id);
-  assert.ok(spot, `${uygunKule.id} icin yer bulunamadi`);
-  room.placeTower(client, { x: spot.x, y: spot.y, definitionId: uygunKule.id });
-  const tower = [...room.towers.values()].find((entry) => entry.definition.id === uygunKule.id);
-  assert.ok(tower);
-
-  buyItem(room, "komuta-modulu");
-  room.equipShopItem(client, { itemId: "komuta-modulu", towerId: tower.id });
-  assert.ok(tower.equippedShopItemIds.includes("komuta-modulu"), "esya takilamadi");
-
-  // Hasar yolunun okudugu liste kulenin listesi olmali; oyuncunun listesinde
-  // duran kartlar da bu listeye dahil oldugu icin kart tarafi bozulmaz.
-  assert.equal(getModifierAdd(room.getTowerRunModifiers(tower), "markAmplification", {}), 0.3);
-
-  // Isaretli dusmana inen hasar gercekten buyumeli.
-  const olc = (kuleyle) => {
-    const hedefRoom = createRoom(uygunKule.characterId);
-    // Kritik zari sabit: yoksa esyasiz olcum kritik vurup esyaliyi gecebiliyordu.
-    hedefRoom.towerCriticalRandom = () => 1;
-    const hedefSpot = findBuildableSpot(hedefRoom, uygunKule.id);
-    hedefRoom.placeTower(client, { x: hedefSpot.x, y: hedefSpot.y, definitionId: uygunKule.id });
-    const hedefTower = [...hedefRoom.towers.values()].find((entry) => entry.definition.id === uygunKule.id);
-    if (kuleyle) {
-      buyItem(hedefRoom, "komuta-modulu");
-      hedefRoom.equipShopItem(client, { itemId: "komuta-modulu", towerId: hedefTower.id });
-    }
-
-    hedefRoom.spawnEnemy();
-    const enemy = [...hedefRoom.enemies.values()][0];
-    enemy.hp = 1_000_000;
-    enemy.maxHp = 1_000_000;
-    enemy.shield = 0;
-    enemy.armor = 0;
-    enemy.damageResistances = {};
-    enemy.hitTypeResistances = {};
-    enemy.statusResistances = {};
-    hedefRoom.setEnemyMark(enemy, "test", 0.2, Date.now() + 5000);
-    hedefRoom.damageEnemy(enemy, 1000, 0, hedefTower.definition.id, "p1", "true", 0, 1, hedefTower.id);
-    return 1_000_000 - enemy.hp;
-  };
-
-  const esyasiz = olc(false);
-  const esyali = olc(true);
-  assert.ok(esyali > esyasiz, `isaret gucu artmadi: ${esyasiz} -> ${esyali}`);
-});
 
 test("işçi eşyaları bütün işçilere ulaşır", () => {
   // "Tum iscilerin" diyen esya, hangi binaya bakildigindan bagimsiz olmali.

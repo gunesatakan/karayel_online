@@ -132,26 +132,6 @@ test("karti olmayan kule yavaslatmiyor", () => {
 
 // ---------------------------------------------------------------- Buz Kirigi
 
-test("buz kirigi yavaslatmayi kritik yapabiliyor", () => {
-  const room = oda();
-  const tower = kur(room);
-  kartAl(room, "sogutma-kanali", tower.id);
-  const enemy = dusmanKoy(room, tower);
-  const now = Date.now();
-
-  room.towerCriticalRandom = () => 1; // hicbir zaman kritik
-  room.applyCoolantSlow(tower, enemy, now);
-  const kritiksiz = 1 - enemy.coolantSlowMultiplier;
-
-  kartAl(room, "buz-kirigi");
-  const enemy2 = dusmanKoy(room, tower);
-  room.towerCriticalRandom = () => 0; // her zaman kritik
-  room.applyCoolantSlow(tower, enemy2, now);
-  const kritikli = 1 - enemy2.coolantSlowMultiplier;
-
-  assert.ok(Math.abs(kritikli - kritiksiz * 1.5) < 1e-9, `kritik yavaslatma %50 derin degil: ${kritikli} / ${kritiksiz}`);
-});
-
 test("buz kirigi olmadan zar hic atilmiyor", () => {
   // Kontrol: kart alinmadan kritik yavaslatma cikmamali, zar 0 gelse bile.
   const room = oda();
@@ -241,28 +221,6 @@ test("donmus dusmanin hizi sifir", () => {
 });
 
 // --------------------------------------------------------------- Kritik bagi
-
-test("kirilgan buz donmus hedefte kritik ihtimalini buyutuyor", () => {
-  const room = oda();
-  const tower = kur(room);
-  kartAl(room, "derin-dondurma", tower.id);
-  kartAl(room, "kirilgan-buz");
-  const enemy = dusmanKoy(room, tower);
-  const now = Date.now();
-
-  // Zar tam %30'un altinda: yalnizca donmus hedefte kritik gelmeli.
-  room.towerCriticalRandom = () => 0.25;
-  const oncekiCan = enemy.hp;
-  room.damageEnemyFromTower(tower, enemy, 100, 0);
-  const donmamisHasar = oncekiCan - enemy.hp;
-
-  room.tryDeepFreeze(enemy, 0.1, room.collectDeepFreezeTowers(), now);
-  const donmusOnce = enemy.hp;
-  room.damageEnemyFromTower(tower, enemy, 100, 0);
-  const donmusHasar = donmusOnce - enemy.hp;
-
-  assert.ok(donmusHasar > donmamisHasar, `donmus hedefe kritik gelmedi: ${donmusHasar} / ${donmamisHasar}`);
-});
 
 // -------------------------------------------------------------- Cifte Namlu
 
@@ -370,44 +328,4 @@ test("sogutma yavaslatmasi baska bir yavaslatmanin uzerine biniyor", () => {
   // Siradan yavaslatma tek basina 0,48; ustune sogutma binince 0,437.
   assert.ok(Math.abs(sade - 0.48) < 0.01, `siradan yavaslatma 0,48 vermedi: ${sade.toFixed(3)}`);
   assert.ok(Math.abs(sogutmali - 0.48 * 0.91) < 0.01, `sogutma ustune binmedi: ${sogutmali.toFixed(3)}`);
-});
-
-test("kirilgan buz yalnizca gercekten donmus hedefi sayiyor", () => {
-  // Kapsam bilerek dar: sersemleme, korku ve baglanma sayilmiyor.
-  //
-  // Olcum tek dusman uzerinde, once ve sonra: dusman turu her dogusta
-  // rastgele seciliyor ve turlerin zirhi farkli, yani iki ayri dusmani
-  // karsilastirmak kartin etkisini degil zirh farkini olcerdi.
-  const fark = (hazirla) => {
-    const room = oda();
-    const tower = kur(room);
-    kartAl(room, "kirilgan-buz");
-    kartAl(room, "derin-dondurma", tower.id);
-    const enemy = dusmanKoy(room, tower);
-    // Zar %30'un altinda ama taban kritigin ustunde: fark yalnizca karttan.
-    room.towerCriticalRandom = () => 0.25;
-
-    const oncekiCan = enemy.hp;
-    room.damageEnemyFromTower(tower, enemy, 100, 0);
-    const sade = oncekiCan - enemy.hp;
-
-    hazirla(room, enemy, Date.now());
-    const ikinciOnce = enemy.hp;
-    room.damageEnemyFromTower(tower, enemy, 100, 0);
-    return { sade, sonra: ikinciOnce - enemy.hp };
-  };
-
-  const donmus = fark((room, enemy, now) => {
-    room.tryDeepFreeze(enemy, 0.1, room.collectDeepFreezeTowers(), now);
-  });
-  assert.ok(donmus.sonra > donmus.sade, `donmus hedefe kritik gelmedi: ${donmus.sonra} / ${donmus.sade}`);
-
-  for (const [ad, hazirla] of [
-    ["korku", (room, enemy, now) => { enemy.fearUntil = now + 3000; }],
-    ["sersemleme", (room, enemy, now) => { enemy.melisDoubtHesitateUntil = now + 3000; }],
-    ["baglanma", (room, enemy, now) => room.applyEnemyStatusEffect(enemy, { type: "bind", magnitude: 1, durationMs: 3000, stacking: "refresh" }, now)]
-  ]) {
-    const olcum = fark(hazirla);
-    assert.equal(olcum.sonra, olcum.sade, `${ad} durumu kritige sayildi`);
-  }
 });

@@ -117,7 +117,7 @@ test("lack of targets does not masquerade as ammunition downtime", () => {
 
 test("preview uses actual card stats without mutating the tower", () => {
   const { room, towers: [tower] } = setup();
-  const card = cardCatalog.find((entry) => entry.id === "kalibre-artisi");
+  const card = cardCatalog.find((entry) => entry.id === "seri-atis");
   room.pendingCardChoices.set("p1", [card]);
   const before = JSON.stringify(tower.runModifiers);
   let preview;
@@ -126,7 +126,10 @@ test("preview uses actual card stats without mutating the tower", () => {
   assert.equal(JSON.stringify(tower.runModifiers), before);
   assert.equal(tower.targetedCardIds.length, 0);
   room.chooseCard(client, { towerId: tower.id, cardId: card.id });
-  assert.ok(preview.lines[0].endsWith(room.getTowerDamage(tower).toFixed(2)));
+  // Karttan sonraki aralik, kart gercekten takilinca kulenin araligi.
+  const interval = previewValues(preview, "Atış / etki aralığı (sn)");
+  assert.ok(interval.after < interval.before, "atis hizi onizlemede artmadi");
+  assert.ok(Math.abs(interval.after - room.getTowerFireInterval(tower) / 1000) < 0.01, `${interval.after}`);
 });
 
 /** "Etiket: once -> sonra" satirindan iki sayi. */
@@ -145,22 +148,6 @@ function requestPreview(room, change) {
   assert.equal(preview.error, undefined);
   return preview;
 }
-
-test("preview includes Kan Bankası's hit-time damage and marks only changed lines", () => {
-  const { room, towers: [tower] } = setup();
-  const preview = requestPreview(room, { towerId: tower.id, itemId: "kan-bankasi" });
-  const damage = previewValues(preview, "Hasar / etki");
-  assert.ok(Math.abs(damage.after - damage.before * 1.2) < 0.02, `Kan Bankasi onizlemede gorunmuyor: ${damage.before} -> ${damage.after}`);
-  assert.equal(damage.changed, true);
-  assert.equal(preview.changed.length, preview.lines.length);
-  assert.equal(preview.changed.filter(Boolean).length, 1, "yalnizca hasar satiri degismeli");
-  assert.ok(!preview.lines.some((line) => line.startsWith("Mermi / tetikleme")), "tek mermili kulede mermi satiri gurultu");
-
-  // Onizleme ile savastaki sayi ayni: esya takilinca kulenin vurusu da +%20.
-  room.equipShopItem(client, { itemId: "kan-bankasi", towerId: tower.id });
-  assert.equal(room.getTowerHitDamageAdd(tower), 0.2);
-  assert.ok(Math.abs(room.getTowerDamage(tower) * (1 + room.getTowerHitDamageAdd(tower)) - damage.after) < 0.01);
-});
 
 test("preview doubles Çifte Namlu's ammo, energy and heat per trigger", () => {
   const { room, towers: [tower] } = setup();
@@ -215,7 +202,7 @@ test("Zırhlı Gövde grows the tower's max health and keeps the damage ratio", 
 test("preview rejects other players' towers and unoffered cards", () => {
   const { room, towers: [tower] } = setup();
   let preview;
-  room.sendTowerPreview({ sessionId: "p2", send: (_type, value) => { preview = value; } }, { towerId: tower.id, cardId: "kalibre-artisi", requestId: "1" });
+  room.sendTowerPreview({ sessionId: "p2", send: (_type, value) => { preview = value; } }, { towerId: tower.id, cardId: "seri-atis", requestId: "1" });
   assert.ok(preview.error);
 });
 

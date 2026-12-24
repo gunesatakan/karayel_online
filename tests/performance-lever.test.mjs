@@ -100,9 +100,3 @@ test("Aşırı Sürücü kuleye takilan esya olarak ayni kolu ucuzlatir", () => 
   const modifier = item.effects.find(({ stat }) => stat === "performanceCost");
   assert.ok(modifier && modifier.add < 0, "bedeli dusuren bir etki yok");
 });
-
-test("Rölanti Avantajı kolu asagida tutan kuleye hasar verir", () => {
-  const kart = cardCatalog.find(({ id }) => id === "rolanti-avantaji");
-  assert.ok(kart, "Rölanti Avantajı katalogda yok");
-  assert.deepEqual(kart.unlocks, ["performance:idleEdge"]);
-});

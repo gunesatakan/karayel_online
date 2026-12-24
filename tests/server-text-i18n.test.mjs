@@ -171,7 +171,7 @@ function requestPreview(room, message) {
 
 test("onizleme: Turkce metin ayni, yaninda satir anahtarlari ve kimlikler", () => {
   const { room, tower } = setupPreviewRoom();
-  const card = cardCatalog.find((entry) => entry.id === "kalibre-artisi");
+  const card = cardCatalog.find((entry) => entry.id === "seri-atis");
   room.pendingCardChoices.set("p1", [card]);
   const preview = requestPreview(room, { towerId: tower.id, cardId: card.id });
   assert.equal(preview.title, `${card.name} · ${tower.definition.name}`);
@@ -196,7 +196,7 @@ test("onizleme: Turkce metin ayni, yaninda satir anahtarlari ve kimlikler", () =
 
 test("onizleme Ingilizcede: baslik, aciklama, etiketler ve red; sayilar aynen, Turkcede degismiyor", () => {
   const { room, tower } = setupPreviewRoom();
-  const card = cardCatalog.find((entry) => entry.id === "kalibre-artisi");
+  const card = cardCatalog.find((entry) => entry.id === "seri-atis");
   room.pendingCardChoices.set("p1", [card]);
   const preview = requestPreview(room, { towerId: tower.id, cardId: card.id });
 
@@ -226,7 +226,7 @@ test("onizlemede takilamayan esya: anahtar ve parametre, istemci kendi dilinde y
   const { room, tower } = setupPreviewRoom();
   const player = room.state.players.get("p1");
   // Vitrindeki esya onizlenebiliyor; kule dolunca ayni esya reddediliyor.
-  const itemId = "kan-bankasi";
+  const itemId = "peltier-plakasi";
   assert.equal(requestPreview(room, { towerId: tower.id, itemId }).error, undefined);
   tower.equippedShopItemIds = Array.from({ length: 10 }, () => itemId);
   const rejected = requestPreview(room, { towerId: tower.id, itemId });

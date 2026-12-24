@@ -18,14 +18,11 @@ import {
   cardCatalog,
   characters,
   enemyRaceDefinitions,
-  getModifierAdd,
-  getShopItem,
   getTowerBaseLevelRange,
   getTowerBuildCost,
   getTowerLevelGoldCost,
   getTowerSellRefund,
   resolveTowerRefund,
-  shopCatalog,
   towerCatalog
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
@@ -134,37 +131,6 @@ test("irk zaafi iki kat, direnci yari, her irkta", () => {
 });
 
 // ------------------------------------------------------------ 5. Kritik hasar esyalari
-
-test("kritik hasar veren her esya yariya indi; fiyat ve oteki statlar ayni; TR ve EN metin", () => {
-  // id -> [kritik hasar, fiyat, TR metin parcasi, EN metin parcasi]
-  const beklenen = {
-    "kritik-sistem": [0.5, 150, "kritik hasarı +%50", "crit damage +50%"],
-    "agir-cekirdek": [0.6, 105, "kritik hasarı +%60", "crit damage +60%"],
-    // Yeniden tasarim (isi cezasi kalkti, kritik patlamasi eklendi): +%60.
-    "infilak-basligi": [0.6, 130, "kritik hasarı +%60", "crit damage +60%"],
-    "yarik-mermi": [1.25, 110, "kritik hasarı +%125", "crit damage +125%"],
-    // Yeniden tasarim (isabet yerine oncul nisan): +%40.
-    "hassas-namlu": [0.4, 105, "kritik hasarı +%40", "crit damage +40%"],
-    "tungsten-cekirdek": [0.2, 105, "kritik hasarı +%20", "crit damage +20%"]
-  };
-  const kritikHasarli = shopCatalog.filter((entry) => entry.effects.some((modifier) => modifier.stat === "critDamage")).map((entry) => entry.id).sort();
-  assert.deepEqual(kritikHasarli, Object.keys(beklenen).sort(), "kritik hasar esyasi listesi degisti");
-  for (const [id, [crit, price, tr, en]] of Object.entries(beklenen)) {
-    const item = getShopItem(id);
-    close(getModifierAdd(item.effects, "critDamage"), crit, id);
-    assert.equal(item.price, price, id);
-    assert.ok(item.description.includes(tr), `${id}: ${item.description}`);
-    assert.ok(enShopItems[id].description.includes(en), `${id}: ${enShopItems[id].description}`);
-  }
-  // Oteki statlar dokunulmadi.
-  close(getModifierAdd(getShopItem("kritik-sistem").effects, "critChance"), 0.12);
-  close(getModifierAdd(getShopItem("yarik-mermi").effects, "critChance"), -0.06);
-  close(getModifierAdd(getShopItem("infilak-basligi").effects, "heat"), 0);
-  close(getModifierAdd(getShopItem("infilak-basligi").effects, "critSplash"), 0.5);
-  close(getModifierAdd(getShopItem("hassas-namlu").effects, "leadTargeting"), 0.5);
-  close(getModifierAdd(getShopItem("tungsten-cekirdek").effects, "projectileSpeed"), 0.5);
-  assert.equal(getShopItem("agir-cekirdek").maxStacks, 2);
-});
 
 // ------------------------------------------------------------ 6. Altin yuzdesi
 

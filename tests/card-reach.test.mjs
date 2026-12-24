@@ -66,15 +66,15 @@ test("kuleye dokunmayan genel kart hicbir kuleyi saymiyor", () => {
   }
 });
 
-test("hasar karti vurusu olmayan yapiyi saymiyor, can ve enkaz karti sayiyor", () => {
-  const hasar = kart("namlu-asinmasi");
-  assert.equal(getCardTowerReach(hasar), "combat");
-  assert.equal(cardReachesTower(hasar, SAVAS_KULESI), true);
+test("menzil karti vurusu olmayan yapiyi saymiyor, can ve enkaz karti sayiyor", () => {
+  const menzil = kart("genis-ufuk");
+  assert.equal(getCardTowerReach(menzil), "combat");
+  assert.equal(cardReachesTower(menzil, SAVAS_KULESI), true);
   // Sunucu genel kartin modifier'ini duvara da yaziyor ama duvar ates
   // etmedigi icin "etki eder" demek yanlis olurdu.
-  assert.equal(cardReachesTower(hasar, wallTower), false);
-  assert.equal(cardReachesTower(hasar, TAMIR_MERKEZI), false);
-  assert.equal(cardReachesTower(hasar, KAYNAK_BINASI), false);
+  assert.equal(cardReachesTower(menzil, wallTower), false);
+  assert.equal(cardReachesTower(menzil, TAMIR_MERKEZI), false);
+  assert.equal(cardReachesTower(menzil, KAYNAK_BINASI), false);
 
   // Muhimmat dusurme kilidi ("Yagmaci") oyuncu uzerinden degil, dusmani
   // olduren kulenin uzerinden isliyor; yani kuleye dokunan bir kart.
@@ -92,7 +92,7 @@ test("hasar karti vurusu olmayan yapiyi saymiyor, can ve enkaz karti sayiyor", (
 });
 
 test("etiketli kart yalnizca suzgecine uyan kuleyi sayiyor", () => {
-  const mermi = kart("avci-gozu");
+  const mermi = kart("uzun-namlu");
   assert.equal(cardReachesTower(mermi, SAVAS_KULESI), SAVAS_KULESI.hitType === "projectile");
   assert.equal(cardReachesTower(mermi, wallTower), false);
 
@@ -121,7 +121,7 @@ test("hedefli ve etiketli kartlarin hepsi kuleye dokunuyor", () => {
     assert.notEqual(getCardTowerReach(card), "none", `${card.id} kuleye dokunmuyor sayildi`);
   }
   // Hedefli kart desteden sayilmiyor: kuleyi oyuncu seciyor.
-  const hedefli = kart("kalibre-artisi");
+  const hedefli = kart("seri-atis");
   for (const tower of benzersizKuleler()) assert.equal(cardReachesTower(hedefli, tower), false);
 });
 
@@ -148,11 +148,11 @@ test("kart secimi etkilenen kuleleri istemciye bildiriyor", () => {
     return [...applied.message.towerIds].sort();
   };
 
-  assert.deepEqual(sec("namlu-asinmasi"), [ids["warrior-1"]]);
+  assert.deepEqual(sec("genis-ufuk"), [ids["warrior-1"]]);
   assert.deepEqual(sec("kalin-zirh"), [ids["warrior-1"], ids["warrior-7"], ids[REPAIR_DEPOT_TOWER_ID]].sort());
   assert.deepEqual(sec("muharebe-odenegi"), []);
   // Hedefli kartta liste yalnizca secilen kule.
-  assert.deepEqual(sec("kalibre-artisi", ids["warrior-1"]), [ids["warrior-1"]]);
+  assert.deepEqual(sec("seri-atis", ids["warrior-1"]), [ids["warrior-1"]]);
 });
 
 /** Kuleleri kurulmus oda ve kart secen yardimci; `card:applied` listesini dondurur. */

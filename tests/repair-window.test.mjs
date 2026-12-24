@@ -136,32 +136,6 @@ test("tamirci ayrılınca pencere kapanır", () => {
   assert.equal(room.isTowerUnderRepair(duvar), false, "pencere kendiliginden kapanmadi");
 });
 
-test("Tamir Ateşi yalnızca onarım penceresinde hasar verir", () => {
-  const room = oda();
-  const kule = kur(room, "warrior-1");
-  kule.ammo = kule.maxAmmo;
-  kule.energy = kule.maxEnergy;
-  kartAl(room, "tamir-atesi");
-
-  const olc = () => {
-    room.spawnEnemy();
-    const dusman = [...room.enemies.values()].at(-1);
-    Object.assign(dusman, { hp: 100000, maxHp: 100000, shield: 0, maxShield: 0, armor: 0, damageResistances: {}, hitTypeResistances: {}, statusResistances: {} });
-    const once = dusman.hp;
-    room.damageEnemy(dusman, 100, 0, "warrior-1", "p1", "physical", 0, kule.level, kule.id);
-    const inen = once - dusman.hp;
-    room.enemies.delete(dusman.id);
-    return inen;
-  };
-
-  kule.repairedUntil = 0;
-  const penceresiz = olc();
-  kule.repairedUntil = Date.now() + 5000;
-  const pencereli = olc();
-
-  assert.ok(pencereli > penceresiz, `pencerede ${pencereli}, disinda ${penceresiz}`);
-});
-
 test("Tamir Ateşi kartsız hiçbir şey yapmaz", () => {
   // Kontrol: odulu veren kartin kendisi, pencerenin varligi degil.
   const room = oda();

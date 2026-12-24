@@ -193,9 +193,9 @@ export const trMenu = {
   "menu.tower.slow": "Yavaşlatma",
   "menu.tower.slowStrength": "Yavaşlatma gücü",
   "menu.tower.slowByDistance": "{from} → {to} (uzaklıkla)",
-  "menu.tower.slowByDistanceHint": "Kulenin dibinde yavaşlatmaz, menzil ucunda {far}. {card} kritiğiyle 1,5 kat: en çok {max}.",
-  "menu.tower.slowGrowsHint": "1. seviyeden 10. seviyeye, her seviyede eşit artar. {card} kritiğiyle 1,5 kat: en çok {max}.",
-  "menu.tower.slowFlatHint": "Düşman bu oranda yavaş yürür. {card} kritiğiyle 1,5 kat: {max}.",
+  "menu.tower.slowByDistanceHint": "Kulenin dibinde yavaşlatmaz, menzil ucunda {far}.",
+  "menu.tower.slowGrowsHint": "1. seviyeden 10. seviyeye, her seviyede eşit artar.",
+  "menu.tower.slowFlatHint": "Düşman bu oranda yavaş yürür.",
 
   // ------------------------------------------------------------ Kule dosyasi: Sunucu'nun Yuk Dengelemesi
   "menu.tower.relay": "Yük dengeleme",
@@ -583,9 +583,9 @@ export const enMenu: Readonly<Record<keyof typeof trMenu, string>> = {
   "menu.tower.slow": "Slow",
   "menu.tower.slowStrength": "Slow strength",
   "menu.tower.slowByDistance": "{from} → {to} (by distance)",
-  "menu.tower.slowByDistanceHint": "No slow at the tower's base, {far} at max range. {card} crits make it 1.5x: up to {max}.",
-  "menu.tower.slowGrowsHint": "Rises evenly each level from level 1 to level 10. {card} crits make it 1.5x: up to {max}.",
-  "menu.tower.slowFlatHint": "Enemies walk this much slower. {card} crits make it 1.5x: {max}.",
+  "menu.tower.slowByDistanceHint": "No slow at the tower's base, {far} at max range.",
+  "menu.tower.slowGrowsHint": "Rises evenly each level from level 1 to level 10.",
+  "menu.tower.slowFlatHint": "Enemies walk this much slower.",
 
   // ------------------------------------------------------------ Kule dosyasi: Sunucu'nun Yuk Dengelemesi
   "menu.tower.relay": "Load balancing",

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardCatalog, getShopItem, applyTowerStack, getTowerStackMultiplier } from "../packages/shared/dist/index.js";
+import { cardCatalog, applyTowerStack, getTowerStackMultiplier } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
@@ -84,24 +84,6 @@ test("Ucube'nin özel aralık eğrisi hız kartıyla birlikte korunur", () => {
   near(room.getTowerFireInterval(tower), interval);
   warmUp(room, tower);
   near(room.getTowerFireInterval(tower), interval / 1.3);
-});
-
-test("hasar kartları pasifli hasarı artırır, birbirleriyle toplanır ve eşya bir kez sayılır", () => {
-  const { room, tower, player } = setup("warrior", "warrior-1");
-  const base = room.getTowerDamage(tower);
-  near(base, 3);
-  pick(room, "kalibre-artisi", tower.id);
-  near(room.getTowerDamage(tower), 4.2);
-  pick(room, "namlu-asinmasi");
-  near(room.getTowerDamage(tower), base * 1.65);
-  player.shopOffers = [getShopItem("delici-cekirdek")];
-  room.setupPhase = true;
-  room.buyShopItem(client, { itemId: "delici-cekirdek" });
-  room.equipShopItem(client, { itemId: "delici-cekirdek", towerId: tower.id });
-  assert.ok(tower.equippedShopItemIds.includes("delici-cekirdek"));
-  near(room.getTowerDamage(tower), base * 1.85);
-  room.isTowerIsolated = () => false;
-  near(room.getTowerDamage(tower), 2 * 1.85);
 });
 
 for (const advanced of [false, true]) {

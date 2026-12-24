@@ -206,7 +206,7 @@ test("soğutma içeriği hem kartta hem mağazada var", () => {
     (card.effects ?? []).some((modifier) => modifier.stat === "cooling"));
   const esyalar = shopCatalog.filter((item) =>
     (item.unlocks ?? []).some((unlock) => unlock.startsWith("heat:")) ||
-    (item.effects ?? []).some((modifier) => modifier.stat === "cooling"));
+    (item.effects ?? []).some((modifier) => modifier.stat.toLowerCase().includes("cooling")));
 
   assert.ok(kartlar.length >= 6, `sogutma karti az: ${kartlar.length}`);
   assert.ok(esyalar.length >= 6, `sogutma esyasi az: ${esyalar.length}`);

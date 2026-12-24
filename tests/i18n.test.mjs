@@ -155,15 +155,15 @@ test("katalog: her kart, esya, kule, operator, beceri, asama, isci, nisan ve unv
 });
 
 test("katalog: ayni nesne dile gore okunuyor; Turkce kaynak bozulmuyor", () => {
-  const card = i18n.getCardDefinition("buz-kirigi");
+  const card = i18n.getCardDefinition("derin-dondurma");
   setLocaleForTest("tr");
-  assert.equal(card.name, "Buz Kırığı");
+  assert.equal(card.name, "Derin Dondurma");
   setLocaleForTest("en");
   try {
-    assert.equal(card.name, "Ice Shard");
+    assert.equal(card.name, "Deep Freeze");
     assert.doesNotMatch(card.description, turkishLetters);
     // Yayilan kopya o anki dili tasiyor.
-    assert.equal({ ...card }.name, "Ice Shard");
+    assert.equal({ ...card }.name, "Deep Freeze");
     assert.equal(i18n.damageTypeCodex.physical.name, "Physical");
     assert.equal(i18n.cardRarityLabels.rare, "rare");
     assert.equal(i18n.stageCatalog.find((entry) => entry.id === 1).name, "Stone Siege");
@@ -176,16 +176,16 @@ test("katalog: ayni nesne dile gore okunuyor; Turkce kaynak bozulmuyor", () => {
   } finally {
     setLocaleForTest("tr");
   }
-  assert.equal(card.name, "Buz Kırığı", "dil donunce Turkce geri geliyor");
+  assert.equal(card.name, "Derin Dondurma", "dil donunce Turkce geri geliyor");
 });
 
 test("katalog: kurulum ikinci kez cagrilirsa okuyucular ust uste binmiyor", () => {
   i18n.installCatalogLocale();
   setLocaleForTest("en");
   try {
-    assert.equal(i18n.getCardDefinition("buz-kirigi").name, "Ice Shard");
+    assert.equal(i18n.getCardDefinition("derin-dondurma").name, "Deep Freeze");
   } finally {
     setLocaleForTest("tr");
   }
-  assert.equal(i18n.getCardDefinition("buz-kirigi").name, "Buz Kırığı");
+  assert.equal(i18n.getCardDefinition("derin-dondurma").name, "Derin Dondurma");
 });

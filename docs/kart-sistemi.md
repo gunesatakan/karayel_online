@@ -25,15 +25,18 @@ kart mı eşya mı olduğu sunucu için fark etmez.
 ## 1. Modifier
 
 ```ts
-{ id: "namlu-asinmasi", …, effects: [effect("namlu-asinmasi", "damage", 0.25)] }
+{ id: "seri-atis", …, effects: [effect("seri-atis", "fireRate", 0.25)] }
 ```
 
 Aynı stata yazan modifierlar toplanır ve `1 + toplam` olarak çözülür. Yani iki
-ayrı `+%25 hasar` kartı `%56` değil `%50` verir. Yeni bir stat gerekiyorsa
+ayrı `+%25 saldırı hızı` kartı `%56` değil `%50` verir. Yeni bir stat gerekiyorsa
 `ModifierStat` birleşimine ekle ve **okuyucusunu da yaz** — okunmayan stat ölü
 içeriktir ve `catalog-coverage` testi bunu yakalar.
 
-Hasar kartları ve takılı eşya bonusları tek havuzda toplanır; bu havuz karakter
+Hasar ya da kritik yüzdesi veren kart ve eşya **yok** (2026-12-24, sahibin isteği:
+can ve hasar tek haneli tam sayı, vuruş kafadan hesaplanabilmeli); `catalog-coverage`
+testi geri gelmelerini yakalar. Hesabın okuyucuları sunucuda duruyor: hasar
+bonusları tek havuzda toplanır; bu havuz karakter
 pasifi ve motor etkileriyle hesaplanmış hasarı çarpar. Örneğin yalnız Takipçi
 36 vururken tek bir `+%40 hasar` kartı sonucu 50,4 yapar. İkinci bir `+%25`
 kartıyla toplam bonus %65 olur; kartlar birbirlerini çarpmaz. Takılı eşyanın
@@ -72,8 +75,7 @@ bonusunu okur — kart ve eşya toplamı artı o anki koşullu paylar (Av Reflek
 penceresi, soğuk namlunun isabeti) — ve hedefe `min(cap, max(0, kaynak - threshold) * ratio)`
 kadar bir modifier ekler (`resolveStatConversions`, `getTowerRunModifiers`).
 Kart kimliğine bakan bir sunucu dalı yok. Çevrimler zincirlenmez: kaynak çevrimlerden
-önce okunur. `threshold` kaynağın yalnızca eşik üstünü saydırır (Balistik
-Hesaplayıcı'da %30). Her epik kaynak statından bir taban bonus da verir (`effects`)
+önce okunur. `threshold` kaynağın yalnızca eşik üstünü saydırır (şu an katalogda örneği yok). Her epik kaynak statından bir taban bonus da verir (`effects`)
 ve çevrim onu da okur: kart tek başına işler, yatırımla tavanına büyür. Açıklama "her %10'u … +%X ekler; en fazla +%Y" diye yazılır ve test
 metni sayılarla karşılaştırır.
 
