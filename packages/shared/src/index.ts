@@ -1745,6 +1745,7 @@ export {
   TOWER_HEAT_BY_HIT_TYPE,
   TOWER_HEAT_DAMAGE_TYPE_MULTIPLIER,
   TOWER_HEAT_BRAKE_TEMPERATURE,
+  getHeatFireRateMultiplier,
   getTowerPerformanceHeatMultiplier,
   isTowerPerformanceIdle,
   getTowerPerformanceEnergyMultiplier,

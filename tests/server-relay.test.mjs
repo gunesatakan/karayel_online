@@ -170,9 +170,11 @@ test("bosta kalan bagli kule ortaginin alanindaki dusmana ates ediyor: namlu don
   host.standby = true;
   const hostBefore = { ammo: host.ammo, energy: host.energy, temperature: host.temperature, damageDealt: host.damageDealt };
   const drawn = [];
+  // Bedel atistan onceki araliktan: atisin kendi isisi sonraki araligi uzatiyor.
+  const interval = room.getTowerFireInterval(shooter);
   const consume = room.consumeTowerEnergy.bind(room);
   room.consumeTowerEnergy = (tower, amount, now) => {
-    if (tower === server) drawn.push({ amount, interval: room.getTowerFireInterval(shooter) });
+    if (tower === server) drawn.push({ amount, interval });
     return consume(tower, amount, now);
   };
   const damageOf = room.getTowerDamage(shooter);

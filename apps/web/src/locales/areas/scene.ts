@@ -286,8 +286,8 @@ export const trScene = {
   "scene.sheet.serverLinkedHost": "Sunucu'ya bağlı · bu kule aktarmaz; ortağı boştayken bu kulenin alanına ateş eder",
   "scene.heat.noBrakeThermalMass": "Isı freni yok (Termal Kütle)",
   "scene.heat.noBrakeFixedInterval": "Isı freni yok (sabit atış aralığı)",
-  "scene.heat.brakeFire": "Isı freni: sıcaklık {temp} üstünde atış hızı düşer (çubuktaki çizgi)",
-  "scene.heat.brakeEffect": "Isı freni: sıcaklık {temp} üstünde etki hızı düşer (çubuktaki çizgi)",
+  "scene.heat.brakeFire": "Isı freni: kule ısındıkça atış hızı düşer, sona doğru sertleşir (ısı %50 iken hız {mid}, %90 iken {high})",
+  "scene.heat.brakeEffect": "Isı freni: kule ısındıkça etki hızı düşer, sona doğru sertleşir (ısı %50 iken hız {mid}, %90 iken {high})",
   "scene.overdrive.locked": "Overdrive: {unlock}. seviyede açılır (tam tur); {twin}. seviyede zıt yönlere dönen iki ışın",
   "scene.overdrive.chain": "Overdrive: açık (tam tur atan ışın); {twin}. seviyede zıt yönlere dönen iki ışın",
   "scene.overdrive.full": "Overdrive: açık (zıt yönlere tam tur atan iki ışın)"
@@ -553,8 +553,8 @@ export const enScene: Readonly<Record<keyof typeof trScene, string>> = {
   "scene.sheet.serverLinkedHost": "Linked to a Server · this tower does not relay; its partner fires into this tower's range when idle",
   "scene.heat.noBrakeThermalMass": "No heat brake (Thermal Mass)",
   "scene.heat.noBrakeFixedInterval": "No heat brake (fixed fire interval)",
-  "scene.heat.brakeFire": "Heat brake: fire rate drops above {temp} temperature (line on the bar)",
-  "scene.heat.brakeEffect": "Heat brake: effect rate drops above {temp} temperature (line on the bar)",
+  "scene.heat.brakeFire": "Heat brake: fire rate drops as the tower heats, more sharply near the end ({mid} speed at 50% heat, {high} at 90%)",
+  "scene.heat.brakeEffect": "Heat brake: effect rate drops as the tower heats, more sharply near the end ({mid} speed at 50% heat, {high} at 90%)",
   "scene.overdrive.locked": "Overdrive: unlocks at level {unlock} (full turn); at level {twin}, two beams turning in opposite directions",
   "scene.overdrive.chain": "Overdrive: active (full-turn beam); at level {twin}, two beams turning in opposite directions",
   "scene.overdrive.full": "Overdrive: active (two beams making full turns in opposite directions)"

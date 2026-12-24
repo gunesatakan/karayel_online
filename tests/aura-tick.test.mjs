@@ -142,6 +142,8 @@ test("İzolasyon Kulesi yalnızken ortak aura tick yürütücüsünü kullanır"
   assert.ok(isolation.energy < before);
   assert.ok(isolation.auraExpiresAt > Date.now());
   assert.equal(room.getActiveTowerAuras(isolation)[0].activation, "isolated");
+  // Ilk darbenin isisi araligi uzatiyor; olculen taban aralik.
+  isolation.temperature = 0;
   assert.ok(Math.abs(room.getTowerAuraTickInterval(isolation) - 220) < 1e-9);
 });
 

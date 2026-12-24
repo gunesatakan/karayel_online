@@ -5,6 +5,7 @@ import {
   CHAIN_JUMPS,
   GAME_SPEED_MULTIPLIER,
   TOWER_HEAT_BRAKE_TEMPERATURE,
+  getHeatFireRateMultiplier,
   getCardDefinition,
   getCriticalSlowFraction,
   getLevelScaledSlowFraction,
@@ -144,9 +145,9 @@ export type TowerSheetBar = {
   value: string;
   /** 0..1 */
   ratio: number;
-  /** Esik cizgisi (0..1), isi freninin basladigi yer gibi. */
+  /** Esik cizgisi (0..1). */
   marker?: number;
-  /** Esik cizgisinin adi (ipucu); yoksa isi freni. */
+  /** Esik cizgisinin adi (ipucu). */
   markerLabel?: string;
   tone?: "ok" | "warn" | "hot";
   /** Dolgunun kendi rengi (isi); tonun rengini eziyor. */
@@ -677,7 +678,6 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
   }
   if (relevance.operational) {
     const temperature = Math.max(0, Math.min(100, live.temperature ?? 0));
-    const brake = stats?.nb ? undefined : TOWER_HEAT_BRAKE_TEMPERATURE / 100;
     const heatParts = [
       stats?.hs !== undefined ? t("sheet.heat.perShot", { v: formatSmart(stats.hs) }) : undefined,
       stats?.hc !== undefined ? t("sheet.heat.cooling", { v: formatSmart(realRate(stats.hc)) }) : undefined,
@@ -690,8 +690,7 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
       label: t("sheet.heat"),
       value: t("format.percent", { v: Math.round(temperature) }),
       ratio: temperature / 100,
-      marker: brake,
-      tone: temperature >= (stats?.hl ?? 100) - 5 ? "hot" : brake !== undefined && temperature > TOWER_HEAT_BRAKE_TEMPERATURE ? "warn" : "ok",
+      tone: temperature >= (stats?.hl ?? 100) - 5 ? "hot" : !stats?.nb && temperature > TOWER_HEAT_BRAKE_TEMPERATURE ? "warn" : "ok",
       color: getHeatCssColor(temperature),
       sub: heatParts.length > 0 ? heatParts.join(" · ") : undefined
     });
@@ -731,22 +730,17 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
   const specs: TowerSheetSpecCard[] = [];
   if (!stock && relevance.operational) {
     const temperature = Math.max(0, Math.min(100, live.temperature ?? 0));
-    const brakeAt = stats?.nb ? undefined : TOWER_HEAT_BRAKE_TEMPERATURE;
+    const braking = !stats?.nb && temperature > TOWER_HEAT_BRAKE_TEMPERATURE;
     const perShot = stats?.hs;
     const heatItems: TowerSheetSpecItem[] = [
       { key: "hs", label: t("sheet.spec.perShot"), value: perShot !== undefined ? `+${formatSmart(perShot)}` : PENDING },
       { key: "hc", label: t("sheet.spec.cooling"), value: stats?.hc !== undefined ? t("sheet.unit.perSecond", { v: formatSmart(realRate(stats.hc)) }) : PENDING },
       {
         key: "brake",
-        label: t("sheet.spec.toBrake"),
-        value: brakeAt === undefined
-          ? t("sheet.spec.noBrake")
-          : temperature >= brakeAt
-            ? t("sheet.spec.braking")
-            : perShot !== undefined && perShot > 0
-              ? t("sheet.spec.shots", { n: Math.max(1, Math.ceil((brakeAt - temperature) / perShot)) })
-              : PENDING,
-        tone: brakeAt !== undefined && temperature >= brakeAt ? "warn" : undefined
+        // Isinin su an biraktigi atis hizi: savasin kullandigi carpan.
+        label: t("sheet.spec.heatRate"),
+        value: stats?.nb ? t("sheet.spec.noBrake") : t("format.percent", { v: Math.round(getHeatFireRateMultiplier(temperature) * 100) }),
+        tone: braking ? "warn" : undefined
       }
     ];
     if (stats?.su !== undefined) heatItems.push({ key: "su", label: t("sheet.spec.sustained"), value: t("sheet.unit.perSecond", { v: formatNumber(realRate(stats.su), 2) }) });
@@ -756,9 +750,7 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
       title: t("sheet.heat"),
       value: t("format.percent", { v: Math.round(temperature) }),
       ratio: temperature / 100,
-      marker: brakeAt !== undefined ? brakeAt / 100 : undefined,
-      markerLabel: t("sheet.heatBrakeMarker"),
-      tone: temperature >= (stats?.hl ?? 100) - 5 ? "hot" : brakeAt !== undefined && temperature > brakeAt ? "warn" : "ok",
+      tone: temperature >= (stats?.hl ?? 100) - 5 ? "hot" : braking ? "warn" : "ok",
       color: getHeatCssColor(temperature),
       caption: [
         coolingSources.length > 0 ? coolingSources.join(" · ") : undefined,
@@ -1724,7 +1716,7 @@ function buildBar(bar: TowerSheetBar, keep: (key: string, element: HTMLElement) 
   if (bar.marker !== undefined) {
     const marker = el("span", "ts-bar__marker");
     marker.style.left = `${(bar.marker * 100).toFixed(1)}%`;
-    marker.title = bar.markerLabel ?? t("sheet.heatBrakeMarker");
+    marker.title = bar.markerLabel ?? "";
     track.append(marker);
   }
   const sub = keep(`bs:${bar.key}`, el("small", "ts-bar__sub", bar.sub ?? ""));

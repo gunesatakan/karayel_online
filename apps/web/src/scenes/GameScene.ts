@@ -310,7 +310,7 @@ import {
   type ProjectileHitSnapshot,
   type ServerPerfSnapshot,
   hasUnlockBit,
-  TOWER_HEAT_BRAKE_TEMPERATURE,
+  getHeatFireRateMultiplier,
   DEBUG_LASER_OVERDRIVE_UNLOCK_LEVEL,
   DEBUG_LASER_TWIN_OVERDRIVE_LEVEL,
   getStructureRepairCostWithModifiers,
@@ -14956,15 +14956,13 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
    */
   private getHeatBrakeLine(tower: TowerSnapshot, definition: TowerDefinition | undefined) {
     // Etki araligiyla calisan kulede atis yok ama fren o araligi da uzatiyor.
-    // Esik isi cubugunun birimiyle ("%X") yaziliyor; "°C" panelde baska
-    // hicbir yerde gecmiyordu ve oyuncu ikisini eslestiremiyordu. Isinin
-    // izin verdigi surekli hiz artik ritim satirinin altinda (sunucu blogu).
-    const temp = t("format.percent", { v: TOWER_HEAT_BRAKE_TEMPERATURE });
+    // Isinin izin verdigi surekli hiz ritim satirinin altinda (sunucu blogu).
+    const rateAt = (temperature: number) => t("format.percent", { v: Math.round(getHeatFireRateMultiplier(temperature) * 100) });
     return hasUnlockBit(tower.unlockBits, "heat:thermalMass")
       ? t("scene.heat.noBrakeThermalMass")
       : definition?.engine?.fixedFireInterval
         ? t("scene.heat.noBrakeFixedInterval")
-        : t(tower.effectIntervalMs !== undefined ? "scene.heat.brakeEffect" : "scene.heat.brakeFire", { temp });
+        : t(tower.effectIntervalMs !== undefined ? "scene.heat.brakeEffect" : "scene.heat.brakeFire", { mid: rateAt(50), high: rateAt(90) });
   }
 
   private updateSelectionUi() {

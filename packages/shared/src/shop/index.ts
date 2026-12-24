@@ -474,7 +474,7 @@ const rawShopCatalog: ShopItem[] = [
   // ayrica "damage" (bkz. `shop/compatibility.ts` STAT_NEEDS).
   // Sogutma: dort ayri sekil -- duz, fren, vent ve oldurme.
   defineItem("peltier-plakasi", "Peltier Plakası", "Takıldığı kule, soğuma çarpanlarından sonra saniyede 1,5 derece daha soğur.", "utility", 100, { axes: ["dps"], effects: [effect("peltier-plakasi", "coolingFlat", 1.5)] }),
-  defineItem("fren-sogutucusu", "Fren Soğutucusu", "Takıldığı kulenin ısı freni devredeyken (50 derecenin üstünde) soğuması +%60.", "utility", 100, { axes: ["dps"], effects: [effect("fren-sogutucusu", "brakeCooling", 0.6)] }),
+  defineItem("fren-sogutucusu", "Fren Soğutucusu", "Takıldığı kulenin sıcaklığı 50 derecenin üstündeyken soğuması +%60.", "utility", 100, { axes: ["dps"], effects: [effect("fren-sogutucusu", "brakeCooling", 0.6)] }),
   defineItem("emniyet-ventili", "Emniyet Ventili", "Takıldığı kulenin sıcaklığı 70 dereceyi geçince 20 derece bir anda atılır; 10 saniyede bir.", "utility", 105, { axes: ["dps"], effects: [effect("emniyet-ventili", "ventHeat", 20)] }),
   defineItem("kriyo-sok-kartusu", "Kriyo Şok Kartuşu", "Takıldığı kule bir düşman öldürünce 2 saniye boyunca 3 kat hızlı soğur.", "utility", 110, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("kriyo-sok-kartusu", "killCooling", 2)] }),
   // Atis hizi: her biri hizini isi butcesinden de aliyor, yani isi tavanina
@@ -487,7 +487,7 @@ const rawShopCatalog: ShopItem[] = [
   // komsu istiyor; AttackLord'un yalnizlik pasifiyle bilerek ters dusuyor.
   defineItem("isi-koprusu", "Isı Köprüsü", "Takıldığı kule ısısını bitişikteki daha soğuk dost kulelere saniyede 6 dereceye kadar aktarır; komşusuz kulede bir şey yapmaz.", "utility", 90, { axes: ["dps"], effects: [effect("isi-koprusu", "heatBleed", 6)] }),
   defineItem("termal-sok-halkasi", "Termal Şok Halkası", "Takıldığı kulenin sıcaklığı 80 dereceyi geçince biriken ısı şok dalgasına dönüşür: kule 10 derece soğur, menzilinin %60'ı içindeki düşmanlar vuruş hasarının 2 katını alır; 12 saniyede bir, ısı kilidinde beklemeden.", "power", 115, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("termal-sok-halkasi", "heatShock", 2)] }),
-  defineItem("yeniden-atesleme-bobini", "Yeniden Ateşleme Bobini", "Takıldığı kule ısı freninden çıkınca (sıcaklık 50 derecenin altına inince) sonraki 3 atışı ısı üretmez ve %50 hızlı gelir; 8 saniyede bir.", "power", 100, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("yeniden-atesleme-bobini", "restartShots", 3)] }),
+  defineItem("yeniden-atesleme-bobini", "Yeniden Ateşleme Bobini", "Takıldığı kulenin sıcaklığı 50 derecenin altına inince sonraki 3 atışı ısı üretmez ve %50 hızlı gelir; 8 saniyede bir.", "power", 100, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("yeniden-atesleme-bobini", "restartShots", 3)] }),
   defineItem("sarj-kondansatoru", "Şarj Kondansatörü", "Ulti şarj hızı +%20.", "utility", 580, { effects: [effect("sarj-kondansatoru", "ultimateCharge", 0.2)] }),
 
   defineItem("riskli-yatirim", "Riskli Yatırım", "Dalga başına takımda 1 kez alınabilir: 10 nexus canı karşılığı 400 altın verir.", "risk", 0, { repeatable: true, maxStacks: 20 }),

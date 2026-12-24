@@ -30,6 +30,7 @@ import {
   KILL_COOLING_DURATION_MS,
   RESTART_FIRE_RATE,
   TOWER_HEAT_BRAKE_TEMPERATURE,
+  getHeatFireRateMultiplier,
   AIM_SEARCH_OFFSETS,
   TOWER_FIRE_ALIGNMENT_TOLERANCE_RADIANS,
   TRACK_RHYTHM_MAX_STACKS,
@@ -446,7 +447,7 @@ test("Peltier Plakasi carpanlardan sonra duz derece ekliyor", () => {
   near(room.getTowerCoolingPerSecond(tower) - once, itemAdd("peltier-plakasi", "coolingFlat"), "duz soguma");
 });
 
-test("Fren Sogutucusu yalnizca isi freni devredeyken soguma veriyor; surekli hesapta kosulsuz", () => {
+test("Fren Sogutucusu yalnizca 50 derecenin ustunde soguma veriyor; surekli hesap oturulan sicakliga bakiyor", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   tower.temperature = 30;
@@ -456,11 +457,12 @@ test("Fren Sogutucusu yalnizca isi freni devredeyken soguma veriyor; surekli hes
   esyaTak(room, tower, "fren-sogutucusu");
   const bonus = itemAdd("fren-sogutucusu", "brakeCooling");
   tower.temperature = 30;
-  near(room.getTowerCoolingPerSecond(tower), soguk, "fren disinda");
+  near(room.getTowerCoolingPerSecond(tower), soguk, "50 derecenin altinda");
   tower.temperature = 70;
-  near(room.getTowerCoolingPerSecond(tower), sicak * (1 + bonus), "frende");
+  near(room.getTowerCoolingPerSecond(tower), sicak * (1 + bonus), "50 derecenin ustunde");
   tower.temperature = 0;
-  near(room.getTowerCoolingPerSecond(tower, { sustained: true }), soguk * (1 + bonus), "surekli ates");
+  near(room.getTowerCoolingPerSecond(tower, { sustained: true, temperature: 30 }), soguk, "serin oturan kule");
+  near(room.getTowerCoolingPerSecond(tower, { sustained: true, temperature: 80 }), soguk * (1 + bonus), "sicak oturan kule");
 });
 
 test("Emniyet Ventili kuleyi 70 derecenin ustune cikaran atista dereceyi atiyor; bekleme suresi var", () => {
@@ -563,10 +565,10 @@ test("Rejeneratif Fren isi freninin kestigi atis hizini hasara ceviriyor", () =>
   const tower = kur(room, "warrior-1");
   esyaTak(room, tower, "rejeneratif-fren");
   const ratio = itemAdd("rejeneratif-fren", "brakeDamage");
-  tower.temperature = 30;
+  tower.temperature = 0;
   near(room.getTowerHitDamageAdd(tower), 0, "fren yok");
-  tower.temperature = 75; // fren carpani 0,5
-  near(room.getTowerHitDamageAdd(tower), ratio * 0.5, "yarim fren");
+  tower.temperature = 75;
+  near(room.getTowerHitDamageAdd(tower), ratio * (1 - getHeatFireRateMultiplier(75)), "yarim fren");
 });
 
 test("Termal Sok Halkasi 80 dereceyi gecen atista dalga ve tahliye; bekleme suresinde tekrar yok", () => {
@@ -620,7 +622,7 @@ test("Asiri Hiz freni kaldiriyor ve sicaklikla atis hizi veriyor; kilit esigi ay
   assert.equal(room.getTowerHeatFireRateMultiplier(tower), 1, "fren kalkmadi");
   near(room.getTowerConditionalFireRateAdd(tower, room.getTowerRunModifiers(tower)), cardAdd("asiri-hiz", "overclock"), "100 derecede");
   tower.temperature = 40;
-  near(room.getTowerConditionalFireRateAdd(tower, room.getTowerRunModifiers(tower)), 0, "fren altinda");
+  near(room.getTowerConditionalFireRateAdd(tower, room.getTowerRunModifiers(tower)), 0, "50 derecenin altinda ek yok");
   assert.equal(room.getTowerHeatLockThreshold(tower), 100);
 });
 

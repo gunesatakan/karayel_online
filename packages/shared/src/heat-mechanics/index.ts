@@ -77,8 +77,8 @@ export const HEAT_SHOCK_VENT = 10;
 export const HEAT_SHOCK_RANGE_FRACTION = 0.6;
 
 /**
- * `restartShots` (Yeniden Atesleme Bobini): isi freninden cikan (50
- * derecenin altina inen) kulenin isisiz atislarinin atis hizi eki ve iki
+ * `restartShots` (Yeniden Atesleme Bobini): 50 derecenin altina inen
+ * kulenin isisiz atislarinin atis hizi eki ve iki
  * hak arasindaki en kisa sure.
  */
 export const RESTART_FIRE_RATE = 0.5;
@@ -92,7 +92,7 @@ export const COLD_SALVO_FIRE_RATE = 1;
 export const COLD_SALVO_TEMPERATURE = 0.5;
 
 /**
- * `overclock` (Asiri Hiz): 50 derecenin ustunde fren yerine atis hizi
+ * `overclock` (Asiri Hiz): fren yok; 50 derecenin ustunde atis hizi
  * sicaklikla artiyor; deger 100 derecedeki ek. Kilit esigi degismiyor.
  */
 export function getOverclockFireRateAdd(temperature: number, brakeTemperature: number, maxAdd: number) {

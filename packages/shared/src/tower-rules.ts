@@ -85,14 +85,22 @@ export const TOWER_HEAT_BY_HIT_TYPE: Record<HitType, number> = {
 };
 
 /**
- * Isi freni: bu sicakligin ustunde atis hizi dogrusal duser, 100 derecede
- * sifira iner.
- *
- * Sabit burada duruyor ki kule panelindeki kural satiri da ayni sayiyi
- * okusun; fren uzun sure hicbir yerde yazmiyordu ve oyuncu isiyi yalnizca
- * kilit sanip atis hizi kartlarini sogutmanin onune koyuyordu.
+ * "Sicak kule" esigi. Fren artik burada baslamiyor (`getHeatFireRateMultiplier`
+ * 0 dereceden itibaren isliyor); esik yalnizca metninde 50 derece yazan kart
+ * ve esyalarin (Fren Sogutucusu, Isil Esik Rolesi, Asiri Hiz, Yeniden
+ * Atesleme Bobini) ve panelin uyari renginin siniri.
  */
 export const TOWER_HEAT_BRAKE_TEMPERATURE = 50;
+
+/**
+ * Isi freni: atis hizi 0 dereceden itibaren logaritmik duser, sona dogru
+ * sertlesir ve 100 derecede sifirlanir: `log10(10 - 0,09 * sicaklik)`.
+ * 25'te %89, 50'de %74, 75'te %51, 90'da %28. Savas, kule durumu ve panel
+ * ayni fonksiyonu okuyor.
+ */
+export function getHeatFireRateMultiplier(temperature: number) {
+  return Math.log10(10 - 0.09 * Math.max(0, Math.min(100, temperature)));
+}
 
 export function getOrbitRotationSpeed(rotationSpeed: number, definedFireIntervalMs: number, effectiveFireIntervalMs: number) {
   return Math.max(0, rotationSpeed) * Math.max(1, definedFireIntervalMs) / Math.max(1, effectiveFireIntervalMs);

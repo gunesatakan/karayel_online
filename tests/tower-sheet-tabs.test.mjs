@@ -34,9 +34,9 @@ test("Gelismis kartlari: isi (atis basina, soguma/sn, frene kalan, surekli), ene
   const [heat, energy, ammo] = model.specs;
   assert.equal(heat.title, "Isı");
   assert.equal(heat.value, "%20");
-  assert.equal(heat.marker, 0.5, "isi freni cizgisi");
+  assert.equal(heat.marker, undefined, "fren 0 dereceden basliyor, esik cizgisi yok");
   assert.deepEqual(heat.items.map((item) => [item.label, item.value]), [
-    ["Atış başına", "+10,0"], ["Soğuma", "0,80/sn"], ["Frene kalan", "3 atış"], ["Sürekli atış", "0,08/sn"]
+    ["Atış başına", "+10,0"], ["Soğuma", "0,80/sn"], ["Atış hızı", "%91"], ["Sürekli atış", "0,08/sn"]
   ]);
   assert.deepEqual(energy.items.map((item) => [item.label, item.value]), [["Atış başına", "0,50"], ["Çalışma", "0,16/sn"]]);
   assert.equal(energy.value, "60/100");
@@ -45,11 +45,10 @@ test("Gelismis kartlari: isi (atis basina, soguma/sn, frene kalan, surekli), ene
   assert.equal(ammo.ammoMarker, "bullet");
   // Frende ve fren yok.
   const braking = buildTowerSheetModel(input({ temperature: 70 })).specs[0];
-  assert.equal(braking.items.find((item) => item.key === "brake").value, "frende");
+  assert.equal(braking.items.find((item) => item.key === "brake").value, "%57");
   assert.equal(braking.tone, "warn");
   const noBrake = buildTowerSheetModel(input({}, { nb: 1 })).specs[0];
   assert.equal(noBrake.items.find((item) => item.key === "brake").value, "fren yok");
-  assert.equal(noBrake.marker, undefined);
 });
 
 test("kartlar canli sayilarla degismeyen yapida; enerjiyle ates eden kulede mühimmat karti yok; binada kart yok", () => {
