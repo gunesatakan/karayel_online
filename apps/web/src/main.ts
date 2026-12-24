@@ -6,7 +6,8 @@ import { setupGameControlUi, setupGameHudUi } from "./game-control-ui";
 import { setupMenuUi } from "./menu-ui";
 import { setupTutorial } from "./tutorial";
 import { installCatalogLocale } from "./catalog-locale";
-import { getCanvasSize } from "./rendering";
+import { getCanvasSize, hasFinePointer } from "./rendering";
+import { installFrameCap } from "./frame-cap";
 import { fullscreenState, onFullscreenChange, toggleGameFullscreen } from "./game-fullscreen";
 import { startTelemetry } from "./telemetry-boot";
 import { arcade } from "./arcade";
@@ -48,6 +49,9 @@ const game = new Phaser.Game({
   }
 });
 
+// Telefon ve tablet: en cok 60 kare.
+if (!hasFinePointer()) installFrameCap(game);
+
 /**
  * VFX galerisi (`?vfx-gallery`): menu, sunucu ve oda yok. Sahne yalnizca bu
  * adreste yukleniyor (ayri parca); oyunun kendi cizicilerini sahte ama
@@ -57,7 +61,7 @@ const vfxGallery = new URLSearchParams(window.location.search).has("vfx-gallery"
 if (vfxGallery) {
   const launchGallery = async () => {
     // Menu kurulmuyor ama kabugu (#menu-root, arka plan) tuvalin ustunde kaliyordu: galeri bos gorunuyordu.
-    document.getElementById("menu-root")?.classList.add("menu-root--hidden");
+    document.getElementById("menu-root")?.classList.add("menu-root--hidden", "menu-root--gone");
     const { VfxGalleryScene } = await import("./scenes/VfxGalleryScene");
     if (!game.scene.getScene("vfx-gallery")) game.scene.add("vfx-gallery", VfxGalleryScene, false);
     game.scene.stop("preloader");

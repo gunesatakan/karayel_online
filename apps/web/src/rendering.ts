@@ -7,7 +7,7 @@ import { GAME_WORLD_HEIGHT, GAME_WORLD_WIDTH, getRenderScale } from "@karayel/sh
  * Telefon ve tabletlerde -- yatay ya da dikey, fark etmez -- yanlis; olcek
  * hesabi bu yuzden onlarda eski yoluna dusuyor.
  */
-function hasFinePointer() {
+export function hasFinePointer() {
   return typeof window.matchMedia === "function" && window.matchMedia("(pointer: fine)").matches;
 }
 

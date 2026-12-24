@@ -230,6 +230,11 @@ export function setupMenuUi(game: Phaser.Game) {
   if (!root || !gameRoot) {
     return;
   }
+  // Solma (220 ms) bitince `display: none`: saydam menu macta calismaya devam etmesin.
+  const hideMenu = () => {
+    root.classList.add("menu-root--hidden");
+    window.setTimeout(() => root.classList.add("menu-root--gone"), 260);
+  };
 
   let selectedCharacter = getDefaultOperator();
   let selectedDetail = getDetailItems(selectedCharacter)[0];
@@ -421,7 +426,7 @@ export function setupMenuUi(game: Phaser.Game) {
     dismissTutorialOffer();
     onlineGameStarting = true;
     menuMusic.stop();
-    root.classList.add("menu-root--hidden");
+    hideMenu();
     gameRoot.classList.remove("game-root--hidden");
     game.scene.stop("preloader");
     creativeRequested = false;
@@ -443,7 +448,7 @@ export function setupMenuUi(game: Phaser.Game) {
     ensurePlayableSelection();
     // Sahne devraliyor: lobi muzigi ~600 ms'de susup kaynagini birakiyor (mactaki dalga muzigi `wave-music.ts`).
     menuMusic.stop();
-    root.classList.add("menu-root--hidden");
+    hideMenu();
     gameRoot.classList.remove("game-root--hidden");
     game.scene.stop("preloader");
     // Yeniden yuklemeden donulen mac: operator, olcek ve asama kayittan; oda

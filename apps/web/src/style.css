@@ -2236,6 +2236,13 @@ button.wave-report:active { transform: scale(0.99); }
   pointer-events: none;
 }
 
+/* Solma bitince menu tamamen kalkiyor: yalnizca saydamken tam ekran resmi,
+   bulanikligi ve sonsuz animasyonlari mac boyunca her karede calisip telefonu
+   isitiyordu. Menuye donus sayfayi yeniden yukluyor. */
+#menu-root.menu-root--gone {
+  display: none;
+}
+
 #menu-root button,
 #menu-root input {
   font-family: inherit;
