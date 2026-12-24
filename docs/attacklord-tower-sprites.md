@@ -68,3 +68,18 @@ oturtur, tareti açar ve tabanı koyultur. Bu adım olmadan namlu ile taban ayn�
 tonda kalıyor, 24–50 pikselde kulenin nereye baktığı seçilmiyordu. Taretin
 sınırları betikte elle ölçülü; kaynak görsel değişirse yeniden ölçülür. Ham
 kareler depoda değil, Higgsfield hesabının geçmişinde (2026-12-24).
+
+## Atışta enerji parlaması
+
+`python tools/build-tower-core-glow.py`: kule görsellerinin yalnız renkli
+(enerji) piksellerini ayıklar ve `apps/web/public/images/vfx/tower-core-glow.webp`
+sayfasına pişirir. Kulenin üzerine ayrıca çizgi ya da akış çizilmez; ışık boyalı
+kristal, bobin ve kanalların üzerinde yürür. Görsel değişirse bu araç da yeniden
+çalıştırılır (İzolasyon dahil).
+
+- Takipçi, Obsesyon, Ucube: kristal atıştan ~160 ms önce yanar, ışık namluya
+  mermi çıkarken varır. İzolasyon'da merkezden bobinlere yayılır.
+- Debug Lazer: ışın sürdükçe renkli parçalar yanık kalır, bitince söner.
+- Sunucu: atış ya da ışın aktarırken çekirdeği yanar.
+- Çalışma anı `apps/web/src/tower-core-glow.ts`; kule başına tek görüntü, ateş
+  etmeyen kulede hiç yok. Hareket azaltmada dalga yok, lazerin ışığı sabit.

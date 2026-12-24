@@ -6,6 +6,7 @@ import { assetUrl } from "../asset-url";
 import { listTieredTowerArt, listSupplyTowerArt } from "../tower-art";
 import { OPERATOR_BODY_TEXTURE_PATHS, getOperatorBodyTextureKey } from "../vfx/operator-bodies";
 import { PLAYER_BASE_TEXTURE_PATHS } from "../vfx/player-bases";
+import { CORE_GLOW_CELL } from "../tower-core-glow";
 import { WALL_ARC_FRAME_HEIGHT, WALL_ARC_FRAME_WIDTH } from "../wall-arc";
 import { WORKER_LOOKS, getWorkerPlusOutline, type WorkerLook } from "../worker-look";
 
@@ -46,6 +47,7 @@ export class PreloaderScene extends Phaser.Scene {
     for (const kind of ["energy", "gunpowder", "mystic", "plasma", "iron"]) this.load.image(`resource-${kind}`, assetUrl(`images/resources/resource-${kind}.png`));
     this.load.spritesheet("heat-aura", assetUrl("images/vfx/heat-aura.webp"), { frameWidth: 128, frameHeight: 128 });
     this.load.spritesheet("wall-arc", assetUrl("images/vfx/wall-arc.webp"), { frameWidth: WALL_ARC_FRAME_WIDTH, frameHeight: WALL_ARC_FRAME_HEIGHT });
+    this.load.spritesheet("tower-core-glow", assetUrl("images/vfx/tower-core-glow.webp"), { frameWidth: CORE_GLOW_CELL, frameHeight: CORE_GLOW_CELL });
     this.load.image("zeynep-puppet-hands", assetUrl("images/zeynep-puppet-hands.png"));
     // Operator bedenleri (ZentaX, AttackLord): tepeden bakis, saydam (tools/build-operator-bodies.mjs).
     for (const [characterId, path] of Object.entries(OPERATOR_BODY_TEXTURE_PATHS)) {

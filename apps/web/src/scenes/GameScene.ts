@@ -396,6 +396,7 @@ import { ammoTypeLabels, attackShapeLabels, cardRarityLabels, damageTypeCodex, h
 import type { HudState, TeamAssistToast, TeamNoticeToast, TeamStreakToast, TeamUltimateChip, UltimateStampEvent } from "../game-control-ui";
 import { EMPTY_HUD_STATS, formatHudCompactNumber } from "../game-control-ui";
 import { formatPerformancePercent } from "../throttle-ui";
+import { createCoreGlow, getBeamTowerId, getCoreGlowRow, noteCoreShot, stepCoreGlow, type CoreGlow } from "../tower-core-glow";
 import { getWallArcFrame, WALL_ARC_CELL_PX, WALL_ARC_FRAME_HEIGHT, WALL_ARC_FRAME_WIDTH, WALL_ARC_OFF_FRAME, WALL_ARC_SELECTED_WIDEN } from "../wall-arc";
 import { getHeatAuraAlpha, getHeatAuraScale, getHeatAuraTints, getHeatColor, HEAT_AURA_FRAME_MS, HEAT_AURA_FRAMES, stepShownHeat } from "../heat-aura";
 import { FeedbackDirector, type FeedbackKind } from "../feedback-director";
@@ -668,6 +669,8 @@ type RenderTower = {
   heatAura?: Phaser.GameObjects.Image;
   /** Duvarin elektrik arki (`wall-arc.ts`); yalnizca duvarda. */
   wallArc?: Phaser.GameObjects.Image;
+  /** Atista yanan enerji parcalari (`tower-core-glow.ts`); ilk atista kuruluyor. */
+  coreGlow?: Phaser.GameObjects.Image;
   /** Halede gosterilen, yumusatilmis isi (0-100). */
   shownHeat?: number;
   effect: Phaser.GameObjects.Graphics;
@@ -1433,6 +1436,8 @@ export class GameScene extends Phaser.Scene {
   /** Son gelen snapshot'taki gaz (oynatilan degil) ve alevde yumusatilmis hali; oyuncu basina. */
   private latestThrottles = new Map<string, number>();
   private heatAuraAt = 0;
+  /** Kule basina siradaki parlamalar; atis mesaji kule cizilmeden gelebiliyor. */
+  private readonly coreGlows = new Map<string, CoreGlow>();
   private pendingPerformanceSend?: { towerId: string; performance: number };
   private pendingPerformanceTimer?: number;
   private melisNightmareMapGraphics?: Phaser.GameObjects.Graphics;
@@ -2535,6 +2540,7 @@ export class GameScene extends Phaser.Scene {
       this.wallLineView?.destroy();
       this.wallLineView = undefined;
       this.animatedTowers.clear();
+      this.coreGlows.clear();
       this.freshTowerSpawns.clear();
       for (const marker of this.upgradeReadyMarkers) marker.destroy();
       this.upgradeReadyMarkers = [];
@@ -2574,6 +2580,7 @@ export class GameScene extends Phaser.Scene {
     this.damageNumbers?.update(now);
     this.levelLabels?.update(now);
     this.updateAnimatedTowers(now);
+    this.renderTowerCoreGlows(now);
     this.updateUltimateZoomPunch(now);
     this.updateUpgradeReadyMarkers(now);
     this.renderStreakGlows(now);
@@ -7864,12 +7871,22 @@ export class GameScene extends Phaser.Scene {
     if (feel.fire) this.feedback?.playFire(feel.fire, tier, own, key, this.getStereoPan(x), feel.fireGain);
     const recoil = feel.recoil[getFeelTierIndex(tier)];
     if (!(recoil > 0) || this.feedback?.reducedMotion) return;
-    const profileId = getProfileDefinitionId(definitionId);
-    let best = (this.getMapCellSize() * 1.6) ** 2;
-    let towerId: string | undefined = firingTowerId;
     // Aktarimda mermi B'den hedefe gidiyor; A kendi namlusunun dogrultusunda teper.
     if (firingTowerId) angle = this.towerSnapshots.get(firingTowerId)?.facing ?? angle;
-    for (const tower of firingTowerId ? [] : this.towerSnapshots.values()) {
+    const towerId = firingTowerId ?? this.findFiringTowerId(getProfileDefinitionId(definitionId), x, y);
+    const rendered = towerId ? this.towers.get(towerId) : undefined;
+    if (!rendered) return;
+    rendered.recoilAt = performance.now();
+    rendered.recoilX = -Math.cos(angle) * recoil;
+    rendered.recoilY = -Math.sin(angle) * recoil;
+    this.animatedTowers.add(rendered);
+  }
+
+  /** Atisin namlusuna en yakin, ayni tanimdan kule. */
+  private findFiringTowerId(profileId: string, x: number, y: number) {
+    let best = (this.getMapCellSize() * 1.6) ** 2;
+    let towerId: string | undefined;
+    for (const tower of this.towerSnapshots.values()) {
       if (tower.definitionId !== profileId) continue;
       const gap = (tower.x - x) ** 2 + (tower.y - y) ** 2;
       if (gap <= best) {
@@ -7877,12 +7894,7 @@ export class GameScene extends Phaser.Scene {
         towerId = tower.id;
       }
     }
-    const rendered = towerId ? this.towers.get(towerId) : undefined;
-    if (!rendered) return;
-    rendered.recoilAt = performance.now();
-    rendered.recoilX = -Math.cos(angle) * recoil;
-    rendered.recoilY = -Math.sin(angle) * recoil;
-    this.animatedTowers.add(rendered);
+    return towerId;
   }
 
   /** Kendi kritigin: vurulan dusman kisa duruyor, 1 px sarsinti, kisa beyaz cakma. */
@@ -8070,6 +8082,7 @@ export class GameScene extends Phaser.Scene {
       }), recipe.muzzle.anticipationMs);
     }
     const queuedAt = performance.now();
+    this.noteTowerCoreShot(definitionId, originX, originY);
     this.queueDelayedEffect(() => {
       this.attackVfx?.emitMuzzle({
         x: originX, y: originY, angle, definitionId, tier: projectile.tier, own, key: projectile.id, bornAt: performance.now()
@@ -8369,6 +8382,7 @@ export class GameScene extends Phaser.Scene {
     // surekli isin (lazer) nabizla, alan isini icinde dusman varken tikle.
     this.beamHitTracker.update(beams, now, enemies);
     this.updateKinWaveFeel(beams, now);
+    this.noteBeamCores(beams, now);
   }
 
   /**
@@ -8630,6 +8644,7 @@ export class GameScene extends Phaser.Scene {
         }), recipe.muzzle.anticipationMs);
       }
       const receivedAt = performance.now();
+      this.noteTowerCoreShot(definitionId, projectile.x, projectile.y, relay);
       this.queueDelayedEffect(() => {
         this.attackVfx?.emitMuzzle({
           x: projectile.x, y: projectile.y, angle, definitionId, tier: projectile.tier, own, key: projectile.id, bornAt: performance.now()
@@ -11521,6 +11536,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         tower.base.destroy();
         tower.heatAura?.destroy();
         tower.wallArc?.destroy();
+        tower.coreGlow?.destroy();
+        this.coreGlows.delete(id);
         tower.range.destroy();
         tower.deadZone.destroy();
         tower.isolation.destroy();
@@ -12327,6 +12344,68 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const aura = rendered.heatAura ??= this.add.image(tower.x, tower.y, "heat-aura", frame).setDepth(11.8).setRotation(seed % 6);
     aura.setFrame(frame).setPosition(tower.x, tower.y).setDisplaySize(size, size)
       .setTint(warm, warm, cool, cool).setAlpha(getHeatAuraAlpha(heat)).setVisible(true);
+  }
+
+  /** Kulenin parlama kaydi; gorselinde enerji katmani olmayan kulede yok. */
+  private getCoreGlow(towerId: string, definitionId: string) {
+    let glow = this.coreGlows.get(towerId);
+    if (!glow && getCoreGlowRow(definitionId, 1) >= 0) this.coreGlows.set(towerId, glow = createCoreGlow());
+    return glow;
+  }
+
+  /**
+   * Atis mesaji oynatmadan ~500 ms once geliyor: kristal atistan once yaniyor,
+   * isik namluya tam mermi cikarken variyor. Aktarilan atista Sunucu'nun
+   * cekirdegi de yaniyor.
+   */
+  private noteTowerCoreShot(definitionId: string, x: number, y: number, relay?: { serverId: string; towerId: string }) {
+    const profileId = getProfileDefinitionId(definitionId);
+    if (getCoreGlowRow(profileId, 1) < 0) return;
+    const shotAt = performance.now() + this.playbackDelayMs;
+    const towerId = relay?.towerId ?? this.findFiringTowerId(profileId, x, y);
+    const glow = towerId ? this.getCoreGlow(towerId, profileId) : undefined;
+    if (glow) noteCoreShot(glow, shotAt);
+    if (relay) noteCoreShot(this.getCoreGlow(relay.serverId, "warrior-2")!, shotAt);
+  }
+
+  /** Debug Lazer: isin surdukce kulenin (aktarimda Sunucu'nun da) enerjisi yanik. */
+  private noteBeamCores(beams: readonly BeamSnapshot[], now: number) {
+    for (const beam of beams) {
+      if (beam.definitionId !== "warrior-5") continue;
+      const towerId = getBeamTowerId(beam.id, this.hasRenderedTower);
+      const glow = towerId ? this.getCoreGlow(towerId, "warrior-5") : undefined;
+      if (glow) glow.beamAt = now;
+      if (beam.relay) this.getCoreGlow(beam.relay.serverId, "warrior-2")!.beamAt = now;
+    }
+  }
+
+  private readonly hasRenderedTower = (id: string) => this.towers.has(id);
+
+  /** Govdenin bu karedeki tepmesi ve olcegi yazildiktan sonra: isik geride kalmasin. */
+  private renderTowerCoreGlows(now: number) {
+    for (const [id, glow] of this.coreGlows) {
+      const rendered = this.towers.get(id);
+      const tower = this.towerSnapshots.get(id);
+      if (rendered && tower) this.renderTowerCoreGlow(rendered, tower, glow, now);
+    }
+  }
+
+  /**
+   * Kulenin renkli parcalarindaki isik (`tower-core-glow.ts`): govdenin tam
+   * ustunde, onunla donuyor, tepiyor ve buyuyor. Mac sonunda guc kesik.
+   */
+  private renderTowerCoreGlow(rendered: RenderTower, tower: TowerSnapshot, glow: CoreGlow, now: number) {
+    const { frame, alpha } = stepCoreGlow(glow, now, this.feedback?.reducedMotion ?? false);
+    const base = rendered.base;
+    if (alpha <= 0 || tower.disabled || !base.visible || this.matchEndStage?.structureState(tower.id)) {
+      if (rendered.coreGlow?.visible) rendered.coreGlow.setVisible(false);
+      return;
+    }
+    const cell = getCoreGlowRow(tower.definitionId, tower.level) + frame;
+    const image = rendered.coreGlow ??= this.add.image(base.x, base.y, "tower-core-glow", cell)
+      .setDepth(12.1).setBlendMode(Phaser.BlendModes.ADD);
+    image.setFrame(cell).setPosition(base.x, base.y).setRotation(base.rotation)
+      .setDisplaySize(base.displayWidth, base.displayHeight).setAlpha(alpha * base.alpha).setVisible(true);
   }
 
   /**
