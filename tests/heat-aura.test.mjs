@@ -1,6 +1,7 @@
 /** Isi halesi: rengi yildiz siniflarindan, isiyla kesintisiz akan gecis. */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { importWebModule } from "./helpers/web-module.mjs";
 
 const aura = await importWebModule("apps/web/src/heat-aura.ts");
@@ -39,4 +40,12 @@ test("gosterilen isi hedefe kayiyor ve orada duruyor", () => {
   assert.ok(first > 20 && first < 26, "atis rengi sicratiyor");
   for (let index = 0; index < 120; index += 1) shown = aura.stepShownHeat(shown, 60, 16);
   assert.equal(shown, 60);
+});
+
+test("kule panelinin isi cubuklari halenin rengini kullaniyor", () => {
+  assert.equal(aura.getHeatCssColor(0), "#e20511");
+  assert.equal(aura.getHeatCssColor(100), "#228bfd");
+  const read = (path) => readFileSync(new URL(`../apps/web/src/${path}`, import.meta.url), "utf8");
+  assert.equal(read("tower-sheet.ts").match(/color: getHeatCssColor\(temperature\)/g).length, 2);
+  assert.match(read("scenes/GameScene.ts"), /isAmmoFactory \? 0x84cc16 : getHeatColor\(temperatureRatio \* 100\)/);
 });

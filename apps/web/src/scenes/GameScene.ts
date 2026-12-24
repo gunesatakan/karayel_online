@@ -394,7 +394,7 @@ import { ammoTypeLabels, attackShapeLabels, cardRarityLabels, damageTypeCodex, h
 import type { HudState, TeamAssistToast, TeamNoticeToast, TeamStreakToast, TeamUltimateChip, UltimateStampEvent } from "../game-control-ui";
 import { EMPTY_HUD_STATS, formatHudCompactNumber } from "../game-control-ui";
 import { formatPerformancePercent } from "../throttle-ui";
-import { getHeatAuraAlpha, getHeatAuraScale, getHeatAuraTints, HEAT_AURA_FRAME_MS, HEAT_AURA_FRAMES, stepShownHeat } from "../heat-aura";
+import { getHeatAuraAlpha, getHeatAuraScale, getHeatAuraTints, getHeatColor, HEAT_AURA_FRAME_MS, HEAT_AURA_FRAMES, stepShownHeat } from "../heat-aura";
 import { FeedbackDirector, type FeedbackKind } from "../feedback-director";
 import {
   ATLAS_DUCK_GAIN,
@@ -13226,7 +13226,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       graphics.fillStyle(0x22d3ee, 1).fillRoundedRect(barX, energyBarY, barWidth * energyRatio, barHeight, 3);
       const temperatureBarWidth = hasMisfortune ? splitBarWidth : barWidth;
       graphics.fillStyle(0x172033, 1).fillRoundedRect(barX, temperatureBarY, temperatureBarWidth, barHeight, 3);
-      graphics.fillStyle(isAmmoFactory ? 0x84cc16 : temperatureRatio > 0.75 ? 0xef4444 : temperatureRatio > 0.5 ? 0xf97316 : 0xfacc15, 1)
+      graphics.fillStyle(isAmmoFactory ? 0x84cc16 : getHeatColor(temperatureRatio * 100), 1)
         .fillRoundedRect(barX, temperatureBarY, temperatureBarWidth * (isAmmoFactory ? rawAmmoRatio : temperatureRatio), barHeight, 3);
       if (hasMisfortune) {
         const misfortuneBarX = barX + splitBarWidth + 4;

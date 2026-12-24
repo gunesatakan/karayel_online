@@ -31,6 +31,11 @@ export function getHeatColor(temperature: number) {
   return mix(16) | mix(8) | mix(0);
 }
 
+/** Ayni renk DOM icin: kule panelinin isi cubugu haleyle ayni dili konusuyor. */
+export function getHeatCssColor(temperature: number) {
+  return `#${getHeatColor(temperature).toString(16).padStart(6, "0")}`;
+}
+
 /** Halenin serin ve sicak yaninin rengi. */
 export function getHeatAuraTints(temperature: number): [cool: number, warm: number] {
   const heat = clampHeat(temperature);
