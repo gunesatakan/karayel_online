@@ -9,6 +9,7 @@ import { buildWorkerRoster, findTappedWorker, getWorkerRosterRole, isWorkerPostT
 import { getTowerMaxLevel } from "@karayel/shared";
 import Phaser from "phaser";
 import { installAdaptiveArcs } from "../vfx/adaptive-arcs";
+import { STAMP_PRUNE_AT, ShapeStamps, type ShapeStamp } from "../vfx/shape-stamps";
 import { openConfirmDialog, openDefenseDialog, defenseSummaryLines } from "../defense-ui";
 import { TOWER_STATS_REFRESH_MS, type TowerStatsWire } from "@karayel/shared";
 import { isTutorialPrepareId, type TutorialProgressMessage } from "@karayel/shared";
@@ -675,7 +676,10 @@ type RenderTower = {
   effect: Phaser.GameObjects.Graphics;
   linkHighlight: Phaser.GameObjects.Arc;
   /** Level dial, drawn over the sprite. Replaces the old under-sprite halo. */
-  halo: Phaser.GameObjects.Graphics;
+  /** Seviye halkasi, kademe rozeti ve tac: tek resim (`vfx/shape-stamps`). */
+  halo: Phaser.GameObjects.Image;
+  /** Govdenin altindaki golge; kenar yapisinda yok. */
+  ground: Phaser.GameObjects.Image;
   base: Phaser.GameObjects.Image;
   /**
    * Yukseltme nabzi. Ayri bir carpan olarak durur cunku `base`in olcegi her
@@ -1406,7 +1410,6 @@ export class GameScene extends Phaser.Scene {
   /** Tepe ve cukur isaretleri (vfx/build-zones). */
   private buildZoneReliefGraphics?: Phaser.GameObjects.Graphics;
   private terrainImage?: Phaser.GameObjects.Image;
-  private towerGroundGraphics?: Phaser.GameObjects.Graphics;
   private crystalGraphics?: Phaser.GameObjects.Graphics;
   private resourceAmountLabels = new Map<string, Phaser.GameObjects.Text>();
   private resourceSprites = new Map<string, Phaser.GameObjects.Image>();
@@ -1663,7 +1666,8 @@ export class GameScene extends Phaser.Scene {
   // Daha yuksek kademe sirada bekleyen dusugu dusuruyor (kendi klibin kesilmedigi icin bekleme uzayabiliyor).
   private readonly streakBanners = new StreakBannerQueue<StreakBannerItem>(undefined, (item) => getKillStreakTierRank(item.rule.tier));
   private streakGlows: StreakGlow[] = [];
-  private streakGlowGraphics?: Phaser.GameObjects.Graphics;
+  private readonly streakGlowImages: Phaser.GameObjects.Image[] = [];
+  private shapeStamps?: ShapeStamps;
   private backgroundMusic?: HTMLAudioElement;
   private backgroundMusicPath = "";
   private gameAudioUnlocked = false;
@@ -2395,7 +2399,14 @@ export class GameScene extends Phaser.Scene {
     this.streakVoiceHold = undefined;
     this.rampageExit = undefined;
     // Zemin katmani: kule govdesinin altinda, dusmanlarin altinda.
-    this.streakGlowGraphics = this.add.graphics().setDepth(STREAK_GLOW_DEPTH);
+    this.shapeStamps?.destroy();
+    const stamps = new ShapeStamps(this, () => getSceneRenderScale(this));
+    this.shapeStamps = stamps;
+    this.streakGlowImages.length = 0;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      stamps.destroy();
+      if (this.shapeStamps === stamps) this.shapeStamps = undefined;
+    });
     this.createKillStreakAudio();
     this.createBackgroundMusic();
     this.emitControlState();
@@ -2449,8 +2460,8 @@ export class GameScene extends Phaser.Scene {
       this.rampageExit = undefined;
       this.streakBanners.clear();
       this.streakGlows = [];
-      this.streakGlowGraphics?.destroy();
-      this.streakGlowGraphics = undefined;
+      for (const image of this.streakGlowImages) image.destroy();
+      this.streakGlowImages.length = 0;
       this.surgeFillGraphics?.destroy();
       this.surgeFillGraphics = undefined;
       this.surgeEdgeGraphics?.destroy();
@@ -11121,7 +11132,9 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         // dondurulmemis dokuyla basliyor, asagida bu snapshot'in yonu yaziliyor
         // (`getEnemySpriteRotation`).
         sprite.setRotation(0);
+        // 48 parca: bu boyda daireden sapma ekran pikselinin onda birinden az, kose sayisi yari.
         mover.shieldHalo = this.add.circle(enemy.x, enemy.y, 18, 0x38bdf8, 0.08)
+          .setIterations(1 / 48)
           .setStrokeStyle(2, 0x60a5fa, 0.86)
           .setDepth(ENEMY_GROUND_DEPTH - 0.08)
           .setVisible(false);
@@ -11501,17 +11514,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const leader = waveLeader(towers);
     const cellSize = this.getMapCellSize();
     const linkRadius = Math.max(14, cellSize * 0.8);
-    if (!this.towerGroundGraphics?.active) this.towerGroundGraphics = this.add.graphics().setDepth(2);
-    const ground = this.towerGroundGraphics;
-    ground.clear();
-    for (const tower of towers) {
-      if (this.isEdgePlacedDefinition(tower.definitionId)) continue;
-      const size = getTowerSpriteSize(tower.definitionId, cellSize * getTowerGridSpan(tower.definitionId));
-      ground.fillStyle(0x000000, tower.disabled ? 0.2 : 0.38);
-      ground.fillEllipse(tower.x + size * 0.035, tower.y + size * 0.06, size * 1.04, size * 0.97);
-      ground.lineStyle(Math.max(0.5, cellSize * 0.018), 0x71685a, 0.22);
-      ground.strokeEllipse(tower.x, tower.y, size * 1.02, size * 0.98);
-    }
     this.selectedResourceGraphics?.clear().setVisible(false);
     this.selectedAmmoText?.setVisible(false);
     this.selectedEnergyText?.setVisible(false);
@@ -11531,6 +11533,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         this.tweens.killTweensOf(tower.punch);
         this.animatedTowers.delete(tower);
         tower.halo.destroy();
+        tower.ground.destroy();
         tower.effect.destroy();
         tower.linkHighlight.destroy();
         tower.base.destroy();
@@ -11565,12 +11568,15 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       this.towerSpotOwner.push(tower.ownerId);
       if (tower.bladeAngle !== undefined) this.noteBladeAngle(tower.id, tower.bladeAngle, now);
     }
+    // Ekran olcegi ya da WebGL baglami degisince halka ve golge yeniden basiliyor.
+    const stampRun = `${this.shapeStamps?.version ?? 0}@${getSceneRenderScale(this).toFixed(3)}`;
     for (const tower of towers) {
       let rendered = this.towers.get(tower.id);
       let landing = false;
       if (!rendered) {
         // Above the sprite, not under it: an opaque tower would hide the ring.
-        const halo = this.add.graphics().setDepth(12.6);
+        const halo = this.add.image(tower.x, tower.y, "__DEFAULT").setDepth(12.6);
+        const ground = this.add.image(tower.x, tower.y, "__DEFAULT").setDepth(2);
         const effect = this.add.graphics().setDepth(12.4);
         const linkHighlight = this.add.circle(tower.x, tower.y, linkRadius, 0x22d3ee, 0.16)
           .setStrokeStyle(3, 0xfacc15, 0.92)
@@ -11592,7 +11598,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
           .setDisplaySize(52, 52)
           .setAlpha(tower.ownerId === this.localSessionId ? 1 : 0.78)
           .setDepth(12);
-        rendered = { effect, linkHighlight, halo, base, punch: { value: 1 }, scaleX: 1, scaleY: 1, range, deadZone, isolation, healthBar, key: "" };
+        rendered = { effect, linkHighlight, halo, ground, base, punch: { value: 1 }, scaleX: 1, scaleY: 1, range, deadZone, isolation, healthBar, key: "" };
         this.towers.set(tower.id, rendered);
         // Yalnizca sunucunun az once onayladigi kule iner; ilk karedeki kuleler
         // (katilma, sayfa yenileme) zaten oradaydi.
@@ -11622,10 +11628,10 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       // bosuna yeniden ciziyordu. Durumu okuyan gorseller blogun disinda.
       const rank = waveDamageRank(tower, leader);
       const showCrown = rank !== "leader" && this.shouldDrawTowerCrown(tower);
-      const key = `${showCrown}|${tower.x}|${tower.y}|${tower.orientation ?? "horizontal"}|${tower.color}|${tower.ownerId}|${tower.name}|${tower.level}|${tower.range}|${tower.ucubePerks?.join(",") ?? ""}|${tower.zeynepFormationSize ?? 0}|${tower.zeynepFormationLevel ?? 0}|${texture}|${discSize}`;
+      const key = `${showCrown}|${tower.x}|${tower.y}|${tower.orientation ?? "horizontal"}|${tower.color}|${tower.ownerId}|${tower.name}|${tower.level}|${tower.range}|${tower.ucubePerks?.join(",") ?? ""}|${tower.zeynepFormationSize ?? 0}|${tower.zeynepFormationLevel ?? 0}|${texture}|${discSize}|${tower.disabled ? 1 : 0}|${stampRun}`;
       if (rendered.key !== key) {
-        this.drawTowerLevelRing(rendered.halo, tower.x, tower.y, tower.level, bodySize / 2, this.getTowerTierColor(tower, getTowerTier(tower.level)));
-        if (showCrown) this.drawTowerCrown(rendered.halo, tower.x, tower.y, bodySize / 2);
+        this.stampTowerHalo(rendered.halo, tower, bodySize / 2, showCrown);
+        this.stampTowerGround(rendered.ground, tower, spriteSize, cellSize);
         rendered.linkHighlight.setPosition(tower.x, tower.y);
         rendered.base.setPosition(tower.x, tower.y).setTexture(texture);
         rendered.homeX = tower.x;
@@ -11688,6 +11694,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       rendered.isolation.setVisible(tower.id === this.selectedPlacedTowerId && tower.definitionId === "warrior-3");
       this.updateServerLinkHighlight(rendered.linkHighlight, tower);
     }
+    this.pruneShapeStamps();
     // Ilk goruntu olay degil: katilan oyuncunun ekraninda butun yalnizliklar
     // birden "kuruldu" demesin.
     const synergyAnnouncements = this.synergyMarks?.sync(towers, this.selectedMapData, this.localSessionId, cellSize, this.towersPrimed) ?? [];
@@ -13921,19 +13928,15 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
    * azaltmada nabiz yok, parlama sabit durup soner.
    */
   private renderStreakGlows(now: number) {
-    const graphics = this.streakGlowGraphics;
-    if (!graphics) {
-      return;
-    }
+    const images = this.streakGlowImages;
     if (this.streakGlows.length === 0) {
-      if (graphics.visible) {
-        graphics.clear().setVisible(false);
-      }
+      // Bastan sona dolu havuz: ilki gizliyse hepsi gizli.
+      if (images[0]?.visible) for (const image of images) image.setVisible(false);
       return;
     }
 
     this.streakGlows = this.streakGlows.filter((glow) => glow.until > now);
-    graphics.clear().setVisible(true);
+    let used = 0;
     const cellSize = this.getMapCellSize();
     const still = this.feedback?.reducedMotion ?? false;
     const pulse = still ? 1 : 0.82 + Math.sin(now * STREAK_GLOW_PULSE_RATE) * 0.18;
@@ -13950,14 +13953,57 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
           continue;
         }
         const radius = getTowerBodySize(tower.definitionId, cellSize * getTowerGridSpan(tower.definitionId)) / 2;
-        graphics.fillStyle(0xfacc15, 0.12 * alpha);
-        graphics.fillCircle(tower.x, tower.y, radius * 1.34);
-        graphics.fillStyle(0xfde68a, 0.2 * alpha);
-        graphics.fillCircle(tower.x, tower.y, radius * 1.08);
-        graphics.lineStyle(2, 0xfbbf24, 0.85 * alpha);
-        graphics.strokeCircle(tower.x, tower.y, radius * 1.16);
+        const stamp = this.shapeStamps?.get(`streak|${radius}`, radius * 1.34 + 1, (graphics) => {
+          graphics.fillStyle(0xfacc15, 0.12).fillCircle(0, 0, radius * 1.34);
+          graphics.fillStyle(0xfde68a, 0.2).fillCircle(0, 0, radius * 1.08);
+          graphics.lineStyle(2, 0xfbbf24, 0.85).strokeCircle(0, 0, radius * 1.16);
+        });
+        if (!stamp) continue;
+        const image = images[used] ?? (images[used] = this.add.image(0, 0, stamp.key).setDepth(STREAK_GLOW_DEPTH));
+        used += 1;
+        this.applyShapeStamp(image, stamp, tower.x, tower.y);
+        image.setAlpha(alpha).setVisible(true);
       }
     }
+    for (let index = used; index < images.length; index += 1) images[index].setVisible(false);
+  }
+
+  private applyShapeStamp(image: Phaser.GameObjects.Image, stamp: ShapeStamp, x: number, y: number) {
+    if (image.texture.key !== stamp.key) image.setTexture(stamp.key);
+    image.setPosition(x, y).setScale(stamp.scale);
+  }
+
+  private stampTowerHalo(halo: Phaser.GameObjects.Image, tower: TowerSnapshot, radius: number, crown: boolean) {
+    const tierColor = this.getTowerTierColor(tower, getTowerTier(tower.level));
+    // En uzak nokta tacin tepesi: kadranin 18 birim ustu.
+    const stamp = this.shapeStamps?.get(`halo|${radius}|${tower.level}|${tierColor}|${crown ? 1 : 0}`, radius + 20, (graphics) => {
+      this.drawTowerLevelRing(graphics, 0, 0, tower.level, radius, tierColor);
+      if (crown) this.drawTowerCrown(graphics, 0, 0, radius);
+    });
+    if (stamp) this.applyShapeStamp(halo, stamp, tower.x, tower.y);
+  }
+
+  private stampTowerGround(image: Phaser.GameObjects.Image, tower: TowerSnapshot, size: number, cellSize: number) {
+    if (this.isEdgePlacedDefinition(tower.definitionId)) {
+      image.setVisible(false);
+      return;
+    }
+    const stamp = this.shapeStamps?.get(`ground|${size}|${cellSize}|${tower.disabled ? 1 : 0}`, size * 0.6 + 1, (graphics) => {
+      graphics.fillStyle(0x000000, tower.disabled ? 0.2 : 0.38);
+      graphics.fillEllipse(size * 0.035, size * 0.06, size * 1.04, size * 0.97);
+      graphics.lineStyle(Math.max(0.5, cellSize * 0.018), 0x71685a, 0.22);
+      graphics.strokeEllipse(0, 0, size * 1.02, size * 0.98);
+    });
+    if (stamp) this.applyShapeStamp(image, stamp, tower.x, tower.y);
+  }
+
+  private pruneShapeStamps() {
+    const stamps = this.shapeStamps;
+    if (!stamps || stamps.size <= STAMP_PRUNE_AT) return;
+    const used = new Set<string>();
+    for (const tower of this.towers.values()) used.add(tower.halo.texture.key).add(tower.ground.texture.key);
+    for (const image of this.streakGlowImages) if (image.visible) used.add(image.texture.key);
+    stamps.prune(used);
   }
 
   /**
