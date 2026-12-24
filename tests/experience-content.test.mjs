@@ -69,8 +69,8 @@ function oldurTecrube(room, tower, type = "grunt", extra = {}) {
   return player.experience;
 }
 
-test("katalog: 3 kart ve 1 esya, Turkce ve Ingilizce metinli, kart ve esya kurallarina uygun", () => {
-  for (const id of ["harp-akademisi", "temiz-ders", "tecrube-aktarimi"]) {
+test("katalog: 2 kart ve 1 esya, Turkce ve Ingilizce metinli, kart ve esya kurallarina uygun", () => {
+  for (const id of ["harp-akademisi", "temiz-ders"]) {
     assert.ok(card(id), id);
     assert.ok(enCards[id]?.name && enCards[id]?.description, `${id}: Ingilizce metin`);
   }
@@ -117,11 +117,11 @@ test("Temiz Ders: yalnizca sizintisiz dalgada +80 tecrube", () => {
   assert.equal(player.experience, 80);
 });
 
-test("Tecrube Aktarimi: gelistirmenin tecrube bedelinin %20'si geri donuyor, altin bedeli ayni", () => {
+test("gelistirme iadesi (katalogda veren kart yok): tecrube bedelinin %20'si geri donuyor, altin bedeli ayni", () => {
   const room = oda();
   const tower = kur(room);
   const player = room.state.players.get("p1");
-  kartAl(room, "tecrube-aktarimi");
+  player.runModifiers.push({ source: "card:test", scope: "player", stat: "upgradeExperienceRefund", add: 0.2 });
   const cost = getTowerLevelExpCost(tower.definition.cost, tower.level);
   player.experience = cost;
   player.gold = 1e6;

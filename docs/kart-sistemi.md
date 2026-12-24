@@ -80,7 +80,7 @@ ve çevrim onu da okur: kart tek başına işler, yatırımla tavanına büyür.
 metni sayılarla karşılaştırır.
 
 Kazanılan altını ya da tecrübeyi yüzdeyle artıran kart yok (2026-12-22, sahibin isteği: fazla güçlüydüler).
-Ganimet Payı, Kanlı Kazanç, Paralı Asker, Savaş Hazinesi, Hızlı Öğrenme, Öğrenci Bursu ve Saha Eğitimi kalktı.
+Ganimet Payı, Kanlı Kazanç, Paralı Asker, Savaş Hazinesi, Hızlı Öğrenme, Öğrenci Bursu ve Saha Eğitimi kalktı; 2026-12-24'te Tecrübe Aktarımı da.
 
 ## 3. Motor eklentisi (`grants`)
 

@@ -70,14 +70,14 @@ test("gorulme: yalnizca hic gorulmemis olan YENİ, sirayla ve bir kez; arsiv ger
   assert.deepEqual(findUnseenArchiveIds(esyali.archive, "items", [esya, shopCatalog[1].id]), [shopCatalog[1].id]);
 });
 
-test("sayac: katalogdan '64/109' ve '30/113'; bilinmeyen kimlik korunuyor ama sayilmiyor", () => {
-  assert.equal(cardCatalog.length, 109, "plan ve menu metni bu sayiyla yazildi");
+test("sayac: katalogdan '64/108' ve '30/113'; bilinmeyen kimlik korunuyor ama sayilmiyor", () => {
+  assert.equal(cardCatalog.length, 108, "plan ve menu metni bu sayiyla yazildi");
   assert.equal(shopCatalog.length, 113);
 
   let arsiv = markArchiveSeen(createEmptyCardArchive(), "cards", [...kartlar(64), "gelecekteki-kart"]).archive;
   arsiv = markArchiveSeen(arsiv, "items", shopCatalog.slice(0, 30).map((item) => item.id)).archive;
-  assert.deepEqual(getArchiveProgress(arsiv, "cards"), { seen: 64, total: 109 });
-  assert.equal(formatArchiveProgress(getArchiveProgress(arsiv, "cards")), "64/109");
+  assert.deepEqual(getArchiveProgress(arsiv, "cards"), { seen: 64, total: 108 });
+  assert.equal(formatArchiveProgress(getArchiveProgress(arsiv, "cards")), "64/108");
   assert.equal(formatArchiveProgress(getArchiveProgress(arsiv, "items")), "30/113");
   assert.ok(arsiv.cards.includes("gelecekteki-kart"), "eski bir sekme yeni surumun gordugunu silmesin");
 
@@ -88,7 +88,7 @@ test("sayac: katalogdan '64/109' ve '30/113'; bilinmeyen kimlik korunuyor ama sa
 
   // Butun katalog arsivlenebilir: her kart ve esya kimligi bicime uyuyor.
   const tam = markArchiveSeen(markArchiveSeen(createEmptyCardArchive(), "cards", cardCatalog.map((card) => card.id)).archive, "items", shopCatalog.map((item) => item.id)).archive;
-  assert.deepEqual(getArchiveProgress(tam, "cards"), { seen: 109, total: 109 });
+  assert.deepEqual(getArchiveProgress(tam, "cards"), { seen: 108, total: 108 });
   assert.deepEqual(getArchiveProgress(tam, "items"), { seen: 113, total: 113 });
 });
 
@@ -179,9 +179,9 @@ test("menu gorunumu: gorulmemis satirda ad yok, gruplar nadirlige ve kategoriye 
   assert.deepEqual(view.cards.groups.map((group) => group.key), ["common", "uncommon", "rare", "epic", "legendary"]);
   assert.deepEqual(view.cards.groups.map((group) => group.label), ["Yaygın", "Seyrek", "Nadir", "Epik", "Efsanevi"]);
   assert.deepEqual(view.items.groups.map((group) => group.key), ["power", "class", "utility", "map", "risk"]);
-  assert.equal(view.cards.total, 109);
+  assert.equal(view.cards.total, 108);
   assert.equal(view.items.total, 113);
-  assert.equal(view.cards.groups.reduce((sum, group) => sum + group.total, 0), 109, "her kart tam bir grupta");
+  assert.equal(view.cards.groups.reduce((sum, group) => sum + group.total, 0), 108, "her kart tam bir grupta");
   // Efsanevi grup katalogun efsanevi kartlari kadar ve en sonda: en seyrek.
   assert.equal(view.cards.groups.at(-1).total, cardCatalog.filter((card) => getCardRarity(card) === "legendary").length);
   assert.equal(view.cards.groups.at(-2).total, cardCatalog.filter((card) => getCardRarity(card) === "epic").length);

@@ -705,11 +705,10 @@ export const cardCatalog: CardDefinition[] = [
   { id: "agir-hedef-odulu", name: "Ağır Hedef Ödülü", description: "Öldürdüğün her brute ve kuşatma düşmanı +24 altın verir.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("agir-hedef-odulu", "heavyKillGold", 24)] },
   { id: "yavas-olum-primi", name: "Yavaş Ölüm Primi", description: "Yanma ve kanamanla ölen her düşman +16 altın verir.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("yavas-olum-primi", "statusKillGold", 16)] },
   // Tecrube kartlari: seviye ve isci agaci tecrubeyle ilerliyor, tecrube ise
-  // yalnizca oldurmeden geliyordu. Ucu de duz ya da kosullu (dalga sonu ayakta kule
-  // ve temiz dalga, gelistirmede geri donen pay). Altin kartlarinin aynasi; oyuncunun kendi kesesine.
+  // yalnizca oldurmeden geliyordu. Ikisi de duz ve kosullu (dalga sonu ayakta kule
+  // ve temiz dalga); yuzdeli olan yok, sahibin istegiyle kalktilar. Altin kartlarinin aynasi; oyuncunun kendi kesesine.
   { id: "harp-akademisi", name: "Harp Akademisi", description: "Dalga sonunda ayakta olan her hasar veren kulen için +10 tecrübe.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("harp-akademisi", "garrisonExperience", 10)] },
   { id: "temiz-ders", name: "Temiz Ders", description: "Sızıntısız biten her dalga sonunda +80 tecrübe.", axes: ["economy", "barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("temiz-ders", "cleanWaveExperience", 80)] },
-  { id: "tecrube-aktarimi", name: "Tecrübe Aktarımı", description: "Kule geliştirmenin tecrübe bedelinin %20'si geri döner.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("tecrube-aktarimi", "upgradeExperienceRefund", 0.2)] },
 
   // --- Epik: cevrim kartlari ---
   //

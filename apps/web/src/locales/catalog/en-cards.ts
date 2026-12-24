@@ -89,7 +89,6 @@ export const enCards: Readonly<Record<string, { name: string; description: strin
   "yavas-olum-primi": { name: "Slow Death Bonus", description: "Each enemy that dies to your burn or bleed gives +16 gold." },
   "harp-akademisi": { name: "War Academy", description: "At wave end, +10 XP for each of your damage towers still standing." },
   "temiz-ders": { name: "Clean Lesson", description: "+80 XP at the end of every wave with no leaks." },
-  "tecrube-aktarimi": { name: "Knowledge Transfer", description: "20% of a tower upgrade's XP cost is refunded." },
   "tork-aktarimi": { name: "Torque Transfer", description: "Aiming towers' turn rate +50%. Each 10% of turn rate bonus adds +2% fire rate." },
   "kinetik-erim": { name: "Kinetic Reach", description: "Projectile-firing towers' projectile speed +50%. Each 10% of projectile speed bonus adds +4% range." },
   "termodinamik-denge": { name: "Thermodynamic Balance", description: "All towers' fire rate +15%. Every 10% of fire rate bonus cuts heat per shot by 5%." },

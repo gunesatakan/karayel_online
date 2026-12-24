@@ -61,7 +61,7 @@ const ALL_STATS = [
 ];
 
 /**
- * Hasar ve kritik yuzdesi veren kart ve esyalar sahibin istegiyle kalkti
+ * Hasar, kritik, altin ve tecrube yuzdesi veren kart ve esyalar sahibin istegiyle kalkti
  * (2026-12-24, tek haneli denge). Statlarin okuyuculari sunucuda duruyor ama
  * katalogda bunlari veren icerik yok -- ve sahip istemeden geri gelmemeli.
  */
@@ -69,7 +69,9 @@ const RETIRED_STATS = [
   "damage", "critChance", "critDamage", "markAmplification", "resistancePierce", "weaknessBonus", "airDamage",
   "damageVsShielded", "damageVsBrute", "damageVsGrunt", "damageVsRunner", "damageVsShooter", "damageVsSiege", "damageVsFast",
   "ultimateDamage", "retargetDamage", "critSplash", "farCritChance", "hitSplash", "slowBleed", "slowVulnerability",
-  "brakeDamage", "heatToDamage", "critVent"
+  "brakeDamage", "heatToDamage", "critVent",
+  // Yuzdeli altin ve tecrube (2026-12-22 ve 2026-12-24).
+  "goldGain", "experienceGain", "upgradeExperienceRefund"
 ];
 
 /**
@@ -116,7 +118,7 @@ test("her modifier stati en az bir kart veya esyada kullanilir", () => {
   assert.deepEqual(missing, [], `hicbir yerde kullanilmayan stat: ${missing.join(", ")}`);
 });
 
-test("hasar ve kritik yuzdesi veren kart ya da esya yok", () => {
+test("hasar, kritik, altin ve tecrube yuzdesi veren kart ya da esya yok", () => {
   const used = new Set([...statsUsedBy(cardCatalog), ...statsUsedBy(shopCatalog)]);
   assert.deepEqual(RETIRED_STATS.filter((stat) => used.has(stat)), []);
 });
