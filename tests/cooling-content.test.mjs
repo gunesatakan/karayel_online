@@ -3,7 +3,7 @@
  *
  * Isi egrisinin iki ucu var. Var olan kartlar isinin **ne zaman** urediginiyle
  * pazarlik ediyordu: Kizgin Namlu sicakken hasar verdiriyor, Termal Kutle atis
- * hizi cezasini kaldirip sogumayi kesiyor. Buradaki uc kilit obur uc: birikeni
+ * hizi cezasini kaldiriyor. Buradaki uc kilit obur uc: birikeni
  * nasil attigin.
  *
  * Ucu de duz "soguma +%X" olsaydi ayni cumlenin uc cesitlemesi olurdu. Bu yuzden

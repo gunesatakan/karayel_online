@@ -1266,6 +1266,19 @@ const SURGE_DAMAGE_ADD = 0.8;
 const OVERHEAT_BURST_DAMAGE = 2;
 /** `energy:backupLine` acikken atis basina yakilan muhimmat. */
 const BACKUP_LINE_AMMO_PER_SHOT = 2;
+/** Cifte Namlu'nun ikinci mermisinin urettigi isi payi. */
+const DOUBLE_SHOT_HEAT_SHARE = 0.25;
+/**
+ * Isi indirimlerinin tabani: kart ve esya toplami atisin isisini bunun altina
+ * indiremiyor, ayni hedefe ritim de en fazla bu kadar kesiyor. Isisiz bir
+ * takim oyunun ana sinirini kaldirirdi.
+ */
+const SHOT_HEAT_MIN_MULTIPLIER = 0.2;
+const TRACK_RHYTHM_MAX_HEAT_RELIEF = 0.75;
+
+function getShotHeatModifierMultiplier(modifiers: readonly Modifier[]) {
+  return Math.max(SHOT_HEAT_MIN_MULTIPLIER, getModifierMultiplier(modifiers, "heat"));
+}
 /** `ammo:emptyBleed` kilidinin uyguladigi kanama. */
 const AMMO_EMPTY_BLEED: TowerStatusEffectDefinition = { type: "bleed", magnitude: 0.012, durationMs: 5000, stacking: "refresh" };
 const KIN_SLOW_NEAR_MULTIPLIER = 1;
@@ -2499,6 +2512,12 @@ type TowerModel = EconomyStock & {
   lastShotHeat?: number;
   /** Kritik Tahliye (`critVent`): son atisin isisi zaten geri atildi mi (atis basina bir kez). */
   lastShotVented?: boolean;
+  /**
+   * Son Atis (`ammoEmptyDamage`): su an cikan mermi depoyu bitiren atis mi.
+   * Yalnizca mermi kurulurken acik; acik kalsaydi bos kulenin paneli ve onu
+   * kopyalayan Taht Muhru de 3x okurdu.
+   */
+  firingLastShot?: boolean;
   /** Son dogrudan vurus (duvar saati); Rolanti Sogutmasi (`idleCooling`) okuyor. */
   lastHitAt?: number;
   /**
@@ -8183,14 +8202,29 @@ export class MatchRoom extends Room<MatchState> {
       * this.getWorkerBoostReduction(tower, "ammoCost");
   }
 
-  private consumeTowerResources(tower: TowerModel) {
+  /**
+   * Kulenin muhimmati bitti mi: depodaki, siradaki atisa yetmiyor.
+   *
+   * Atis bedeli kesirli (Takipci 1,02; Gosteri 2,48), yani depo tam sifira
+   * inmiyor, bedelin altinda takiliyor. "Tam sifir" bakan kurallar (Son Atis,
+   * Bosalan Sarjor, Namlu Molasi, acil sarjor) bu yuzden hic islemiyordu.
+   * Atisi muhimmat yakmayan kulenin bedeli 0: o yalnizca depo bosken bitmis sayilir.
+   */
+  private isTowerOutOfAmmo(tower: TowerModel) {
+    // Yedek Hat tarifesi sabit: normal bedele yetmeyen depo o surede hala atiyor.
+    if (this.isTowerOnBackupLine(tower, this.runtime.now())) return false;
+    return tower.ammo <= 0 || tower.ammo < this.getTowerAmmoCost(tower);
+  }
+
+  /** `secondBarrel`: Cifte Namlu'nun ayni tetikteki ikinci mermisi; isinin yalnizca bir payini uretiyor. Donen deger: depoyu bu atis mi bitirdi. */
+  private consumeTowerResources(tower: TowerModel, secondBarrel = false) {
     const now = this.runtime.now();
-    const hadAmmo = tower.ammo > 0;
+    const hadAmmo = !this.isTowerOutOfAmmo(tower);
     const wasHeatLocked = tower.heatLocked;
     const onBackupLine = this.isTowerOnBackupLine(tower, now);
     const bridge = tower.energyBridgeUntil && tower.energyBridgeUntil > now && tower.energy <= 0;
     const emergencyShot = (tower.ammoEmergencyShots ?? 0) > 0 && tower.ammo < this.getTowerAmmoCost(tower);
-    tower.ammo = Math.max(0, tower.ammo - (onBackupLine || emergencyShot ? BACKUP_LINE_AMMO_PER_SHOT : this.getTowerAmmoCost(tower)));
+    tower.ammo = Math.max(0, tower.ammo - (onBackupLine ? BACKUP_LINE_AMMO_PER_SHOT : emergencyShot ? 0 : this.getTowerAmmoCost(tower)));
     if (emergencyShot) tower.ammoEmergencyShots = Math.max(0, (tower.ammoEmergencyShots ?? 0) - 1);
     const scenarioCharge = (tower.energyScenarioCharge ?? 0) > 0;
     const source = this.getTowerEnergySource(tower, now);
@@ -8204,7 +8238,7 @@ export class MatchRoom extends Room<MatchState> {
     this.spendWorkerBoostShot(tower, "damageShots", now);
     // Soguk Salvo ve Yeniden Atesleme Bobini: hakki olan atis isi uretmiyor.
     // Hak burada harcaniyor, yani Cifte Namlu'nun ikinci mermisi de bir hak.
-    let heat = this.getTowerShotHeat(tower);
+    let heat = this.getTowerShotHeat(tower) * (secondBarrel ? DOUBLE_SHOT_HEAT_SHARE : 1);
     if ((tower.coldSalvoShots ?? 0) > 0) {
       tower.coldSalvoShots = (tower.coldSalvoShots ?? 0) - 1;
       heat = 0;
@@ -8212,19 +8246,23 @@ export class MatchRoom extends Room<MatchState> {
       tower.restartShots = (tower.restartShots ?? 0) - 1;
       heat = 0;
     }
-    tower.lastShotHeat = heat;
-    tower.lastShotVented = false;
+    // Ikinci mermi tetigin isi kaydini ezmiyor: ona bakan etkiler (`heatToDamage`,
+    // `critVent`) tetigin asil atisini okumaya devam ediyor.
+    tower.lastShotHeat = secondBarrel ? Math.max(heat, tower.lastShotHeat ?? 0) : heat;
+    if (!secondBarrel) tower.lastShotVented = false;
     const heatBefore = tower.temperature;
     tower.temperature = Math.min(100, tower.temperature + heat);
     if (heat > 0) this.applyShotHeatItems(tower, heatBefore, now);
     if (tower.temperature >= this.getTowerHeatLockThreshold(tower)) {
       tower.heatLocked = true;
     }
-    if (hadAmmo && tower.ammo <= 0) {
+    const emptied = hadAmmo && this.isTowerOutOfAmmo(tower);
+    if (emptied) {
       this.runTowerTriggers(tower, "ammoEmpty");
       if (this.towerHasUnlock(tower, "ammo:emptyBleed")) this.applyAmmoEmptyBleed(tower, now);
     }
     if (!wasHeatLocked && tower.heatLocked) this.onTowerHeatLocked(tower, now);
+    return emptied;
   }
 
   /**
@@ -8303,6 +8341,11 @@ export class MatchRoom extends Room<MatchState> {
     ) * this.getWorkerBoostReduction(tower, "energyCost");
   }
 
+  /** Bir tetiklemenin isisi: ilk mermi tam, Cifte Namlu'nun ikincisi `DOUBLE_SHOT_HEAT_SHARE` payi. */
+  private getTowerTriggerHeat(tower: TowerModel) {
+    return this.getTowerShotHeat(tower) * (1 + (this.getTowerShotsPerTrigger(tower) - 1) * DOUBLE_SHOT_HEAT_SHARE);
+  }
+
   private getTowerShotHeat(tower: TowerModel) {
     const modifiers = this.getTowerRunModifiers(tower);
     // Termodinamik Denge (`fireRateHeatRelief`): kulenin gercek atis hizi
@@ -8310,7 +8353,7 @@ export class MatchRoom extends Room<MatchState> {
     // hedefe bagli.
     const reliefRatio = getModifierAdd(modifiers, "fireRateHeatRelief");
     const relief = reliefRatio > 0 ? reliefRatio * Math.max(0, this.getTowerStatBonus(tower, "fireRate", modifiers)) : 0;
-    const rhythm = Math.min(1, getModifierAdd(modifiers, "trackRhythm") * (tower.rhythmStacks ?? 0));
+    const rhythm = Math.min(TRACK_RHYTHM_MAX_HEAT_RELIEF, getModifierAdd(modifiers, "trackRhythm") * (tower.rhythmStacks ?? 0));
     // Kriyo Kovan: yavaslamis ya da donmus hedefe atis daha az isi.
     const chilledRelief = getModifierAdd(modifiers, "chilledHeatRelief");
     const chilled = chilledRelief > 0 && this.isTowerTargetChilled(tower) ? Math.min(1, chilledRelief) : 0;
@@ -8319,7 +8362,7 @@ export class MatchRoom extends Room<MatchState> {
       this.getEffectivePerformance(tower),
       this.getTowerSpecialHeatMultiplier(tower),
       this.getTowerPerformanceCostMultiplier(tower)
-    ) * getModifierMultiplier(modifiers, "heat") * Math.max(0, 1 - relief) * Math.max(0, 1 - rhythm) * (1 - chilled);
+    ) * getShotHeatModifierMultiplier(modifiers) * Math.max(0, 1 - relief) * Math.max(0, 1 - rhythm) * (1 - chilled);
   }
 
   /** Kulenin su anki hedefi yavaslamis ya da donmus mu (Kriyo Kovan). */
@@ -8451,7 +8494,7 @@ export class MatchRoom extends Room<MatchState> {
       }
     }
 
-    if (!options.sustained && this.towerHasUnlock(tower, "heat:emptyVent") && tower.ammo <= 0) {
+    if (!options.sustained && this.towerHasUnlock(tower, "heat:emptyVent") && this.isTowerOutOfAmmo(tower)) {
       // Muhimmat bitince kule zaten susuyor; bu kart o olu zamani sogutmaya
       // cevirir ve "bilerek bosalt" diye bir oynanis acar.
       cooling *= EMPTY_VENT_COOLING_MULTIPLIER;
@@ -8697,8 +8740,8 @@ export class MatchRoom extends Room<MatchState> {
     // Yorunge isiyi atis basina degil donus hizina gore uretiyor; tanimli
     // aralik basina dusen isi, tetikleme isisinin karsiligi.
     const heatPerAttack = definition.engine?.attack.executor === "orbit"
-      ? calculateOrbitContinuousCosts(1, definition.fireIntervalMs / 1000).heat * getModifierMultiplier(this.getTowerRunModifiers(tower), "heat")
-      : this.getTowerShotHeat(tower) * this.getTowerShotsPerTrigger(tower);
+      ? calculateOrbitContinuousCosts(1, definition.fireIntervalMs / 1000).heat * getShotHeatModifierMultiplier(this.getTowerRunModifiers(tower))
+      : this.getTowerTriggerHeat(tower);
     if (!(heatPerAttack > 0)) return undefined;
     const nominal = 1000 / Math.max(1, this.getTowerEffectInterval(tower, false));
     // Emniyet Ventili ve Termal Sok Halkasi'nin tahliyesi surekli ateste her
@@ -8864,7 +8907,7 @@ export class MatchRoom extends Room<MatchState> {
             continue;
           }
           if (paidShot) {
-            this.consumeTowerResources(tower);
+            tower.firingLastShot = this.consumeTowerResources(tower);
             // Atis normal lazerle ayni ritimde. Eskiden sabit 220 ms'ydi
             // (kaynak tuketiminin araligi olarak kalmisti): seviyenin araligini
             // ve atis hizi carpanlarini -- Izolasyon pasifi dahil -- atliyor,
@@ -8878,6 +8921,7 @@ export class MatchRoom extends Room<MatchState> {
           firesThisTick = true;
         }
         this.updateDebugLaserSweep(tower, firesThisTick);
+        tower.firingLastShot = false;
         continue;
       }
 
@@ -8967,18 +9011,19 @@ export class MatchRoom extends Room<MatchState> {
 
       this.updateTowerRhythm(tower, target.id);
       this.updateTowerFocusRange(tower, target.id, now);
-      this.consumeTowerResources(tower);
+      tower.firingLastShot = this.consumeTowerResources(tower);
       if (relay) this.consumeTowerEnergy(relay.server, relayEnergy, now);
       this.spawnTowerProjectile(tower, target, relay);
-      // Cifte Namlu: ikinci mermi de ayni tetikten cikiyor ama kaynagi
-      // ayrica tuketiyor. Bedava olsaydi kart hasari iki katina cikaran
-      // sade bir carpan olurdu; boyle oldugunda muhimmat hatti ve isi
-      // butcesi de ikiye katlaniyor, yani karsiligi var. Aktarimda ikinci
+      // Cifte Namlu: ikinci mermi de ayni tetikten cikiyor ama muhimmati ve
+      // enerjiyi ayrica tuketiyor, yani karsiligi ikmal hatti. Isinin ise
+      // yalnizca bir payini uretiyor (`DOUBLE_SHOT_HEAT_SHARE`): tam isi
+      // odeyen kule kilide girip karttan zararli cikiyordu. Aktarimda ikinci
       // mermi de ortaktan; Sunucu'nun enerjisi tetik basina (saniyede 12).
       if (this.towerHasUnlock(tower, "attack:doubleShot") && this.canTowerFire(tower)) {
-        this.consumeTowerResources(tower);
+        tower.firingLastShot = this.consumeTowerResources(tower, true);
         this.spawnTowerProjectile(tower, target, relay);
       }
+      tower.firingLastShot = false;
       if (relay && tower.serverRelayLock) tower.serverRelayLock.fired = true;
       if (tower.aimTargetId === target.id) {
         tower.aimTargetHasFired = true;
@@ -9012,7 +9057,7 @@ export class MatchRoom extends Room<MatchState> {
     const rotationRatio = effectiveRotationSpeed / Math.max(0.001, baseRotationSpeed);
     const costs = calculateOrbitContinuousCosts(rotationRatio, seconds);
     tower.energy = Math.max(0, tower.energy - costs.energy * getModifierMultiplier(this.getTowerRunModifiers(tower), "energyCost"));
-    tower.temperature = Math.min(100, tower.temperature + costs.heat * getModifierMultiplier(this.getTowerRunModifiers(tower), "heat"));
+    tower.temperature = Math.min(100, tower.temperature + costs.heat * getShotHeatModifierMultiplier(this.getTowerRunModifiers(tower)));
     if (tower.energy <= 0 && tower.energyDepletedAt <= 0) tower.energyDepletedAt = now;
     if (tower.temperature >= this.getTowerHeatLockThreshold(tower)) tower.heatLocked = true;
 
@@ -14006,7 +14051,7 @@ export class MatchRoom extends Room<MatchState> {
           this.deliveryWaitingSince.energy.delete(target.id);
         }
       } else if (resource === "ammo") {
-        const hadNoAmmo = target.ammo <= 0;
+        const hadNoAmmo = this.isTowerOutOfAmmo(target);
         target.ammo += delivered;
         if (delivered > 0) {
           this.applyAmmoTransportArrival(worker, target, hadNoAmmo);
@@ -17314,7 +17359,7 @@ export class MatchRoom extends Room<MatchState> {
       ...shotStats,
       ["ammo", (value) => this.getTowerAmmoCost(value) * shots(value)],
       ["energy", (value) => this.getTowerEnergyCost(value) * shots(value)],
-      ["heat", (value) => this.getTowerShotHeat(value) * shots(value)],
+      ["heat", (value) => this.getTowerTriggerHeat(value)],
       ["cooling", (value) => this.getTowerCoolingPerSecond(value)],
       ...sustainedStats,
       ...legendaryStats,
@@ -17659,7 +17704,7 @@ export class MatchRoom extends Room<MatchState> {
 
     // Kaynak: tetik basina bedel ve soguma; anlik doluluk anlik goruntude zaten var.
     if (definition.id !== "warrior-2") {
-      block.hs = roundTowerStat(this.getTowerShotHeat(tower) * shots);
+      block.hs = roundTowerStat(this.getTowerTriggerHeat(tower));
       block.hc = roundTowerStat(this.getTowerCoolingPerSecond(tower));
       // Soguma kaynaklari: bugun yalnizca Saray Arsivi aurasi.
       const palaceCooling = this.getZeynepPalaceEffectsFor(tower).cooling;
@@ -17687,8 +17732,8 @@ export class MatchRoom extends Room<MatchState> {
   /**
    * Bir tetiklemede cikan mermi sayisi.
    *
-   * Cifte Namlu ikinci mermiyi ayni tetikte atar ve muhimmat, enerji ve isiyi
-   * ikinci kez oder (`updateTowers`). Onizleme bunu gostermiyordu, yani kart
+   * Cifte Namlu ikinci mermiyi ayni tetikte atar; muhimmat ve enerjiyi ikinci
+   * kez, isinin bir payini oder (`updateTowers`, `getTowerTriggerHeat`). Onizleme bunu gostermiyordu, yani kart
    * bedelsiz gorunuyordu. Ikinci mermi yalnizca standart atis yolunda
    * cikiyor: yorunge, aura ve kendi dongusu olan kuleler (archer-4,
    * warrior-2) o yola hic girmiyor, o yuzden onlarda kart bir sey degistirmez.
@@ -24718,9 +24763,8 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     add("engine:aura", applyTowerAuraModifier(1, this.getTowerAuraModifiers(tower), "damage"));
-    if (tower.ammo <= 0) {
-      add("card:son-atis", 1 + getModifierAdd(this.getTowerRunModifiers(tower), "ammoEmptyDamage"));
-    }
+    const lastShot = getModifierAdd(this.getTowerRunModifiers(tower), "ammoEmptyDamage");
+    if (lastShot > 0 && tower.firingLastShot) add("card:son-atis", 1 + lastShot);
     const ownDamage = breakdown.base * ownMultiplier;
     if (ownDamage > 0) {
       add("engine:rounding", wholeDamage(ownDamage) / ownDamage);

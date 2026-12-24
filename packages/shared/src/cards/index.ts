@@ -488,7 +488,7 @@ export const cardCatalog: CardDefinition[] = [
   { id: "sirt-kayisi", name: "Sırt Kayışı", description: "İşçi taşıma kapasitesi +%50 ama yürüme hızı -%10.", axes: ["economy"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "uncommon", effects: [effect("sirt-kayisi", "workerCapacity", 0.5), effect("sirt-kayisi", "workerSpeed", -0.1)] },
   { id: "yanki", name: "Yankı", description: "Kontrol kulelerinde yavaşlatma süresi +%50, gücü -%25.", axes: ["cc"], scope: { kind: "tagged", axes: ["cc"] }, stackable: false, effects: [effect("yanki", "statusDuration", 0.5), effect("yanki", "statusMagnitude", -0.25)] },
   { id: "zirh-kirma", name: "Zırh Kırma", description: "Büyütme kuleleri vuruşta 1 zırh azaltır.", axes: ["amplify"], scope: { kind: "tagged", axes: ["amplify"] }, stackable: false, effects: [effect("zirh-kirma", "armorBreak", 1)] },
-  { id: "takinti", name: "Takıntı", description: "Bir kule hedefini 3 saniye daha uzun korur ama menzili -%10 olur.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, effects: [effect("takinti", "targetLockMs", 3000, "tower"), effect("takinti", "range", -0.1, "tower")] },
+  { id: "takinti", name: "Takıntı", description: "Bir kule hedefini 3 saniye daha uzun korur. Aynı hedefe art arda her atışta atış hızı +%10 ve atış başına ısı -%10 kazanır; en fazla 5 kez.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, effects: [effect("takinti", "targetLockMs", 3000, "tower"), effect("takinti", "trackRhythm", 0.1, "tower")] },
   { id: "son-atis", name: "Son Atış", description: "Mühimmatı biten kulenin son atışı 3x hasar verir.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, rarity: "rare", effects: [effect("son-atis", "ammoEmptyDamage", 2, "tower")] },
   { id: "ek-yuva-plani", name: "Ek Yuva Planı", description: "Kule kapasitesi +1.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("ek-yuva-plani", "towerCapacity", 1)] },
 
@@ -531,7 +531,7 @@ export const cardCatalog: CardDefinition[] = [
   // baglaniyor -- yavaslatmaya, soguma hizina, atisin kendisine.
   { id: "derin-dondurma", name: "Derin Dondurma", description: "Bir kulenin menzilinde %60 ya da daha fazla yavaşlayan düşmanlar 3 saniye donar. Kimin yavaşlattığı fark etmez.", axes: ["cc"], scope: { kind: "targeted" }, stackable: false, rarity: "rare", effects: [], unlocks: ["control:deepFreeze"] },
   { id: "sogutma-kanali", name: "Soğutma Kanalı", description: "Takıldığı kulenin vuruşları, saniyedeki soğumasının %3'ü kadar yavaşlatır. Aura kuleleri her etki aralığında uygular. Kendisiyle yığılmaz.", axes: ["cc"], scope: { kind: "targeted" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["status:coolantSlow"] },
-  { id: "cifte-namlu", name: "Çifte Namlu", description: "Bir kule her atışta 2 mermi çıkarır. Mühimmat, enerji ve ısı bedeli de 2 katına çıkar. Yörünge ve aura kulelerinde, Sunucu'da ve Ölüler Bağı'nda işlemez.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, rarity: "rare", effects: [], unlocks: ["attack:doubleShot"] },
+  { id: "cifte-namlu", name: "Çifte Namlu", description: "Bir kule her atışta 2 mermi çıkarır. Mühimmat ve enerji bedeli 2 katına çıkar, ısısı +%25 olur. Yörünge ve aura kulelerinde, Sunucu'da ve Ölüler Bağı'nda işlemez.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, rarity: "rare", effects: [], unlocks: ["attack:doubleShot"] },
 
   // --- Ilerleme ve bakim ---
   // Bu kollar oyunun her turunda cekiliyor ama hicbiri icerige bagli
@@ -577,7 +577,7 @@ export const cardCatalog: CardDefinition[] = [
   // --- Isi ve enerji ekseni ---
   // Performans kolu zaten atis hizini isi ve enerjiyle takas ediyor; bu kartlar
   // egrinin sartlarini degistirir.
-  { id: "termal-kutle", name: "Termal Kütle", description: "Isı atış hızını düşürmez ama soğuma -%25.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("termal-kutle", "cooling", -0.25)], unlocks: ["heat:thermalMass"] },
+  { id: "termal-kutle", name: "Termal Kütle", description: "Isı atış hızını düşürmez ve atış başına ısı -%25.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("termal-kutle", "heat", -0.25)], unlocks: ["heat:thermalMass"] },
   { id: "asiri-isinma-patlamasi", name: "Aşırı Isınma Patlaması", description: "Kilitlenen kule çevresindeki düşmanlara 2 hasar verir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["heat:overheatBurst"] },
   { id: "yedek-hat", name: "Yedek Hat", description: "Enerjisi biten kule 4 saniye boyunca mühimmatla ateş etmeyi sürdürür.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["energy:backupLine"] },
   { id: "bosalan-sarjor", name: "Boşalan Şarjör", description: "Mühimmatı biten kule menzilindeki düşmanları 5 saniye kanatır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["ammo:emptyBleed"] },
@@ -603,7 +603,7 @@ export const cardCatalog: CardDefinition[] = [
   // kartlar isiyi bir kaynak olarak okuyor: freni hizlanmaya ceviriyor (Asiri
   // Hiz, risk: kilit) ya da soguk namluyu bir salvo hakkina ceviriyor (Soguk
   // Salvo). Ikisi de "dps". Sabitler `heat-mechanics`te.
-  { id: "asiri-hiz", name: "Aşırı Hız", description: "Isı atış hızını düşürmez; 50 derecenin üstünde tersine artırır: 100 derecede +%50. Kule yine 100 derecede kilitlenir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("asiri-hiz", "overclock", 0.5)] },
+  { id: "asiri-hiz", name: "Aşırı Hız", description: "Isı atış hızını düşürmez; 50 derecenin üstünde tersine artırır: 100 derecede +%50. Atış başına ısı -%25. Kule yine 100 derecede kilitlenir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("asiri-hiz", "overclock", 0.5), effect("asiri-hiz", "heat", -0.25)] },
   { id: "soguk-salvo", name: "Soğuk Salvo", description: "0 dereceye kadar soğuyan kulenin sonraki 3 atışı ısı üretmez ve iki kat hızlı gelir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("soguk-salvo", "coldSalvo", 3)] },
   // Ucuncu tur: atis hizi ve soguma baska bir seye -- hedefin canina, kulenin
   // bos zamanina -- baglaniyor. Sabitler `heat-mechanics`te.
@@ -683,8 +683,8 @@ export const cardCatalog: CardDefinition[] = [
   { id: "ongorulu-takip", name: "Öngörülü Takip", description: "Nişan alan kuleler koşucu ve hava hedeflerine dönerken dönüş hızı +%100 kazanır.", axes: ["dps"], scope: { kind: "tagged", aims: true }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["aim:fastTargets"] },
   { id: "titresim-sonumleyici", name: "Titreşim Sönümleyici", description: "Nişan alan mermi ve çarpma kulelerinin isabeti +%25, atış hızı -%5.", axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("titresim-sonumleyici", "accuracy", 0.25), effect("titresim-sonumleyici", "fireRate", -0.05)] },
   { id: "isil-kalibrasyon", name: "Isıl Kalibrasyon", description: "Sıcaklığı 40 derecenin altındaki nişan alan mermi ve çarpma kulelerinin isabeti +%50.", axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["aim:coldAccuracy"] },
-  { id: "basincli-hazne", name: "Basınçlı Hazne", description: "Mermi atan kulelerin mermi hızı +%50, ısısı +%5.", axes: ["dps"], scope: { kind: "tagged", projectiles: true }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("basincli-hazne", "projectileSpeed", 0.5), effect("basincli-hazne", "heat", 0.05)] },
-  { id: "hizlandirici-bobin", name: "Hızlandırıcı Bobin", description: "Mermi atan kulelerin mermi hızı +%100, menzili -%10.", axes: ["dps"], scope: { kind: "tagged", projectiles: true }, stackable: false, rarity: "uncommon", effects: [effect("hizlandirici-bobin", "projectileSpeed", 1), effect("hizlandirici-bobin", "range", -0.1)] },
+  { id: "basincli-hazne", name: "Basınçlı Hazne", description: "Mermi atan kulelerin mermi hızı +%50, atış başına ısısı -%15.", axes: ["dps"], scope: { kind: "tagged", projectiles: true }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("basincli-hazne", "projectileSpeed", 0.5), effect("basincli-hazne", "heat", -0.15)] },
+  { id: "hizlandirici-bobin", name: "Hızlandırıcı Bobin", description: "Mermi atan kulelerin mermi hızı +%100, atış başına ısısı -%20.", axes: ["dps"], scope: { kind: "tagged", projectiles: true }, stackable: false, rarity: "uncommon", effects: [effect("hizlandirici-bobin", "projectileSpeed", 1), effect("hizlandirici-bobin", "heat", -0.2)] },
 
   // --- Altin kazanimi ---
   //

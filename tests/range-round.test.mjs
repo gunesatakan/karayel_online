@@ -56,7 +56,7 @@ test("menzil bonuslari iki kat: duz, kosullu, kare ve cevrim tavanlari", () => {
   assert.deepEqual(cardCatalog.find((c) => c.id === "kinetik-erim").conversions, [{ from: "projectileSpeed", to: "range", ratio: 0.5 }]);
   assert.deepEqual(getShopItem("kinetik-uzatici").conversions, [{ from: "projectileSpeed", to: "range", ratio: 0.5 }]);
   near(itemAdd("av-kayit-defteri", "range"), -0.05, "menzil cezasi ayni");
-  near(cardAdd("hizlandirici-bobin", "range"), -0.1, "menzil cezasi ayni");
+  near(cardAdd("hizlandirici-bobin", "range"), 0, "menzil cezasi kalkti");
 });
 
 function oda() {

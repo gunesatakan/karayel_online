@@ -543,8 +543,13 @@ test("Termodinamik Denge eski yuzde 40 tavanini asar; atis isisi negatif olmaz",
 // ------------------------------------------------------------------ 5. Isi bedelleri
 
 test("isi bedeli olan kart ve esyalarin isi cezasi yariya indi", () => {
-  const cards = { "basincli-hazne": ["heat", 0.05], "soguk-dus": ["cooling", -0.05], "termal-kutle": ["cooling", -0.25] };
+  const cards = { "soguk-dus": ["cooling", -0.05] };
   for (const [id, [stat, value]] of Object.entries(cards)) near(cardAdd(id, stat), value, id);
+  // Olcumde takan kuleye zarar veren kartlar: ceza yerine isi indirimi.
+  for (const [id, value] of Object.entries({ "basincli-hazne": -0.15, "hizlandirici-bobin": -0.2, "termal-kutle": -0.25, "asiri-hiz": -0.25 })) {
+    near(cardAdd(id, "heat"), value, id);
+    near(cardAdd(id, "cooling"), 0, `${id} soguma cezasi`);
+  }
   // Isi bedelini kaldiran yeniden tasarimlar: artik hicbir isi cezasi yok.
   for (const id of ["atis-denetleyicisi", "yorunge-rulmani"]) {
     assert.ok(itemAdd(id, "heat") <= 0, `${id} hala isi cezasi tasiyor`);

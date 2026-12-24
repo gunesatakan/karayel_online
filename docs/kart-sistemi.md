@@ -188,7 +188,7 @@ patlama, dondurma, infaz, ölüm parçalanması, kronal iz, hasar bağı, kütle
 Üç kart ve üç eşya (`packages/shared/src/range-mechanics`). Hiçbiri düz
 "+%X menzil" değil; mevcut menzil içeriği (Uzun Namlu, Keskin Nişancı
 Dürbünü, Kinetik Erim, Yalnız Nişancı / Yalnız Kurt, Lazer Telemetre, Genleşme
-Odası, Gauss Bobini; bedel olarak Isı Perdesi, Takıntı, Karşı Batarya, Şans
+Odası, Gauss Bobini; bedel olarak Isı Perdesi, Karşı Batarya, Şans
 Merceği) ya düz yüzde ya da komşusuzluk. Yeniler menzili başka bir şeye bağlıyor:
 
 - **Kenetlenme** (seyrek, `focusRange` 0,05): kule aynı hedefe ateş ettiği her

@@ -833,7 +833,7 @@ test("Kinetik Erim tek basina mermi hizi +%50 ve menzil +%25 veriyor; yatirimla 
   const bobinSade = room.getTowerRange(bobinli);
   kartAl(room, "hizlandirici-bobin");
   // Bobin cekilmeden once de kartin +%50'si +%25 veriyordu; bobinle +%150 -> +%75 menzil.
-  near(room.getTowerRange(bobinli) / (bobinSade / 1.25), 1 - 0.1 + 0.75, "bobin + cevrim");
+  near(room.getTowerRange(bobinli) / (bobinSade / 1.25), 1 + 0.75, "bobin + cevrim");
 });
 
 // ---------------------------------------------------- 4. Sunucu: altin

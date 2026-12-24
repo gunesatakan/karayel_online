@@ -29,7 +29,7 @@ export const enShopItems: Readonly<Record<string, { name: string; description: s
   "celik-dokum": { name: "Cast Steel", description: "Equipped tower's health +50; up to 3 per tower." },
   "tampon-katman": { name: "Buffer Layer", description: "Equipped tower's health +100 and repair cost -25%." },
   "verim-hatti": { name: "Efficiency Line", description: "Equipped building's production rate +50%; ammo factories only." },
-  "hedef-kilidi": { name: "Target Lock", description: "Equipped tower holds its target 2 seconds longer; aiming towers only." },
+  "hedef-kilidi": { name: "Target Lock", description: "Equipped tower holds its target 2 seconds longer. Each consecutive shot at the same target gives fire rate +5% and heat per shot -5%; up to 5 times. Aiming towers only." },
   "avci-protokolu": { name: "Hunter Protocol", description: "Unlocks 2 targeting modes on the equipped tower: weakest and random." },
   "nobetci-protokolu": { name: "Sentry Protocol", description: "Unlocks 2 targeting modes on the equipped tower: closest and last." },
   "enkaz-alani": { name: "Debris Field", description: "If the equipped tower is destroyed, it leaves slowing debris for 12 seconds." },

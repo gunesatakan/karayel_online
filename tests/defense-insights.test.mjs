@@ -149,15 +149,15 @@ function requestPreview(room, change) {
   return preview;
 }
 
-test("preview doubles Çifte Namlu's ammo, energy and heat per trigger", () => {
+test("preview doubles Çifte Namlu's ammo and energy per trigger, heat grows by a quarter", () => {
   const { room, towers: [tower] } = setup();
   room.pendingCardChoices.set("p1", [cardCatalog.find((entry) => entry.id === "cifte-namlu")]);
   const preview = requestPreview(room, { towerId: tower.id, cardId: "cifte-namlu" });
   const shots = previewValues(preview, "Mermi / tetikleme");
   assert.deepEqual([shots.before, shots.after, shots.changed], [1, 2, true]);
-  for (const label of ["Mühimmat / tetikleme", "Isı / tetikleme", "Enerji / tetikleme"]) {
+  for (const [label, ratio] of [["Mühimmat / tetikleme", 2], ["Isı / tetikleme", 1.25], ["Enerji / tetikleme", 2]]) {
     const value = previewValues(preview, label);
-    assert.ok(Math.abs(value.after - value.before * 2) < 0.02, `${label} iki katina cikmadi: ${value.before} -> ${value.after}`);
+    assert.ok(Math.abs(value.after - value.before * ratio) < 0.02, `${label} x${ratio} olmadi: ${value.before} -> ${value.after}`);
   }
   assert.ok(previewValues(preview, "Mühimmat / tetikleme").before > 0, "olcum bos: kule muhimmat harcamiyor");
   assert.ok(previewValues(preview, "Isı / tetikleme").before > 0, "olcum bos: kule isinmiyor");

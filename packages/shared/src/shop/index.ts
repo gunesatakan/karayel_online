@@ -378,7 +378,7 @@ const rawShopCatalog: ShopItem[] = [
   defineItem("tampon-katman", "Tampon Katman", "Takıldığı kulenin canı +100 ve onarım bedeli -%25.", "utility", 110, { effects: [effect("tampon-katman", "towerHealth", 100), effect("tampon-katman", "repairCost", -0.25)] }),
   defineItem("verim-hatti", "Verim Hattı", "Takıldığı binanın üretim hızı +%50; yalnızca cephane fabrikalarına takılır.", "class", 100, { axes: ["economy"], scope: { kind: "tagged", axes: ["economy"] }, effects: [effect("verim-hatti", "resourceProduction", 0.5)] }),
 
-  defineItem("hedef-kilidi", "Hedef Kilidi", "Takıldığı kule hedefini 2 saniye daha uzun korur; yalnızca nişan alan kulelere takılır.", "utility", 90, { effects: [effect("hedef-kilidi", "targetLockMs", 2000)] }),
+  defineItem("hedef-kilidi", "Hedef Kilidi", "Takıldığı kule hedefini 2 saniye daha uzun korur. Aynı hedefe art arda her atışta atış hızı +%5 ve atış başına ısı -%5 kazanır; en fazla 5 kez. Yalnızca nişan alan kulelere takılır.", "utility", 90, { effects: [effect("hedef-kilidi", "targetLockMs", 2000), effect("hedef-kilidi", "trackRhythm", 0.05)] }),
   defineItem("avci-protokolu", "Avcı Protokolü", "Takıldığı kuleye 2 hedefleme modu açar: en zayıf ve rastgele.", "utility", 60, { unlocks: ["targeting:weakest", "targeting:random"] }),
   defineItem("nobetci-protokolu", "Nöbetçi Protokolü", "Takıldığı kuleye 2 hedefleme modu açar: en yakın ve son.", "utility", 60, { unlocks: ["targeting:closest", "targeting:last"] }),
 
