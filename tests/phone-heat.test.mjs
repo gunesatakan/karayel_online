@@ -132,3 +132,68 @@ test("mac baslayinca menu solduktan sonra sayfadan kalkiyor", () => {
   assert.equal(menu.match(/classList\.add\("menu-root--hidden"\)/g).length, 1, "tek yol: hideMenu");
   assert.equal(menu.match(/^    hideMenu\(\);$/gm).length, 2);
 });
+
+const layers = await importWebModule("apps/web/src/vfx/stamp-layer.ts");
+
+test("can cubugu dilimleri: uclar bozulmuyor, dilimler bitisik, dar cubuk sikisiyor", () => {
+  const stampWidth = layers.getBarStampWidth(2);
+  const half = 4;
+  const slices = layers.getBarSlices(10, 30, stampWidth, half);
+  assert.equal(slices.length, 3);
+  const [left, middle, right] = slices;
+  assert.equal(left.x1, middle.x0);
+  assert.equal(middle.x1, right.x0);
+  assert.equal(left.s1, middle.s0);
+  assert.equal(middle.s1, right.s0);
+  // Uclar basildigi olcekte: dunya genisligi = dokudaki genislik.
+  for (const cap of [left, right]) assert.ok(Math.abs((cap.x1 - cap.x0) - (cap.s1 - cap.s0) * half * 2) < 1e-9);
+  // Kenar boslugu disinda cubuk tam 10..40.
+  const margin = half - stampWidth / 2;
+  assert.equal(left.x0 + margin, 10);
+  assert.equal(right.x1 - margin, 40);
+  const narrow = layers.getBarSlices(10, 3, stampWidth, half);
+  assert.equal(narrow.length, 1);
+  assert.ok(Math.abs((narrow[0].x1 - narrow[0].x0) - half * 2 * 3 / stampWidth) < 1e-9);
+});
+
+test("damga katmani: tek nesne, damga basina bir dortgen, bos katman gizli", () => {
+  const object = { visible: true, setDepth() { return this; }, setVisible(value) { this.visible = value; return this; } };
+  const quads = [];
+  object.pipeline = {
+    manager: { set() {} }, shouldFlush: () => false, flush() {}, setGameObject: () => 3,
+    batchQuad: (...args) => quads.push(args)
+  };
+  const frame = { u0: 0, u1: 1, v0: 0, v1: 1, source: { glTexture: {} }, texture: { key: "k" } };
+  let created = 0;
+  const scene = { add: { image: () => { created += 1; return object; } }, textures: { getFrame: () => frame } };
+  const layer = new layers.StampLayer(scene, 16);
+  assert.equal(object.visible, false);
+  const stamp = { key: "k", scale: 0.5, half: 5 };
+  const bar = { stamp, width: 6, height: 4 };
+  const camera = { alpha: 1, scrollX: 10, scrollY: 0, matrix: { a: 2, b: 0, c: 0, d: 2, e: 0, f: 0 }, addToRenderList() {} };
+  layer.begin();
+  for (let index = 0; index < 80; index += 1) layer.add(stamp, 100, 50, 0.5, 2);
+  layer.addBar(bar, 0, 0, 30);
+  layer.addBar(bar, 0, 0, 0);
+  assert.equal(object.visible, true);
+  object.renderWebGL(undefined, object, camera);
+  assert.equal(created, 1);
+  assert.equal(quads.length, 83);
+  // (100 - 10 kaydirma) +- 5 * 2, iki kat yakinlikta.
+  assert.deepEqual(quads[0].slice(1, 9), [160, 80, 160, 120, 200, 120, 200, 80]);
+  assert.equal(quads[0][13] >>> 24, 127);
+  const used = new Set();
+  layer.collectKeys(used);
+  assert.deepEqual([...used], ["k"]);
+  layer.begin();
+  assert.equal(object.visible, false);
+  assert.equal(layer.size, 0);
+});
+
+test("dusman basina can cubugu ve kalkan nesnesi yok: ikisi de katmandan", () => {
+  const source = read("apps/web/src/scenes/GameScene.ts");
+  const mover = source.slice(source.indexOf("type RenderMover = {"), source.indexOf("};", source.indexOf("type RenderMover = {")));
+  assert.doesNotMatch(mover, /healthBar|shieldHalo/);
+  assert.match(source, /if \(!raceView\?\.burrow && \(this\.matchEndStage\?\.enemyAlpha\(enemy\.id\) \?\? 1\) >= 1\)/);
+  assert.match(source, /this\.enemyBarLayer\?\.collectKeys\(used\)/);
+});
