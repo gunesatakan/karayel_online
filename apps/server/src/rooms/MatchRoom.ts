@@ -297,6 +297,7 @@ import {
   getTowerEnergyState,
   calculateTowerShotHeat,
   TOWER_HEAT_BRAKE_TEMPERATURE,
+  getHeatFireRateMultiplier,
   calculateOrbitContinuousCosts,
   getOrbitRotationSpeed,
   getOrbitBladeLength,
@@ -8322,15 +8323,12 @@ export class MatchRoom extends Room<MatchState> {
    * bir kurali, savas baska bir kurali isletirdi.
    */
   private getTowerHeatFireRateMultiplier(tower: TowerModel) {
-    // Termal Kutle yumusak tavani kaldirir: 50 derecenin ustunde atis hizi
-    // dusmez. Karsiliginda kart sogumayi %30 kirptigi icin kule kilide daha
+    // Termal Kutle freni kaldirir: isi atis hizini dusurmez. Karsiliginda kart sogumayi %30 kirptigi icin kule kilide daha
     // hizli kosar; takas gercek.
     if (this.towerHasUnlock(tower, "heat:thermalMass")) return 1;
     // Asiri Hiz: fren yerine hizlanma (`getTowerConditionalFireRateAdd`).
     if (getModifierAdd(this.getTowerRunModifiers(tower), "overclock") > 0) return 1;
-    return tower.temperature <= TOWER_HEAT_BRAKE_TEMPERATURE
-      ? 1
-      : Math.max(0, (100 - tower.temperature) / (100 - TOWER_HEAT_BRAKE_TEMPERATURE));
+    return getHeatFireRateMultiplier(tower.temperature);
   }
 
   /** Kulenin kilitlenme sicakligi. Kizgin Namlu hasari isiya baglar ve esigi indirir. */
@@ -8437,13 +8435,12 @@ export class MatchRoom extends Room<MatchState> {
       cooling *= 1 + CHILL_VENT_COOLING_BONUS;
     }
 
-    // Isi ve atis hizi, ikinci tur. Fren Sogutucusu frende (50 derece
-    // ustu) isliyor; surekli ates hesabinda kule hep frende oturdugu icin
-    // orada kosulsuz. Kriyo Sok Kartusu olaya bagli, surekli hiza girmiyor.
+    // Isi ve atis hizi, ikinci tur. Fren Sogutucusu 50 derecenin ustunde
+    // isliyor; surekli ates hesabi oturulan sicakligi veriyor. Kriyo Sok Kartusu olaya bagli, surekli hiza girmiyor.
     // Rezonans Odasi bitisikteki yapidan geliyor. Peltier Plakasi en sonda,
     // carpanlarin disinda: duz derece.
     const brakeCooling = getModifierAdd(modifiers, "brakeCooling");
-    if (brakeCooling > 0 && (options.sustained || temperature > TOWER_HEAT_BRAKE_TEMPERATURE)) cooling *= 1 + brakeCooling;
+    if (brakeCooling > 0 && temperature > TOWER_HEAT_BRAKE_TEMPERATURE) cooling *= 1 + brakeCooling;
     const killCooling = getModifierAdd(modifiers, "killCooling");
     if (!options.sustained && killCooling > 0 && (tower.killCoolingUntil ?? 0) > this.runtime.now()) cooling *= 1 + killCooling;
     const neighborCooling = this.getNeighborCoolingAdd(tower);
@@ -8547,7 +8544,7 @@ export class MatchRoom extends Room<MatchState> {
         tower.coldSalvoSpent = false;
       }
     }
-    // Yeniden Atesleme Bobini: frenden cikis (50 derecenin altina inis).
+    // Yeniden Atesleme Bobini: 50 derecenin altina inis.
     const restart = getModifierAdd(modifiers, "restartShots");
     if (restart > 0) {
       const braking = tower.temperature >= TOWER_HEAT_BRAKE_TEMPERATURE;
@@ -8653,7 +8650,7 @@ export class MatchRoom extends Room<MatchState> {
    * bedava gosterirdi. Birim tetikleme: Cifte Namlu'da bir tetik iki mermi.
    *
    * Birim oyun saniyesi. Radyator kulenin surekli ateste oturdugu sicaklikta
-   * okunuyor (`getTowerHeatSettleCooling`): anlik sicaklikla okunsaydi soguk
+   * okunuyor (`getTowerHeatSettledRate`): anlik sicaklikla okunsaydi soguk
    * kulede kart hicbir sey degistirmiyor gorunur, savasta da sayi her anlik
    * goruntude oynardi. Namlu Molasi hic girmiyor, cunku yalnizca kule
    * atamazken isliyor. Bu ikisi disinda onizlemedeki "Soğutma / sn" ile
@@ -8682,34 +8679,38 @@ export class MatchRoom extends Room<MatchState> {
     const heatModifiers = this.getTowerRunModifiers(tower);
     const vent = getModifierAdd(heatModifiers, "ventHeat") / (VENT_COOLDOWN_MS / 1000)
       + (getModifierAdd(heatModifiers, "heatShock") > 0 ? HEAT_SHOCK_VENT / (HEAT_SHOCK_COOLDOWN_MS / 1000) : 0);
-    return { nominal, sustained: Math.min(nominal, (this.getTowerHeatSettleCooling(tower, nominal, heatPerAttack) + Math.max(0, vent)) / heatPerAttack) };
+    return { nominal, sustained: this.getTowerHeatSettledRate(tower, nominal, heatPerAttack, Math.max(0, vent)) };
   }
 
   /**
-   * Surekli ateste kulenin saniyedeki sogumasi.
+   * Surekli ateste kulenin oturdugu tetikleme hizi.
    *
-   * Radyatorsuz kulede anlik soguma (Namlu Molasi haric). Radyator sicaklikla
-   * buyudugu icin kulenin oturdugu sicaklik bulunuyor: frenli kulede isi
-   * uretimi `tam hiz * (100 - T) / 50 * isi`, soguma `taban * (1 + R * T / 100)`;
-   * ikisi T'de dogrusal, denge dogrudan cozuluyor. Termal Kutle ve sabit
-   * aralikli kule kilit ile acilma arasinda gidip geliyor; ortalamasi alinir.
-   * Sonuc frenin basladigi sicaklik ile kilit arasina sikistiriliyor: altinda
-   * kule zaten tam hizda, ustunde atamiyor.
+   * Frenli kulede denge sicakligi araniyor: uretilen isi (`tam hiz * fren *
+   * atis isisi`) sicaklikla azaliyor, soguma ise azalmiyor (Radyator ve Fren
+   * Sogutucusu sicakta buyutuyor), yani kesisim tek ve ikiye bolerek
+   * bulunuyor. Fren 0 dereceden basladigi icin kule tam hizda ancak hic
+   * isinmiyorsa oturuyor. Kilit esigi dengeden once geliyorsa (Kizgin Namlu)
+   * ve frensiz kulede (Termal Kutle, Asiri Hiz, sabit aralik) hizi soguma
+   * belirliyor.
    */
-  private getTowerHeatSettleCooling(tower: TowerModel, nominal: number, heatPerAttack: number) {
-    if (!this.towerHasUnlock(tower, "heat:radiator")) return this.getTowerCoolingPerSecond(tower, { sustained: true });
-    const base = this.getTowerCoolingPerSecond(tower, { temperature: 0, sustained: true });
+  private getTowerHeatSettledRate(tower: TowerModel, nominal: number, heatPerAttack: number, vent: number) {
+    const coolingAt = (temperature: number) => this.getTowerCoolingPerSecond(tower, { temperature, sustained: true }) + vent;
     const lock = this.getTowerHeatLockThreshold(tower);
-    let settle: number;
     if (this.towerHasUnlock(tower, "heat:thermalMass") || tower.definition.engine?.fixedFireInterval
       || getModifierAdd(this.getTowerRunModifiers(tower), "overclock") > 0) {
-      settle = (this.getTowerHeatReleaseThreshold(tower) + lock) / 2;
-    } else {
-      const k = nominal * heatPerAttack / (100 - TOWER_HEAT_BRAKE_TEMPERATURE);
-      settle = (100 * k - base) / Math.max(1e-9, k + base * RADIATOR_COOLING_BONUS_AT_MAX / 100);
+      return Math.min(nominal, coolingAt((this.getTowerHeatReleaseThreshold(tower) + lock) / 2) / heatPerAttack);
     }
-    settle = Math.min(lock, Math.max(TOWER_HEAT_BRAKE_TEMPERATURE, settle));
-    return this.getTowerCoolingPerSecond(tower, { temperature: settle, sustained: true });
+    const heatsAt = (temperature: number) => nominal * getHeatFireRateMultiplier(temperature) * heatPerAttack > coolingAt(temperature);
+    if (!heatsAt(0)) return nominal;
+    if (heatsAt(lock)) return coolingAt(lock) / heatPerAttack;
+    let low = 0;
+    let high = lock;
+    for (let step = 0; step < 40; step += 1) {
+      const middle = (low + high) / 2;
+      if (heatsAt(middle)) low = middle;
+      else high = middle;
+    }
+    return nominal * getHeatFireRateMultiplier(high);
   }
 
   /**
@@ -25311,7 +25312,9 @@ export class MatchRoom extends Room<MatchState> {
       && tower.definition.id !== "warrior-2";
     const heatRate = brakes ? this.getTowerHeatFireRateMultiplier(tower) : 1;
     // Uclar yuvarlanmiyor: %100 "fren yok", %0 ise kilit diye okunurdu.
-    const brakeText = heatRate < 1 ? `Isı freni %${Math.min(99, Math.max(1, Math.round(heatRate * 100)))}` : "";
+    // Fren 0 dereceden basliyor: %90'in ustu yazilmiyor, yoksa ates eden her
+    // kulenin durumu surekli fren gosterirdi.
+    const brakeText = heatRate <= 0.9 ? `Isı freni %${Math.min(99, Math.max(1, Math.round(heatRate * 100)))}` : "";
     const withBrake = (info: string) => brakeText ? `${info} · ${brakeText}` : info;
     if (tower.definition.id === "archer-5") {
       const capacity = this.getMelisBrokenMirrorCapacity(tower);

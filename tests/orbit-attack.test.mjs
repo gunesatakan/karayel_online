@@ -125,6 +125,8 @@ function countFullTurnHits(room, tower) {
   const ticks = Math.floor(fullRotationSeconds / tickSeconds);
   let now = 10_000;
   for (let tick = 0; tick < ticks; tick += 1) {
+    // Olculen geometri: donerken biriken isi bicagi yavaslatmasin.
+    tower.temperature = 0;
     room.updateOrbitTower(tower, tickSeconds, now);
     now += tickSeconds * 1000;
   }

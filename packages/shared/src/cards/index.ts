@@ -651,7 +651,7 @@ export const cardCatalog: CardDefinition[] = [
   // kotu bir karardir.
   { id: "kizgin-namlu", name: "Kızgın Namlu", description: "Her sıcaklık derecesi için hasar +%0,6 ama kule 80 derecede kilitlenir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["heat:runHot"] },
   { id: "soguk-celik", name: "Soğuk Çelik", description: "Sıcaklığı 20'nin altındaki kulelerin kritik şansı +%25.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["heat:coldCrit"] },
-  { id: "termal-kutle", name: "Termal Kütle", description: "50 derece üstünde atış hızı düşmez ama soğuma -%30.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("termal-kutle", "cooling", -0.3)], unlocks: ["heat:thermalMass"] },
+  { id: "termal-kutle", name: "Termal Kütle", description: "Isı atış hızını düşürmez ama soğuma -%30.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("termal-kutle", "cooling", -0.3)], unlocks: ["heat:thermalMass"] },
   { id: "asiri-isinma-patlamasi", name: "Aşırı Isınma Patlaması", description: "Kilitlenen kule çevresindeki düşmanlara 40 hasar verir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["heat:overheatBurst"] },
   { id: "yedek-hat", name: "Yedek Hat", description: "Enerjisi biten kule 4 saniye boyunca mühimmatla ateş etmeyi sürdürür.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["energy:backupLine"] },
   { id: "bosalan-sarjor", name: "Boşalan Şarjör", description: "Mühimmatı biten kule menzilindeki düşmanları 5 saniye kanatır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["ammo:emptyBleed"] },
@@ -681,7 +681,7 @@ export const cardCatalog: CardDefinition[] = [
   // soguk namluyu bir salvo hakkina ceviriyor (Soguk Salvo). Hepsi "dps":
   // iki oynanabilir operatorun ekseninde. Sabitler `heat-mechanics`te.
   { id: "isi-donusturucu", name: "Isı Dönüştürücü", description: "Her atış, ürettiği ısının her derecesi için +%1,5 hasar verir: ısı hasara dönüşür. Isıyı azaltan eşyalar bu kazancı da azaltır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("isi-donusturucu", "heatToDamage", 0.015)] },
-  { id: "asiri-hiz", name: "Aşırı Hız", description: "50 derecenin üstünde ısı freni atış hızını düşürmez; tersine sıcaklıkla artırır: 100 derecede +%50. Kule yine 100 derecede kilitlenir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("asiri-hiz", "overclock", 0.5)] },
+  { id: "asiri-hiz", name: "Aşırı Hız", description: "Isı atış hızını düşürmez; 50 derecenin üstünde tersine artırır: 100 derecede +%50. Kule yine 100 derecede kilitlenir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("asiri-hiz", "overclock", 0.5)] },
   { id: "soguk-salvo", name: "Soğuk Salvo", description: "0 dereceye kadar soğuyan kulenin sonraki 3 atışı ısı üretmez ve iki kat hızlı gelir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("soguk-salvo", "coldSalvo", 3)] },
   // Ucuncu tur: atis hizi, soguma ve isi baska bir seye -- hedefin canina,
   // kulenin bos zamanina ve kritige -- baglaniyor. Hicbiri ust turlardaki

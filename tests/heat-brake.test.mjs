@@ -24,7 +24,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardCatalog, mergeDynamicTowerSnapshots, TOWER_HEAT_BRAKE_TEMPERATURE } from "../packages/shared/dist/index.js";
+import { cardCatalog, mergeDynamicTowerSnapshots, getHeatFireRateMultiplier } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
@@ -82,16 +82,33 @@ function olculenTetiklemeHizi(room, tower, seconds = 120) {
 
 test("frendeki kule durumunda kalan atis hizini yaziyor", () => {
   const { room, tower } = kuleliOda();
-  tower.temperature = TOWER_HEAT_BRAKE_TEMPERATURE;
-  assert.ok(!room.getTowerStatus(tower).startsWith("Isı freni"), "esikte fren yok, durum da olmamali");
+  tower.temperature = 10;
+  assert.ok(!room.getTowerStatus(tower).startsWith("Isı freni"), "ilk derecelerdeki hafif fren durumu doldurmamali");
 
   tower.temperature = 75;
-  assert.equal(room.getTowerStatus(tower), "Isı freni %50");
+  assert.equal(room.getTowerStatus(tower), "Isı freni %51");
   // Durumdaki sayi savasin kullandigi carpanin aynisi.
-  assert.equal(room.getTowerPerformanceAttackMultiplier(tower), room.getTowerPerformanceAttackMultiplier(tower, false) * 0.5);
+  assert.equal(room.getTowerPerformanceAttackMultiplier(tower), room.getTowerPerformanceAttackMultiplier(tower, false) * getHeatFireRateMultiplier(75));
 
   tower.temperature = 90;
-  assert.equal(room.getTowerStatus(tower), "Isı freni %20");
+  assert.equal(room.getTowerStatus(tower), "Isı freni %28");
+});
+
+test("fren 0 dereceden basliyor, sona dogru sertlesiyor, 100'de hizi sifirliyor", () => {
+  assert.equal(getHeatFireRateMultiplier(0), 1);
+  assert.equal(getHeatFireRateMultiplier(100), 0);
+  let oncekiKayip = 0;
+  for (let derece = 10; derece <= 100; derece += 10) {
+    const kayip = getHeatFireRateMultiplier(derece - 10) - getHeatFireRateMultiplier(derece);
+    assert.ok(kayip > oncekiKayip, `${derece} derecede kayip buyumedi: ${oncekiKayip} -> ${kayip}`);
+    oncekiKayip = kayip;
+  }
+  // Savas da ayni egriyi okuyor: 20 derecedeki kule soguk kuleden yavas.
+  const { room, tower } = kuleliOda();
+  tower.temperature = 0;
+  const soguk = room.getTowerFireInterval(tower);
+  tower.temperature = 20;
+  assert.ok(room.getTowerFireInterval(tower) > soguk, "20 derecede atis yavaslamadi");
 });
 
 test("engelleyici durumlar isi freninin onunde kaliyor", () => {
@@ -178,6 +195,22 @@ test("surekli atis gercek savasla ayni: sade, sogutmali ve Termal Kütle'li", ()
   // 100 derecede kirpilan isi bedava oldugu icin olculen biraz ustte kalir.
   const olculenTermal = olculenTetiklemeHizi(termal.room, termal.tower, 600);
   assert.ok(Math.abs(olculenTermal / beklenenTermal.sustained - 1) < 0.2, `beklenen ${beklenenTermal.sustained.toFixed(3)}/sn, olculen ${olculenTermal.toFixed(3)}/sn`);
+});
+
+test("serin oturan ve sicakta ek sogutmali kulede de surekli atis savasla ayni", () => {
+  // Izolasyon Kulesi ~50 derecede oturuyor: eskiden fren orada hic yoktu.
+  const serin = kuleliOda("warrior-3");
+  // Fren Sogutucusu yalnizca 50 derecenin ustunde isliyor; Takipci cok daha sicakta oturuyor.
+  const sogutuculu = kuleliOda();
+  const sade = sogutuculu.room.getTowerHeatBudget(sogutuculu.tower).sustained;
+  sogutuculu.room.getTowerRunModifiers = ((asil) => (tower) => [...asil(tower), { source: "test", stat: "brakeCooling", add: 0.6 }])(sogutuculu.room.getTowerRunModifiers.bind(sogutuculu.room));
+  const beklenen = sogutuculu.room.getTowerHeatBudget(sogutuculu.tower).sustained;
+  assert.ok(Math.abs(beklenen / sade - 1.6) < 1e-6, `sicak oturan kulede ek soguma islemedi: ${sade} -> ${beklenen}`);
+  for (const { room, tower } of [serin, sogutuculu]) {
+    const surekli = room.getTowerHeatBudget(tower).sustained;
+    const olculen = olculenTetiklemeHizi(room, tower, 240);
+    assert.ok(Math.abs(olculen / surekli - 1) < 0.06, `${tower.definition.id}: beklenen ${surekli.toFixed(3)}/sn, olculen ${olculen.toFixed(3)}/sn`);
+  }
 });
 
 test("surekli atis anlik goruntude yok, panel blogunda var", () => {
@@ -274,12 +307,12 @@ test("Namlu Molasi muhimmat bitince surekli tetiklemeyi sisirmiyor", () => {
 test("fren Ayna sarjini silmiyor, yanina ekleniyor", () => {
   const { room, tower } = kuleliOda("archer-5", "archer");
   tower.melisMirrorCharge = room.getMelisBrokenMirrorCapacity(tower) / 2;
-  tower.temperature = 40;
+  tower.temperature = 10;
   assert.equal(room.getTowerStatus(tower), "Ayna 50%");
   tower.temperature = 72;
   const durum = room.getTowerStatus(tower);
   assert.ok(durum.includes("Ayna 50%"), `Ayna kayboldu: ${durum}`);
-  assert.ok(durum.includes("Isı freni %56"), `fren yazmiyor: ${durum}`);
+  assert.ok(durum.includes("Isı freni %55"), `fren yazmiyor: ${durum}`);
 });
 
 test("ucgensiz Sentez sicakken de asil engelini yaziyor ve butce tasimiyor", () => {
