@@ -1010,7 +1010,7 @@ type LayoutMemo = {
   isolated: Map<TowerModel, boolean>;
   synthesisGroups: Map<TowerModel, TowerModel[]>;
   /** `refreshZeynepFormations`in yazdiklari; grup sirasi ve uye sirasi korunuyor. */
-  formations?: Array<{ members: TowerModel[]; size: number; level: number; reason: string }>;
+  formations?: Array<{ members: TowerModel[]; size: number; reason: string }>;
 };
 
 /**
@@ -2538,7 +2538,6 @@ type TowerModel = EconomyStock & {
   /** Bu kosuda oldurdugu dusman (kule paneli); yalnizca sayac, hicbir kural okumuyor. */
   killCount?: number;
   zeynepFormationSize: number;
-  zeynepFormationLevel: number;
   melisEvolutionLevel: number;
   melisUnderworldMode: "approval" | "stress";
   melisUnderworldTargetIds: string[];
@@ -18402,7 +18401,6 @@ export class MatchRoom extends Room<MatchState> {
       streakHasteUntil: 0,
       streakHasteMultiplier: 1,
       zeynepFormationSize: 0,
-      zeynepFormationLevel: 0,
       melisEvolutionLevel: 0,
       melisUnderworldMode: "approval",
       melisUnderworldTargetIds: [],
@@ -20860,15 +20858,13 @@ export class MatchRoom extends Room<MatchState> {
     const formations = memo.formations ??= resolveZeynepFormations(this.towers.values(), getMapGridSize(this.activeMap)).map((group) => ({
       members: group.members,
       size: group.size,
-      level: group.level,
       reason: group.valid
-        ? `Dizilim ${group.size}: en düşük seviye ${group.level} (${group.members.filter((entry) => entry.level === group.level).map((entry) => entry.definition.name).join(", ")})`
+        ? `Dizilim ${group.size}: ${group.members.map((entry) => entry.definition.name).join(", ")}`
         : `Dizilim yok: ${group.members.length} bağlı kule; geçerli ikili veya üçlü yerleşim gerekiyor`
     }));
     for (const group of formations) {
       for (const member of group.members) {
         member.zeynepFormationSize = group.size;
-        member.zeynepFormationLevel = group.level;
         member.formationReason = group.reason;
       }
     }
@@ -24032,8 +24028,7 @@ export class MatchRoom extends Room<MatchState> {
       }, {
         // Ikinci parca: bkz. `players` ustundeki not.
         linkedTowerIds: [...tower.linkedTowerIds],
-        zeynepFormationSize: tower.zeynepFormationSize > 0 ? tower.zeynepFormationSize : undefined,
-        zeynepFormationLevel: tower.zeynepFormationLevel > 0 ? tower.zeynepFormationLevel : undefined
+        zeynepFormationSize: tower.zeynepFormationSize > 0 ? tower.zeynepFormationSize : undefined
         ,targetingMode: tower.definition.engine?.attack.executor === "orbit" ? undefined : tower.targetingMode
         ,equippedShopItemIds: tower.equippedShopItemIds.length > 0 ? [...tower.equippedShopItemIds] : undefined
         // Kopya sart: delta tabani bu kaydi tutuyor, dizi yerinde buyurse
@@ -25441,10 +25436,10 @@ export class MatchRoom extends Room<MatchState> {
       return "Sunucu";
     }
     if (tower.zeynepFormationSize === 3) {
-      return `Dizilim 3 Lv.${tower.zeynepFormationLevel}`;
+      return "Dizilim 3";
     }
     if (tower.zeynepFormationSize === 2) {
-      return `Dizilim 2 Lv.${tower.zeynepFormationLevel}`;
+      return "Dizilim 2";
     }
     if (tower.characterId === "warrior" && this.getAtakanPassiveMultiplier(tower) > 1) {
       return "Pasif";

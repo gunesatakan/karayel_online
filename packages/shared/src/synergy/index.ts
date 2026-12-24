@@ -31,10 +31,11 @@ export type SynergyStructure = {
 export type SynergyMap = Parameters<typeof worldToGrid>[2];
 
 /**
- * Zeynep dizilim carpanlari: ikili ve uclu, tam seviyede.
+ * Zeynep dizilim carpanlari: ikili ve uclu, her seviyede tam.
  *
- * Seviye orani (`getZeynepFormationLevelRatio`) bunlari 0'dan tam degere
- * dogru acar; 10. seviyedeki dizilim tam carpani alir.
+ * Eskiden en dusuk uye seviyesi bunlari 10'da tama dogru aciyordu; hasar tam
+ * sayi olunca erken seviyelerde ikili bonusu yuvarlanip kayboluyordu
+ * (sahibin karari, 2026-12-25).
  *
  * Dizilim oyundaki en zor yerlesim sarti: tam ikili ya da tam ucgen ucluk
  * kurulacak, gruba dorduncu kule girerse buff bozulacak. Karsiligi +%15 ve
@@ -221,16 +222,14 @@ export type ZeynepFormationGroup<T> = {
   valid: boolean;
   /** Gecerliyse uye sayisi (2 ya da 3), degilse 0. */
   size: number;
-  /** Gecerliyse en dusuk uye seviyesi, degilse 0. */
-  level: number;
 };
 
 /**
  * Sahadaki butun dizilim gruplari.
  *
  * Yalnizca dizilime katilabilen Zeynep yapilari aranir -- sahibi kim olursa
- * olsun. Komsuluk zinciriyle bagli her kume bir grup; gecerliyse boyu ve en
- * dusuk seviyesi bonusu belirliyor. Arama sirasi sunucunun eski sirasiyla
+ * olsun. Komsuluk zinciriyle bagli her kume bir grup; gecerliyse boyu
+ * bonusu belirliyor. Arama sirasi sunucunun eski sirasiyla
  * ayni (giris sirasi, genislik oncelikli): panel metni uye adlarini bu
  * sirayla yaziyor.
  */
@@ -266,8 +265,7 @@ export function resolveZeynepFormations<T extends SynergyStructure>(structures: 
     groups.push({
       members,
       valid,
-      size: valid ? members.length : 0,
-      level: valid ? Math.min(...members.map((member) => member.level)) : 0
+      size: valid ? members.length : 0
     });
   }
   return groups;
@@ -303,35 +301,17 @@ export function collectZeynepSynthesisGroup<T extends SynergyStructure>(seed: T,
 }
 
 /** Kulede tasinan dizilim durumu (sunucu modeli ve anlik goruntu ikisi de). */
-export type ZeynepFormationState = { zeynepFormationSize?: number; zeynepFormationLevel?: number };
-
-export function getZeynepFormationLevelRatio(state: ZeynepFormationState) {
-  const level = state.zeynepFormationLevel ?? 0;
-  if (level <= 0) {
-    return 0;
-  }
-  return Math.min(Math.max(level, 1), 10) / 10;
-}
+export type ZeynepFormationState = { zeynepFormationSize?: number };
 
 export function getZeynepFormationDamageMultiplier(state: ZeynepFormationState) {
-  const levelRatio = getZeynepFormationLevelRatio(state);
-  if (state.zeynepFormationSize === 3) {
-    return 1 + (ZEYNEP_FORMATION_TRIO_DAMAGE_MULTIPLIER - 1) * levelRatio;
-  }
-  if (state.zeynepFormationSize === 2) {
-    return 1 + (ZEYNEP_FORMATION_PAIR_DAMAGE_MULTIPLIER - 1) * levelRatio;
-  }
+  if (state.zeynepFormationSize === 3) return ZEYNEP_FORMATION_TRIO_DAMAGE_MULTIPLIER;
+  if (state.zeynepFormationSize === 2) return ZEYNEP_FORMATION_PAIR_DAMAGE_MULTIPLIER;
   return 1;
 }
 
 export function getZeynepFormationFireIntervalMultiplier(state: ZeynepFormationState) {
-  const levelRatio = getZeynepFormationLevelRatio(state);
-  if (state.zeynepFormationSize === 3) {
-    return 1 - (1 - ZEYNEP_FORMATION_TRIO_FIRE_INTERVAL_MULTIPLIER) * levelRatio;
-  }
-  if (state.zeynepFormationSize === 2) {
-    return 1 - (1 - ZEYNEP_FORMATION_PAIR_FIRE_INTERVAL_MULTIPLIER) * levelRatio;
-  }
+  if (state.zeynepFormationSize === 3) return ZEYNEP_FORMATION_TRIO_FIRE_INTERVAL_MULTIPLIER;
+  if (state.zeynepFormationSize === 2) return ZEYNEP_FORMATION_PAIR_FIRE_INTERVAL_MULTIPLIER;
   return 1;
 }
 
@@ -379,7 +359,7 @@ export type SynergyPlacementPreview<T extends SynergyStructure> = {
   breaksIsolation: T[];
   /** Kurulacak yapinin girecegi gecerli dizilim; yoksa undefined. */
   formation?: ZeynepFormationGroup<T>;
-  /** Dizilimin hasar carpani (seviye oraniyla); dizilim yoksa 1. */
+  /** Dizilimin hasar carpani; dizilim yoksa 1. */
   formationDamageMultiplier: number;
   /** Bu kurulumla dizilimi dusecek mevcut kuleler. */
   breaksFormation: T[];
@@ -442,7 +422,7 @@ export function previewSynergyPlacement<T extends SynergyStructure>(
     breaksIsolation,
     formation,
     formationDamageMultiplier: formation
-      ? getZeynepFormationDamageMultiplier({ zeynepFormationSize: formation.size, zeynepFormationLevel: formation.level })
+      ? getZeynepFormationDamageMultiplier({ zeynepFormationSize: formation.size })
       : 1,
     breaksFormation
   };
@@ -450,7 +430,7 @@ export function previewSynergyPlacement<T extends SynergyStructure>(
 
 export type SynergyChange<T extends SynergyStructure> =
   | { kind: "isolationGained" | "isolationLost"; structure: T }
-  | { kind: "formationFormed"; members: T[]; size: number; level: number }
+  | { kind: "formationFormed"; members: T[]; size: number }
   | { kind: "formationBroken"; members: T[] };
 
 /**
@@ -460,8 +440,7 @@ export type SynergyChange<T extends SynergyStructure> =
  * duran kule de "kazandi" sayiliyor; satilan kule hicbir sey kaybetmiyor
  * (artik yok). Dizilim grup basina: yeni ya da buyuyen gecerli grup
  * "kuruldu", dizilimi dusen hayatta kalan uyeler eski gruplarina gore
- * "bozuldu". Satisla uclunun ikiliye inmesi ya da yalnizca seviyenin degismesi
- * olay degil: dizilim hala ayakta.
+ * "bozuldu". Satisla uclunun ikiliye inmesi olay degil: dizilim hala ayakta.
  */
 export function diffSynergyStates<T extends SynergyStructure>(
   before: SynergyState<T>,
@@ -488,7 +467,7 @@ export function diffSynergyStates<T extends SynergyStructure>(
     seenAfter.add(group);
     const grew = group.members.some((member) => (before.formations.get(member.id)?.size ?? 0) < group.size);
     if (grew) {
-      changes.push({ kind: "formationFormed", members: group.members, size: group.size, level: group.level });
+      changes.push({ kind: "formationFormed", members: group.members, size: group.size });
     }
   }
 
@@ -529,8 +508,7 @@ const PREVIEW_MAX_NAMES = 2;
  * Onizlemenin iki kisa satiri.
  *
  * Kazanc DPS olarak yaziliyor (yalnizlik hasari ve atis hizini birlikte
- * carpiyor); dizilim hasar carpaniyla ve seviyesiyle, cunku seviye orani
- * carpani dogrudan belirliyor ve yeni kule seviye 1 ile giriyor. Uyari satiri
+ * carpiyor); dizilim hasar carpaniyla. Uyari satiri
  * kimin yalnizligini bozacagini adla soyluyor; ad tekrarlarsa bir kez.
  */
 export function describeSynergyPreview<T extends SynergyStructure>(
@@ -540,7 +518,7 @@ export function describeSynergyPreview<T extends SynergyStructure>(
   const text: SynergyPreviewText = {};
   if (preview.formation) {
     text.headline = {
-      text: `${lt("DİZİLİM", "FORMATION")} ${formatSynergyMultiplier(preview.formationDamageMultiplier)} · ${lt("Sv", "Lv")} ${preview.formation.level}`,
+      text: `${lt("DİZİLİM", "FORMATION")} ${formatSynergyMultiplier(preview.formationDamageMultiplier)}`,
       tone: "gain"
     };
   } else if (preview.isolationEligible) {
@@ -629,7 +607,7 @@ export function getAtakanIsolationShare(dealt: number, isolated: boolean) {
   return estimateSynergyShare(dealt, getAtakanIsolationDpsMultiplier());
 }
 
-/** Dizilimin bir vurustaki payi; seviye orani dahil, sunucunun kullandigi carpanlarla ayni. */
+/** Dizilimin bir vurustaki payi; sunucunun kullandigi carpanlarla ayni. */
 export function getZeynepFormationShare(dealt: number, state: ZeynepFormationState) {
   const multiplier = getSynergyDpsMultiplier(
     getZeynepFormationDamageMultiplier(state),

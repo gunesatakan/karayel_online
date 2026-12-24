@@ -72,16 +72,12 @@ test("yalnizlik: yalniz kulede hasar ve atis hizi birlikte, degilse sifir", () =
   assert.equal(getAtakanIsolationShare(1000, false), 0, "yalniz degil: pay yok");
 });
 
-test("dizilim: sunucunun carpanlari ve seviye orani, dizilim yoksa sifir", () => {
+test("dizilim: sunucunun carpanlari, dizilim yoksa sifir", () => {
   const trio = ZEYNEP_FORMATION_TRIO_DAMAGE_MULTIPLIER / ZEYNEP_FORMATION_TRIO_FIRE_INTERVAL_MULTIPLIER;
-  close(getZeynepFormationShare(1000, { zeynepFormationSize: 3, zeynepFormationLevel: 10 }), 1000 * (1 - 1 / trio), "uclu");
+  close(getZeynepFormationShare(1000, { zeynepFormationSize: 3 }), 1000 * (1 - 1 / trio), "uclu");
   const pair = ZEYNEP_FORMATION_PAIR_DAMAGE_MULTIPLIER / ZEYNEP_FORMATION_PAIR_FIRE_INTERVAL_MULTIPLIER;
-  close(getZeynepFormationShare(1000, { zeynepFormationSize: 2, zeynepFormationLevel: 10 }), 1000 * (1 - 1 / pair), "ikili");
-  // Seviye 5: carpanlar yari yolda.
-  const halfDamage = 1 + (ZEYNEP_FORMATION_TRIO_DAMAGE_MULTIPLIER - 1) * 0.5;
-  const halfInterval = 1 - (1 - ZEYNEP_FORMATION_TRIO_FIRE_INTERVAL_MULTIPLIER) * 0.5;
-  close(getZeynepFormationShare(1000, { zeynepFormationSize: 3, zeynepFormationLevel: 5 }), 1000 * (1 - halfInterval / halfDamage), "seviye 5");
-  assert.equal(getZeynepFormationShare(1000, { zeynepFormationSize: 0, zeynepFormationLevel: 0 }), 0);
+  close(getZeynepFormationShare(1000, { zeynepFormationSize: 2 }), 1000 * (1 - 1 / pair), "ikili");
+  assert.equal(getZeynepFormationShare(1000, { zeynepFormationSize: 0 }), 0);
   assert.equal(getZeynepFormationShare(1000, {}), 0);
 });
 
@@ -203,7 +199,6 @@ test("sunucu: dizilimdeki Zeynep kulesinin payi; dizilim yokken ve kurulumda sif
   room.damageEnemyFromTower(tower, enemy, 100, 0);
   // Kurulumda hasar sayilmiyor.
   tower.zeynepFormationSize = 3;
-  tower.zeynepFormationLevel = 10;
   room.setupPhase = true;
   room.damageEnemyFromTower(tower, enemy, 100, 0);
   room.setupPhase = false;
@@ -213,7 +208,7 @@ test("sunucu: dizilimdeki Zeynep kulesinin payi; dizilim yokken ve kurulumda sif
   const dealt = tower.damageDealt - before;
   room.finishDefenseSummary();
   const summary = room.lastDefenseSummary.get("p1");
-  close(summary.formationShare, Math.round(getZeynepFormationShare(dealt, { zeynepFormationSize: 3, zeynepFormationLevel: 10 })), "yalnizca dizilimli vurus");
+  close(summary.formationShare, Math.round(getZeynepFormationShare(dealt, { zeynepFormationSize: 3 })), "yalnizca dizilimli vurus");
   assert.equal("isolationShare" in summary, false);
 
   // Sonraki dalga sifirdan: eski dalganin payi yeni ozete tasinmiyor.

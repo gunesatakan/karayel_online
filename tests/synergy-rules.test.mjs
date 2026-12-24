@@ -115,14 +115,12 @@ function eskiDizilim(all, size) {
     }
     const valid = eskiGecerli(group, size);
     const formationSize = valid ? group.length : 0;
-    const formationLevel = valid ? Math.min(...group.map((member) => member.level)) : 0;
     for (const member of group) {
       if (member.characterId !== "zeynep" || member.definition.id === "zeynep-7" || member.definition.id === "zeynep-8") continue;
       result.set(member.id, {
         size: formationSize,
-        level: formationLevel,
         reason: valid
-          ? `Dizilim ${formationSize}: en düşük seviye ${formationLevel} (${group.filter((entry) => entry.level === formationLevel).map((entry) => entry.definition.name).join(", ")})`
+          ? `Dizilim ${formationSize}: ${group.map((entry) => entry.definition.name).join(", ")}`
           : `Dizilim yok: ${group.length} bağlı kule; geçerli ikili veya üçlü yerleşim gerekiyor`
       });
     }
@@ -161,19 +159,14 @@ function eskiPasif(tower, all) {
     : 1;
 }
 const ESKI_CARPAN = { pairDamage: 1.5, trioDamage: 1.25, pairInterval: 0.88, trioInterval: 0.76 };
-function eskiOran(level) {
-  return level <= 0 ? 0 : Math.min(Math.max(level, 1), 10) / 10;
-}
-function eskiHasar(size, level) {
-  const r = eskiOran(level);
-  if (size === 3) return 1 + (ESKI_CARPAN.trioDamage - 1) * r;
-  if (size === 2) return 1 + (ESKI_CARPAN.pairDamage - 1) * r;
+function eskiHasar(size) {
+  if (size === 3) return ESKI_CARPAN.trioDamage;
+  if (size === 2) return ESKI_CARPAN.pairDamage;
   return 1;
 }
-function eskiAralik(size, level) {
-  const r = eskiOran(level);
-  if (size === 3) return 1 - (1 - ESKI_CARPAN.trioInterval) * r;
-  if (size === 2) return 1 - (1 - ESKI_CARPAN.pairInterval) * r;
+function eskiAralik(size) {
+  if (size === 3) return ESKI_CARPAN.trioInterval;
+  if (size === 2) return ESKI_CARPAN.pairInterval;
   return 1;
 }
 
@@ -186,9 +179,8 @@ function yeniDizilim(all) {
     for (const member of group.members) {
       result.set(member.id, {
         size: group.size,
-        level: group.level,
         reason: group.valid
-          ? `Dizilim ${group.size}: en düşük seviye ${group.level} (${group.members.filter((entry) => entry.level === group.level).map((entry) => entry.definition.name).join(", ")})`
+          ? `Dizilim ${group.size}: ${group.members.map((entry) => entry.definition.name).join(", ")}`
           : `Dizilim yok: ${group.members.length} bağlı kule; geçerli ikili veya üçlü yerleşim gerekiyor`
       });
     }
@@ -221,7 +213,6 @@ test("ikili: yan yana iki Zeynep kulesi dizilim kurar", () => {
   const all = [yapi("zeynep-1", 3, 4, { level: 3 }), yapi("zeynep-2", 4, 4, { level: 5 })];
   ayniSonuc(all, "ikili");
   assert.deepEqual(boyutlar(all), [2, 2]);
-  assert.equal(yeniDizilim(all).get(all[0].id).level, 3, "seviye en dusuk uyeden gelmeli");
 });
 
 test("uclu: tam ucgen gecerli, cizgi gecersiz", () => {
@@ -293,13 +284,11 @@ test("karisik sahipli ve kaynak binali dizilim; Abarti ve Saray Arsivi disarida"
   ayniSonuc(all, "karisik");
 });
 
-test("dizilim carpanlari: ikili x1,5, uclu x1,25; seviye oraniyla", () => {
+test("dizilim carpanlari: ikili x1,5, uclu x1,25; seviyeden bagimsiz", () => {
   for (const size of [0, 2, 3, 4]) {
-    for (const level of [0, 1, 3, 7, 10, 12]) {
-      const state = { zeynepFormationSize: size, zeynepFormationLevel: level };
-      assert.equal(getZeynepFormationDamageMultiplier(state), eskiHasar(size, level), `hasar ${size}/${level}`);
-      assert.equal(getZeynepFormationFireIntervalMultiplier(state), eskiAralik(size, level), `aralik ${size}/${level}`);
-    }
+    const state = { zeynepFormationSize: size };
+    assert.equal(getZeynepFormationDamageMultiplier(state), eskiHasar(size), `hasar ${size}`);
+    assert.equal(getZeynepFormationFireIntervalMultiplier(state), eskiAralik(size), `aralik ${size}`);
   }
   assert.equal(getZeynepFormationDamageMultiplier({}), 1);
 });
@@ -337,8 +326,7 @@ test("onizleme: kurulacak kule dizilim kurar, buyutur ya da bozar", () => {
   const ucuncu = yapi("zeynep-6", 3, 5);
   const preview = previewSynergyPlacement(ucuncu, [a, b], map, gridSize);
   assert.equal(preview.formation?.size, 3, "ucgen kurulmali");
-  assert.equal(preview.formation?.level, 1, "yeni kule seviye 1 ile giriyor");
-  assert.equal(preview.formationDamageMultiplier, eskiHasar(3, 1));
+  assert.equal(preview.formationDamageMultiplier, eskiHasar(3));
   assert.deepEqual(preview.breaksFormation, []);
 
   const c = yapi("zeynep-6", 3, 5);
@@ -403,8 +391,7 @@ test("onizleme metni kisa ve sayilari kuraldan aliyor", () => {
   const a = yapi("zeynep-1", 3, 8, { level: 3 });
   const b = yapi("zeynep-2", 4, 8, { level: 3 });
   const ikili = describeSynergyPreview(previewSynergyPlacement(yapi("zeynep-6", 3, 9, { level: 3 }), [a, b], map, gridSize), ad);
-  // Uclu tam carpan 1,25; seviye 3'te oran 0,3, yani 1 + 0,25 x 0,3.
-  assert.equal(ikili.headline?.text, "DİZİLİM ×1,07 · Sv 3", "carpan seviye oranindan gelmeli");
+  assert.equal(ikili.headline?.text, "DİZİLİM ×1,25", "carpan her seviyede tam");
   const c = yapi("zeynep-6", 3, 9);
   const bozan = describeSynergyPreview(previewSynergyPlacement(yapi("zeynep-1", 4, 9), [a, b, c], map, gridSize), ad);
   assert.deepEqual(bozan, { warning: "Bozar: Dizilim" });
@@ -448,20 +435,40 @@ test("sunucu dizilimi ve yalnizligi paylasilan kuralla yaziyor", () => {
   assert.ok(towers.length >= 3, "kuleler kurulamadi");
   const expected = new Map();
   for (const group of resolveZeynepFormations(towers, size)) {
-    for (const member of group.members) expected.set(member.id, [group.size, group.level]);
+    for (const member of group.members) expected.set(member.id, group.size);
   }
   const reference = eskiDizilimOda(towers, size);
   for (const tower of towers) {
-    assert.deepEqual([tower.zeynepFormationSize, tower.zeynepFormationLevel], expected.get(tower.id) ?? [0, 0]);
-    assert.deepEqual([tower.zeynepFormationSize, tower.zeynepFormationLevel], reference.get(tower.id) ?? [0, 0], "eski kuralla ayrisiyor");
+    assert.deepEqual(tower.zeynepFormationSize, expected.get(tower.id) ?? 0);
+    assert.deepEqual(tower.zeynepFormationSize, reference.get(tower.id) ?? 0, "eski kuralla ayrisiyor");
     assert.equal(room.isTowerIsolated(tower), isStructureIsolated(tower, towers, room.activeMap));
   }
   assert.ok(towers.some((tower) => tower.zeynepFormationSize === 3), "uclu dizilim kurulamadi");
 });
 
+test("dizilim bonusu 1. seviyede de tam: Hiza Emri ikilide 4 yerine 6 vuruyor", () => {
+  const room = createRoom("zeynep");
+  room.broadcast = () => {};
+  const client = { sessionId: "p1", send() {} };
+  room.clients = [client];
+  const size = getMapGridSize(room.activeMap);
+  const spot = findBuildableSpot(room, "zeynep-1");
+  room.placeTower(client, { x: spot.x, y: spot.y, definitionId: "zeynep-1" });
+  const tower = [...room.towers.values()][0];
+  room.refreshZeynepFormations();
+  assert.equal(room.getTowerDamage(tower), 4);
+  const interval = room.getTowerEffectInterval(tower);
+  room.placeTower(client, { x: spot.x + size, y: spot.y, definitionId: "zeynep-2" });
+  room.refreshZeynepFormations();
+  assert.equal(tower.level, 1);
+  assert.equal(tower.zeynepFormationSize, 2, "ikili kurulamadi");
+  assert.equal(room.getTowerDamage(tower), 6);
+  assert.ok(Math.abs(room.getTowerEffectInterval(tower) / interval - 0.88) < 0.01, "atis araligi da tam kisaliyor");
+});
+
 function eskiDizilimOda(towers, size) {
   const result = new Map();
-  for (const [id, entry] of eskiDizilim(towers, size)) result.set(id, [entry.size, entry.level]);
+  for (const [id, entry] of eskiDizilim(towers, size)) result.set(id, entry.size);
   return result;
 }
 

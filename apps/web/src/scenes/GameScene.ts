@@ -11624,7 +11624,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       // bosuna yeniden ciziyordu. Durumu okuyan gorseller blogun disinda.
       const rank = waveDamageRank(tower, leader);
       const showCrown = rank !== "leader" && this.shouldDrawTowerCrown(tower);
-      const key = `${showCrown}|${tower.x}|${tower.y}|${tower.orientation ?? "horizontal"}|${tower.color}|${tower.ownerId}|${tower.name}|${tower.level}|${tower.range}|${tower.ucubePerks?.join(",") ?? ""}|${tower.zeynepFormationSize ?? 0}|${tower.zeynepFormationLevel ?? 0}|${texture}|${discSize}|${tower.disabled ? 1 : 0}|${stampRun}`;
+      const key = `${showCrown}|${tower.x}|${tower.y}|${tower.orientation ?? "horizontal"}|${tower.color}|${tower.ownerId}|${tower.name}|${tower.level}|${tower.range}|${tower.ucubePerks?.join(",") ?? ""}|${tower.zeynepFormationSize ?? 0}|${texture}|${discSize}|${tower.disabled ? 1 : 0}|${stampRun}`;
       if (rendered.key !== key) {
         this.stampTowerHalo(rendered.halo, tower, bodySize / 2, showCrown);
         this.stampTowerGround(rendered.ground, tower, spriteSize, cellSize);

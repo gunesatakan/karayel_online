@@ -283,7 +283,7 @@ const STATUS_SAMPLES = [
   "Asiri Sicak", "Muhimmat Yok", "Enerji Yok", "Odaklan", "Odaklan x5", "Gotik Kabus", "Ucgen bekliyor",
   "Isı freni %40", "Ayna 55% · Isı freni %12", "Bag 1/2 | Ruh 4 | Onay · Isı freni %30", "Bag 0/1 | Ruh 0 | Stres",
   "Favori Evrim 2", "Evrim 3", "Favori", "Link 2/2", "Sentez 1+1", "Sentez 2+2", "Kopya 1", "Sunucu",
-  "Dizilim 3 Lv.4", "Dizilim 2 Lv.1", "Pasif",
+  "Dizilim 3", "Dizilim 2", "Pasif",
   // `getTowerStatus`in obur dallari: kalan Sentez/Kopya kipleri, frensiz Ayna,
   // kalkanli enerjisiz fabrika ve Ingilizce kalan Streak'in yanindaki fren.
   "Sentez 1+2", "Kopya 2", "Ayna 100%", "Fabrika Enerjisiz · Kalkan 12", "Cephane Hammaddesi Yok · Kalkan 1",
@@ -295,7 +295,7 @@ const INSIGHT_SAMPLES = [
   "Hedef bekliyor | Muhimmat Yok | Mühimmat: kaynak binası yok | Yalnızlık kapalı: Takipçi, Takipçi | Bu dalga: döngü 4 sn · hedef 12 sn · mühimmat 0 sn · enerji 0 sn · soğuma 1 sn",
   "Soğuyor | Isı freni %20 | Mühimmat: sevkiyat kapalı | Enerji: yol kapalı | Yalnızlık açık: hasar ×1.25",
   "Mühimmat bekliyor | Mühimmat: kaynak yolu kapalı | Enerji: taşıma sırası bekliyor",
-  "Enerji bekliyor | Enerji: taşıyıcı yok | Dizilim 3: en düşük seviye 2 (Takipçi, Takipçi)",
+  "Enerji bekliyor | Enerji: taşıyıcı yok | Dizilim 3: Takipçi, Takipçi",
   "Devre dışı / beklemede | Devre Disi | Dizilim yok: 1 bağlı kule; geçerli ikili veya üçlü yerleşim gerekiyor",
   "Destek döngüsü",
   // `getTowerInsight`in birlesik halleri: etkinlik | durum | enerji | muhimmat
@@ -311,8 +311,8 @@ const INSIGHT_SAMPLES = [
   "Saldırı döngüsü | Streak +1 · Isı freni %50 | Yalnızlık açık: hasar ×1.25",
   "Destek döngüsü | Sunucu | Enerji: 3.5 yolda",
   "Isiniyor 3sn | Enerji: kaynak deposu boş | Mühimmat: yol kapalı",
-  "Saldırı döngüsü | Sentez 1+2 | Dizilim 3: en düşük seviye 1 (Hiza Emri)",
-  "Saldırı döngüsü | Dizilim 2 Lv.3 | Dizilim 2: en düşük seviye 3 (Hiza Emri, Hiza Emri)",
+  "Saldırı döngüsü | Sentez 1+2 | Dizilim 3: Hiza Emri",
+  "Saldırı döngüsü | Dizilim 2 | Dizilim 2: Hiza Emri, Hiza Emri",
   "Soğuyor | Asiri Sicak | Enerji: taşıma sırası bekliyor",
   "Enerji bekliyor | Enerji Yok | Enerji: kaynak yolu kapalı",
   "Saldırı döngüsü | Acil Şarjör 3 | Mühimmat: sevkiyat kapalı",

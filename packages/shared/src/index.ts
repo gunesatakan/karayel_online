@@ -751,7 +751,6 @@ export type TowerSnapshot = import("./resource-economy.js").EconomyStock & {
   m?: number;
   linkedTowerIds?: string[];
   zeynepFormationSize?: number;
-  zeynepFormationLevel?: number;
   targetingMode?: import("./characters/common/types.js").TowerTargetingMode;
   /** Bu kuleye takili magaza esyalari; takilan esya sokulemez. */
   equippedShopItemIds?: string[];
