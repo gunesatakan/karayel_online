@@ -107,6 +107,7 @@ const enCore: Partial<Record<MessageKey, string>> = {
   "sheet.source.engine:stack": "Stacks",
   "sheet.source.engine:aura": "Aura",
   "sheet.source.engine:impact-compensation": "Impact balance",
+  "sheet.source.engine:rounding": "Rounding to a whole number",
   "sheet.source.grant:surge": "Surge",
   "sheet.source.unlock:heat:runHot": "Hot barrel (heat)",
   "sheet.source.character:atakan-passive": "Solitude passive",

@@ -574,10 +574,10 @@ const rawShopCatalog: ShopItem[] = [
   defineItem("dusurme-primi", "Düşürme Primi", "Takıldığı kulenin öldürdüğü her uçan düşman +32 altın verir.", "utility", 75, { axes: ["economy"], scope: { kind: "tagged", combat: true }, effects: [effect("dusurme-primi", "airKillGold", 32)] }),
   // Tecrube esyalari: biri yuzeysel ve oyuncunun (duz carpan), ikisi derin ve
   // kulenin: verdigi hasarin dalga sonu karsiligi, agir hedefin tecrubesi.
-  defineItem("ders-defteri", "Ders Defteri", "Takıldığı kule dalga sonunda o dalga verdiği her 1000 hasar için +10 tecrübe kazandırır.", "utility", 100, { axes: ["economy"], scope: { kind: "tagged", combat: true }, effects: [effect("ders-defteri", "damageExperience", 10)] }),
-  defineItem("savas-tazminati", "Savaş Tazminatı", "Takıldığı kule dalga sonunda o dalga verdiği her 1000 hasar için +20 altın kazandırır.", "utility", 90, { axes: ["economy"], scope: { kind: "tagged", combat: true }, effects: [effect("savas-tazminati", "damageGold", 20)] }),
+  defineItem("ders-defteri", "Ders Defteri", "Takıldığı kule dalga sonunda o dalga verdiği her 40 hasar için +10 tecrübe kazandırır.", "utility", 100, { axes: ["economy"], scope: { kind: "tagged", combat: true }, effects: [effect("ders-defteri", "damageExperience", 10)] }),
+  defineItem("savas-tazminati", "Savaş Tazminatı", "Takıldığı kule dalga sonunda o dalga verdiği her 40 hasar için +20 altın kazandırır.", "utility", 90, { axes: ["economy"], scope: { kind: "tagged", combat: true }, effects: [effect("savas-tazminati", "damageGold", 20)] }),
   defineItem("toplu-imha-primi", "Toplu İmha Primi", "Takıldığı kule 2 saniye içinde 3 düşman öldürdüğünde +60 altın verir.", "utility", 85, { axes: ["economy"], scope: { kind: "tagged", combat: true }, effects: [effect("toplu-imha-primi", "multiKillGold", 60)] }),
-  defineItem("artik-enerji-toplayici", "Artık Enerji Toplayıcı", "Takıldığı kulenin öldürücü vuruşlarında hedefin canını aşan hasarın %10'u altına dönüşür.", "utility", 70, { axes: ["economy"], scope: { kind: "tagged", combat: true }, effects: [effect("artik-enerji-toplayici", "overkillGold", 0.1)] }),
+  defineItem("artik-enerji-toplayici", "Artık Enerji Toplayıcı", "Takıldığı kulenin öldürücü vuruşlarında hedefin canını aşan her 1 hasar için +2 altın verir.", "utility", 70, { axes: ["economy"], scope: { kind: "tagged", combat: true }, effects: [effect("artik-enerji-toplayici", "overkillGold", 2)] }),
   // Ikinci tur kule primleri: kulenin sicakligi, hedefin yavasligi, ikmal
   // ve mesafe. Hepsi takildigi kulenin listesinden okunuyor ve kulenin
   // sahibine oduyor; tavan yok.

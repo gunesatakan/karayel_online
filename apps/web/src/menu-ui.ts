@@ -31,6 +31,10 @@ import {
   stageCatalog,
   enemyCombatDefinitions,
   getEnemyDamageResistances,
+  LATE_ARMOR_FROM_WAVE,
+  getWaveEnemyArmor,
+  getWaveEnemyMaxHp,
+  getWaveEnemyMaxShield,
   getTowerBuildCost,
   getTowerAttackRadius,
   towerNeverAttacks,
@@ -1620,9 +1624,9 @@ function renderBestiary() {
                 <p>${escapeHtml(dossier.summary)}</p>
               </div>
               <dl class="bestiary-stats">
-                ${renderBestiaryStat("HP", definition.maxHp)}
-                ${renderBestiaryStat(t("menu.bestiary.armor"), definition.armor)}
-                ${renderBestiaryStat(t("menu.bestiary.shield"), definition.shield)}
+                ${renderBestiaryStat("HP", getWaveEnemyMaxHp(definition.maxHp, 1))}
+                ${renderBestiaryStat(t("menu.bestiary.armor"), formatBestiaryArmor(type, definition.armor))}
+                ${renderBestiaryStat(t("menu.bestiary.shield"), getWaveEnemyMaxShield(definition.shield, 1))}
                 ${renderBestiaryStat("Regen", t("menu.common.perSecond", { v: definition.healthRegenPerSecond }))}
                 ${renderBestiaryStat(t("menu.bestiary.speed"), definition.speed)}
                 ${renderBestiaryStat(t("menu.bestiary.attack"), definition.attack)}
@@ -1636,8 +1640,8 @@ function renderBestiary() {
                 ${abilities.map((ability) => `<span>${escapeHtml(formatEnemyAbility(ability))}</span>`).join("")}
               </div>
               <div class="bestiary-notes">
-                ${formatResistanceLine(t("menu.bestiary.resist.damage"), getEnemyDamageResistances(definition))}
-                ${formatResistanceLine(t("menu.bestiary.resist.hit"), definition.hitTypeResistances)}
+                ${formatResistanceLine(t("menu.bestiary.resist.damage"), getEnemyDamageResistances(definition), formatDamageAffinity)}
+                ${Object.keys(definition.hitTypeResistances ?? {}).length > 0 ? formatResistanceLine(t("menu.bestiary.resist.hit"), definition.hitTypeResistances) : ""}
                 ${formatResistanceLine(t("menu.bestiary.resist.status"), definition.statusResistances)}
               </div>
             </article>
@@ -1726,6 +1730,12 @@ function renderSpecialThreats() {
         `).join("")}
       </section>
   `;
+}
+
+/** Zirh 11. dalgadan sonra artiyor: "0 (dalga 11+: 1)". */
+function formatBestiaryArmor(type: EnemyType, armor: number) {
+  const late = getWaveEnemyArmor(armor, type, LATE_ARMOR_FROM_WAVE);
+  return late === armor ? armor : t("menu.bestiary.armorLate", { v: armor, w: LATE_ARMOR_FROM_WAVE, l: late });
 }
 
 function renderBestiaryStat(label: string, value: string | number) {
@@ -2189,7 +2199,7 @@ function getEnemyImageClass(race: EnemyRace, type: EnemyType) {
   return `enemy-game-sprite enemy-game-sprite--${type}${variantClass}`;
 }
 
-function formatResistanceLine(label: string, resistances: Record<string, number> | undefined) {
+function formatResistanceLine(label: string, resistances: Record<string, number> | undefined, formatValue = formatResistanceValue) {
   const entries = Object.entries(resistances ?? {});
   if (entries.length === 0) {
     return `<p><strong>${label}</strong><span>${t("menu.bestiary.resist.none")}</span></p>`;
@@ -2198,13 +2208,20 @@ function formatResistanceLine(label: string, resistances: Record<string, number>
   return `
     <p>
       <strong>${label}</strong>
-      <span>${entries.map(([key, value]) => `${formatResistanceKey(key)} ${formatResistanceValue(value)}`).join(" · ")}</span>
+      <span>${entries.map(([key, value]) => `${formatResistanceKey(key)} ${formatValue(value)}`).join(" · ")}</span>
     </p>
   `;
 }
 
 function formatResistanceKey(key: string) {
   return tMaybe(`menu.enemy.resist.${key}`) ?? key;
+}
+
+/** Hasar tipi: zayifa iki kat, direncliye yari (`RACE_WEAKNESS`, `RACE_RESISTANCE`). */
+function formatDamageAffinity(value: number) {
+  return value < 0
+    ? t("menu.bestiary.resist.damageWeak", { v: 1 - value })
+    : t("menu.bestiary.resist.damageStrong", { v: 1 / Math.max(0.01, 1 - value) });
 }
 
 function formatResistanceValue(value: number) {
@@ -2359,8 +2376,8 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
       kind: "stats",
       label: t("menu.tower.power"),
       rows: [
-        { label: t("menu.tower.levelHit", { n: 1 }), value: level1.damage.toFixed(1) },
-        { label: t("menu.tower.levelHit", { n: 10 }), value: level10.damage.toFixed(1) },
+        { label: t("menu.tower.levelHit", { n: 1 }), value: String(level1.damage) },
+        { label: t("menu.tower.levelHit", { n: 10 }), value: String(level10.damage) },
         { label: t("menu.tower.levelDps", { n: 1 }), value: formatDps(tower, 1) },
         { label: t("menu.tower.levelDps", { n: 10 }), value: formatDps(tower, 10), hint: t("menu.tower.dpsHint") }
       ]

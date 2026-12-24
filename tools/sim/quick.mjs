@@ -11,7 +11,7 @@
  * Sabitler paylasilan paketten ve sunucudan okunuyor (kopya sayi yok):
  * baslangic altini (`getPlayerStartGold`), seviye altin bedeli
  * (`getTowerLevelGoldCost`), irk zaaf/direnci (`enemyRaceDefinitions`,
- * +-%40), Atakan yalnizlik carpani (`ATAKAN_ISOLATION_MULTIPLIER`), dalga
+ * iki kat / yari), Atakan yalnizlik carpani (`ATAKAN_ISOLATION_MULTIPLIER`), dalga
  * sayisi (`getArenaWaveEnemyCount`), kart ve esya degerleri katalogdan.
  */
 import { getPlayerStartGold } from "../../apps/server/dist/rooms/MatchRoom.js";
@@ -51,6 +51,7 @@ import {
   getWaveCompletionGold,
   getWaveEnemyCount,
   getWaveEnemyMaxHp,
+  getWaveEnemyMaxShield,
   isFlyingWaveSpawn,
   AIR_ENEMY_HEALTH_MULTIPLIER,
   getWaveChampionPlan,
@@ -281,7 +282,7 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
       const isAir = isFlyingWaveSpawn(wave, index);
       const airMultiplier = isAir ? AIR_ENEMY_HEALTH_MULTIPLIER : 1;
       if (!isAir) groundCount += 1;
-      totalHealth += getWaveEnemyMaxHp(enemy.maxHp, wave, airMultiplier) + Math.round(enemy.shield * airMultiplier);
+      totalHealth += getWaveEnemyMaxHp(enemy.maxHp, wave, airMultiplier) + getWaveEnemyMaxShield(enemy.shield, wave, airMultiplier);
       totalReward += Math.round(enemy.reward * ENEMY_REWARD_MULTIPLIER);
       totalExperience += getEnemyExp(wave, enemyType, isAir ? "air" : "ground");
     }

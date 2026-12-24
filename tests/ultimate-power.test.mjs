@@ -89,10 +89,9 @@ test("Atakan ultisi ilk turda gelistirmesiz her dusmani tek atar", () => {
 
   let enDayanikli = 0;
   for (const enemy of room.enemies.values()) {
-    // Drone hasari gercek hasar, yani zirh ve direncler devrede degil. Ama
-    // kalkan yarim oranda soguruyor: bir kalkan puani iki hasara mal oluyor.
-    // Can ile kalkani duz toplamak dusmani oldugundan zayif gosterir.
-    const gereken = enemy.hp + enemy.shield * 2;
+    // Drone hasari gercek hasar: zirh ve direncler devrede degil, kalkan
+    // puani da bir hasara mal oluyor.
+    const gereken = enemy.hp + enemy.shield;
     enDayanikli = Math.max(enDayanikli, gereken);
     assert.ok(hasar >= gereken, `${enemy.type} tek atilmiyor: ${hasar} < ${gereken}`);
   }

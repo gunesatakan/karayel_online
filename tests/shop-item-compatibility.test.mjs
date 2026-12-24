@@ -610,7 +610,7 @@ test("S kademesindeki altin esyalari yariya indi; kuresel olanlarin fiyati 4 kat
   // Odul Fermani ve Sigorta Policesi kuresel:
   // fiyatlari 2026-12-11'de 4 kat oldu (sahibin istegi).
   const table = [
-    ["artik-enerji-toplayici", "overkillGold", 0.1, 70],
+    ["artik-enerji-toplayici", "overkillGold", 2, 70],
     ["savas-tazminati", "damageGold", 20, 90],
     ["odul-fermani", "championGold", 300, 480],
     ["darphane-modulu", "waveIncome", 80, 80]

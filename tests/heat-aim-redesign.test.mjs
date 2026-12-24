@@ -81,7 +81,7 @@ function kartAl(room, cardId) {
 function dusman(room, x, y, overrides = {}) {
   room.spawnEnemy();
   const enemy = [...room.enemies.values()].at(-1);
-  Object.assign(enemy, { x, y, hp: 1e9, maxHp: 1e9, shield: 0, maxShield: 0, armor: 0, type: "grunt", movementKind: "ground",
+  Object.assign(enemy, { x, y, hp: 1e9, maxHp: 1e9, shield: 0, maxShield: 0, armor: 0, golemStacks: undefined, type: "grunt", movementKind: "ground",
     damageResistances: {}, hitTypeResistances: {}, statusResistances: {}, ...overrides });
   room.enemySpatialGrid.rebuild(room.enemies.values());
   return enemy;

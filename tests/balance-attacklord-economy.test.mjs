@@ -10,7 +10,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  RACE_DAMAGE_AFFINITY,
+  RACE_RESISTANCE,
+  RACE_WEAKNESS,
   TOWER_LEVEL_GOLD_COST_RATIOS,
   TRACKING_MARK_DAMAGE_PER_STACK,
   calculateDamageTaken,
@@ -120,15 +121,16 @@ test("oda: isaretli dusman seviyeye gore x1,3 / x1,6 / x1,9 hasar aliyor", () =>
 
 // ------------------------------------------------------------ 4. Irk
 
-test("irk zaafi ve direnci +-%40 (eskiden +-%20), her irkta", () => {
-  assert.equal(RACE_DAMAGE_AFFINITY, 0.4);
+test("irk zaafi iki kat, direnci yari, her irkta", () => {
+  assert.equal(RACE_WEAKNESS, 1);
+  assert.equal(RACE_RESISTANCE, 0.5);
   for (const [race, definition] of Object.entries(enemyRaceDefinitions)) {
     const values = Object.values(definition.damageResistances).sort();
-    assert.deepEqual(values, [-0.4, 0.4], race);
+    assert.deepEqual(values, [-1, 0.5], race);
   }
   const zayif = { armor: 0, shield: 0, damageResistances: enemyRaceDefinitions.meka.damageResistances, hitTypeResistances: {} };
-  close(calculateDamageTaken({ amount: 100, damageType: "electric" }, zayif).rawDamage, 140);
-  close(calculateDamageTaken({ amount: 100, damageType: "psychic" }, zayif).rawDamage, 60);
+  close(calculateDamageTaken({ amount: 100, damageType: "electric" }, zayif).rawDamage, 200);
+  close(calculateDamageTaken({ amount: 100, damageType: "psychic" }, zayif).rawDamage, 50);
 });
 
 // ------------------------------------------------------------ 5. Kritik hasar esyalari

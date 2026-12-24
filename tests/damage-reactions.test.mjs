@@ -97,16 +97,16 @@ for (const [kind, recipe] of Object.entries(REACTIONS)) {
         assert.ok(near.shield < sh);
         break;
       case "overheat":
-        assert.equal(enemy.shield, 25);
+        assert.equal(enemy.shield, 10);
         assert.ok(enemy.statusEffects.burn);
         break;
       case "melt": {
-        enemy.armor = 100;
+        enemy.armor = 4;
         const hp = enemy.hp;
-        hit(1, 17);
-        assert.ok(Math.abs(hp - enemy.hp - 10 * (1 + enemy.activeMarkAdd)) < 1e-5);
-        assert.equal(enemy.armor, 100);
-        assert.equal(room.getSnapshot().enemies.find(e => e.id === enemy.id).armor, 70);
+        hit(1, 20);
+        assert.equal(hp - enemy.hp, Math.round(20 * (1 + enemy.activeMarkAdd)) - 3);
+        assert.equal(enemy.armor, 4);
+        assert.equal(room.getSnapshot().enemies.find(e => e.id === enemy.id).armor, 3);
         break;
       }
       case "magnetic": assert.ok(enemy.melisDoubtHesitateUntil > now()); break;
@@ -263,7 +263,7 @@ test("Armor returns to its current value, control is shorter on champions and a 
   const a = setup("physical", "fire");
   a.hit(0); a.hit(1);
   a.advance(3200);
-  a.enemy.armor = 50;
+  a.enemy.armor = 5;
   const hp = a.enemy.hp;
   a.hit(0, 15); // The tracking tower does not benefit from its own mark.
   assert.equal(hp - a.enemy.hp, 10);

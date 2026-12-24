@@ -89,9 +89,9 @@ test("Ucube'nin özel aralık eğrisi hız kartıyla birlikte korunur", () => {
 test("hasar kartları pasifli hasarı artırır, birbirleriyle toplanır ve eşya bir kez sayılır", () => {
   const { room, tower, player } = setup("warrior", "warrior-1");
   const base = room.getTowerDamage(tower);
-  near(base, 36);
+  near(base, 3);
   pick(room, "kalibre-artisi", tower.id);
-  near(room.getTowerDamage(tower), 50.4);
+  near(room.getTowerDamage(tower), 4.2);
   pick(room, "namlu-asinmasi");
   near(room.getTowerDamage(tower), base * 1.65);
   player.shopOffers = [getShopItem("delici-cekirdek")];
@@ -101,7 +101,7 @@ test("hasar kartları pasifli hasarı artırır, birbirleriyle toplanır ve eşy
   assert.ok(tower.equippedShopItemIds.includes("delici-cekirdek"));
   near(room.getTowerDamage(tower), base * 1.85);
   room.isTowerIsolated = () => false;
-  near(room.getTowerDamage(tower), 24 * 1.85);
+  near(room.getTowerDamage(tower), 2 * 1.85);
 });
 
 for (const advanced of [false, true]) {

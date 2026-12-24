@@ -55,7 +55,7 @@ type EngineProfile = Omit<TowerEngineConfig, "resources" | "levelScaling"> & {
  * ayarlanmis aralik egrileri (Takipci 0.46, Hiza 0.40, Kin ve Debug 0.60) genel
  * egriyle (0.46) ayni bantta bulusuyor; onceki -%10 ile hepsi ayri dunyadaydi.
  */
-const DAMAGE_PER_LEVEL = 0.5;
+const DAMAGE_PER_LEVEL = 0.2;
 
 /**
  * Ucube'nin atis isisi carpani: 28,6 -> ~10 (Takipci duzeyi).
@@ -69,7 +69,8 @@ const DAMAGE_PER_LEVEL = 0.5;
 export const UCUBE_HEAT_MULTIPLIER = 0.35;
 
 // Işık hasarına geçiş, lazerin önceki atış başına ısı maliyetini değiştirmesin.
-const DEBUG_LASER_HEAT_MULTIPLIER = 1.6 / TOWER_HEAT_DAMAGE_TYPE_MULTIPLIER.light;
+// 2026-12-24: lazer 1,7 kat seyrek vuruyor, atis basina isi 1,7 kat: saniyedeki ayni.
+const DEBUG_LASER_HEAT_MULTIPLIER = 2.7 / TOWER_HEAT_DAMAGE_TYPE_MULTIPLIER.light;
 
 const defaultEngine: TowerEngineConfig = {
   targeting: "first",

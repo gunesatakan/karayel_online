@@ -291,6 +291,8 @@ test("Debug Lazer'in normal isini aktariliyor (B'nin merkezinden, x guc); aktari
     beam = [...room.beams.values()].find((candidate) => candidate.relay);
   }
   assert.ok(beam, "lazer aktarmadi");
+  // Aktarilan kusurat kulede birikiyor (vurus tam sayi): birkac isinda bir 1 hasar iniyor.
+  for (let index = 0; index < 120 && !enemy.reactions?.trace; index += 1) tick(room);
   assert.equal(enemy.reactions?.trace?.type, "light");
   assert.deepEqual(beam.relay, { serverId: server.id, towerId: shooter.id, partnerId: host.id });
   assert.equal(beam.id, `beam-${shooter.id}`);

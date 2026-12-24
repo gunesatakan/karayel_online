@@ -170,6 +170,8 @@ export type TowerDefinition = {
   /** Seviye basina menzil artisi (dunya birimi); yoksa ortak TOWER_RANGE_PER_LEVEL. */
   rangePerLevel?: number;
   damage: number;
+  /** 1-10. seviyenin vurus hasari, tam sayi. Yoksa `damage` motorun seviye artisiyla buyuyor. */
+  damageByLevel?: readonly number[];
   fireIntervalMs: number;
   projectileSpeed: number;
   /** @deprecated Engine attack.radius is authoritative. */

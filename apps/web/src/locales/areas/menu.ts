@@ -219,9 +219,9 @@ export const trMenu = {
 
   // ------------------------------------------------------------ Kule dosyasi: denge notlari
   "menu.tower.balance.warrior-2": "Aktarım gücü seviyeye göre %33, %38, %43, %48, %53, %58, %63, %68, %73; 10. seviyede %100. Aktarılan her atışta Sunucu 12 × ateş edenin atış aralığı (oyun saniyesi) kadar enerji çeker: oyun saniyesinde 12. Aynı çifti birden çok Sunucu bağlıyorsa en yüksek seviyelisi geçerli. Deneyim bedeli 6–9. seviyelerde iki, 10. seviyede dört kat (toplam 14.504).",
-  "menu.tower.balance.warrior-4": "Çarpma vuruşlu olduğu için seviye ile atış hızı artmaz, DPS artışı hasara taşınır. Yaklaşık değerler: 6. seviye 850, 7. seviye 1200, 8. seviye 1500, 10. seviye 2000 DPS.",
-  "menu.tower.balance.warrior-5": "Gerçek atış aralığı 1. seviyede 0.20 sn, 5. seviyede 0.16 sn, 10. seviyede 0.12 sn. Overdrive 5. seviyede açılır: 3 saniyede tam tur atan tek ışın (yavaş başlar, hızlanır, sonda yavaşlar). 10. seviyede 4 saniye ve iki ışın: aynı yönden çıkıp biri saat yönünde diğeri tersine tam tur atar. Overdrive ışınları normal lazerin iki katı sık vurur; enerji ve ısı yine normal atış ritminde harcanır. Birden fazla ışının altında kalan düşman her vuruşta bir kez hasar alır.",
-  "menu.tower.balance.warrior-6": "Dalga bonusları 2, 4, 6, 8, 10, 14 ve 16. tamamlanan dalgada açılır. Tam kurulumda (10. seviye, 16 dalga, 15 stack, 2 zincir) yaklaşık 4228 DPS'ye ulaşır.",
+  "menu.tower.balance.warrior-4": "Çarpma vuruşlu olduğu için seviye ile atış hızı artmaz, DPS artışı hasara taşınır. Yaklaşık taban DPS: 6. seviye 14, 8. seviye 17, 10. seviye 21; aynı hedefte 10 yığınla üç katı.",
+  "menu.tower.balance.warrior-5": "Gerçek atış aralığı 1. seviyede 0.34 sn, 5. seviyede 0.30 sn, 10. seviyede 0.24 sn. Overdrive 5. seviyede açılır: 3 saniyede tam tur atan tek ışın (yavaş başlar, hızlanır, sonda yavaşlar). 10. seviyede 4 saniye ve iki ışın: aynı yönden çıkıp biri saat yönünde diğeri tersine tam tur atar. Overdrive ışınları normal lazerin iki katı sık vurur; enerji ve ısı yine normal atış ritminde harcanır. Birden fazla ışının altında kalan düşman her vuruşta bir kez hasar alır.",
+  "menu.tower.balance.warrior-6": "Seçimler 4, 6, 8 ve 10. seviyede açılır. 10. seviyede seçimsiz ve 10 yığınla yaklaşık 11 DPS verir; hasar seçimleri ve Derin Şarj'la (20 yığın) tek hedefte yaklaşık 100 DPS'ye çıkar.",
 
   // ------------------------------------------------------------ Kule dosyasi: evrimler (kule basina uc adim)
   "menu.tower.evo.archer-1.1": "Ölüler Bağı'na bağlı bir düşman menziline girerse ona öncelik verir; zaten böyle bir hedefe vuruyorsa hedef değiştirmez.",
@@ -246,6 +246,7 @@ export const trMenu = {
   // ------------------------------------------------------------ Dusman arsivi
   "menu.bestiary.title": "Düşman Arşivi",
   "menu.bestiary.armor": "Zırh",
+  "menu.bestiary.armorLate": "{v} (dalga {w}+: {l})",
   "menu.bestiary.shield": "Kalkan",
   "menu.bestiary.speed": "Hız",
   "menu.bestiary.attack": "Saldırı",
@@ -261,10 +262,12 @@ export const trMenu = {
   "menu.bestiary.resist.none": "Özel direnç yok",
   "menu.bestiary.resist.weak": "+%{v} zayıf",
   "menu.bestiary.resist.strong": "%{v} direnç",
+  "menu.bestiary.resist.damageWeak": "zayıf: hasar ×{v}",
+  "menu.bestiary.resist.damageStrong": "dirençli: hasar ÷{v}",
   "menu.bestiary.races": "Irk Varyantları",
   "menu.bestiary.racesTitle": "Dalga kimlikleri",
   // Irk mekanikleri (races/race-mechanics): her irkin kendine ozgu davranisi.
-  "menu.bestiary.raceTrait.golem": "Taşlaşma: Her doğrudan vuruş zırhını kalıcı olarak +1 artırır (en fazla +200). Yanık ve kanama tikleri saymaz. Çok sık vuran kuleler erir; az ve ağır vuruşlar işler.",
+  "menu.bestiary.raceTrait.golem": "Taşlaşma: Her 40 doğrudan vuruş zırhını kalıcı olarak +1 artırır (en fazla +2). Yanık ve kanama tikleri saymaz. Çok sık vuran kuleler erir; az ve ağır vuruşlar işler.",
   "menu.bestiary.raceTrait.meka": "Kalkan atıcı: Yer mekalarının yaklaşık dörtte biri bir saldırı kulesine 4 kare yaklaşınca 2 kare öteye 3 saniyelik bir kalkan fırlatır; kalkanı kesen atışlar durur. 8 saniyede bir.",
   "menu.bestiary.raceTrait.spaceBug": "Kazıcı: Yer böceklerinin yaklaşık %15'i girişten hemen sonra gömülür, 3,5 saniye labirentin altından geçer ve yolunun 4-7 kare ilerisinde çıkar. Yer altında vurulamaz; çıkıştan 1,5 saniye önce zeminde çatlaklar belirir.",
   "menu.bestiary.raceTrait.fallen": "Ruh çekici: Düşmüşlerin yaklaşık beşte biri 2,5 kare içinde ölen her düşmüşten güç alır: +%8 can, +%4 hız, daha büyük gövde (en fazla 10 yığın). Önce onu öldür.",
@@ -304,7 +307,7 @@ export const trMenu = {
   "menu.enemy.shooter.summary": "İlerlerken ateş edebilen varyanttır. Kalkanı ve can yenilemesiyle uzun çatışmalarda değer kazanır. Bütün düşmanlar gibi yapılara vuruşu dalgayla sertleşir: 1. dalgada ×1, 20. dalgada ×2.",
   "menu.enemy.bomber.name": "Bombacı",
   "menu.enemy.bomber.title": "Ağır zırhlı cephanelik avcısı",
-  "menu.enemy.bomber.summary": "2. aşamada 8. dalgadan itibaren gelir. Normal düşmanın 6 katı can ve 4 katı zırha sahiptir. Cephaneliğe yaklaşınca 1,5 hücre yarıçapındaki yapılara 100 + (dalga − 1) × 15 ham hasar vererek patlar. Öldürülürse yarı hasarla patlar. Cephanelik yoksa en yakın üsse yönelir. Cephanelikten uzaktayken öldürün.",
+  "menu.enemy.bomber.summary": "2. aşamada 8. dalgadan itibaren gelir. Normal düşmanın 6 katı cana ve +1 zırha sahiptir. Cephaneliğe yaklaşınca 1,5 hücre yarıçapındaki yapılara 100 + (dalga − 1) × 15 ham hasar vererek patlar. Öldürülürse yarı hasarla patlar. Cephanelik yoksa en yakın üsse yönelir. Cephanelikten uzaktayken öldürün.",
   "menu.enemy.hunter.name": "Kule Avcısı",
   "menu.enemy.hunter.title": "Yapı avcısı kara hedefi",
   "menu.enemy.hunter.summary": "2. aşamadan itibaren normal dalgaların içinde gelir. Şampiyon seviyesinde cana sahiptir; üsleri umursamaz, ulaşabildiği en yakın kuleye ya da kaynak binasına yürür. Hepsi duvarla kapalıysa en yakın kuleye en yakın duvarı kırar. Sahada yapı kalmayınca en yakın üsse döner. Bütün düşmanlar gibi yapılara vuruşu dalgayla sertleşir: 1. dalgada ×1, 20. dalgada ×2.",
@@ -606,9 +609,9 @@ export const enMenu: Readonly<Record<keyof typeof trMenu, string>> = {
 
   // ------------------------------------------------------------ Kule dosyasi: denge notlari
   "menu.tower.balance.warrior-2": "Relay power by level: 33%, 38%, 43%, 48%, 53%, 58%, 63%, 68%, 73%; 100% at level 10. For every relayed shot the Server draws 12 × the firing tower's fire interval (game seconds) of energy: 12 per game second. If several Servers link the same pair, the highest level one applies. Experience cost is doubled at levels 6–9 and quadrupled at level 10 (14,504 in total).",
-  "menu.tower.balance.warrior-4": "As an impact tower, its fire rate does not rise with level; DPS growth goes into damage. Approximate values: level 6 850, level 7 1200, level 8 1500, level 10 2000 DPS.",
-  "menu.tower.balance.warrior-5": "Real fire interval is 0.20 s at level 1, 0.16 s at level 5, 0.12 s at level 10. Overdrive unlocks at level 5: a single beam making a full turn in 3 seconds (starts slow, speeds up, slows down at the end). At level 10 it lasts 4 seconds with two beams: both leave the same direction, one turns clockwise and the other counterclockwise, each making a full turn. Overdrive beams hit twice as often as the normal laser, while energy and heat are still spent at the normal fire rate. An enemy under more than one beam is hit once per tick.",
-  "menu.tower.balance.warrior-6": "Wave bonuses unlock after the 2nd, 4th, 6th, 8th, 10th, 14th and 16th completed wave. Fully built (level 10, 16 waves, 15 stacks, 2 chains) it reaches about 4228 DPS.",
+  "menu.tower.balance.warrior-4": "As an impact tower, its fire rate does not rise with level; DPS growth goes into damage. Approximate base DPS: level 6 14, level 8 17, level 10 21; three times that with 10 stacks on one target.",
+  "menu.tower.balance.warrior-5": "Real fire interval is 0.34 s at level 1, 0.30 s at level 5, 0.24 s at level 10. Overdrive unlocks at level 5: a single beam making a full turn in 3 seconds (starts slow, speeds up, slows down at the end). At level 10 it lasts 4 seconds with two beams: both leave the same direction, one turns clockwise and the other counterclockwise, each making a full turn. Overdrive beams hit twice as often as the normal laser, while energy and heat are still spent at the normal fire rate. An enemy under more than one beam is hit once per tick.",
+  "menu.tower.balance.warrior-6": "Choices unlock at levels 4, 6, 8 and 10. At level 10 it deals about 11 DPS with 10 stacks and no choices; with the damage choices and Deep Charge (20 stacks) it reaches about 100 DPS on one target.",
 
   // ------------------------------------------------------------ Kule dosyasi: evrimler (kule basina uc adim)
   "menu.tower.evo.archer-1.1": "Prioritizes an enemy bound by Bond of the Dead when one enters range; does not switch if it is already hitting such a target.",
@@ -633,6 +636,7 @@ export const enMenu: Readonly<Record<keyof typeof trMenu, string>> = {
   // ------------------------------------------------------------ Dusman arsivi
   "menu.bestiary.title": "Enemy Archive",
   "menu.bestiary.armor": "Armor",
+  "menu.bestiary.armorLate": "{v} (wave {w}+: {l})",
   "menu.bestiary.shield": "Shield",
   "menu.bestiary.speed": "Speed",
   "menu.bestiary.attack": "Attack",
@@ -648,9 +652,11 @@ export const enMenu: Readonly<Record<keyof typeof trMenu, string>> = {
   "menu.bestiary.resist.none": "No special resistance",
   "menu.bestiary.resist.weak": "+{v}% weak",
   "menu.bestiary.resist.strong": "{v}% resist",
+  "menu.bestiary.resist.damageWeak": "weak: damage ×{v}",
+  "menu.bestiary.resist.damageStrong": "resistant: damage ÷{v}",
   "menu.bestiary.races": "Race Variants",
   "menu.bestiary.racesTitle": "Wave identities",
-  "menu.bestiary.raceTrait.golem": "Petrify: every direct hit permanently adds +1 armor (up to +200). Burn and bleed ticks don't count. Very fast-firing towers melt away; few heavy hits work best.",
+  "menu.bestiary.raceTrait.golem": "Petrify: every 40 direct hits permanently add +1 armor (up to +2). Burn and bleed ticks don't count. Very fast-firing towers melt away; few heavy hits work best.",
   "menu.bestiary.raceTrait.meka": "Shield thrower: about a quarter of ground Mechs throw a 3-second shield 2 cells ahead when they come within 4 cells of an attacking tower; shots crossing it are stopped. Every 8 seconds.",
   "menu.bestiary.raceTrait.spaceBug": "Burrower: about 15% of ground Space Bugs dig in right after entering, tunnel under your maze for 3.5 seconds and surface 4-7 cells further along their way. They can't be hit underground; cracks appear 1.5 seconds before they surface.",
   "menu.bestiary.raceTrait.fallen": "Soul drawer: about a fifth of the Fallen feed on every Fallen that dies within 2.5 cells: +8% health, +4% speed and a bigger body (up to 10 stacks). Kill it first.",
@@ -690,7 +696,7 @@ export const enMenu: Readonly<Record<keyof typeof trMenu, string>> = {
   "menu.enemy.shooter.summary": "The variant that can fire while advancing. Its shield and health regen make it more dangerous in long engagements. Like every enemy, its hits on structures grow with the wave: x1 on wave 1, x2 on wave 20.",
   "menu.enemy.bomber.name": "Bomber",
   "menu.enemy.bomber.title": "Heavily armored ammunition hunter",
-  "menu.enemy.bomber.summary": "Arrives from stage 2, wave 8; earlier in later stages. Has 6× normal health and 4× armor. Detonates near ammunition factories, dealing 100 + (wave − 1) × 15 raw damage to structures within 1.5 cells. Explodes for half damage when killed. Heads for the nearest base if no factory remains. Kill it away from your factories.",
+  "menu.enemy.bomber.summary": "Arrives from stage 2, wave 8; earlier in later stages. Has 6× normal health and +1 armor. Detonates near ammunition factories, dealing 100 + (wave − 1) × 15 raw damage to structures within 1.5 cells. Explodes for half damage when killed. Heads for the nearest base if no factory remains. Kill it away from your factories.",
   "menu.enemy.hunter.name": "Tower Hunter",
   "menu.enemy.hunter.title": "Structure-hunting ground target",
   "menu.enemy.hunter.summary": "Appears inside normal waves from stage 2. It has champion-level health, ignores the bases and walks to the nearest tower or resource building it can reach. If everything is walled off, it breaks the wall closest to the nearest tower. When no structures remain, it falls back to the nearest base. Like every enemy, its hits on structures grow with the wave: x1 on wave 1, x2 on wave 20.",

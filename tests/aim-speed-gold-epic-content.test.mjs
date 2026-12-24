@@ -1674,7 +1674,7 @@ test("altin primleri: metin = etki, tavan yok, bedelsiz, kapsam", () => {
     "dusurme-primi": `Takıldığı kulenin öldürdüğü her uçan düşman +${getModifierAdd(item("dusurme-primi").effects, "airKillGold")} altın verir.`,
     "savas-tazminati": `Takıldığı kule dalga sonunda o dalga verdiği her ${DAMAGE_GOLD_PER_DAMAGE} hasar için +${getModifierAdd(item("savas-tazminati").effects, "damageGold")} altın kazandırır.`,
     "toplu-imha-primi": `Takıldığı kule ${MULTI_KILL_GOLD_WINDOW_MS / 1000} saniye içinde ${MULTI_KILL_GOLD_COUNT} düşman öldürdüğünde +${getModifierAdd(item("toplu-imha-primi").effects, "multiKillGold")} altın verir.`,
-    "artik-enerji-toplayici": `Takıldığı kulenin öldürücü vuruşlarında hedefin canını aşan hasarın %${Math.round(getModifierAdd(item("artik-enerji-toplayici").effects, "overkillGold") * 100)}'u altına dönüşür.`
+    "artik-enerji-toplayici": `Takıldığı kulenin öldürücü vuruşlarında hedefin canını aşan her 1 hasar için +${getModifierAdd(item("artik-enerji-toplayici").effects, "overkillGold")} altın verir.`
   };
   const prices = { "odul-fermani": 480, "dusurme-primi": 75, "savas-tazminati": 90, "toplu-imha-primi": 85, "artik-enerji-toplayici": 70 };
   for (const id of BOUNTY_ITEMS) {
@@ -1768,7 +1768,7 @@ test("Dusurme Primi: her ucan oldurme +32, tavan yok, yalnizca takildigi kule", 
   assert.equal(toplam, 32 * 31, "eski 80 tavani kalkti");
 });
 
-test("Savas Tazminati: dalga sonunda her 1000 hasara +20, tavan yok, sayac sifirlaniyor", () => {
+test("Savas Tazminati: dalga sonunda her 40 hasara +20, tavan yok, sayac sifirlaniyor", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   const oteki = kur(room, "warrior-4");
@@ -1784,13 +1784,13 @@ test("Savas Tazminati: dalga sonunda her 1000 hasara +20, tavan yok, sayac sifir
     room.awardWaveEndBonusGold(room.wave, false);
     return player.gold - once;
   };
-  vur(tower, 2500);
-  vur(oteki, 9000);
-  assert.equal(kapanis(), 40, "2500 hasar -> 2 x 20; oteki kule odenmemeli");
+  vur(tower, 100);
+  vur(oteki, 360);
+  assert.equal(kapanis(), 40, "100 hasar -> 2 x 20; oteki kule odenmemeli");
   assert.equal(tower.waveDamageDealt, 0);
   assert.equal(oteki.waveDamageDealt, 0, "primsiz kulenin sayaci da sifirlanmali");
   assert.equal(kapanis(), 0, "sayac sifirlanmadi");
-  vur(tower, 50_000);
+  vur(tower, 2000);
   assert.equal(kapanis(), 1000, "eski 60 tavani kalkti");
 });
 
@@ -1832,7 +1832,7 @@ test("Toplu Imha Primi: 2 saniyede 3 oldurme +60, iki oldurme hicbir sey, tavan 
   }
 });
 
-test("Artik Enerji Toplayici: tasan hasarin %10'u, tavan yok; oldurmeyen vurus hicbir sey", () => {
+test("Artik Enerji Toplayici: tasan her hasar +2, tavan yok; oldurmeyen vurus hicbir sey", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   assert.ok(esyaTak(room, tower, "artik-enerji-toplayici"));
@@ -1847,11 +1847,11 @@ test("Artik Enerji Toplayici: tasan hasarin %10'u, tavan yok; oldurmeyen vurus h
   const tam = vur(100, 100);
   assert.equal(tam.oldu, true);
   const tasan = vur(400, 600);
-  near(tasan.altin - tam.altin, 200 * 0.1, "200 tasan hasar");
+  near(tasan.altin - tam.altin, 200 * 2, "200 tasan hasar");
   assert.equal(vur(1000, 300).altin, 0, "oldurmeyen vurus");
-  let toplam = 20;
+  let toplam = 0;
   for (let index = 0; index < 10; index += 1) toplam += vur(1000, 2000).altin - tam.altin;
-  near(toplam, 20 + 10 * 100, "eski 50 tavani kalkti");
+  near(toplam, 10 * 1000 * 2, "eski 50 tavani kalkti");
 });
 
 test("Artik Enerji Toplayici: tasan hasar vurus basina azami canla sinirli; infaz sayilmiyor", () => {
@@ -1868,7 +1868,7 @@ test("Artik Enerji Toplayici: tasan hasar vurus basina azami canla sinirli; infa
   };
   const tam = vur(100, 100);
   // Zayif hedefe dev vurus: tasan hasar 100 (azami can) sayiliyor, 999.900 degil.
-  near(vur(100, 1_000_000) - tam, 100 * 0.1, "vurus basina sinir");
+  near(vur(100, 1_000_000) - tam, 100 * 2, "vurus basina sinir");
   // Oluler Bagi'nin infazi: yapay hasar, prim yok.
   const infaz = room.state.players.get("p1").gold;
   room.towerCriticalRandom = () => 1;

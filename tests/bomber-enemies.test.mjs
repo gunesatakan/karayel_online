@@ -111,7 +111,7 @@ test("wave spawn uses heavy bomber durability and introduces bombers after the t
   const bomber = [...room.enemies.values()].at(-1);
   assert.equal(bomber.special.kind, "bomber");
   assert.equal(bomber.maxHp, getEnemySpawnHealth("grunt", 8, 6).maxHp);
-  assert.equal(bomber.armor, normal.armor * 4);
+  assert.equal(bomber.armor, normal.armor + 1);
   assert.equal(getSpecialKindsForWave(1, 20).includes("bomber"), false);
   assert.equal(getSpecialKindsForWave(2, 7).includes("bomber"), false);
   assert.equal(getSpecialKindsForWave(2, 8).includes("bomber"), true);

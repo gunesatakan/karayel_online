@@ -17,7 +17,8 @@
  *
  * Mermi/enerji yapay olarak doldurulmuyor. Kolaylik bayraklari varsayilan
  * kapali ve raporda isaretli: `unsafe.freeLogistics` (mermi/enerji her tick
- * dolu) ve `unsafe.serverLevel` (Sunucu'lar deneyimsiz o seviyede; olcum).
+ * dolu), `unsafe.immortalBase` (us her tick tam canda; gec dalgalari olcmek
+ * icin) ve `unsafe.serverLevel` (Sunucu'lar deneyimsiz o seviyede; olcum).
  */
 import { MatchRoom } from "../../apps/server/dist/rooms/MatchRoom.js";
 import * as shared from "../../packages/shared/dist/index.js";
@@ -208,6 +209,10 @@ export function runMatch(options) {
         }
       }
       // Olcum: Sunucu'lar deneyim harcamadan bu seviyede (aktarim gucu).
+      if (unsafe.immortalBase) {
+        for (const base of room.bases.values()) if (!base.destroyed) base.hp = base.maxHp;
+        for (const body of room.operatorBodies?.values?.() ?? []) if (!body.dead) body.hp = body.maxHp;
+      }
       if (unsafe.serverLevel) {
         for (const tower of room.towers.values()) {
           if (tower.definition.id === "warrior-2" && tower.level < unsafe.serverLevel) tower.level = unsafe.serverLevel;

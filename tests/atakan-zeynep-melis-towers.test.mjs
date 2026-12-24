@@ -14,19 +14,19 @@ import {
 
 const expectedProfiles = {
   warrior: [
-    ["warrior-1", "projectile", "physical", "bullet", 10, 24, 132, null],
+    ["warrior-1", "projectile", "physical", "bullet", 10, 2, 5, null],
     ["warrior-2", "impact", "electric", "bullet", 28.6, 0, 0, null],
     ["warrior-3", "aura", "none", "auraCrystal", 1, 0, 0, null],
-    ["warrior-4", "impact", "psychic", "auraCrystal", 8.8, 54, 297, null],
-    ["warrior-5", "focus", "light", "powerCrystal", 1.6, 10, 55, null],
-    ["warrior-6", "impact", "electric", "bullet", 10.01, 27, 148.5, null],
+    ["warrior-4", "impact", "psychic", "auraCrystal", 8.8, 5, 20, null],
+    ["warrior-5", "focus", "light", "powerCrystal", 2.7, 2, 6, null],
+    ["warrior-6", "impact", "electric", "bullet", 10.01, 1, 7, null],
     ["warrior-7", "none", "none", "auraCrystal", 0, 0, 0, "ammunition"],
     ["warrior-8", "none", "none", "auraCrystal", 0, 0, 0, "energy"]
   ],
   zeynep: [
-    ["zeynep-1", "projectile", "physical", "bullet", 10, 48, 264, null],
-    ["zeynep-2", "impact", "light", "powerCrystal", 24.2, 84, 462, null],
-    ["zeynep-3", "impact", "none", "powerCrystal", 22, 72, 396, null],
+    ["zeynep-1", "projectile", "physical", "bullet", 10, 4, 13, null],
+    ["zeynep-2", "impact", "light", "powerCrystal", 24.2, 6, 20, null],
+    ["zeynep-3", "impact", "none", "powerCrystal", 22, 5, 18, null],
     ["zeynep-6", "aura", "none", "auraCrystal", 1, 0, 0, null],
     ["zeynep-7", "aura", "none", "auraCrystal", 1, 0, 0, null],
     ["zeynep-8", "aura", "none", "auraCrystal", 1, 0, 0, null],
@@ -34,12 +34,12 @@ const expectedProfiles = {
     ["zeynep-10", "none", "none", "auraCrystal", 0, 0, 0, "energy"]
   ],
   archer: [
-    ["archer-1", "projectile", "psychic", "auraCrystal", 4, 64, 352, null],
-    ["archer-2", "projectile", "light", "bullet", 11, 44, 242, null],
-    ["archer-3", "curse", "cellular", "auraCrystal", 0.15, 30, 165, null],
+    ["archer-1", "projectile", "psychic", "auraCrystal", 4, 5, 14, null],
+    ["archer-2", "projectile", "light", "bullet", 11, 3, 8, null],
+    ["archer-3", "curse", "cellular", "auraCrystal", 0.15, 2, 6, null],
     ["archer-4", "focus", "psychic", "auraCrystal", 0.4, 0, 0, null],
-    ["archer-5", "impact", "psychic", "auraCrystal", 8.8, 20, 110, null],
-    ["archer-6", "wave", "psychic", "auraCrystal", 8, 10, 55, null],
+    ["archer-5", "impact", "psychic", "auraCrystal", 8.8, 1, 3, null],
+    ["archer-6", "wave", "psychic", "auraCrystal", 8, 1, 3, null],
     ["archer-7", "none", "none", "auraCrystal", 0, 0, 0, "ammunition"],
     ["archer-8", "none", "none", "auraCrystal", 0, 0, 0, "energy"]
   ]
@@ -125,10 +125,10 @@ test("ısı performans eğrisi yüzde 50'de 1x ve yüzde 100'de 4x", () => {
 test("temel hasar seviye 1-10 aralığına sabitleniyor", () => {
   const tower = towerCatalog.zeynep.find((candidate) => candidate.id === "zeynep-1");
   assert.ok(tower);
-  assert.equal(tower.fireIntervalMs, 1000);
-  assert.equal(calculateTowerScaledBaseDamage(tower, 0), 48);
-  assert.equal(round(calculateTowerScaledBaseDamage(tower, 10)), 264);
-  assert.equal(round(calculateTowerScaledBaseDamage(tower, 99)), 264);
+  assert.equal(tower.fireIntervalMs, 900);
+  assert.equal(calculateTowerScaledBaseDamage(tower, 0), 4);
+  assert.equal(round(calculateTowerScaledBaseDamage(tower, 10)), 13);
+  assert.equal(round(calculateTowerScaledBaseDamage(tower, 99)), 13);
 });
 
 test("24 kulenin tamamı ortak motor profiline taşındı", () => {
@@ -138,7 +138,7 @@ test("24 kulenin tamamı ortak motor profiline taşındı", () => {
     assert.ok(tower.engine.attack.shape, `${tower.id}: saldırı şekli eksik`);
     assert.ok(tower.engine.targeting, `${tower.id}: hedefleme modu eksik`);
     assert.ok(tower.engine.resources.ammoType, `${tower.id}: mühimmat türü eksik`);
-    assert.deepEqual(tower.engine.levelScaling, [{ stat: "damage", perLevel: 0.5, source: "base" }], `${tower.id}: seviye ölçeği eksik`);
+    assert.deepEqual(tower.engine.levelScaling, [{ stat: "damage", perLevel: 0.2, source: "base" }], `${tower.id}: seviye ölçeği eksik`);
     assert.equal(typeof tower.engine.canHitAir, "boolean", `${tower.id}: hava hedefleme kuralı eksik`);
     assert.equal(inferTowerAmmoType(tower), tower.engine.resources.ammoType);
   }
@@ -149,6 +149,9 @@ test("motor seviye ölçekleri keystone katkılarıyla birleşir", () => {
   assert.ok(base);
   const withKeystone = {
     ...base,
+    // Seviye tablosu olan kulede olcek islemiyor; burada olcegin kendisi olculuyor.
+    damage: 10,
+    damageByLevel: undefined,
     engine: {
       ...base.engine,
       levelScaling: [
@@ -157,8 +160,8 @@ test("motor seviye ölçekleri keystone katkılarıyla birleşir", () => {
       ]
     }
   };
-  assert.equal(calculateTowerScaledBaseDamage(withKeystone, 1), 24);
-  assert.equal(calculateTowerScaledBaseDamage(withKeystone, 2), 37.92);
+  assert.equal(calculateTowerScaledBaseDamage(withKeystone, 1), 10);
+  assert.equal(calculateTowerScaledBaseDamage(withKeystone, 2), 13);
 });
 
 test("Taht Mührü kombinasyonları doğru hasar türünü seçer", () => {

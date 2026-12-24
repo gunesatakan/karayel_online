@@ -15,7 +15,7 @@ export const zeynepTowers = makeTowers("zeynep", 0xec4899, [
   ["Abartı", "Pasif vuruş modülatörü"],
   ["Cephane Divanı", "Mühimmat ikmali"],
   ["Enerji Ocağı", "Enerji ikmali"]
-], { cost: 55, range: 75, damage: 24, fireIntervalMs: 330, projectileSpeed: 440, aoeRadius: 16, slowMs: 160 }).map((tower): TowerDefinition => {
+], { cost: 55, range: 75, damage: 4, fireIntervalMs: 330, projectileSpeed: 440, aoeRadius: 16, slowMs: 160 }).map((tower): TowerDefinition => {
   if (tower.id === "zeynep-1") {
     return {
       ...tower,
@@ -23,7 +23,9 @@ export const zeynepTowers = makeTowers("zeynep", 0xec4899, [
       classType: "damage",
       damageType: "physical",
       hitType: "projectile",
-      fireIntervalMs: 1000,
+      damage: 4,
+      damageByLevel: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+      fireIntervalMs: 900,
       aoeRadius: 0,
       slowMs: 0
     };
@@ -36,7 +38,8 @@ export const zeynepTowers = makeTowers("zeynep", 0xec4899, [
       classType: "damage",
       damageType: "light",
       hitType: "impact",
-      damage: 42,
+      damage: 6,
+      damageByLevel: [6, 7, 8, 10, 11, 13, 14, 16, 18, 20],
       fireIntervalMs: 2350,
       range: 100,
       aoeRadius: 0,
@@ -54,7 +57,8 @@ export const zeynepTowers = makeTowers("zeynep", 0xec4899, [
       hitType: "impact",
       // Uc kombinasyon da bu degeri okuyor: muhrun agirligi tek yerden ayarlanir.
       // Uc kulelik bir dizilimin karsiligi olarak tek kulelik hasar az kaliyordu.
-      damage: 36,
+      damage: 5,
+      damageByLevel: [5, 6, 7, 8, 10, 11, 13, 14, 16, 18],
       fireIntervalMs: 2350,
       aoeRadius: 0,
       slowMs: 0,

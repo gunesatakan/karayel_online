@@ -4,7 +4,8 @@ import {
   ONUR_LUCKY_WINDOW_MS,
   getOnurMisfortuneContribution,
   resolveOnurGamblerShot,
-  towerCatalog
+  towerCatalog,
+  calculateTowerScaledBaseDamage
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
@@ -58,6 +59,9 @@ test("Onur kulesi enjekte edilen rastgelelik kaynağını hasara uygular", () =>
   room.towerDamageRandom = () => 1;
   room.prepareTowerShot(tower, enemy);
   const highDamage = room.getTowerDamage(tower);
-  assert.ok(Math.abs(highDamage / lowDamage - 3) < 0.0001);
+  // Zar x0,5 ile x1,5 arasi; vurus tam sayi.
+  const base = calculateTowerScaledBaseDamage(definition, 1);
+  assert.equal(lowDamage, Math.round(base * 0.5));
+  assert.equal(highDamage, Math.round(base * 1.5));
   assert.ok(tower.misfortune > 0);
 });

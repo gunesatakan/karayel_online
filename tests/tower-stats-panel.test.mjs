@@ -111,10 +111,14 @@ function ortalamaVurus(room, tower, block) {
   const vur = (zar) => {
     const target = dusman(room, tower, { x: tower.x + 30, movementKind: "ground", type: "grunt" });
     room.towerCriticalRandom = () => zar;
-    room.damageEnemy(target, room.getTowerDamage(tower), 0, tower.definition.id, tower.ownerId, "true", 0, tower.level, tower.id, tower.definition.hitType);
+    // Vurus tam sayi, yuzde paylarinin kusurati kulede birikiyor: ortalama cok vurusta.
+    tower.damageCarry = 0;
+    for (let index = 0; index < 2000; index += 1) {
+      room.damageEnemy(target, room.getTowerDamage(tower), 0, tower.definition.id, tower.ownerId, "true", 0, tower.level, tower.id, tower.definition.hitType);
+    }
     const kayip = 1_000_000 - target.hp;
     room.enemies.delete(target.id);
-    return kayip;
+    return kayip / 2000;
   };
   const kritik = vur(0);
   const duz = vur(0.999999);

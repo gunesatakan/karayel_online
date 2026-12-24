@@ -14,8 +14,8 @@ function createHizaRoom() {
 
 test("Hiza Emri özel sunucu formülüyle gerçek yarı saldırı hızını kullanır", () => {
   const { room, tower, definition } = createHizaRoom();
-  assert.equal(definition.fireIntervalMs, 1000);
-  assert.equal(room.getTowerFireInterval(tower), 1000);
+  assert.equal(definition.fireIntervalMs, 900);
+  assert.equal(room.getTowerFireInterval(tower), 900);
 
   tower.level = 10;
   assert.equal(room.getTowerFireInterval(tower), 400);

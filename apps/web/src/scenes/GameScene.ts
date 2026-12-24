@@ -11,6 +11,7 @@ import Phaser from "phaser";
 import { installAdaptiveArcs } from "../vfx/adaptive-arcs";
 import { STAMP_PRUNE_AT, ShapeStamps, type ShapeStamp } from "../vfx/shape-stamps";
 import { getBarStampWidth, StampLayer, type BarStamp } from "../vfx/stamp-layer";
+import { HEALTH_NUMBER_HEIGHT, getCachedHealthNumberParts, getHealthGlyphs, stampHealthNumber, type HealthGlyphs } from "../vfx/enemy-health-number";
 import { openConfirmDialog, openDefenseDialog, defenseSummaryLines } from "../defense-ui";
 import { TOWER_STATS_REFRESH_MS, type TowerStatsWire } from "@karayel/shared";
 import { isTutorialPrepareId, type TutorialProgressMessage } from "@karayel/shared";
@@ -1674,6 +1675,7 @@ export class GameScene extends Phaser.Scene {
   private enemyShieldGroundLayer?: StampLayer;
   private enemyShieldAirLayer?: StampLayer;
   private enemyBarStamps?: EnemyBarStamps;
+  private healthGlyphs?: HealthGlyphs;
   private readonly enemyShieldStamps = new Map<number, { fill: ShapeStamp; ring: ShapeStamp }>();
   private backgroundMusic?: HTMLAudioElement;
   private backgroundMusicPath = "";
@@ -8324,8 +8326,8 @@ export class GameScene extends Phaser.Scene {
         ...enemy,
         x: lerpPosition ? Phaser.Math.Linear(oldEnemy!.x, enemy.x, alpha) : enemy.x,
         y: lerpPosition ? Phaser.Math.Linear(oldEnemy!.y, enemy.y, alpha) : enemy.y,
-        hp: oldEnemy ? Phaser.Math.Linear(oldEnemy.hp, enemy.hp, alpha) : enemy.hp,
-        shield: oldEnemy ? Phaser.Math.Linear(oldEnemy.shield, enemy.shield, alpha) : enemy.shield,
+        // Can ve kalkan ara deger almiyor: tam sayilar, ustunde yazan sayi 9'dan
+        // 5'e inerken 8, 7, 6 gostermesin.
         // Iki snapshot arasinda yon onceki snapshot'in: sunucu bu araliktaki
         // vuruslari o yonle yapiyor (`noteSnapshotHeadings` yeni yonu ancak
         // sonraki yayinda yaziyor). Sonrakinin yonu sprite'i bir aralik erken
@@ -13491,6 +13493,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       });
       return { stamp, width, height };
     };
+    this.healthGlyphs = getHealthGlyphs(stamps);
     const frameWidth = getBarStampWidth(2);
     this.enemyBarStamps = {
       back: bar("back", 0x020617, 4, 2),
@@ -13544,13 +13547,20 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const x = enemy.x - width / 2;
     const y = enemy.y + displayedSize * 0.5 + 5;
     // Ruh cekicinin azami cani yiginla buyuyor; statik kayit dogumdaki degeri tasiyor.
-    const maxHp = enemy.maxHp * getRaceMaxHpScale(readRaceTraitView(enemy));
+    const maxHp = Math.round(enemy.maxHp * getRaceMaxHpScale(readRaceTraitView(enemy)));
     const hpRatio = Phaser.Math.Clamp(enemy.hp / Math.max(1, maxHp), 0, 1);
     // Kalabalikta tek cubuk: kalkani govdenin halkasi, izi ise tepkimenin kendisi soyluyor.
     const busy = this.clarity.busy && !champion;
+    // Sayi hep ayni yerde: cubuk ilk vurusta belirince kaymasin. Kalabalikta
+    // yalnizca vurulan dusmanda, ust uste binen sayilar okunmuyor.
+    const hurt = hpRatio < 1 || enemy.shield < enemy.maxShield;
+    if (this.healthGlyphs && (hurt || !busy)) {
+      const numberY = y + height + (enemy.maxShield > 0 ? 4 : 0) + HEALTH_NUMBER_HEIGHT / 2 + 1;
+      stampHealthNumber(layer, this.healthGlyphs, enemy.x, numberY, getCachedHealthNumberParts(enemy.hp, enemy.shield), champion ? 1.25 : 1);
+    }
     // Hic hasar almamis dusmanda cubuk yok (kule ve iscilerde de oyle): cubuk
     // "buna vuruyorsun" demek, kalabalikta da oyle okunuyor. Sampiyonda hep var.
-    if (!champion && hpRatio >= 1 && enemy.shield >= enemy.maxShield) {
+    if (!champion && !hurt) {
       if (enemy.et && !busy) this.stampReactionTrace(layer, enemy.et, enemy.x, y + height / 2);
       return;
     }

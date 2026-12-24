@@ -18,7 +18,7 @@ export type UpgradeId = "damage" | "fireRate" | "projectileSpeed" | "heal";
 export type EnemyType = "grunt" | "brute" | "runner" | "shooter" | "siege";
 export type ProjectileKind = "arrow" | "bolt" | "orb" | "light" | "chain" | "enemy" | "tower";
 export type { DamageType, EnemyRace, HitType, MovementKind, StatusEffectId } from "./combat.js";
-export { RACE_DAMAGE_AFFINITY, SHIELD_DAMAGE_TAKEN_MULTIPLIER, applyStatusResistance, calculateArmorDamageMultiplier, calculateDamageTaken, enemyCombatDefinitions, enemyRaceDefinitions, getEnemyCombatDefinition, getEnemyDamageResistances, shapeEnemyResistance } from "./combat.js";
+export { ARMOR_BUDGET_REFERENCE_DAMAGE, MAX_HP_PER_BAR, RACE_RESISTANCE, RACE_WEAKNESS, amplifyWholeDamage, applyStatusResistance, getArmorBudgetMultiplier, getHealthBars, takeWholeDamage, wholeDamage, calculateDamageTaken, enemyCombatDefinitions, enemyRaceDefinitions, getEnemyCombatDefinition, getEnemyDamageResistances, shapeEnemyResistance } from "./combat.js";
 
 export const GAME_WORLD_WIDTH = 390;
 export const GAME_WORLD_HEIGHT = 844;
@@ -1720,7 +1720,6 @@ export type {
 export {
   TOWER_BASE_AMMO_COST,
   TOWER_BASE_ENERGY_COST,
-  TOWER_BASE_DAMAGE_MULTIPLIER,
   TOWER_BASE_CRITICAL_CHANCE,
   TOWER_BASE_CRITICAL_DAMAGE_MULTIPLIER,
   FUEL_NORMALIZATION_INTERVAL_MS,
@@ -2018,15 +2017,6 @@ export {
   FINAL_WAVE,
   BASE_WAVE_ENEMY_COUNT,
   ENEMY_COUNT_WAVE_MULTIPLIER,
-  ENEMY_HP_WAVE_MULTIPLIER,
-  ENEMY_HP_BALANCE_MULTIPLIER,
-  EARLY_WAVE_HP_RATIO,
-  EARLY_WAVE_RAMP_EXPONENT,
-  EARLY_WAVE_CONVERGENCE_WAVE,
-  EARLY_WAVE_HP_FLOOR,
-  EARLY_WAVE_HP_FLOOR_GROWTH,
-  getEarlyWaveHpFloor,
-  PLAYER_POWER_COMPENSATION,
   ENEMY_EXP_MULTIPLIER,
   ENEMY_KILL_GOLD_BOOST,
   ENEMY_REWARD_MULTIPLIER,
@@ -2050,6 +2040,13 @@ export {
   getArenaWaveEnemyCount,
   getWaveHpMultiplier,
   getWaveEnemyMaxHp,
+  getWaveEnemyMaxShield,
+  LATE_ARMOR_FROM_WAVE,
+  getWaveEnemyArmor,
+  WAVE_HP_EARLY_STEP,
+  WAVE_HP_OPENING,
+  WAVE_HP_LATE_STEP,
+  WAVE_HP_LATE_FROM,
   getWaveCompletionGold,
   getWaveAirMode,
   isFlyingWaveSpawn,
@@ -2121,7 +2118,7 @@ export {
   ZEYNEP_SHOWCASE_BASE_LENGTH,
   ZEYNEP_SHOWCASE_LENGTH_PER_LEVEL,
   getTowerTier,
-  getDebugLaserDamageMultiplier,
+  DEBUG_LASER_OVERDRIVE_DAMAGE_BONUS,
   getDebugLaserFireInterval,
   getDebugLaserTwinBeamIds,
   getDebugLaserOverdriveTurn,
@@ -2134,7 +2131,6 @@ export {
   DEBUG_LASER_TWIN_OVERDRIVE_LEVEL,
   DEBUG_LASER_TWIN_BEAM_SUFFIXES,
   getKinFireInterval,
-  getObsessionDamageMultiplier,
   getTowerBaseLevelDamage,
   getTowerBaseLevelFireIntervalMs,
   getTowerBaseLevelMinimumRange,
@@ -2145,8 +2141,6 @@ export {
   getTowerRealDps,
   getTowerRealFireIntervalMs,
   getTrackerFireInterval,
-  getUcubeGrowthDamageMultiplier,
-  getZeynepHizaDamageCompensation,
   getZeynepHizaFireInterval,
   getZeynepShowcaseBeamLength,
   hasGlobalTowerRange

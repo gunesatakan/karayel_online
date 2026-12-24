@@ -76,7 +76,8 @@ test("yalnızlık menzil ve hasarı aynı sayıdan alır, atış hızına dokunm
       `${id}: menzil x${yalniz.menzil / komsulu.menzil}`
     );
     assert.ok(
-      Math.abs(yalniz.hasar / komsulu.hasar - ATAKAN_ISOLATION_MULTIPLIER) < 1e-9,
+      // Vurus tam sayi: x1,5 en yakin tam sayiya yuvarlaniyor (5 -> 8).
+      yalniz.hasar === Math.round(komsulu.hasar * ATAKAN_ISOLATION_MULTIPLIER),
       `${id}: hasar x${yalniz.hasar / komsulu.hasar}`
     );
     // Atis hizi bonusu yok: aralik ayni kaliyor.
@@ -102,7 +103,8 @@ test("bileşik kazanç x1,5 DPS: hasar çarpanı kadar", () => {
     const komsulu = oku(room, kule);
 
     const dps = (yalniz.hasar / yalniz.aralik) / (komsulu.hasar / komsulu.aralik);
-    assert.ok(Math.abs(dps - beklenen) < 1e-9, `${id}: DPS x${dps}, beklenen x${beklenen}`);
+    // Tam sayi vurus: yuvarlama en fazla yarim hasar.
+    assert.ok(Math.abs(dps - beklenen) <= 0.5 / komsulu.hasar + 1e-9, `${id}: DPS x${dps}, beklenen x${beklenen}`);
   }
 });
 

@@ -107,6 +107,7 @@ export const trCore = {
   "sheet.source.engine:stack": "Yığınlar",
   "sheet.source.engine:aura": "Aura",
   "sheet.source.engine:impact-compensation": "Çarpma dengesi",
+  "sheet.source.engine:rounding": "Tam sayıya yuvarlama",
   "sheet.source.grant:surge": "Dalgalanma",
   "sheet.source.unlock:heat:runHot": "Kızgın namlu (ısı)",
   "sheet.source.character:atakan-passive": "Yalnızlık pasifi",

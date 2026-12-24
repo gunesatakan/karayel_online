@@ -225,6 +225,8 @@ test("dalga numarasi yazilir ve dusman gucu onunla gelir", () => {
     oda.creativeSpawnEnemies(client, { count: 25 });
     const enIyi = new Map();
     for (const enemy of oda.enemies.values()) {
+      // Ucan ayni turun ceyrek canini tasiyor (15. dalga karisik).
+      if (enemy.movementKind === "air") continue;
       enIyi.set(enemy.type, Math.max(enIyi.get(enemy.type) ?? 0, enemy.maxHp));
     }
     return enIyi;

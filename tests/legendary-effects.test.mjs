@@ -291,7 +291,7 @@ test("Zincirleme Simsek: en fazla CHAIN_JUMPS dusmana zincir halinde, her biri k
   const far = dusman(room, tower.x + cell, tower.y + cell * (CHAIN_RANGE_CELLS + 3));
   temasla(room, tower, target, clock);
   const power = room.getTowerLegendaryPower(tower);
-  links.slice(0, CHAIN_JUMPS).forEach((enemy, index) => near(1e9 - enemy.hp, power * CHAIN_DAMAGE_SECONDS, `${index + 1}. halka`, 1e-3));
+  links.slice(0, CHAIN_JUMPS).forEach((enemy, index) => near(1e9 - enemy.hp, Math.max(1, Math.round(power * CHAIN_DAMAGE_SECONDS)), `${index + 1}. halka`, 1e-3));
   assert.equal(links[CHAIN_JUMPS].hp, 1e9, "zincir sicrama sayisini asti");
   assert.equal(far.hp, 1e9, "menzil disina sicradi");
   const proc = room.procs.find((message) => message.k === "chain");
@@ -326,10 +326,11 @@ test("Vurusta Patlama: hedefin cevresindeki herkese (govdesi halkaya degen), yar
   clock.ilerle(1000);
   vur(room, tower, target);
   const expected = room.getTowerLegendaryPower(tower) * BLAST_DAMAGE_SECONDS;
-  near(1e9 - inside.hp, expected, "yaricap ici", 1e-3);
-  near(1e9 - edge.hp, expected, "govdesi halkaya degen", 1e-3);
+  // Vurus tam sayi; kusurat kulede birikip sonraki vurusa geciyor.
+  near(1e9 - inside.hp, expected, "yaricap ici", 1);
+  near(1e9 - edge.hp, expected, "govdesi halkaya degen", 1);
   assert.equal(outside.hp, 1e9, "yaricap disina vurdu");
-  assert.ok(before - target.hp >= expected, "hedef patlamadan pay almadi");
+  assert.ok(before - target.hp >= Math.floor(expected), "hedef patlamadan pay almadi");
 });
 
 test("Dondurma: cok kisa, sampiyonda daha kisa; bagisiklik zincirleme kilidi kesiyor", (t) => {
@@ -417,7 +418,7 @@ test("Olum Parcalanmasi: catlakli olen dusman sarapnel saciyor; sarapnelin oldur
   assert.equal(room.enemies.has(target.id), false);
   assert.equal(room.enemies.has(weak.id), false, "sarapnel zayif dusmani oldurmedi");
   // Zayif dusman sarapnelle oldu: kendi parcalanmasi halka 1.
-  near(1e9 - back.hp, 400 * SHATTER_MAX_HP_RATIO * SHATTER_CHAIN_FALLOFF, "zincirin ikinci halkasi", 1e-6);
+  near(1e9 - back.hp, Math.round(400 * SHATTER_MAX_HP_RATIO * SHATTER_CHAIN_FALLOFF), "zincirin ikinci halkasi", 1e-6);
   assert.equal(room.procs.filter((message) => message.k === "shatter" && message.f === 1).length, 2);
 
   // Pencere biterse catlak parcalamiyor.

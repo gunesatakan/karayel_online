@@ -58,6 +58,7 @@ export function parseArgs(argv) {
       case "--workers": args.workers = Number(take()); break;
       case "--json": args.json = take(); break;
       case "--unsafe-free-logistics": args.unsafe.freeLogistics = true; break;
+      case "--unsafe-immortal-base": args.unsafe.immortalBase = true; break;
       case "--unsafe-server-level": args.unsafe.serverLevel = Number(take()); break;
       case "--quiet": args.quiet = true; break;
       case "--help": case "-h": args.help = true; break;
@@ -148,6 +149,7 @@ Secenekler: --seed N (ilk tohum), --waves N (N. dalgada dur), --cards greedy|ran
   --partner-build <kurulus>, --workers N,
   --servers N (Atakan: N Sunucu, destek yuvasinda; bag: en cok hasar veren + ona en uzak), --server-at N (kac savas kulesinden sonra, 3),
   --unsafe-free-logistics (GUVENSIZ: mermi/enerji her tick dolar; yalnizca karsilastirma icin, raporda isaretli),
+  --unsafe-immortal-base (GUVENSIZ: us olmez; gec dalgalarin sizintisini olcmek icin, raporda isaretli),
   --unsafe-server-level N (GUVENSIZ: Sunucu'lar N. seviyede; yalnizca olcum icin, raporda isaretli)`);
     return;
   }

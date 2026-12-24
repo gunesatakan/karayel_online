@@ -257,7 +257,7 @@ export const CRIT_KILL_GOLD_WAVE_CAP = 90;
 export const CHAMPION_GOLD_WAVE_CAP = 150;
 export const AIR_KILL_GOLD_WAVE_CAP = 80;
 /** `damageGold` bu kadar hasar basina oduyor. */
-export const DAMAGE_GOLD_PER_DAMAGE = 1000;
+export const DAMAGE_GOLD_PER_DAMAGE = 40;
 export const DAMAGE_GOLD_WAVE_CAP = 60;
 /** `multiKillGold`: bu kadar oldurme bu pencerede gelirse prim. */
 export const MULTI_KILL_GOLD_COUNT = 3;
@@ -507,7 +507,7 @@ export const cardCatalog: CardDefinition[] = [
   { id: "zayif-nokta", name: "Zayıf Nokta", description: "Kalkanlı ve brute düşmanlara hasar +%30.", axes: ["dps"], scope: { kind: "global" }, stackable: true, maxStacks: 2, effects: [effect("zayif-nokta", "damageVsShielded", 0.3), effect("zayif-nokta", "damageVsBrute", 0.3)] },
   { id: "isaretleme-agi", name: "İşaretleme Ağı", description: "İşaretli düşmana hasar +%15, tavan +%100.", axes: ["amplify"], scope: { kind: "global" }, stackable: true, effects: [effect("isaretleme-agi", "markAmplification", 0.15)] },
   { id: "yanki", name: "Yankı", description: "Kontrol kulelerinde yavaşlatma süresi +%60, gücü -%25.", axes: ["cc"], scope: { kind: "tagged", axes: ["cc"] }, stackable: false, effects: [effect("yanki", "statusDuration", 0.6), effect("yanki", "statusMagnitude", -0.25)] },
-  { id: "zirh-kirma", name: "Zırh Kırma", description: "Büyütme kuleleri vuruşta 3 zırh azaltır.", axes: ["amplify"], scope: { kind: "tagged", axes: ["amplify"] }, stackable: false, effects: [effect("zirh-kirma", "armorBreak", 3)] },
+  { id: "zirh-kirma", name: "Zırh Kırma", description: "Büyütme kuleleri vuruşta 1 zırh azaltır.", axes: ["amplify"], scope: { kind: "tagged", axes: ["amplify"] }, stackable: false, effects: [effect("zirh-kirma", "armorBreak", 1)] },
   { id: "takinti", name: "Takıntı", description: "Bir kule hedefini 3 saniye daha uzun korur ama menzili -%12 olur.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, effects: [effect("takinti", "targetLockMs", 3000, "tower"), effect("takinti", "range", -0.12, "tower")] },
   { id: "son-atis", name: "Son Atış", description: "Mühimmatı biten kulenin son atışı 3x hasar verir.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, rarity: "rare", effects: [effect("son-atis", "ammoEmptyDamage", 2, "tower")] },
   { id: "ek-yuva-plani", name: "Ek Yuva Planı", description: "Kule kapasitesi +1.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("ek-yuva-plani", "towerCapacity", 1)] },
@@ -652,7 +652,7 @@ export const cardCatalog: CardDefinition[] = [
   { id: "kizgin-namlu", name: "Kızgın Namlu", description: "Her sıcaklık derecesi için hasar +%0,6 ama kule 80 derecede kilitlenir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["heat:runHot"] },
   { id: "soguk-celik", name: "Soğuk Çelik", description: "Sıcaklığı 20'nin altındaki kulelerin kritik şansı +%25.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["heat:coldCrit"] },
   { id: "termal-kutle", name: "Termal Kütle", description: "Isı atış hızını düşürmez ama soğuma -%30.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("termal-kutle", "cooling", -0.3)], unlocks: ["heat:thermalMass"] },
-  { id: "asiri-isinma-patlamasi", name: "Aşırı Isınma Patlaması", description: "Kilitlenen kule çevresindeki düşmanlara 40 hasar verir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["heat:overheatBurst"] },
+  { id: "asiri-isinma-patlamasi", name: "Aşırı Isınma Patlaması", description: "Kilitlenen kule çevresindeki düşmanlara 2 hasar verir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["heat:overheatBurst"] },
   { id: "yedek-hat", name: "Yedek Hat", description: "Enerjisi biten kule 4 saniye boyunca mühimmatla ateş etmeyi sürdürür.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["energy:backupLine"] },
   { id: "bosalan-sarjor", name: "Boşalan Şarjör", description: "Mühimmatı biten kule menzilindeki düşmanları 5 saniye kanatır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["ammo:emptyBleed"] },
 

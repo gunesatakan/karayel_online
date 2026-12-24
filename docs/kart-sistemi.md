@@ -355,7 +355,7 @@ Simülatör kilitleri ve motor eklentilerini kaba bir hasar karşılığıyla mo
 (`UNLOCK_DAMAGE_ADD`, `grantDamageAdd`). Yeni bir kilit eklerken oraya da bir
 değer yaz, yoksa bot o kartı değersiz sanır ve denge ölçümü bozulur.
 
-Band dışına çıkıldığında ayar düğmesi `PLAYER_POWER_COMPENSATION`: oyuncu
+Band dışına çıkıldığında ayar düğmesi `getWaveHpMultiplier`: oyuncu
 tarafında kazanılan güç düşman canına geri verilir. Amaç içeriği güçlendirmek
 değil ilginçleştirmek.
 

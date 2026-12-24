@@ -5,7 +5,7 @@ import { GAME_SPEED_MULTIPLIER } from "../tower-stats/index.js";
  * Irk mekanikleri: her irkin kendine ozgu bir davranisi.
  *
  * | irk | mekanik | kim |
- * | golem | Taslasma: her dogrudan vurus +1 zirh (kalici, +200 tavan) | butun golemler (sampiyon dahil) |
+ * | golem | Taslasma: her 20 dogrudan vurusta +1 zirh (kalici, +3 tavan) | butun golemler (sampiyon dahil) |
  * | meka | Kalkan atici: kuleye 2 hucre kalkan firlatir, atislari keser | yer mekalarinin ~%25'i |
  * | uzay bocegi | Kazici: bir kez yer altina girip 4-7 satir ileride cikar | yer boceklerinin ~%15'i |
  * | dusmus | Ruh cekici: yakinda olen dusmustan yigin (can, hiz, boy) | ~%20 |
@@ -45,16 +45,21 @@ export const RACE_TRAIT_RACE: Readonly<Record<RaceTrait, EnemyRace>> = {
 // --- Golem: Taslasma ---------------------------------------------------------------
 
 /**
- * Her dogrudan hasar ani (mermi, isin tiki, alan vurusu, yetenek) golemin
- * zirhina +1 ekliyor; azalmiyor, taban zirhin ustune en fazla +200. Durum
- * tikleri (yanik, kanama, zehir: `status:` kaynakli) sayilmiyor. Zirh
- * `100 / (100 + zirh)` ile carpiyor: cok sik vuran kule (Debug Lazer) agir
- * ve seyrek vurandan cok daha fazla eriyor.
+ * Her dogrudan hasar ani (mermi, isin tiki, alan vurusu, yetenek) bir yigin;
+ * her `hitsPerArmor` yigin golemin zirhina +1 ekliyor; azalmiyor, en fazla
+ * +2. Durum tikleri (yanik, kanama, zehir: `status:` kaynakli) sayilmiyor.
+ * Zirh her vurustan cikariliyor: cok sik ve kucuk vuran kule (Debug Lazer)
+ * agir ve seyrek vurandan cok daha fazla eriyor.
  */
 export const GOLEM_PETRIFY = {
-  armorPerHit: 1,
-  maxStacks: 200
+  hitsPerArmor: 40,
+  maxStacks: 80
 } as const;
+
+/** Yiginin verdigi zirh (0..2). */
+export function getGolemPetrifyArmor(stacks: number) {
+  return Math.floor(Math.max(0, stacks) / GOLEM_PETRIFY.hitsPerArmor);
+}
 
 /**
  * Hasar kaynagi Taslasma yigini veriyor mu. Durum tikleri (`status:burn`,

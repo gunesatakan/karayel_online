@@ -74,6 +74,7 @@ import {
   FOURTH_FOLD_JUMP,
   FOURTH_PHASE_SHIFT,
   GOLEM_PETRIFY,
+  getGolemPetrifyArmor,
   MEKA_SHIELD_THROWER,
   RACE_TRAIT_CODES,
   addGolemPetrifyStack,
@@ -205,7 +206,7 @@ import {
   selectSympathyContacts,
   ZEYNEP_SYNTHESIS_BURN_TICK_MS,
   MELIS_CURSE_POOL_TICK_MS,
-  getDebugLaserDamageMultiplier,
+  DEBUG_LASER_OVERDRIVE_DAMAGE_BONUS,
   getDebugLaserFireInterval,
   getDebugLaserTwinBeamIds,
   getDebugLaserOverdriveTurn,
@@ -217,12 +218,9 @@ import {
   DEBUG_LASER_OVERDRIVE_BEAM_WIDTH,
   DEBUG_LASER_TWIN_OVERDRIVE_LEVEL,
   getKinFireInterval,
-  getObsessionDamageMultiplier,
   getTowerLevelIntervalMultiplier,
   getTowerTier,
   getTrackerFireInterval,
-  getUcubeGrowthDamageMultiplier,
-  getZeynepHizaDamageCompensation,
   getZeynepHizaFireInterval,
   getZeynepShowcaseBeamLength,
   applyStatusResistance,
@@ -454,6 +452,8 @@ import {
   getWaveEnemyCount,
   getArenaWaveEnemyCount,
   getWaveEnemyMaxHp,
+  getWaveEnemyMaxShield,
+  getWaveEnemyArmor,
   getWaveHpMultiplier,
   getWaveAirMode,
   isFlyingWaveSpawn,
@@ -465,7 +465,10 @@ import {
   getEnemyZeynepReputationGain,
   type WaveChampionPlan,
   type ChampionDownMessage,
+  amplifyWholeDamage,
   calculateDamageTaken,
+  takeWholeDamage,
+  wholeDamage,
   findPathToNearestNexus,
   getBallisticMovementSpeed,
   getMapMetrics,
@@ -1245,7 +1248,7 @@ const KIN_WAVE_SPEED = 104;
 const SURGE_DURATION_MS = 8000;
 const SURGE_DAMAGE_ADD = 0.8;
 /** `heat:overheatBurst` kilidinin kilitlenme aninda verdigi hasar. */
-const OVERHEAT_BURST_DAMAGE = 40;
+const OVERHEAT_BURST_DAMAGE = 2;
 /** `energy:backupLine` acikken atis basina yakilan muhimmat. */
 const BACKUP_LINE_AMMO_PER_SHOT = 2;
 /** `ammo:emptyBleed` kilidinin uyguladigi kanama. */
@@ -1254,8 +1257,10 @@ const KIN_SLOW_NEAR_MULTIPLIER = 1;
 const KIN_SLOW_FAR_MULTIPLIER = 1 - KIN_SLOW_FAR_FRACTION;
 const KIN_SYNTHESIS_PUSHBACK_DISTANCE = 12;
 const KIN_SYNTHESIS_TIP_HOLD_SECONDS = 0.5;
-const KIN_SHOWCASE_ARMOR_BREAK_BASE = 8;
-const KIN_SHOWCASE_ARMOR_BREAK_PER_LEVEL = 2;
+/** Kirilan zirh: her vurus 1 puan; zirh `ENEMY_ARMOR_FLOOR`a kadar iniyor. */
+const KIN_SHOWCASE_ARMOR_BREAK = 1;
+/** Kirilmis zirh eksiye dusup vurus basina bu kadar fazla hasar veriyor. */
+const ENEMY_ARMOR_FLOOR = -1;
 const MELIS_MAX_FAVORITE_TOWERS = 3;
 /**
  * Favori kule bonusu.
@@ -1311,7 +1316,7 @@ const MELIS_DOUBT_SPREAD_RADIUS = 56;
 const MELIS_DOUBT_TRIGGER_STACKS = 3;
 const MELIS_WHISPER_TURN_MS = 1000;
 const MELIS_WHISPER_TURN_ATTACK_RANGE = 92;
-const MELIS_WHISPER_TURN_ATTACK_DAMAGE = 28;
+const MELIS_WHISPER_TURN_ATTACK_DAMAGE = 2;
 const MELIS_WHISPER_TURN_ATTACK_INTERVAL_MS = 320;
 const MELIS_WHISPER_TURN_BLOCK_RADIUS = 42;
 const MELIS_WHISPER_TURN_EXPLOSION_RADIUS = 58;
@@ -1322,10 +1327,10 @@ const MELIS_UNDERWORLD_DIGEST_MIN_MS = 1000;
 const MELIS_UNDERWORLD_FEAR_RADIUS = 56;
 const MELIS_UNDERWORLD_FEAR_MS = 1000;
 const MELIS_UNDERWORLD_CHAIN_DAMAGE_INTERVAL_MS = 350;
-const MELIS_UNDERWORLD_CHAIN_DAMAGE = 18;
+const MELIS_UNDERWORLD_CHAIN_DAMAGE = 1;
 const MELIS_UNDERWORLD_CHAIN_RADIUS = 12;
 const MELIS_UNDERWORLD_UNDEAD_RANGE = 92;
-const MELIS_UNDERWORLD_UNDEAD_DAMAGE = 34;
+const MELIS_UNDERWORLD_UNDEAD_DAMAGE = 2;
 const MELIS_UNDERWORLD_UNDEAD_FIRE_INTERVAL_MS = 900;
 const MELIS_UNDERWORLD_UNDEAD_BLOCK_RADIUS = 42;
 const MELIS_UNDERWORLD_UNDEAD_TTL_MS = 18000;
@@ -1841,8 +1846,12 @@ type EnemyModel = {
    * deneyim, sizinti ve oldurme birimi yerine gectigi dogumlar kadar.
    */
   special?: SpecialEnemyState;
-  /** Golem Taslasma yigini (`GOLEM_PETRIFY`): her dogrudan vurus +1 zirh. Yalnizca golemde. */
+  /** Golem Taslasma yigini (`GOLEM_PETRIFY`): dogrudan vurus sayisi. Yalnizca golemde. */
   golemStacks?: number;
+  /** Kulesiz ve sureli hasarin (yanik, kanama, tepkime) biriken kusurati. */
+  damageCarry?: number;
+  /** Can yenilenmesinin biriken kusurati: can hep tam sayi. */
+  regenCarry?: number;
   /** Irk ozelligi ve zamanlayicilari (`races/race-mechanics`); ozelliksiz dusmanda yok. */
   raceTrait?: RaceTraitState;
   /**
@@ -1957,7 +1966,7 @@ type SpecialSpawnOptions = {
   /** Can, kalkan ve yenilenme kati (sampiyon katiyla ayni yer). */
   healthMultiplier: number;
   /** Turunun taban zirhinin kati; verilmezse 1 (taban zirh 0 ise 0 kalir). */
-  armorMultiplier?: number;
+  armorBonus?: number;
   start: { x: number; y: number };
   budget?: SpecialEnemyState["budget"];
 };
@@ -2255,6 +2264,8 @@ type WorkerBoost = { until: number; value: number; shots?: number };
 const WORKER_SHOT_BOOST_LIFETIME_MS = 60_000;
 
 type TowerModel = EconomyStock & {
+  /** Kart ve esya yuzdelerinin biriken kusurati (`takeWholeDamage`). */
+  damageCarry?: number;
   logisticsPriority?: LogisticsPriority;
   formationReason?: string;
   id: string;
@@ -6270,7 +6281,7 @@ export class MatchRoom extends Room<MatchState> {
           const row = 1 + (Math.floor(i / 2) * 3) % Math.max(1, this.activeMap.rows - 5);
           start = gridToWorld(i % 2 === 0 ? 0 : this.activeMap.cols - 1, row, this.activeMap);
         }
-        this.spawnEnemy(undefined, { kind: "harvester", type: "brute", healthMultiplier: 1, armorMultiplier: 1, start });
+        this.spawnEnemy(undefined, { kind: "harvester", type: "brute", healthMultiplier: 1, armorBonus: 0, start });
       }
     }
     this.waveSpawned += 1;
@@ -7950,8 +7961,9 @@ export class MatchRoom extends Room<MatchState> {
     const multiplayerHealth = 1 + Math.max(0, this.getActivePlayerCount() - 1) * 0.45;
     // Hasatci Ezici govdesiyle doguyor ama cani kendi tabanindan (Ezici'ye bagli degil).
     const baseMaxHp = special?.kind === "harvester" ? HARVESTER_BASE_MAX_HP : definition.maxHp;
-    const maxHp = getWaveEnemyMaxHp(baseMaxHp, this.wave, airHealthMultiplier * championMultiplier) * multiplayerHealth;
-    const maxShield = special?.kind === "harvester" ? maxHp : Math.round(definition.shield * waveScale * airHealthMultiplier * championMultiplier * multiplayerHealth);
+    const healthMultiplier = airHealthMultiplier * championMultiplier * multiplayerHealth;
+    const maxHp = getWaveEnemyMaxHp(baseMaxHp, this.wave, healthMultiplier);
+    const maxShield = special?.kind === "harvester" ? maxHp * 2 : getWaveEnemyMaxShield(definition.shield, this.wave, healthMultiplier);
     const speed = this.scaleWorldSpeed((definition.speed + this.wave * 2.4) * ENEMY_MOVEMENT_SPEED_MULTIPLIER)
       * (this.tutorialMode ? TUTORIAL_ENEMY_SPEED_MULTIPLIER : 1);
     const pathId = 0;
@@ -7969,9 +7981,9 @@ export class MatchRoom extends Room<MatchState> {
       y: start.y,
       hp: maxHp,
       maxHp,
-      // Zirh kati yalnizca ozel dusmanda (isitici 2, avci 3); normal dusman ve
-      // sampiyonda taban zirhin kendisi.
-      armor: special?.armorMultiplier === undefined ? definition.armor : definition.armor * special.armorMultiplier,
+      // Ek zirh yalnizca ozel dusmanda (isitici, avci, bombaci +1); normal
+      // dusman ve sampiyonda taban zirhin kendisi.
+      armor: getWaveEnemyArmor(definition.armor, type, this.wave) + (special?.armorBonus ?? 0),
       // Yenilenme de kalinlikla carpiliyor: oransal yenilenme normal dusmanla ayni.
       healthRegenPerSecond: definition.healthRegenPerSecond * waveScale * championMultiplier,
       shield: maxShield,
@@ -10491,7 +10503,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private fireZeynepSynthesisKinProjectile(tower: TowerModel, target: EnemyModel) {
-    const damage = this.getTowerDamage(tower) * 0.72;
+    const damage = wholeDamage(this.getTowerDamage(tower) * 0.72);
     const speed = Math.max(1, tower.definition.projectileSpeed + tower.level * 22);
     this.spawnZeynepSynthesisProjectile(tower, target, damage, speed, "physical", 2, "zeynep-3-kin-projectile");
   }
@@ -10502,13 +10514,9 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
 
-    const baseArmorBreak = KIN_SHOWCASE_ARMOR_BREAK_BASE + tower.level * KIN_SHOWCASE_ARMOR_BREAK_PER_LEVEL;
-    const range = this.getTowerRange(tower);
-    const damage = this.getTowerDamage(tower) * 0.62;
+    const damage = wholeDamage(this.getTowerDamage(tower) * 0.62);
     for (const enemy of result.targets) {
-      const distanceRatio = this.getKinDistanceRatio(Math.hypot(enemy.x - tower.x, enemy.y - tower.y), range);
-      const armorBreak = Math.round(baseArmorBreak * distanceRatio * 3);
-      this.applyArmorBreak(enemy, armorBreak);
+      this.applyArmorBreak(enemy, KIN_SHOWCASE_ARMOR_BREAK);
       this.damageEnemyFromTowerAs(tower, enemy, damage, 0, "light", 0);
     }
 
@@ -10611,7 +10619,7 @@ export class MatchRoom extends Room<MatchState> {
     for (const enemy of targets) {
       this.damageEnemyFromTowerAs(tower, enemy, damage, 0, getTowerModeDamageType(tower.definition, "burn-impact"));
     }
-    this.addZeynepBurnLine(tower, tower.x, tower.y, endX, endY, damage * 0.42, burnDurationMs);
+    this.addZeynepBurnLine(tower, tower.x, tower.y, endX, endY, wholeDamage(damage * 0.42), burnDurationMs);
 
     const trailId = `zeynep-burn-trail-${tower.id}-${this.nextBeamId++}`;
     this.beams.set(trailId, {
@@ -11276,7 +11284,7 @@ export class MatchRoom extends Room<MatchState> {
         .slice(0, effect.targets);
       for (const other of nearby) {
         // Secondary packets never leave elemental traces or produce more projectiles.
-        this.damageEnemy(other, projectile.damage * effect.fraction, 0, "status:transfer." + kind,
+        this.damageEnemy(other, wholeDamage(projectile.damage * effect.fraction), 0, "status:transfer." + kind,
           tower.ownerId, kind === "arc" ? "electric" : "light", 0, tower.level, tower.id);
       }
     } else if (kind === "expose" && target.hp > 0) {
@@ -11578,7 +11586,7 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
 
-    enemy.armor = Math.max(-100, enemy.armor - amount);
+    enemy.armor = Math.max(ENEMY_ARMOR_FLOOR, enemy.armor - amount);
     enemy.armorBrokenUntil = Math.max(enemy.armorBrokenUntil, this.runtime.now() + scaleGameDuration(ARMOR_BREAK_MARKER_MS));
   }
 
@@ -11762,7 +11770,9 @@ export class MatchRoom extends Room<MatchState> {
       }
 
       if (enemy.healthRegenPerSecond > 0 && enemy.hp > 0) {
-        enemy.hp = Math.min(enemy.maxHp, enemy.hp + enemy.healthRegenPerSecond * seconds);
+        const regen = takeWholeDamage(enemy.healthRegenPerSecond * seconds, enemy.regenCarry);
+        enemy.regenCarry = regen.carry;
+        if (regen.damage > 0) enemy.hp = Math.min(enemy.maxHp, enemy.hp + regen.damage);
       }
 
       if (enemy.melisCurseLoad > 0 && enemy.melisCurseUntil <= now) {
@@ -13316,7 +13326,7 @@ export class MatchRoom extends Room<MatchState> {
       if (state.stacks >= FALLEN_SOUL_DRAWER.maxStacks || distanceSq(dead.x, dead.y, drawer.x, drawer.y) > radiusSq) continue;
       state.stacks += 1;
       const multipliers = getSoulDrawerMultipliers(state.stacks);
-      const maxHp = state.baseMaxHp * multipliers.hp;
+      const maxHp = Math.round(state.baseMaxHp * multipliers.hp);
       drawer.hp += maxHp - drawer.maxHp;
       drawer.maxHp = maxHp;
       drawer.speed = state.baseSpeed * multipliers.speed;
@@ -20034,19 +20044,19 @@ export class MatchRoom extends Room<MatchState> {
 
   private useSecondSkill(characterId: CharacterId, ownerId: string) {
     if (characterId === "archer") {
-      this.damageFrontEnemies(5, 55, 0, ownerId);
+      this.damageFrontEnemies(5, 3, 0, ownerId);
     } else if (characterId === "mage") {
-      this.damageAllEnemies(50, 0, ownerId);
+      this.damageAllEnemies(3, 0, ownerId);
     } else if (characterId === "healer") {
       const pool = this.getHealthPoolFor(ownerId);
       if (pool) pool.hp = Math.min(pool.maxHp, pool.hp + 14);
       this.slowAllEnemies(1300);
     } else if (characterId === "tank") {
-      this.damageAllEnemies(28, 2100, ownerId);
+      this.damageAllEnemies(2, 2100, ownerId);
     } else if (characterId === "onur") {
-      this.damageStrongestEnemy(120, 0, ownerId);
+      this.damageStrongestEnemy(6, 0, ownerId);
     } else {
-      this.damageAllEnemies(15, 0, ownerId);
+      this.damageAllEnemies(1, 0, ownerId);
     }
   }
 
@@ -20099,8 +20109,7 @@ export class MatchRoom extends Room<MatchState> {
     }
     const x = enemy.x;
     const y = enemy.y;
-    // Kalkan yariya hasar aliyor (`SHIELD_DAMAGE_TAKEN_MULTIPLIER`): kalkanin
-    // iki kati, ustune can ve azami can. "true" hasar zirhi ve direnci asiyor.
+    // Kalkanin iki kati, ustune can ve azami can: pay birakiyor. "true" hasar zirhi ve direnci asiyor.
     const killed = this.damageEnemy(enemy, enemy.hp + enemy.shield * 2 + enemy.maxHp + 1, 0, ATAKAN_EXECUTE_SOURCE_ID, client.sessionId, "true");
     if (!killed) {
       this.rejectSkill(client, ATAKAN_EXECUTE_SLOT, "invalid");
@@ -20293,9 +20302,9 @@ export class MatchRoom extends Room<MatchState> {
 
   private useThirdSkill(characterId: CharacterId, ownerId: string) {
     if (characterId === "archer") {
-      this.damageFrontEnemies(8, 70, 0, ownerId);
+      this.damageFrontEnemies(8, 4, 0, ownerId);
     } else if (characterId === "mage") {
-      this.damageAllEnemies(82, 0, ownerId);
+      this.damageAllEnemies(4, 0, ownerId);
     } else if (characterId === "healer") {
       const player = this.state.players.get(ownerId);
       if (player) {
@@ -20305,15 +20314,15 @@ export class MatchRoom extends Room<MatchState> {
       if (pool) pool.hp = Math.min(pool.maxHp, pool.hp + 25);
       this.slowAllEnemies(1600);
     } else if (characterId === "tank") {
-      this.damageAllEnemies(45, 3200, ownerId);
+      this.damageAllEnemies(2, 3200, ownerId);
     } else if (characterId === "onur") {
-      this.damageStrongestEnemy(180, 0, ownerId);
+      this.damageStrongestEnemy(9, 0, ownerId);
     } else {
       const player = this.state.players.get(ownerId);
       if (player) {
         player.gold += 25;
       }
-      this.damageAllEnemies(20, 0, ownerId);
+      this.damageAllEnemies(1, 0, ownerId);
     }
   }
 
@@ -20347,7 +20356,7 @@ export class MatchRoom extends Room<MatchState> {
 
     if (player.characterId === "mage") {
       for (const enemy of this.enemies.values()) {
-        this.strikeForUltimate(report, enemy, 85 * ultimatePower, 0);
+        this.strikeForUltimate(report, enemy, 4 * ultimatePower, 0);
       }
       this.finishUltimateReport(report);
       return;
@@ -20370,7 +20379,7 @@ export class MatchRoom extends Room<MatchState> {
 
     if (player.characterId === "tank") {
       for (const enemy of this.enemies.values()) {
-        this.strikeForUltimate(report, enemy, 35 * ultimatePower, 3200);
+        this.strikeForUltimate(report, enemy, 2 * ultimatePower, 3200);
       }
       this.finishUltimateReport(report);
       return;
@@ -20401,7 +20410,7 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     for (const enemy of this.enemies.values()) {
-      this.strikeForUltimate(report, enemy, 25 * ultimatePower, 0);
+      this.strikeForUltimate(report, enemy, 1 * ultimatePower, 0);
     }
     this.finishUltimateReport(report);
   }
@@ -21544,7 +21553,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private getEffectiveArmor(enemy: EnemyModel, now: number) {
-    return (enemy.reactions?.melt ?? 0) > now && enemy.armor > 0 ? enemy.armor * 0.7 : enemy.armor;
+    return (enemy.reactions?.melt ?? 0) > now && enemy.armor > 0 ? enemy.armor - 1 : enemy.armor;
   }
 
   private reactionTargets(enemy: EnemyModel, kind: ReactionId, limit: number, now: number) {
@@ -21580,7 +21589,7 @@ export class MatchRoom extends Room<MatchState> {
       const shards = seal && this.getZeynepSynthesisComposition(seal).mode === "mirror-beam" ? 5 : 3;
       const type = kind === "shatter" ? "physical" : kind === "plasma" ? "fire" : "electric";
       for (const target of this.reactionTargets(enemy, kind, kind === "shatter" ? shards : 6, now)) {
-        this.reactionDamage(target, power * (kind === "plasma" ? 0.55 : 0.45), kind, type, source);
+        this.reactionDamage(target, wholeDamage(power * (kind === "plasma" ? 0.55 : 0.45)), kind, type, source);
       }
       return;
     }
@@ -21821,8 +21830,21 @@ export class MatchRoom extends Room<MatchState> {
     const vulnerability = isSyntheticKillSource(sourceDefinitionId) ? 1 :
       (1 + transferBonus) * (1 + Math.max((enemy.reactions?.fracture ?? 0) > now ? 0.18 : 0,
         (enemy.exposedUntil ?? 0) > now ? TRANSFERS.expose.bonus : 0));
+    // Vurusun tam sayisi. Kartlarin yuzde kusurati kulede (dogrudan vurus) ya
+    // da dusmanda (sureli ve kulesiz hasar) birikiyor. Dogrudan vurusta isaret
+    // ve kirilganlik yuvarlanip en az +1 ekliyor; sureli hasarin tikleri ise
+    // zaten kusurat, isaret onlarda birikime giriyor (yoksa tik iki kat olurdu).
+    // Dusmanin birikimi yarimdan basliyor: canin yuzdesiyle isleyen kisa bir
+    // yanik 13 canli dusmanda da en yakin tam sayiya yuvarlaniyor.
+    const carrier = directHit ? damageSourceTower! : enemy;
+    const markedMultiplier = vulnerability * markMultiplier;
+    const whole = takeWholeDamage(
+      damage * Math.max(0, 1 + shopDamageAdd + critAdd) * (directHit ? 1 : markedMultiplier),
+      carrier.damageCarry ?? (directHit ? 0 : 0.5)
+    );
+    carrier.damageCarry = whole.carry;
     const result = calculateDamageTaken(
-      { amount: damage * vulnerability * markMultiplier * Math.max(0, 1 + shopDamageAdd + critAdd), damageType, hitType },
+      { amount: directHit ? amplifyWholeDamage(whole.damage, markedMultiplier) : whole.damage, damageType, hitType },
       {
         armor,
         shield: enemy.shield,
@@ -21840,18 +21862,18 @@ export class MatchRoom extends Room<MatchState> {
       ? this.towers.get(enemy.trackingSourceTowerId) : undefined;
     if (assistTower && !this.setupPhase) {
       const withoutMark = calculateDamageTaken(
-        { amount: damage * vulnerability * Math.max(0, 1 + shopDamageAdd + critAdd), damageType, hitType },
+        { amount: directHit ? amplifyWholeDamage(whole.damage, vulnerability) : whole.damage / markMultiplier, damageType, hitType },
         { armor, shield: enemy.shield, damageResistances: enemy.damageResistances, hitTypeResistances: enemy.hitTypeResistances },
         { shieldDamageMultiplier, resistancePierce: getModifierAdd(damageModifiers, "resistancePierce"), weaknessBonus: getModifierAdd(damageModifiers, "weaknessBonus") }
       );
-      const actual = result.shieldDamage + Math.min(enemy.hp, result.hpDamage + (result.remainingShield <= 0 ? enemy.maxHp * maxHealthDamageRatio : 0));
-      const baseline = withoutMark.shieldDamage + Math.min(enemy.hp, withoutMark.hpDamage + (withoutMark.remainingShield <= 0 ? enemy.maxHp * maxHealthDamageRatio : 0));
+      const actual = result.shieldDamage + Math.min(enemy.hp, result.hpDamage + (result.remainingShield <= 0 ? wholeDamage(enemy.maxHp * maxHealthDamageRatio) : 0));
+      const baseline = withoutMark.shieldDamage + Math.min(enemy.hp, withoutMark.hpDamage + (withoutMark.remainingShield <= 0 ? wholeDamage(enemy.maxHp * maxHealthDamageRatio) : 0));
       this.getDefenseRow(assistTower).markAssistDamage += Math.max(0, actual - baseline);
     }
     enemy.shield = result.remainingShield;
     let hpDamage = result.hpDamage;
     if (maxHealthDamageRatio > 0 && enemy.shield <= 0) {
-      hpDamage += enemy.maxHp * maxHealthDamageRatio;
+      hpDamage += wholeDamage(enemy.maxHp * maxHealthDamageRatio);
     }
     const dealtAmount = result.shieldDamage + Math.min(enemy.hp, hpDamage);
     // Oldurucu vurusta canin ustune tasan hasar (Artik Enerji Toplayici).
@@ -21867,11 +21889,13 @@ export class MatchRoom extends Room<MatchState> {
       ? 0
       : Math.min(enemy.maxHp, Math.max(0, hpDamage - Math.max(0, enemy.hp)));
     enemy.hp -= hpDamage;
-    // Taslasma: her dogrudan vurus golemin zirhina +1 (kalici, tavanli). Bu
-    // vurus eski zirhla hesaplandi; artis bir sonrakine. Durum tikleri sayilmiyor.
+    // Taslasma: dogrudan vuruslar birikip golemin zirhini artiriyor (kalici,
+    // tavanli). Bu vurus eski zirhla hesaplandi; artis bir sonrakine. Durum
+    // tikleri sayilmiyor.
     if (enemy.golemStacks !== undefined && damage > 0 && enemy.golemStacks < GOLEM_PETRIFY.maxStacks && countsAsGolemPetrifyHit(sourceDefinitionId)) {
+      const armorBefore = getGolemPetrifyArmor(enemy.golemStacks);
       enemy.golemStacks = addGolemPetrifyStack(enemy.golemStacks);
-      enemy.armor += GOLEM_PETRIFY.armorPerHit;
+      enemy.armor += getGolemPetrifyArmor(enemy.golemStacks) - armorBefore;
     }
     this.recordTowerDamage(sourceTowerId, dealtAmount, now);
     // Savas Tazminati: kulenin bu dalga verdigi hasar; dalga sonunda okunup
@@ -22503,7 +22527,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private getProjectileDamage(projectile: ProjectileModel, damageMultiplier = 1) {
-    return projectile.damage * damageMultiplier;
+    return damageMultiplier === 1 ? projectile.damage : wholeDamage(projectile.damage * damageMultiplier);
   }
 
   /**
@@ -23469,7 +23493,7 @@ export class MatchRoom extends Room<MatchState> {
     const pathDistance = Math.max(0, (path?.totalLength ?? totalPathLength) - 1);
     const point = getPointAlongRuntimePath(path, pathDistance);
     const waveScale = getWaveHpMultiplier(this.wave);
-    const maxHp = Math.max(1, Math.round(definition.maxHp * waveScale * 0.55));
+    const maxHp = getWaveEnemyMaxHp(definition.maxHp, this.wave, 0.55);
     const id = `e${this.nextEnemyId++}`;
     this.enemies.set(id, {
       id,
@@ -24585,7 +24609,10 @@ export class MatchRoom extends Room<MatchState> {
       base: calculateTowerScaledBaseDamage(tower.definition, tower.level),
       mods: []
     };
+    // Kulenin kendi carpanlari (yalnizlik, dizilim, yiginlar): sonuc tam sayi.
+    let ownMultiplier = 1;
     const add = (source: string, multiplier: number) => {
+      ownMultiplier *= multiplier;
       breakdown = appendLegacyMultiplier(breakdown, source, multiplier);
     };
     add("character:atakan-passive", this.getAtakanPassiveMultiplier(tower));
@@ -24595,20 +24622,8 @@ export class MatchRoom extends Room<MatchState> {
     add("tower:kill-streak", this.getTowerStreakDamageMultiplier(tower, now));
     add("character:zeynep-formation", getZeynepFormationDamageMultiplier(tower));
 
-    if (tower.definition.id === "warrior-4") {
-      add("tower:warrior-4:obsession", getObsessionDamageMultiplier(tower.level));
-    }
-
-    if (tower.definition.id === "warrior-5") {
-      add("tower:warrior-5:debug", getDebugLaserDamageMultiplier(tower.level, debugOverdrive || tower.debugOverdriveUntil > now));
-    }
-
-    if (tower.definition.id === "warrior-6") {
-      add("tower:warrior-6:growth", getUcubeGrowthDamageMultiplier(tower.level));
-    }
-
-    if (tower.definition.id === "zeynep-1") {
-      add("tower:zeynep-1:compensation", getZeynepHizaDamageCompensation(tower.level));
+    if (tower.definition.id === "warrior-5" && (debugOverdrive || tower.debugOverdriveUntil > now)) {
+      add("tower:warrior-5:debug", 1 + DEBUG_LASER_OVERDRIVE_DAMAGE_BONUS / Math.max(1, breakdown.base));
     }
 
     if (tower.characterId === "archer") {
@@ -24647,7 +24662,7 @@ export class MatchRoom extends Room<MatchState> {
       add("tower:warrior-6:damage-double", 2);
     }
 
-    if (tower.definition.hitType === "impact") {
+    if (tower.definition.hitType === "impact" && !tower.definition.damageByLevel) {
       add("engine:impact-compensation", this.getImpactFireRateDamageCompensation(tower));
     }
 
@@ -24655,6 +24670,8 @@ export class MatchRoom extends Room<MatchState> {
     if (tower.ammo <= 0) {
       add("card:son-atis", 1 + getModifierAdd(this.getTowerRunModifiers(tower), "ammoEmptyDamage"));
     }
+    const ownDamage = breakdown.base * ownMultiplier;
+    if (ownDamage > 0) add("engine:rounding", wholeDamage(ownDamage) / ownDamage);
     // Kart/esya bonuslari kendi aralarinda toplanir, karakter ve motor
     // etkileriyle cozulmus hasari carpar. Her kaynak yalnizca bir kez sayilir;
     // takili esyanin scope alani player olsa da liste zaten kuleyi icerir.
@@ -25924,7 +25941,7 @@ export class MatchRoom extends Room<MatchState> {
       fromY = next.y;
     }
     if (targets.length === 0) return false;
-    const damage = this.getTowerLegendaryPower(tower) * CHAIN_DAMAGE_SECONDS;
+    const damage = wholeDamage(this.getTowerLegendaryPower(tower) * CHAIN_DAMAGE_SECONDS);
     this.broadcastLegendaryProc({ k: "chain", x: points[0], y: points[1], t: tower.id, p: points });
     for (const target of targets) {
       this.damageEnemy(target, damage, 0, LEGENDARY_SOURCE_IDS.chain, hit.sourceOwnerId || tower.ownerId, hit.damageType, 0, tower.level, tower.id, hit.hitType);
@@ -26006,7 +26023,7 @@ export class MatchRoom extends Room<MatchState> {
     const y = enemy.y;
     const victims = this.getEnemiesTouchingRing(x, y, radius).filter((other) => other !== enemy && other.hp > 0
       && (tower ? this.canTowerTargetEnemy(tower, other) : !this.isEnemyOnTeamSide(other, now)));
-    const damage = getShatterDamage(enemy.maxHp, Boolean(enemy.champion), depth);
+    const damage = wholeDamage(getShatterDamage(enemy.maxHp, Boolean(enemy.champion), depth));
     this.broadcastLegendaryProc({ k: "shatter", f: 1, x: roundNetworkNumber(x), y: roundNetworkNumber(y), r: Math.round(radius) });
     if (!(damage > 0)) return;
     const previousDepth = this.legendaryShatterDepth;
@@ -27379,7 +27396,7 @@ function getUcubeChainDamageMultiplier(tower: TowerModel) {
 
 function getAbartiArmorBreak(level: number) {
   const clampedLevel = Math.min(Math.max(level, 1), 10);
-  return Math.round(10 + ((clampedLevel - 1) / 9) * 20);
+  return clampedLevel >= 10 ? 3 : clampedLevel >= 5 ? 2 : 1;
 }
 
 function getAbartiRayDamageGrowth(level: number) {
