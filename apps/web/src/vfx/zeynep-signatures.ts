@@ -1064,7 +1064,8 @@ export class ZeynepReceiptTracker {
   private structuresFor?: readonly ReceiptTower[];
   private readonly lastFormationAt = new Map<string, number>();
 
-  constructor(private readonly sink: CourtEventSink) {}
+  /** `onBeamShot`: kulenin isinla vurdugu atis (Gosteri, Kin, Taht), isin ilk goruldugunde bir kez. */
+  constructor(private readonly sink: CourtEventSink, private readonly onBeamShot?: (towerId: string, definitionId: string) => void) {}
 
   clear() {
     for (const state of this.beams.values()) this.pool.push(state);
@@ -1098,6 +1099,8 @@ export class ZeynepReceiptTracker {
         state.headX = beam.x1;
         state.headY = beam.y1;
         this.beams.set(beam.id, state);
+        const shooter = definitionId === "zeynep-3-ray" ? this.tahtBehindRay(beam, context.gridSize) : origin;
+        if (shooter) this.onBeamShot?.(shooter.id, shooter.definitionId);
         if (origin && (TAHT_BEAMS.has(definitionId) || (definitionId === "zeynep-2" && origin.definitionId === "zeynep-3"))) {
           this.emitFormation(origin, beam.tier, context, now);
         }
@@ -1294,6 +1297,30 @@ export class ZeynepReceiptTracker {
       tower
     }));
     return this.structures;
+  }
+
+  /**
+   * Ayna isinini atan Taht. Isin ilk goruldugunde kuyrugu kuleden ayrilmis
+   * olabiliyor (hizli atista bir kareden fazla): kule, isinin geldigi
+   * dogrultuda geride araniyor.
+   */
+  private tahtBehindRay(beam: BeamSnapshot, gridSize: number) {
+    const headX = beam.b?.[0] ?? beam.x2;
+    const headY = beam.b?.[1] ?? beam.y2;
+    const length = Math.max(0.001, Math.hypot(headX - beam.x1, headY - beam.y1));
+    const dirX = (headX - beam.x1) / length;
+    const dirY = (headY - beam.y1) / length;
+    let best = gridSize * 3;
+    let found: ReceiptTower | undefined;
+    for (const tower of this.towers) {
+      if (tower.definitionId !== "zeynep-3") continue;
+      const back = (beam.x1 - tower.x) * dirX + (beam.y1 - tower.y) * dirY;
+      const aside = Math.abs((beam.x1 - tower.x) * dirY - (beam.y1 - tower.y) * dirX);
+      if (back < -4 || back > best || aside > 6) continue;
+      best = back;
+      found = tower;
+    }
+    return found;
   }
 
   private towerAt(x: number, y: number, reach: number) {

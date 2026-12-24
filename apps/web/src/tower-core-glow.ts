@@ -6,7 +6,7 @@ import { getTowerTier } from "@karayel/shared";
  * boyunca yanik kalir.
  *
  * Isik cizilmiyor: `tools/build-tower-core-glow.py` kule gorsellerinin
- * yalnizca enerji piksellerini ayikliyor (satir kule kademesi, sutun kare;
+ * yalnizca enerji piksellerini ayikliyor (satir kule gorseli, sutun kare;
  * duzen ve olculer orayla ayni). Kule basina tek goruntu ve hepsi ayni doku
  * ile derinlikte, yani tek cizim cagrisi; ates etmeyen kulede hic yok.
  */
@@ -15,11 +15,16 @@ export const CORE_GLOW_WAVE_FRAMES = 8;
 /** Hepsi yanik: surekli isin. */
 export const CORE_GLOW_FULL_FRAME = 8;
 const COLUMNS = CORE_GLOW_WAVE_FRAMES + 1;
-const ROWS = ["warrior-1", "warrior-3", "warrior-4", "warrior-5", "warrior-6", "warrior-2"];
+/** AttackLord: kule basina uc kademe gorseli, uc satir. */
+const TIERED_ROWS = ["warrior-1", "warrior-3", "warrior-4", "warrior-5", "warrior-6", "warrior-2"];
+/** ZentaX: her seviyede ayni gorsel, tek satir. Saray Arsivi ve Abarti ates etmiyor. */
+const SINGLE_ROWS = ["zeynep-1", "zeynep-2", "zeynep-3", "zeynep-6"];
 
 export const CORE_GLOW_FRAME_MS = 26;
 /** Dalganin kristalden namluya suresi: atistan bu kadar once basliyor. */
 export const CORE_GLOW_LEAD_MS = CORE_GLOW_FRAME_MS * 6;
+/** Yeni isin iki snapshot arasinda, kendi anindan bu kadar once cizilmeye basliyor (olculdu). */
+export const CORE_GLOW_BEAM_EARLY_MS = 45;
 export const CORE_GLOW_WAVE_MS = CORE_GLOW_FRAME_MS * CORE_GLOW_WAVE_FRAMES;
 /** Kucuk ve ince: govdeyi yikamasin, yalnizca enerji belli olsun. */
 export const CORE_GLOW_WAVE_ALPHA = 0.7;
@@ -34,8 +39,10 @@ const MAX_PENDING = 8;
 
 /** Sayfadaki satirin ilk karesi; parlamasi olmayan kulede -1. */
 export function getCoreGlowRow(definitionId: string, level: number) {
-  const row = ROWS.indexOf(definitionId);
-  return row < 0 ? -1 : (row * 3 + getTowerTier(level) - 1) * COLUMNS;
+  const tiered = TIERED_ROWS.indexOf(definitionId);
+  if (tiered >= 0) return (tiered * 3 + getTowerTier(level) - 1) * COLUMNS;
+  const single = SINGLE_ROWS.indexOf(definitionId);
+  return single < 0 ? -1 : (TIERED_ROWS.length * 3 + single) * COLUMNS;
 }
 
 export type CoreGlow = {

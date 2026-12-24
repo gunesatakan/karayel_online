@@ -395,7 +395,7 @@ import { ammoTypeLabels, attackShapeLabels, cardRarityLabels, damageTypeCodex, h
 import type { HudState, TeamAssistToast, TeamNoticeToast, TeamStreakToast, TeamUltimateChip, UltimateStampEvent } from "../game-control-ui";
 import { EMPTY_HUD_STATS, formatHudCompactNumber } from "../game-control-ui";
 import { formatPerformancePercent } from "../throttle-ui";
-import { createCoreGlow, getBeamTowerId, getCoreGlowRow, noteCoreShot, stepCoreGlow, type CoreGlow } from "../tower-core-glow";
+import { CORE_GLOW_BEAM_EARLY_MS, createCoreGlow, getBeamTowerId, getCoreGlowRow, noteCoreShot, stepCoreGlow, type CoreGlow } from "../tower-core-glow";
 import { getWallArcFrame, WALL_ARC_CELL_PX, WALL_ARC_FRAME_HEIGHT, WALL_ARC_FRAME_WIDTH, WALL_ARC_OFF_FRAME, WALL_ARC_SELECTED_WIDEN } from "../wall-arc";
 import { getHeatAuraAlpha, getHeatAuraScale, getHeatAuraTints, getHeatColor, HEAT_AURA_FRAME_MS, HEAT_AURA_FRAMES, stepShownHeat } from "../heat-aura";
 import { FeedbackDirector, type FeedbackKind } from "../feedback-director";
@@ -1478,7 +1478,10 @@ export class GameScene extends Phaser.Scene {
    * mesajlardan turuyor (`zeynepReceipt`), oynatmaya siralanip cizilyor.
    */
   private zeynepSignatures?: ZeynepSignatureVfx;
-  private readonly zeynepReceipt = new ZeynepReceiptTracker((event, delayMs) => this.queueCourtEvent(event, delayMs));
+  private readonly zeynepReceipt = new ZeynepReceiptTracker(
+    (event, delayMs) => this.queueCourtEvent(event, delayMs),
+    (towerId, definitionId) => this.noteBeamCoreShot(towerId, definitionId)
+  );
   /** Bu snapshot'tan turuyen gecikmesiz olaylar: tek gecikmeli efektle oynatiliyor. */
   private courtBatch?: CourtEventInput[];
   private readonly courtContext: ReceiptContext = {
@@ -12363,6 +12366,12 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const glow = towerId ? this.getCoreGlow(towerId, profileId) : undefined;
     if (glow) noteCoreShot(glow, shotAt);
     if (relay) noteCoreShot(this.getCoreGlow(relay.serverId, "warrior-2")!, shotAt);
+  }
+
+  /** Isinla vuran ZentaX kulesi: isin gelen snapshot'ta goruldu, oynatma ~500 ms sonra. */
+  private noteBeamCoreShot(towerId: string, definitionId: string) {
+    const glow = this.getCoreGlow(towerId, definitionId);
+    if (glow) noteCoreShot(glow, performance.now() + this.playbackDelayMs - CORE_GLOW_BEAM_EARLY_MS);
   }
 
   /** Debug Lazer: isin surdukce kulenin (aktarimda Sunucu'nun da) enerjisi yanik. */

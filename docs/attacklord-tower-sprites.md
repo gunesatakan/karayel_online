@@ -81,5 +81,9 @@ kristal, bobin ve kanalların üzerinde yürür. Görsel değişirse bu araç da
   mermi çıkarken varır. İzolasyon'da merkezden bobinlere yayılır.
 - Debug Lazer: ışın sürdükçe renkli parçalar yanık kalır, bitince söner.
 - Sunucu: atış ya da ışın aktarırken çekirdeği yanar.
+- ZentaX (aynı sayfa ve araç): Hiza Emri'nde ışık mızrağın pembe gövdesinde uca
+  yürür, Gösteri'de ortadaki kristalden çevredekilere, Taht'ta halkadaki
+  şimşekten namluya, Kin'de ağızdaki kordan taşın çatlaklarına yayılır. Saray
+  Arşivi ve Abartı ateş etmez, parlamaz.
 - Çalışma anı `apps/web/src/tower-core-glow.ts`; kule başına tek görüntü, ateş
   etmeyen kulede hiç yok. Hareket azaltmada dalga yok, lazerin ışığı sabit.
