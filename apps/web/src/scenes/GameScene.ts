@@ -926,6 +926,8 @@ const UPGRADE_READY_BOB_RATE = 1 / 180;
 /** Doygun rengi olmayan doku (tas golem) icin patlama rengi. */
 const ENEMY_ACCENT_FALLBACK = 0xd6d3d1;
 const ENEMY_HIT_FLASH_COLOR = 0xffffff;
+/** Kalabalikta vurulan dusmanin konturu (govde beyazlamiyor). */
+const ENEMY_CONTOUR_FLASH_COLOR = 0xffa08c;
 /** Kozmetik itmenin geri oturma suresi (kendi agir vurusun; yalnizca govdenin cizimi). */
 const ENEMY_KNOCK_MS = 90;
 /** Buz kabugu: soluk celik-mavisi (eski pastel camgobegi rozetin yerine), donmuyor. */
@@ -11256,8 +11258,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       if (flashing && !this.clarity.busy) {
         mover.sprite.setTintFill(ENEMY_HIT_FLASH_COLOR);
       } else {
-        // Kalabalikta govde kararip geri cekiliyor: parlak olan mermi (`clarity`).
-        mover.sprite.setTint(mixColor(0x000000, heat > 0 ? mixColor(baseTint, BEAM_HEAT_COLOR, heat * BEAM_HEAT_MAX_MIX) : baseTint, this.clarity.enemy));
+        mover.sprite.setTint(heat > 0 ? mixColor(baseTint, BEAM_HEAT_COLOR, heat * BEAM_HEAT_MAX_MIX) : baseTint);
       }
       const hasShield = enemy.shield > 0 && enemy.maxShield > 0;
       const shieldRatio = hasShield ? Phaser.Math.Clamp(enemy.shield / enemy.maxShield, 0, 1) : 0;
@@ -11370,9 +11371,11 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     image.x = sprite.x;
     image.y = sprite.y;
     if (image.rotation !== sprite.rotation) image.setRotation(sprite.rotation);
-    // Kalabalikta kontur koyu kizil, vurulunca bir an tam neon (beyaz mermiyle karisiyordu).
-    const tone = mover.contourFlash ? 0xffffff : mixColor(0x000000, 0xffffff, this.clarity.enemyLine);
-    if (image.tintTopLeft !== tone) image.setTint(tone);
+    // Vurulunca kontur bir an acik kizil: beyaz, merminin parlakligiyla karisiyordu.
+    if (image.tintFill !== Boolean(mover.contourFlash)) {
+      if (mover.contourFlash) image.setTintFill(ENEMY_CONTOUR_FLASH_COLOR);
+      else image.clearTint();
+    }
     const scaleX = sprite.scaleX * glow.scaleX;
     const scaleY = sprite.scaleY * glow.scaleY;
     if (image.scaleX !== scaleX || image.scaleY !== scaleY) image.setScale(scaleX, scaleY);
@@ -13532,9 +13535,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       };
       this.enemyShieldStamps.set(rest, stamp);
     }
-    const light = this.clarity.enemy;
-    layer.add(stamp.fill, enemy.x, enemy.y, (0.04 + ratio * 0.08) * light, radius / rest);
-    layer.add(stamp.ring, enemy.x, enemy.y, (0.42 + ratio * 0.45) * light, radius / rest);
+    layer.add(stamp.fill, enemy.x, enemy.y, 0.04 + ratio * 0.08, radius / rest);
+    layer.add(stamp.ring, enemy.x, enemy.y, 0.42 + ratio * 0.45, radius / rest);
   }
 
   private stampReactionTrace(layer: StampLayer, type: ReactionElement, x: number, y: number) {
@@ -13558,14 +13560,12 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const hpRatio = Phaser.Math.Clamp(enemy.hp / Math.max(1, maxHp), 0, 1);
     // Kalabalikta tek cubuk: kalkani govdenin halkasi, izi ise tepkimenin kendisi soyluyor.
     const busy = this.clarity.busy && !champion;
-    // Sayi ve cubuk da kalabalikta kararir: en parlak sey mermi (`clarity`).
-    const light = champion ? 1 : this.clarity.enemyLine;
     // Sayi hep ayni yerde: cubuk ilk vurusta belirince kaymasin. Kalabalikta
     // yalnizca vurulan dusmanda, ust uste binen sayilar okunmuyor.
     const hurt = hpRatio < 1 || enemy.shield < enemy.maxShield;
     if (this.healthGlyphs && (hurt || !busy)) {
       const numberY = y + height + (enemy.maxShield > 0 ? 4 : 0) + HEALTH_NUMBER_HEIGHT / 2 + 1;
-      stampHealthNumber(layer, this.healthGlyphs, enemy.x, numberY, getCachedHealthNumberParts(enemy.hp, enemy.shield), champion ? 1.25 : 1, light);
+      stampHealthNumber(layer, this.healthGlyphs, enemy.x, numberY, getCachedHealthNumberParts(enemy.hp, enemy.shield), champion ? 1.25 : 1);
     }
     // Hic hasar almamis dusmanda cubuk yok (kule ve iscilerde de oyle): cubuk
     // "buna vuruyorsun" demek, kalabalikta da oyle okunuyor. Sampiyonda hep var.
@@ -13576,7 +13576,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const back = champion ? stamps.championBack : stamps.back;
     layer.addBar(back, x - 1, y - 1, width + 2, 0.92);
     if (champion) layer.addBar(stamps.championFrame, x - 1.5, y - 1.5, width + 3, 0.95);
-    layer.addBar(champion ? stamps.championHp : stamps.hp, x, y, width * hpRatio, light);
+    layer.addBar(champion ? stamps.championHp : stamps.hp, x, y, width * hpRatio);
     if (enemy.et && !busy) this.stampReactionTrace(layer, enemy.et, x - 6, y + height / 2);
     if (enemy.maxShield > 0 && !busy) {
       const shieldRatio = Phaser.Math.Clamp(enemy.shield / Math.max(1, enemy.maxShield), 0, 1);
