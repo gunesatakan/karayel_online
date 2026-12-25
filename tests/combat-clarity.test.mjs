@@ -103,7 +103,7 @@ test("dusman resimleri koyu haritadan ayriliyor, mermi onlardan da parlak", () =
 
 test("ucan mermi dusmanin ve olum efektinin ustunde, kulenin altinda", () => {
   const { ENEMY_AIR_DEPTH, SHOT_SHADE_DEPTH, SHOT_GLOW_DEPTH, SHOT_BODY_DEPTH, SHOT_SPRITE_DEPTH } = clarityModule;
-  const order = [ENEMY_AIR_DEPTH + 0.15, 11.7, SHOT_SHADE_DEPTH, SHOT_GLOW_DEPTH, SHOT_BODY_DEPTH, SHOT_SPRITE_DEPTH, 11.8];
+  const order = [ENEMY_AIR_DEPTH + 0.15, 11.7, SHOT_SHADE_DEPTH, SHOT_BODY_DEPTH, SHOT_GLOW_DEPTH, SHOT_SPRITE_DEPTH, 11.8];
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.equal(new Set(order).size, order.length);
   assert.match(scene, /new GlowStampPool\(this, SHOT_SHADE_DEPTH, GLOW_STAMP_CAP, Phaser\.BlendModes\.NORMAL\)/);

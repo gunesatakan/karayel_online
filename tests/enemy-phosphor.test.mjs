@@ -81,10 +81,11 @@ test("mermi halesi eskisinden biraz guclu, dar isik neon icin daha da guclu", ()
     for (const layer of ["halo", "bloom"]) {
       if (!before[index][layer]) continue;
       const ratio = tier[layer].alpha / before[index][layer].alpha;
-      // Dar isik 2026-12-25'te iki kez guclendi (neon mermi, sonra "belirgin kontrast"); genis hale yayilmasin diye ayni.
-      assert.ok(ratio > 1.1 && ratio < (layer === "halo" ? 1.5 : 3), `seviye ${index + 1} ${layer}: isik x${ratio.toFixed(2)}`);
+      // Dar isik 2026-12-25'te uc kez guclendi (son istek: "neonik parlakligini artir"); genis hale yayilmasin diye ayni.
+      assert.ok(ratio > 1.1 && (layer === "bloom" || ratio < 1.5), `seviye ${index + 1} ${layer}: isik x${ratio.toFixed(2)}`);
       assert.ok(tier[layer].size > before[index][layer].size, `seviye ${index + 1} ${layer} buyumedi`);
     }
+    assert.ok(tier.bloom.alpha >= 0.9 && tier.bloom.size <= tier.halo.size * 0.7, `seviye ${index + 1}: dar isik sonuk ya da yayvan`);
   });
 });
 

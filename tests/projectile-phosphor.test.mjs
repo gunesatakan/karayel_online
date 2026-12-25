@@ -80,6 +80,29 @@ test("her kule mermisi her kademede ışıyor; ışık ve hale seviye 1 < 5 < 10
   }
 });
 
+test("hız çizgisi neon tüp gibi ışıyor: merminin arkasında, ince, kendi tonunda", () => {
+  // Sahibin istegi (2026-12-25): "mermilerin neonik parlakligini artir"; isik etrafa yayilmiyor.
+  for (const tier of [1, 2, 3]) {
+    const stamps = [];
+    const pool = {
+      beginFrame() { stamps.length = 0; },
+      stamp(x, y, tint, size, alpha, angle = 0, stretch = 1) { stamps.push({ x, y, tint, size, alpha, angle, stretch }); },
+      endFrame() {}
+    };
+    const vfx = new AttackVfx(createRecorder(), createRecorder(), createRecorder(), undefined, { lod: lodAt0(), stamps: pool });
+    for (let frame = 0; frame < 8; frame += 1) {
+      vfx.renderProjectiles([{ id: "p1", kind: "tower", source: "tower", definitionId: "warrior-1", x: 100, y: 200 + frame * 4, vx: 0, vy: 240, tier }], 1000 + frame * 16, 1);
+    }
+    const streak = stamps.filter((stamp) => stamp.stretch > 1);
+    assert.equal(stamps.length, 3, `kademe ${tier}`);
+    assert.equal(streak.length, 1, `kademe ${tier} cizgisi isimiyor`);
+    const [glow] = streak;
+    assert.ok(glow.y < 228 && Math.abs(glow.x - 100) < 1e-6 && Math.abs(glow.angle - Math.PI / 2) < 1e-9, "isik cizginin uzerinde degil");
+    assert.ok(glow.alpha >= 0.9 && glow.stretch >= 2, `kademe ${tier}: sonuk ya da yayvan (${glow.stretch.toFixed(1)})`);
+    assert.equal(glow.tint, stamps.at(-1).tint);
+  }
+});
+
 /** Dusman konturundan en az bu kadar uzak (derece). */
 const ENEMY_HUE_GAP = 35;
 
