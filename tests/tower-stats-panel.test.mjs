@@ -132,7 +132,7 @@ test("nisan alan mermi kulesi: kart, esya ve Epik cevrimle blok savasin sayilari
   const room = oda();
   const tower = kur(room, "warrior-1");
   tower.level = 4;
-  kartAl(room, "seri-atis", tower.id); // hedefli: atis hizi
+  esyaTak(room, tower, "seri-atis"); // atis hizi
   kartAl(room, "servo-takviyesi", tower.id); // etiketli: donus
   kartAl(room, "nisan-takimi", tower.id); // genel: isabet, donus, mermi hizi
   kartAl(room, "tork-aktarimi", tower.id); // Epik: donus hizindan atis hizina
@@ -146,7 +146,6 @@ test("nisan alan mermi kulesi: kart, esya ve Epik cevrimle blok savasin sayilari
   assert.equal(block.id, tower.id);
   assert.equal(block.ro, undefined, "sahibine salt okunur gitmemeli");
   assert.deepEqual(block.it, tower.equippedShopItemIds);
-  assert.deepEqual(block.tc, tower.targetedCardIds);
   assert.equal(block.tm, tower.targetingMode);
 
   // Donus hizi: namlunun 0,1 sn'de gercekten dondugu aci.
@@ -178,7 +177,7 @@ test("nisan alan mermi kulesi: kart, esya ve Epik cevrimle blok savasin sayilari
   // Atis hizi: kulenin dolum araligi; cevrim ve esya kaynaklarda.
   close(block.f.v, 1000 / room.getTowerFireInterval(tower), "atis hizi");
   assert.ok(block.f.s.some(([source]) => source === "shop:atis-denetleyicisi"));
-  assert.ok(block.f.s.some(([source]) => source === "card:seri-atis"), "hedefli kart atis hizi kaynaklarinda yok");
+  assert.ok(block.f.s.some(([source]) => source === "shop:seri-atis"), "seri atis atis hizi kaynaklarinda yok");
   assert.ok(block.f.s.some(([source]) => source.startsWith("conversion:tork-aktarimi")), "Epik cevrim atis hizi kaynaklarinda yok");
   assertRelativeBreakdown(block.f, "atis hizi");
 
@@ -257,12 +256,12 @@ test("dokumde kart paylari ham, karakter havuzu ayri carpan: hasar ve atis hizi 
   const room = oda();
   const tower = kur(room, "warrior-1");
   tower.runModifiers.push({ source: "card:test", scope: "tower", stat: "damage", add: -0.1 });
-  kartAl(room, "seri-atis", tower.id); // atis hizi +%25
+  esyaTak(room, tower, "seri-atis"); // atis hizi +%25
   const block = room.getTowerStatsBlock(tower, "p1");
   assert.ok(room.getAtakanPassiveMultiplier(tower) > 1, "olcum bos: yalnizlik pasifi yok");
   assert.deepEqual(block.d.s.find(([source]) => source === "card:test"), ["card:test", -0.1], "kart payi havuzla carpilmis gorunuyor");
   assert.ok(block.d.m.some(([source, value]) => source === "character:atakan-passive" && Math.abs(value - 1.25) < 1e-3), "pasif hasarda ayri carpan degil");
-  assert.deepEqual(block.f.s.find(([source]) => source === "card:seri-atis"), ["card:seri-atis", 0.25]);
+  assert.deepEqual(block.f.s.find(([source]) => source === "shop:seri-atis"), ["shop:seri-atis", 0.25]);
   // Yalnizlik artik atis hizi vermiyor: atis hizi dokumunde pasif kalemi yok.
   assert.equal((block.f.m ?? []).some(([source]) => source === "character:atakan-passive"), false, "pasif atis hizinda gorunuyor");
   assertRelativeBreakdown(block.d, "hasar");

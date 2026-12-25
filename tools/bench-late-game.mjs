@@ -81,7 +81,7 @@ const breakdownPackr = new Packr({ useRecords: false });
 const BASELINE = flag("baseline");
 const { MatchRoom } = await import(BASELINE ? "../.bench-baseline/apps/server/dist/rooms/MatchRoom.js" : "../apps/server/dist/rooms/MatchRoom.js");
 const shared = await import(BASELINE ? "../.bench-baseline/packages/shared/dist/index.js" : "../packages/shared/dist/index.js");
-const { cardCatalog, shopCatalog, isGlobalShopItem, canEquipShopItem, cardAppliesToTower, getMapGridSize, getMapOrigin } = shared;
+const { cardCatalog, shopCatalog, canEquipShopItem, cardAppliesToTower, getMapGridSize, getMapOrigin } = shared;
 
 // --- Sahte istemci --------------------------------------------------------------
 function readType(bytes) {
@@ -308,24 +308,10 @@ function setupRoom() {
       const card = pick(playerCards);
       if (!player.ownedCardIds.includes(card.id) || card.stackable) player.ownedCardIds.push(card.id);
     }
-    const targetedCards = cardCatalog.filter((card) => card.scope.kind === "targeted");
-    for (let count = 0; count < 3; count += 1) {
-      const card = pick(targetedCards);
-      const tower = ownTowers.find((candidate) => cardAppliesToTower(card, candidate.definition) && !candidate.targetedCardIds.includes(card.id));
-      if (!tower) continue;
-      tower.targetedCardIds.push(card.id);
-      player.ownedCardIds.push(card.id);
-    }
-    const globalItems = shopCatalog.filter((item) => isGlobalShopItem(item));
-    for (let count = 0; count < 4; count += 1) {
-      const item = pick(globalItems);
-      if (!player.ownedShopItemIds.includes(item.id)) player.ownedShopItemIds.push(item.id);
-    }
-    const towerItems = shopCatalog.filter((item) => !isGlobalShopItem(item));
     for (const tower of ownTowers) {
       if (tower.definition.resourceProvider) continue;
       for (let count = 0; count < 4; count += 1) {
-        const item = pick(towerItems);
+        const item = pick(shopCatalog);
         if (canEquipShopItem(item, tower.definition, tower.equippedShopItemIds).ok) {
           tower.equippedShopItemIds.push(item.id);
           player.ownedShopItemIds.push(item.id);

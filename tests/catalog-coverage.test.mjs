@@ -48,7 +48,7 @@ const ALL_STATS = [
   "garrisonGold", "upgradeGold", "heavyKillGold", "statusKillGold",
   "hotKillGold", "slowedKillGold", "deliveryGold", "longRangeKillGold",
   "garrisonExperience", "cleanWaveExperience", "upgradeExperienceRefund", "damageExperience",
-  "leadTargeting", "damageVsFast", "retargetDamage", "critSplash", "farCritChance", "hitSplash",
+  "leadTargeting", "damageVsFast", "retargetDamage", "farCritChance", "hitSplash",
   "slowBleed", "slowVulnerability", "coolingFlat", "brakeCooling", "ventHeat", "killCooling",
   "neighborCooling", "heatBleed", "fireRateHeatRelief", "coldFireRate", "trackRhythm", "brakeDamage",
   "overclock", "coldSalvo", "restartShots", "heatToDamage", "heatShock",
@@ -59,19 +59,22 @@ const ALL_STATS = [
   "veteranHealth", "woundedDamageReduction", "lastStand", "damageShare", "idleRegen", "armorFlat",
   "highHealthArmor", "veteranArmor", "woundedArmor", "armorFear", "healthRange",
   "fullHealthHit", "lowHealthHit", "farHit", "neighborHit", "hotHit", "coldHit", "soloHit", "killGrowthHit", "fifthShotHit",
-  "overkillCarry", "thorns", "fullAmmoHeatRelief", "neighborKillVent", "skillVent", "reserveMagazine"
+  "overkillCarry", "thorns", "fullAmmoHeatRelief", "neighborKillVent", "skillVent", "reserveMagazine",
+  "critHit", "critHaste", "critPatience", "switchCrit", "critBlast", "fifthHitBlast", "killBlast", "blastHit",
+  "workerHealth", "workerCapacity", "workerRepairRate", "ultimateCharge", "skillCooldown"
 ];
 
 /**
- * Hasar, kritik, altin ve tecrube yuzdesi veren kart ve esyalar sahibin istegiyle kalkti
- * (2026-12-24, tek haneli denge). Statlarin okuyuculari sunucuda duruyor ama
+ * Hasar, altin ve tecrube yuzdesi veren kart ve esyalar sahibin istegiyle kalkti
+ * (2026-12-24, tek haneli denge). Kritik ihtimali 2026-12-25'te sahibin istegiyle
+ * geri geldi; kritik ve patlama hasari duz tam sayi veriyor (`critHit`, `blastHit`). Statlarin okuyuculari sunucuda duruyor ama
  * katalogda bunlari veren icerik yok -- ve sahip istemeden geri gelmemeli.
  */
 const RETIRED_STATS = [
-  "damage", "critChance", "critDamage", "markAmplification", "resistancePierce", "weaknessBonus", "airDamage",
+  "damage", "critDamage", "markAmplification", "resistancePierce", "weaknessBonus", "airDamage",
   "damageVsShielded", "damageVsBrute", "damageVsGrunt", "damageVsRunner", "damageVsShooter", "damageVsSiege", "damageVsFast",
-  "ultimateDamage", "retargetDamage", "critSplash", "farCritChance", "hitSplash", "slowBleed", "slowVulnerability",
-  "brakeDamage", "heatToDamage", "critVent",
+  "ultimateDamage", "retargetDamage", "hitSplash", "slowBleed", "slowVulnerability",
+  "brakeDamage", "heatToDamage",
   // Yuzdeli altin ve tecrube (2026-12-22 ve 2026-12-24).
   "goldGain", "experienceGain", "upgradeExperienceRefund"
 ];
@@ -91,7 +94,7 @@ const ITEM_ONLY_STATS = ["accuracyVsAir", "projectileSpeedIsolated", "damageExpe
   // Isi, atis hizi ve nisan, ikinci tur: tek kuleye baglanan esya mekanikleri.
   // Kart tarafinda karsiliklari ayri (Isi Donusturucu, Asiri Hiz, Soguk Salvo,
   // Termodinamik Denge kendi statlariyla).
-  "leadTargeting", "damageVsFast", "retargetDamage", "critSplash", "farCritChance", "hitSplash",
+  "leadTargeting", "damageVsFast", "retargetDamage", "farCritChance", "hitSplash",
   "slowBleed", "slowVulnerability", "coolingFlat", "brakeCooling", "ventHeat", "killCooling",
   "neighborCooling", "heatBleed", "coldFireRate", "trackRhythm", "brakeDamage", "restartShots", "heatShock",
   // Ucuncu tur: kalabaliga, isi kilidine ve hedefin yavasligina bakan esyalar.
@@ -111,7 +114,12 @@ const ITEM_ONLY_STATS = ["accuracyVsAir", "projectileSpeedIsolated", "damageExpe
   // esya mekanikleri. Kart tarafinda karsiliklari ayri (Tam Govde, Katmanli Zirh).
   "woundedArmor", "healthRange",
   // Vurus turu: tek kulenin hedefine, isisina, yuvalarina ve oldurmelerine bakan esyalar.
-  "lowHealthHit", "coldHit", "soloHit", "killGrowthHit", "overkillCarry", "reserveMagazine"];
+  "lowHealthHit", "coldHit", "soloHit", "killGrowthHit", "overkillCarry", "reserveMagazine",
+  // Kart/esya kurali (2026-12-25): takintili nisan ve Dehset Zirhi tek kuleye takiliyor.
+  "targetLockMs", "armorFear",
+  // Kritik ve patlama turu: vurulan ve degisen hedefe bakan esyalar. Kart tarafinda
+  // karsiliklari ayri (critHaste, fifthHitBlast, killBlast).
+  "critPatience", "switchCrit", "critBlast"];
 
 const allTowers = Object.values(towerCatalog).flat();
 const statsUsedBy = (entries) => new Set(entries.flatMap((entry) => (entry.effects ?? []).map((modifier) => modifier.stat)));
@@ -122,7 +130,7 @@ test("her modifier stati en az bir kart veya esyada kullanilir", () => {
   assert.deepEqual(missing, [], `hicbir yerde kullanilmayan stat: ${missing.join(", ")}`);
 });
 
-test("hasar, kritik, altin ve tecrube yuzdesi veren kart ya da esya yok", () => {
+test("hasar, altin ve tecrube yuzdesi veren kart ya da esya yok", () => {
   const used = new Set([...statsUsedBy(cardCatalog), ...statsUsedBy(shopCatalog)]);
   assert.deepEqual(RETIRED_STATS.filter((stat) => used.has(stat)), []);
 });
@@ -198,11 +206,11 @@ test("isabet ve donus hizi kartlari nisan alan en az bir kuleye ulasir", () => {
  * Goz Karari'nin kritik cevrimi) [0, 1] araligina kirpiliyor ve ustu bosa
  * gidiyor. Toplam tavani asabiliyor: tek bir kulede yalnizca kartlar bile
  * 1.0'in ustune cikiyor, esyalarla daha da fazlasi. Buradaki iddia daha
- * dar: bu uc kartin toplami kasten tavanin altinda, yani oyuncu ucunu de
+ * dar: bu kartlarin toplami kasten tavanin altinda, yani oyuncu hepsini
  * alsa bunlarin hicbiri birbirini bosa cikarmiyor.
  */
 test("yeni isabet kartlarinin toplami isabet tavanini asmaz", () => {
-  const ids = ["sabit-kundak", "uzun-namlu", "atis-kontrol-birimi"];
+  const ids = ["sabit-kundak", "uzun-namlu"];
   let total = 0;
   for (const id of ids) {
     const card = cardCatalog.find((candidate) => candidate.id === id);
@@ -214,7 +222,7 @@ test("yeni isabet kartlarinin toplami isabet tavanini asmaz", () => {
 });
 
 test("sahada karşılığı olmayan eşyalar vitrinde sunulmaz", () => {
-  const offers = drawShopOffers({ wave: 10, towers: allTowers, preferredAxes: [], ownedItemIds: [], count: shopCatalog.length });
+  const offers = drawShopOffers({ towers: allTowers, preferredAxes: [], ownedItemIds: [], count: shopCatalog.length });
   const missing = [];
   for (const item of shopCatalog) {
     if (item.scope.kind !== "tagged") continue;
@@ -236,19 +244,12 @@ test("sahada karşılığı olmayan eşyalar vitrinde sunulmaz", () => {
  * sinifi guclendirdigini soyluyordu. Bir esyanin kac kuleyi etkiledigi satin
  * alma kararinin tamami oldugu icin bu kucuk bir dil hatasi degil.
  *
- * Olcut tek kelime: kuleye takilan her esya "Takildigi" demeli, hicbir kuresel
- * esya dememeli. Cumleyi kurma bicimini serbest birakip yalnizca oznesini
+ * Olcut tek kelime: her esya (hepsi tek kuleye takiliyor) "Takildigi" demeli. Cumleyi kurma bicimini serbest birakip yalnizca oznesini
  * sabitliyor.
  */
 test("kuleye takilan esyalar aciklamasinda kuleye takildigini soyler", () => {
   for (const item of shopCatalog) {
-    const takilir = item.target === "tower";
-    const soyluyor = item.description.includes("Takıldığı");
-    if (takilir) {
-      assert.ok(soyluyor, `${item.id} kuleye takiliyor ama aciklamasi soylemiyor: ${item.description}`);
-    } else {
-      assert.ok(!soyluyor, `${item.id} kuresel ama takilir gibi yaziyor: ${item.description}`);
-    }
+    assert.ok(item.description.includes("Takıldığı"), `${item.id} kuleye takiliyor ama aciklamasi soylemiyor: ${item.description}`);
   }
 });
 
@@ -326,16 +327,17 @@ const carriesPayload = (entry) =>
   entry.effects.length > 0
   || (entry.unlocks?.length ?? 0) > 0
   || (entry.conversions?.length ?? 0) > 0
+  || entry.onPick !== undefined
   || (entry.grants !== undefined && !isEmptyTowerGrant(entry.grants));
 
 test("her kart ve esya bir sey yapar", () => {
+  // Besinci Isci kimligiyle okunuyor (isci kadrosu), Nexus Kalkani kilidiyle.
   for (const card of cardCatalog) {
-    assert.ok(carriesPayload(card), `${card.id} hicbir etki tasimiyor`);
+    assert.ok(carriesPayload(card) || card.id === "besinci-isci", `${card.id} hicbir etki tasimiyor`);
     assert.match(card.description, /\d/, `${card.id} aciklamasinda sayi yok`);
   }
   for (const item of shopCatalog) {
-    const doesSomething = carriesPayload(item) || item.deposit !== undefined || item.category === "map" || item.category === "risk" || item.id === "besinci-isci";
-    assert.ok(doesSomething, `${item.id} hicbir etki tasimiyor`);
+    assert.ok(carriesPayload(item), `${item.id} hicbir etki tasimiyor`);
   }
 });
 

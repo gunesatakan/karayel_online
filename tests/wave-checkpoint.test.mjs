@@ -148,14 +148,47 @@ test("eski kayittaki envanter: takilmamis esya duser, dalganin taban fiyati alti
   player.gold = 500;
   // Envanterli surumun kaydi: iki takilmamis esya ve dort teklif.
   player.inventoryItemIds = ["peltier-plakasi", "kaldirilmis-esya"];
-  player.ownedShopItemIds = ["ek-yuva-magaza", "peltier-plakasi", "kaldirilmis-esya"];
+  player.ownedShopItemIds = ["peltier-plakasi", "kaldirilmis-esya"];
   player.shopOffers = shopCatalog.slice(0, 4);
   room.saveCheckpoint();
   room.onDispose();
   const { room: next } = await create("second", { ...options, resumeCheckpoint: true });
   const restored = next.state.players.get("second");
   assert.equal(restored.gold, 500 + getShopItemPrice(getShopItem("peltier-plakasi"), [], undefined, next.wave));
-  assert.deepEqual(restored.ownedShopItemIds, ["ek-yuva-magaza"]);
+  assert.deepEqual(restored.ownedShopItemIds, []);
   assert.equal("inventoryItemIds" in restored, false);
   assert.equal(restored.shopOffers.length, 3);
+});
+
+test("eski kayittaki hedefli kart takili esyaya, herkese etki eden esya karta donuyor", async t => {
+  useStore(t);
+  const { room, client } = await create("first");
+  const player = room.state.players.get("first");
+  player.gold = 950;
+  room.placeTower(client, { ...findBuildableSpot(room, "warrior-1"), definitionId: "warrior-1" });
+  const tower = [...room.towers.values()][0];
+  // 2026-12-25 oncesinin kaydi: Seri Atis kuleye bagli kart, Celik Yelek ve Vardiya Amiri kuresel esya.
+  const effects = getShopItem("seri-atis").effects.map(modifier => ({ ...modifier, source: "card:seri-atis" }));
+  tower.targetedCardIds = ["seri-atis"];
+  tower.runModifiers.push(...effects);
+  player.ownedCardIds = ["seri-atis", "genis-ufuk"];
+  player.ownedShopItemIds = ["celik-yelek", "vardiya-amiri", "ek-yuva-magaza"];
+  room.shopPlacementCharges = new Map([["first", { bariyer: 1, "ziftli-zemin": 0 }]]);
+  const checkpointData = room.checkpointData.bind(room);
+  room.checkpointData = () => { const data = checkpointData(); delete data.world.cardTileCharges; data.world.shopPlacementCharges = room.shopPlacementCharges; return data; };
+  player.shopOffers = [getShopItem("peltier-plakasi"), { ...getShopItem("peltier-plakasi"), id: "bariyer" }];
+  const interval = room.getTowerFireInterval(tower);
+  room.saveCheckpoint();
+  room.onDispose();
+
+  const { room: next } = await create("second", { ...options, resumeCheckpoint: true });
+  const restored = next.state.players.get("second");
+  const restoredTower = [...next.towers.values()][0];
+  assert.deepEqual(restoredTower.equippedShopItemIds, ["seri-atis"]);
+  assert.equal("targetedCardIds" in restoredTower, false);
+  assert.equal(next.getTowerFireInterval(restoredTower), interval, "etki iki kez ya da hic islemedi");
+  assert.deepEqual(restored.ownedShopItemIds, ["seri-atis"]);
+  assert.deepEqual(restored.ownedCardIds, ["genis-ufuk", "celik-yelek", "lojistik-doktrini"]);
+  assert.deepEqual(restored.shopOffers.map(({ id }) => id), ["peltier-plakasi"]);
+  assert.deepEqual([...next.cardTileCharges.values()], [{ bariyer: 1, "ziftli-zemin": 0 }], "parasi odenmis bariyer kayboldu");
 });

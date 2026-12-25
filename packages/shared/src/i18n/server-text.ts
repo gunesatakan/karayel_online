@@ -35,7 +35,7 @@ export const SERVER_TEXT = {
   // `card:rejected`
   "card.noPendingChoice": "Bekleyen kart seçimi bulunamadı. Bağlantı yenileniyor olabilir.",
   "card.invalidChoice": "Bu kart artık geçerli bir seçenek değil.",
-  "card.towerCannotTake": "Seçilen kule bu kartı alamıyor. Başka bir kule seç.",
+  "card.nexusTooLow": "Nexusun canı bu kartın bedeline yetmiyor. Başka bir kart seç.",
   "card.rerollUsed": "Bu seçimde yenileme hakkın kalmadı.",
   // `worker:rejected`
   "worker.nodeDepleted": "Bu kaynak tükendi. Başka bir kaynak seç.",
@@ -60,6 +60,8 @@ export const SERVER_TEXT = {
   "equip.incompatible.alongFacing": "Bu eşya bu kuleye takılamaz: yalnızca nişan alan mermi ve çarpma kulelerine takılır.",
   "equip.incompatible.projectiles": "Bu eşya bu kuleye takılamaz: yalnızca mermi atan kulelere takılır.",
   "equip.incompatible.pierce": "Bu eşya bu kuleye takılamaz: yalnızca mermisi düşman delebilen kulelere takılır.",
+  "equip.incompatible.fireRate": "Bu eşya bu kuleye takılamaz: atış hızı sabit olan ışın ve aura kulelerine takılmaz.",
+  "equip.incompatible.doubleShot": "Bu eşya bu kuleye takılamaz: yörünge, aura ve lanet kulelerine takılmaz.",
   "equip.incompatible.heat": "Bu eşya bu kuleye takılamaz: yalnızca ateşte ısınan kulelere takılır.",
   "equip.incompatible.ammo": "Bu eşya bu kuleye takılamaz: yalnızca mühimmatla ateş eden kulelere takılır.",
   "equip.incompatible.energy": "Bu eşya bu kuleye takılamaz: yalnızca enerji tüketen saldırı kulelerine takılır.",
@@ -73,9 +75,7 @@ export const SERVER_TEXT = {
   // `tower:preview` redleri (`errorKey`)
   "preview.tooSoon": "Biraz sonra tekrar dene.",
   "preview.invalidTarget": "Geçersiz hedef.",
-  "preview.cardRejected": "Bu kule kartı alamıyor.",
   "preview.itemRejected": "Bu kule eşyayı alamıyor.",
-  "preview.optionGone": "Seçenek artık mevcut değil.",
   // `tower:preview` aciklamasinin sabit kuyrugu ve satir etiketleri (`lineKeys`)
   "preview.disclaimer": "Anlık koşullar gösterilir; koşullu davranışlar ve gelecekte birikecek yükler açıklamaya tabidir.",
   "preview.stat.damage": "Hasar / etki",
@@ -90,6 +90,8 @@ export const SERVER_TEXT = {
   "preview.stat.sustained": "Sürekli tetikleme / sn",
   "preview.stat.projectileSpeed": "Mermi hızı",
   "preview.stat.armor": "Zırh",
+  "preview.stat.critChance": "Kritik ihtimali",
+  "preview.stat.critHit": "Kritik ek hasarı",
   "preview.stat.legendary": "Efsanevi ihtimal / sn"
 } as const;
 

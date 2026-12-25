@@ -1,9 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  MAX_TARGETED_CARDS_PER_TOWER,
   appendLegacyMultiplier,
-  canAcceptTargetedCard,
   getModifierAdd,
   getModifierMultiplier,
   resolveModifierBreakdown
@@ -29,10 +27,4 @@ test("isimli eski çarpan dökümü mevcut sonucu korur", () => {
   breakdown = appendLegacyMultiplier(breakdown, "kule:aura", 1.2);
   assert.deepEqual(breakdown.mods.map(({ source }) => source), ["atakan:pasif", "kule:aura"]);
   assert.equal(resolveModifierBreakdown(breakdown), 72);
-});
-
-test("bir kule en fazla üç hedefli kart kabul eder", () => {
-  assert.equal(MAX_TARGETED_CARDS_PER_TOWER, 3);
-  assert.equal(canAcceptTargetedCard(["a", "b"]), true);
-  assert.equal(canAcceptTargetedCard(["a", "b", "c"]), false);
 });

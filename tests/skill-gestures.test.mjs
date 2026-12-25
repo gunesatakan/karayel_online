@@ -438,9 +438,9 @@ test("istemci: jest paylasilan makineden, sekmedeki dugmeyle ayni useSkill mesaj
   const skillAt = tap.indexOf("const skillGestureConsumed = this.finishMapSkillGesture(pointer);");
   assert.ok(shieldAt >= 0 && skillAt > shieldAt, "birakis iki jeste de gitmiyor");
   assert.ok(skillAt < tap.indexOf("this.resolveWorkerPickTap(pointer)"), "jest birakisi dokunus dallarindan sonra");
-  // Mesgul kip: kartin hedefi dahil.
+  // Mesgul kip: kartin yer secimi dahil.
   const blocked = scene.slice(scene.indexOf("private isShieldGestureBlocked()"), scene.indexOf("private isShieldPressOnControl("));
-  for (const mode of ["pendingAction", "isGuidanceDragging", "draggedTowerDefinition", "workerPick", "pendingUltimateColumn", "pendingShopPlacement", "workerBanMode", "cardTargetPick"]) {
+  for (const mode of ["pendingAction", "isGuidanceDragging", "draggedTowerDefinition", "workerPick", "pendingUltimateColumn", "pendingCardTile", "workerBanMode"]) {
     assert.ok(blocked.includes(`this.${mode}`), `${mode} jesti kapatmiyor`);
   }
   // Iptal parmak bazinda; sag tus menusu kapali; kare basina tik.

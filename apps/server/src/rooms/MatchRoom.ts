@@ -338,7 +338,7 @@ import {
   getServerRelayShotEnergy,
   type ServerRelayWire,
   type ServerLinkJoinedMessage,
-  type RiskyInvestmentMessage,
+  type CardNexusCostMessage,
   type ShopItemLoadout,
   type UltimateResultKind,
   type UltimateResultMessage,
@@ -390,11 +390,8 @@ import {
   COLD_ACCURACY_TEMPERATURE,
   COLD_ACCURACY_BONUS,
   CLEAN_WAVE_GOLD,
-  INSURANCE_CLEAN_WAVE_GOLD,
   BLOOD_BANK_NEXUS_COST,
   getShopItemTowerEffects,
-  RISKY_INVESTMENT_GOLD,
-  RISKY_INVESTMENT_NEXUS_COST,
   CRIT_KILL_GOLD,
   DAMAGE_GOLD_PER_DAMAGE,
   MULTI_KILL_GOLD_COUNT,
@@ -413,14 +410,17 @@ import {
   RUN_HOT_HEAT_LOCK_THRESHOLD,
   getCardDefinition,
   resolveTowerEngine,
-  canAcceptTargetedCard,
   canEquipShopItem,
   type EquipShopItemFailure,
   type ShopItemNeed,
   getEquipRejectedCue,
-  isGlobalShopItem,
-  canTowerHoldTargetedCard,
-  canTargetedCardGoToTower,
+  isAttackingTower,
+  NEXUS_SHIELD_CHARGES_PER_WAVE,
+  FROZEN_CRIT_CHANCE,
+  HIT_BLAST_RADIUS_CELLS,
+  HIT_BLAST_VISUAL_GAP_MS,
+  CRIT_HASTE_MS,
+  type CardTileKind,
   cardAppliesToTower,
   cardReachesTower,
   ownedCardAppliesToTower,
@@ -465,7 +465,6 @@ import {
   getEnemyLeakDamage,
   AIR_ENEMY_HEALTH_MULTIPLIER,
   getWaveChampionPlan,
-  splitChampionLeakDamage,
   getEnemyZeynepReputationGain,
   type WaveChampionPlan,
   type ChampionDownMessage,
@@ -593,7 +592,6 @@ import {
   AURA_SLOW_RIDER_MS,
   COLD_SALVO_FIRE_RATE,
   COLD_SALVO_TEMPERATURE,
-  CRIT_SPLASH_RADIUS_CELLS,
   FAR_CRIT_RANGE_FRACTION,
   HIT_SPLASH_RADIUS_CELLS,
   KILL_COOLING_DURATION_MS,
@@ -871,7 +869,6 @@ const SYMPATHY_SLOW_KIND = SYMPATHY_SOURCE_ID;
 const AURA_SLOW_KIND = "aura";
 
 /** Donmus hedefe nisan alma kolayligi. */
-const FROZEN_CRIT_CHANCE = 0.3;
 
 const UCUBE_CHAIN_RADIUS = TOWER_GRID_SIZE * 3;
 /** Tek vurusta kac dusmana sekiyor. */
@@ -1278,6 +1275,14 @@ const SURGE_DURATION_MS = 8000;
 const SURGE_DAMAGE_ADD = 0.8;
 /** `heat:overheatBurst` kilidinin kilitlenme aninda verdigi hasar. */
 const OVERHEAT_BURST_DAMAGE = 2;
+/** Eski kayittaki genel esyanin bugunku karti; bir kez isleyenler (kalkan, bariyer, yatirim) yok. */
+const LEGACY_GLOBAL_ITEM_CARDS: Readonly<Record<string, string>> = {
+  "besinci-isci": "besinci-isci", "seyyar-depo": "seyyar-depo", "celik-yelek": "celik-yelek", "sahra-reviri": "sahra-reviri",
+  "yedek-parca-sandigi": "yedek-parca-sandigi", "odul-fermani": "odul-fermani", "vardiya-amiri": "lojistik-doktrini",
+  "sigorta-policesi": "temiz-sicil"
+};
+/** Secildigi an isleyen (`onPick`) kartlar; ogretici elinde yoklar. */
+const PICK_EFFECT_CARD_IDS: readonly string[] = cardCatalog.filter((card) => card.onPick).map((card) => card.id);
 /** `energy:backupLine` acikken atis basina yakilan muhimmat. */
 const BACKUP_LINE_AMMO_PER_SHOT = 2;
 /** Cifte Namlu'nun ikinci mermisinin urettigi isi payi. */
@@ -1410,7 +1415,7 @@ class Player extends Schema {
   shopRerolls = 0;
   nexusShieldCharges = 0;
   /**
-   * Vadeli Mevduat (esyanin `deposit` alani): her alimin odenecegi dalga ve
+   * Vadeli Mevduat (kartin `onPick.deposit` alani): her alimin odenecegi dalga ve
    * tutari. `dueWave` dalgasi tamamlaninca, dalga sonu primleriyle birlikte
    * odenip listeden dusuyor.
    */
@@ -2536,6 +2541,19 @@ type TowerModel = EconomyStock & {
   /** Besinci Mermi (`fifthShotHit`): kart varken atilan mermi ve su an cikanin guclu olup olmadigi. */
   powerShotCount?: number;
   firingPowerShot?: boolean;
+  /**
+   * Kritik ve patlama turu; stati olmayan kulede hic yazilmiyor.
+   * - `critHasteUntil`: kritik vurustan sonraki atis hizi penceresi (`critHaste`).
+   * - `critPatienceHits`: son kritikten beri kritik gelmeyen vurus (`critPatience`).
+   * - `lastDirectHitEnemyId`: son dogrudan vurulan dusman (`switchCrit`).
+   * - `blastHitCount`: besinci vurus sayaci (`fifthHitBlast`).
+   * - `blastVisualAt`: patlama gorselinin yeniden yollanabilecegi an.
+   */
+  critHasteUntil?: number;
+  critPatienceHits?: number;
+  lastDirectHitEnemyId?: string;
+  blastHitCount?: number;
+  blastVisualAt?: number;
   /** Namlu Molasi: bos kulenin kendini dolduracagi an (duvar saati); kule bos degilken yok. */
   barrelRestUntil?: number;
   /** Bosalan Sarjor: bos kulenin kanamayi yeniden tazeleyecegi an (duvar saati). */
@@ -2599,7 +2617,6 @@ type TowerModel = EconomyStock & {
    */
   damageWindowHead: number;
   runModifiers: RunModifiers;
-  targetedCardIds: string[];
   /** Bu kuleye takilmis magaza esyalari. Takilan esya sokulemez. */
   equippedShopItemIds: string[];
   /**
@@ -2654,10 +2671,13 @@ type WorkerDevelopmentMessage = { role?: HirableWorkerRole; skillId?: WorkerSkil
 type ChooseUcubePerkMessage = { towerId?: string; perkId?: UcubePerkId };
 type SetMelisStanceMessage = { stance?: MelisStance };
 type ChooseCardMessage = { cardId?: string; towerId?: string };
-/** `towerId`: kule esyasinin takilacagi kule (kuresel esyada yok). */
+/** `towerId`: esyanin takilacagi kule; kulesiz alim yok. */
 type BuyShopItemMessage = { itemId?: string; towerId?: string };
 type SetTowerTargetingMessage = { towerId?: string; mode?: TowerTargetingMode };
-type PlaceShopMapItemMessage = { itemId?: "bariyer" | "ziftli-zemin"; x?: number; y?: number };
+/** Vurusun, sicrama ve patlamaya tasinan kimligi. */
+type TowerHitContext = { sourceDefinitionId: string; sourceOwnerId: string; damageType: DamageType; sourceTowerLevel: number; hitType?: HitType };
+
+type PlaceCardTileMessage = { kind?: CardTileKind; x?: number; y?: number };
 
 /**
  * Yaratici mod komutlari.
@@ -2785,7 +2805,7 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   toggleWallGate: { phase: "match", fields: { towerId: "string" } },
   toggleAmmoLogistics: { phase: "match", fields: { towerId: "string" } },
   "tower:priority": { phase: "match", fields: { towerId: "string", priority: "string" } },
-  "tower:preview": { phase: "match", fields: { requestId: "string", towerId: "string", cardId: "string", itemId: "string" } },
+  "tower:preview": { phase: "match", fields: { requestId: "string", towerId: "string", itemId: "string" } },
   // Kule paneli acikken istemci yarim saniyede bir istiyor (`TOWER_STATS_REFRESH_MS`);
   // kova secim degisiminde aninda istege ve bir yeniden baglanmaya yer birakiyor.
   "tower:stats": { phase: "match", fields: { towerId: "string", q: "number" }, rate: { burst: 4, perSecond: 3 } },
@@ -2801,7 +2821,7 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   // Izinli istemcinin bes saniyelik olcum ornegi (`debug/recorder.ts`).
   "debug:client": { phase: "any", fields: DEBUG_CLIENT_SAMPLE_FIELDS, outOfBand: true },
   "wave:continue": { phase: "match", fields: {} },
-  "card:choose": { phase: "match", fields: { cardId: "string", towerId: "string" } },
+  "card:choose": { phase: "match", fields: { cardId: "string" } },
   // Elde bir kez; isleyici acik el ve kalan hak soruyor. Kova cift dokunusa yer birakiyor.
   "card:reroll": { phase: "match", fields: {}, rate: { burst: 3, perSecond: 1 } },
   // Tam statik kayit butun haritayi tasiyor; istemci kendisi saniyede birden sik istemiyor.
@@ -2823,14 +2843,14 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   "ucube:choose": { phase: "match", fields: { towerId: "string", perkId: "string" } },
   "melis:stance": { phase: "match", fields: { stance: "string" } },
   "tower:targeting": { phase: "match", fields: { towerId: "string", mode: "string" } },
-  "shop:place": { phase: "match", fields: { itemId: "string", x: "number", y: "number" } },
+  "card:place": { phase: "match", fields: { kind: "string", x: "number", y: "number" } },
   // Ussun ortasi (dunya); sunucu en yakin izgara kosesine oturtuyor. Ilk dalgaya kadar tasinabiliyor.
   "base:place": { phase: "match", fields: { x: "number", y: "number" } },
   "worker:banCell": { phase: "match", fields: { x: "number", y: "number" } },
   "creative:sync": { phase: "match", creative: true, fields: {} },
   "creative:tower": { phase: "match", creative: true, fields: { definitionId: "string", x: "number", y: "number", orientation: "string" } },
   "creative:level": { phase: "match", creative: true, fields: { towerId: "string", level: "number" } },
-  "creative:card": { phase: "match", creative: true, fields: { cardId: "string", towerId: "string", on: "boolean" } },
+  "creative:card": { phase: "match", creative: true, fields: { cardId: "string", on: "boolean" } },
   "creative:item": { phase: "match", creative: true, fields: { itemId: "string", towerId: "string", on: "boolean" } },
   "creative:wave": { phase: "match", creative: true, fields: { wave: "number" } },
   // Her biri kirk dusmana kadar dogurabiliyor.
@@ -4359,7 +4379,8 @@ export class MatchRoom extends Room<MatchState> {
    * eli yeni hakla acmasin).
    */
   private cardRerollsUsed = new Map<string, number>();
-  private shopPlacementCharges = new Map<string, { bariyer: number; "ziftli-zemin": number }>();
+  /** Kartla gelen, henuz haritaya konmamis kareler (Bariyer, Ziftli Zemin). */
+  private cardTileCharges = new Map<string, Record<CardTileKind, number>>();
   private tarredCells = new Set<string>();
   private debrisCells = new Map<string, number>();
   /**
@@ -4498,7 +4519,7 @@ export class MatchRoom extends Room<MatchState> {
         nextHiredWorkerId: this.nextHiredWorkerId, workerAssignments: this.workerAssignments,
         workerRespawnAt: this.workerRespawnAt, logisticsClock: this.logisticsClock,
         deliveryWaitingSince: this.deliveryWaitingSince, melisFavoriteTowerIds: this.melisFavoriteTowerIds,
-        shopPlacementCharges: this.shopPlacementCharges, pendingCardChoices: this.pendingCardChoices,
+        cardTileCharges: this.cardTileCharges, pendingCardChoices: this.pendingCardChoices,
         cardRerollsUsed: this.cardRerollsUsed, lastDefenseSummary: this.lastDefenseSummary,
         destroyedWaveExperience: this.destroyedWaveExperience, effectStats: this.effectStats
       }
@@ -4542,10 +4563,44 @@ export class MatchRoom extends Room<MatchState> {
     for (const entry of data.players) {
       this.state.players.set(entry.id, this.restorePlayer(entry.data));
     }
+    this.migrateLegacyLoadout();
     this.activePaths = buildRuntimePaths(this.activeMap);
     this.markNavigationDirty();
     this.gameStarted = true;
     this.planWaveSpawns(this.wave);
+  }
+
+  /**
+   * 2026-12-25 oncesi kayit: tek kuleye baglanan kartlar esya, genel esyalar
+   * kart oldu (ayni kimlikle). Etkileri kuleye ve oyuncuya zaten yazili;
+   * burada yalnizca kimlikler yeni yerine geciyor, katalogdan kalkan dusuyor.
+   */
+  private migrateLegacyLoadout() {
+    // Parasi odenmis ama konmamis bariyer ve zift: ayni bicim, yeni ad.
+    const world = this as unknown as { shopPlacementCharges?: Map<string, Record<CardTileKind, number>> };
+    if (world.shopPlacementCharges) this.cardTileCharges = world.shopPlacementCharges;
+    delete world.shopPlacementCharges;
+    for (const tower of this.towers.values()) {
+      const legacy = tower as TowerModel & { targetedCardIds?: string[] };
+      const itemIds = (legacy.targetedCardIds ?? []).filter((id) => getShopItem(id));
+      delete legacy.targetedCardIds;
+      tower.equippedShopItemIds.push(...itemIds);
+      this.state.players.get(tower.ownerId)?.ownedShopItemIds.push(...itemIds);
+    }
+    for (const player of this.state.players.values()) {
+      for (const id of player.ownedShopItemIds) {
+        const cardId = LEGACY_GLOBAL_ITEM_CARDS[id];
+        if (cardId && !player.ownedCardIds.includes(cardId)) player.ownedCardIds.push(cardId);
+      }
+      player.ownedShopItemIds = player.ownedShopItemIds.filter((id) => getShopItem(id));
+      player.ownedCardIds = player.ownedCardIds.filter((id) => getCardDefinition(id));
+      player.shopOffers = player.shopOffers.flatMap((offer) => getShopItem(offer.id) ?? []);
+    }
+    for (const [playerId, choices] of this.pendingCardChoices) {
+      const current = choices.flatMap((choice) => getCardDefinition(choice.id) ?? []);
+      if (current.length > 0) this.pendingCardChoices.set(playerId, current);
+      else this.pendingCardChoices.delete(playerId);
+    }
   }
 
   /**
@@ -4785,7 +4840,7 @@ export class MatchRoom extends Room<MatchState> {
     this.onMessage("ucube:choose", (client, message: ChooseUcubePerkMessage) => this.chooseUcubePerk(client, message));
     this.onMessage("melis:stance", (client, message: SetMelisStanceMessage) => this.setMelisStance(client, message));
     this.onMessage("tower:targeting", (client, message: SetTowerTargetingMessage) => this.setTowerTargeting(client, message));
-    this.onMessage("shop:place", (client, message: PlaceShopMapItemMessage) => this.placeShopMapItem(client, message));
+    this.onMessage("card:place", (client, message: PlaceCardTileMessage) => this.placeCardTile(client, message));
     this.onMessage("base:place", (client, message: { x?: number; y?: number }) => this.placeBase(client, message));
     this.onMessage("worker:banCell", (client, message: WorkerBanCellMessage) => this.toggleWorkerBannedCell(client, message));
 
@@ -5916,7 +5971,7 @@ export class MatchRoom extends Room<MatchState> {
     // Dalganin karar payi da yeni oturumun ozetine gitsin.
     this.transferMapKey(this.synergyShares, previousSessionId, nextSessionId);
     for (const run of this.debugSweepRuns.values()) if (run.ownerId === previousSessionId) run.ownerId = nextSessionId;
-    this.transferMapKey(this.shopPlacementCharges, previousSessionId, nextSessionId);
+    this.transferMapKey(this.cardTileCharges, previousSessionId, nextSessionId);
   }
 
   /**
@@ -5958,6 +6013,7 @@ export class MatchRoom extends Room<MatchState> {
   private sendPendingCardChoices(client: Client) {
     const choices = this.pendingCardChoices.get(client.sessionId);
     if (choices) this.sendCardChoices(client, choices);
+    else this.askForCardTile(client);
   }
 
   /** Elde kalan yenileme hakki; el yoksa da bir sayi (0 degil, hak elle geliyor). */
@@ -6575,16 +6631,9 @@ export class MatchRoom extends Room<MatchState> {
     }
   }
 
-  /**
-   * Temiz dalga primi (`gold:cleanWave`). Kilit kart (Temiz Sicil) ve esya
-   * (Sigorta Policesi) icin ayni, tutar ayri: kartinki `CLEAN_WAVE_GOLD`,
-   * esyaninki yariya inmis `INSURANCE_CLEAN_WAVE_GOLD`. Ikisi birden varsa
-   * kartin primi -- ayni kilit iki kez odenmiyor.
-   */
+  /** Temiz dalga primi (`gold:cleanWave`, Temiz Sicil karti). */
   private getCleanWaveGold(player: Player) {
-    if (player.ownedCardIds.some((cardId) => getCardDefinition(cardId)?.unlocks?.includes("gold:cleanWave"))) return CLEAN_WAVE_GOLD;
-    if (player.ownedShopItemIds.some((itemId) => getShopItem(itemId)?.unlocks?.includes("gold:cleanWave"))) return INSURANCE_CLEAN_WAVE_GOLD;
-    return 0;
+    return player.ownedCardIds.some((cardId) => getCardDefinition(cardId)?.unlocks?.includes("gold:cleanWave")) ? CLEAN_WAVE_GOLD : 0;
   }
 
   /** Vadeli altin: bu dalga dahil `waves` dalga tamamlaninca `payout`. */
@@ -7405,8 +7454,8 @@ export class MatchRoom extends Room<MatchState> {
       const waveRecord = this.closeRunWave(false);
       this.advanceWaveGrowth();
       this.resetTowersAfterWave();
-      // Nexus Kalkani "bu dalgadaki" sizintilari tutuyor: kullanilmayan
-      // haklar dalgayla birlikte bitiyor, sonraki dalgaya tasinmiyor.
+      // Nexus Kalkani her dalganin ilk sizintisini tutuyor: sarj dalga basinda
+      // doluyor, kullanilmayan sonraki dalgaya tasinmiyor.
       for (const player of this.state.players.values()) player.nexusShieldCharges = 0;
       if (this.wave >= FINAL_WAVE) {
         this.finishMatch("victory");
@@ -7709,6 +7758,8 @@ export class MatchRoom extends Room<MatchState> {
     const ownedTowers = Array.from(this.towers.values()).filter((tower) => tower.ownerId === playerId);
     const towers = ownedTowers.map((tower) => tower.definition);
     return drawCards({
+      wave: this.wave,
+      nexusHp: this.getHealthPoolFor(playerId)?.hp,
       preferredAxes: getCharacterCardAxes(player.characterId),
       towers,
       ownedCardIds: player.ownedCardIds,
@@ -7724,10 +7775,12 @@ export class MatchRoom extends Room<MatchState> {
         })
       },
       // Kilidi esyadan zaten gelen kart: magazanin "zaten acik" kurali.
-      ownedUnlocks: getOwnedItemUnlocks(player.ownedShopItemIds ?? [], ownedTowers),
+      ownedUnlocks: getOwnedItemUnlocks(ownedTowers),
       count: this.playerHasUnlock(playerId, "card:wideSearch") ? WIDE_SEARCH_CARD_COUNT : undefined,
       random: this.cardRandom,
-      excludeCardIds
+      // Ogretici eli sade: haritaya kare koyduran, nexus caniyla ya da
+      // ileride odeyen kartlar kurulum ister, o asamada yok.
+      excludeCardIds: this.tutorialMode ? [...(excludeCardIds ?? []), ...PICK_EFFECT_CARD_IDS] : excludeCardIds
     });
   }
 
@@ -7774,57 +7827,85 @@ export class MatchRoom extends Room<MatchState> {
       client.send("card:choices", choices);
       return;
     }
-    let reachedTowerIds: string[];
-    if (card.scope.kind === "targeted") {
-      const tower = message.towerId ? this.towers.get(message.towerId) : undefined;
-      // Kaynak binasi ve duvar ayni olcutle eleniyor: ates etmeyen yapi
-      // savas karti tasiyamaz; vurus isteyen kart (Dehset Zirhi) vurmayan kuleye de.
-      if (!tower || tower.ownerId !== client.sessionId
-        || !canTargetedCardGoToTower(card, tower.definition)
-        || !canAcceptTargetedCard(tower.targetedCardIds)) {
-        client.send("card:rejected", { reason: SERVER_TEXT["card.towerCannotTake"], key: "card.towerCannotTake" });
-        client.send("card:choices", choices);
-        return;
-      }
-      // Hedefli can karti (Zirhli Govde) bir donem yalnizca modifier
-      // listesine yaziliyordu ve can tavani hic buyumuyordu; esya takmayla
-      // ayni oranli kural burada da isliyor.
-      const healthRatio = this.getTowerHealthRescaleRatio(tower, card.effects);
-      tower.maxHp *= healthRatio;
-      tower.hp *= healthRatio;
-      tower.runModifiers.push(...card.effects);
-      tower.targetedCardIds.push(card.id);
-      reachedTowerIds = [tower.id];
-    } else {
-      // Secim ekraninin "N kulene etki eder" satiriyla ayni kural: istemci
-      // bu listeyi parlatip sayisini soyluyor, ikisi ayri hesaplansa ekran
-      // bir sayi soyleyip baska kuleleri parlatabilirdi.
-      reachedTowerIds = [];
-      for (const tower of this.towers.values()) {
-        if (tower.ownerId === client.sessionId && cardReachesTower(card, tower.definition)) reachedTowerIds.push(tower.id);
-      }
-      // Can orani kule basina, kulenin kendi toplamina gore: oyuncu
-      // carpaninin eski/yeni orani kuledeki Zirhli Govde gibi eklemeleri
-      // de carpiyordu ve sonuc kart secim sirasina bagliydi. Kurulum ve
-      // yaratici modun yeniden kurulumu tabani (1 + toplam) ile carpiyor;
-      // ayni kural burada da isliyor. Etiketli kart (Yuvarlak Temel)
-      // yalnizca uydugu yapiya isler. Oran etkiler listeye yazilmadan
-      // once okunmali.
-      if (getModifierAdd(card.effects, "towerHealth") !== 0) {
-        for (const tower of this.towers.values()) {
-          if (tower.ownerId !== client.sessionId || !ownedCardAppliesToTower(card, tower.definition)) continue;
-          const ratio = this.getTowerHealthRescaleRatio(tower, card.effects);
-          tower.maxHp *= ratio;
-          tower.hp *= ratio;
-        }
-      }
-      player.runModifiers.push(...card.effects);
+    // Bedeli nexustan odenen kart (Riskli Yatirim): cekilisten sonra can dusmus olabilir.
+    const nexusCost = card.onPick?.nexusCost ?? 0;
+    const nexusPool = nexusCost > 0 ? this.getHealthPoolFor(client.sessionId) : undefined;
+    if (nexusCost > 0 && !(nexusPool && nexusPool.hp > nexusCost)) {
+      client.send("card:rejected", { reason: SERVER_TEXT["card.nexusTooLow"], key: "card.nexusTooLow" });
+      client.send("card:choices", choices);
+      return;
     }
+    // Secim ekraninin "N kulene etki eder" satiriyla ayni kural: istemci
+    // bu listeyi parlatip sayisini soyluyor, ikisi ayri hesaplansa ekran
+    // bir sayi soyleyip baska kuleleri parlatabilirdi.
+    const reachedTowerIds: string[] = [];
+    for (const tower of this.towers.values()) {
+      if (tower.ownerId === client.sessionId && cardReachesTower(card, tower.definition)) reachedTowerIds.push(tower.id);
+    }
+    // Can orani kule basina, kulenin kendi toplamina gore: oyuncu
+    // carpaninin eski/yeni orani kuledeki Zirhli Govde gibi eklemeleri
+    // de carpiyordu ve sonuc kart secim sirasina bagliydi. Kurulum ve
+    // yaratici modun yeniden kurulumu tabani (1 + toplam) ile carpiyor;
+    // ayni kural burada da isliyor. Etiketli kart (Yuvarlak Temel)
+    // yalnizca uydugu yapiya isler. Oran etkiler listeye yazilmadan
+    // once okunmali.
+    if (getModifierAdd(card.effects, "towerHealth") !== 0) {
+      for (const tower of this.towers.values()) {
+        if (tower.ownerId !== client.sessionId || !ownedCardAppliesToTower(card, tower.definition)) continue;
+        const ratio = this.getTowerHealthRescaleRatio(tower, card.effects);
+        tower.maxHp *= ratio;
+        tower.hp *= ratio;
+      }
+    }
+    player.runModifiers.push(...card.effects);
     player.ownedCardIds.push(card.id);
     this.invalidateTowerGrants();
     this.pendingCardChoices.delete(client.sessionId);
     client.send("card:applied", { cardId: card.id, towerIds: reachedTowerIds });
+    this.applyCardPick(client.sessionId, player, card);
     this.openPlayerSetupShop(client.sessionId, player);
+    this.askForCardTile(client);
+  }
+
+  /** Kartin secildigi an bir kez isleyen etkisi (`onPick`). */
+  private applyCardPick(playerId: string, player: Player, card: CardDefinition) {
+    const pick = card.onPick;
+    if (!pick) return;
+    if (pick.deposit) this.addGoldDeposit(player, pick.deposit);
+    if (pick.gold) player.gold += pick.gold;
+    if (pick.nexusCost) {
+      const pool = this.getHealthPoolFor(playerId);
+      if (pool) pool.hp = Math.max(1, pool.hp - pick.nexusCost);
+      const notice: CardNexusCostMessage = { playerId, cardId: card.id, nexusCost: pick.nexusCost, gold: pick.gold ?? 0 };
+      this.broadcast("card:nexus-cost", notice);
+    }
+    if (pick.tiles) {
+      const charges = this.cardTileCharges.get(playerId) ?? { bariyer: 0, "ziftli-zemin": 0 };
+      charges[pick.tiles.kind] += pick.tiles.count;
+      this.cardTileCharges.set(playerId, charges);
+    }
+  }
+
+  /** Yaratici modda cikarilan kart: odenmemis mevduat, konmamis kare, altin ve nexus cani geri. */
+  private undoCardPick(playerId: string, player: Player, card: CardDefinition) {
+    const pick = card.onPick;
+    if (!pick) return;
+    const payout = pick.deposit?.payout;
+    const index = payout === undefined ? -1 : (player.goldDeposits ?? []).map((deposit) => deposit.amount).lastIndexOf(payout);
+    if (index >= 0) player.goldDeposits = player.goldDeposits!.filter((_, position) => position !== index);
+    if (pick.gold) player.gold = Math.max(0, player.gold - pick.gold);
+    const pool = pick.nexusCost ? this.getHealthPoolFor(playerId) : undefined;
+    if (pool && pool.hp > 0) pool.hp = Math.min(pool.maxHp, pool.hp + pick.nexusCost!);
+    const charges = this.cardTileCharges.get(playerId);
+    if (pick.tiles && charges) charges[pick.tiles.kind] = Math.max(0, charges[pick.tiles.kind] - pick.tiles.count);
+  }
+
+  /** Konmamis karesi olan oyuncudan siradaki kareyi ister; hak yoksa sessiz. */
+  private askForCardTile(client: Pick<Client, "send" | "sessionId">) {
+    const charges = this.cardTileCharges.get(client.sessionId);
+    if (!charges || !this.setupPhase) return;
+    const kind: CardTileKind | undefined = charges.bariyer > 0 ? "bariyer" : charges["ziftli-zemin"] > 0 ? "ziftli-zemin" : undefined;
+    if (kind) client.send("card:tile-required", { kind, left: charges[kind] });
   }
 
   private tryFinishSetupPhase() {
@@ -7847,7 +7928,9 @@ export class MatchRoom extends Room<MatchState> {
       this.setupReadyPlayerIds.clear();
       this.spawnCooldownMs = 350;
       this.chargeBloodBanks();
-      for (const playerId of this.state.players.keys()) {
+      for (const [playerId, player] of this.state.players) {
+        // Eski kayitta bu dalga icin alinmis sarjlar (en fazla 3) korunuyor; dalga sonunda hepsi siliniyor.
+        if (this.playerHasUnlock(playerId, "nexusShield")) player.nexusShieldCharges = Math.max(player.nexusShieldCharges, NEXUS_SHIELD_CHARGES_PER_WAVE);
         if (this.playerHasUnlock(playerId, "nexus:mend")) {
           const pool = this.getHealthPoolFor(playerId);
           if (pool) pool.hp = Math.min(pool.maxHp, pool.hp + NEXUS_MEND_HEAL);
@@ -8207,9 +8290,10 @@ export class MatchRoom extends Room<MatchState> {
   /** Kilitlenen kulenin cevresine verdigi hasar. */
   private applyOverheatBurst(tower: TowerModel, now: number) {
     const radius = this.getTowerRange(tower);
+    const damage = OVERHEAT_BURST_DAMAGE + this.getTowerBlastHitFlat(tower);
     // Alan hasari: govdesi halkaya degen (sahibin karari, 2026-10).
     for (const enemy of this.getEnemiesTouchingRing(tower.x, tower.y, radius)) {
-      this.damageEnemy(enemy, OVERHEAT_BURST_DAMAGE, 0, "unlock:overheat-burst", tower.ownerId, "fire", 0, tower.level, tower.id, "impact");
+      this.damageEnemy(enemy, damage, 0, "unlock:overheat-burst", tower.ownerId, "fire", 0, tower.level, tower.id, "impact");
     }
     void now;
   }
@@ -12058,25 +12142,15 @@ export class MatchRoom extends Room<MatchState> {
           // Can hedefin: us duzeninde girdigi ussun, eski kuralda takimin.
           const pool: HealthPool = route.reachedBase ?? this.teamPool;
           const healthBefore = pool.hp;
-          // Sampiyon yerine gectigi dogumlar kadar birim: her birim kendi
-          // kalkan sarjini yiyor ya da kendi payini vuruyor. Tek birim gibi
-          // davransaydi bir kalkan sarji bes dusmanlik sizintiyi yutardi.
-          const leakBudget = enemy.champion ?? enemy.special?.budget;
-          const leakParts = leakBudget
-            ? splitChampionLeakDamage(leakBudget.leakDamage, leakBudget.replaced)
-            : [getEnemyLeakDamage(enemy.type)];
-          // Kalkan tuttu sayilmasi icin her birimi tutmus olmali: nexus can
-          // kaybettiyse sizinti kalkanda kalmadi.
-          let absorbedParts = 0;
-          for (const part of leakParts) {
-            const shieldOwner = this.findLeakShieldOwner(route.reachedBase?.ownerId);
-            if (shieldOwner) {
-              shieldOwner.nexusShieldCharges -= 1;
-              absorbedParts += 1;
-            } else {
-              // Ogreticide nexus olmuyor: sizinti can aliyor ama tabanin altina inmiyor.
-              pool.hp = Math.max(this.tutorialMode ? TUTORIAL_NEXUS_FLOOR : 0, pool.hp - part);
-            }
+          // Nexus Kalkani "ilk dusman hasar vermez" diyor: sampiyon da tek
+          // dusman, bir sarj sizintisinin tamamini tutuyor.
+          const shieldOwner = this.findLeakShieldOwner(route.reachedBase?.ownerId);
+          if (shieldOwner) {
+            shieldOwner.nexusShieldCharges -= 1;
+          } else {
+            const leakDamage = (enemy.champion ?? enemy.special?.budget)?.leakDamage ?? getEnemyLeakDamage(enemy.type);
+            // Ogreticide nexus olmuyor: sizinti can aliyor ama tabanin altina inmiyor.
+            pool.hp = Math.max(this.tutorialMode ? TUTORIAL_NEXUS_FLOOR : 0, pool.hp - leakDamage);
           }
           // Kalkanin tuttugu dusman da sizinti: temiz dalga ve yildiz candan
           // degil kacan dusmandan sayiliyor. Yenilgiden once yaziliyor ki
@@ -12084,7 +12158,7 @@ export class MatchRoom extends Room<MatchState> {
           // tek dusman, tek sizinti.
           this.runLedger.recordLeak({
             air: enemy.movementKind === "air",
-            absorbed: absorbedParts === leakParts.length,
+            absorbed: Boolean(shieldOwner),
             hpLost: healthBefore - pool.hp
           });
           if (pool.hp === 0 && !this.tutorialMode) {
@@ -14391,11 +14465,11 @@ export class MatchRoom extends Room<MatchState> {
       // kurmadi) iscisi yok. Eski haritada (test duzenegi) eskisi gibi.
       if (this.arenaBuilt && !this.bases.has(ownerId)) continue;
       const player = this.state.players.get(ownerId);
-      // Temel dort isciden sonrakiler: magazadan gelen besinci ve altinla
+      // Temel dort isciden sonrakiler: Besinci Isci kartindan gelen ve altinla
       // alinanlar. Her birinin anahtari ayri olmali, yoksa ayni rolu iki kez
       // alan oyuncunun ikinci iscisi birincisinin uzerine yazilirdi.
       const extraWorkers: HiredWorker[] = [
-        ...(player?.ownedShopItemIds.includes("besinci-isci") ? [{ role: "ammoTransport" as const }] : []),
+        ...(player?.ownedCardIds.includes("besinci-isci") ? [{ role: "ammoTransport" as const }] : []),
         ...(player?.hiredWorkers ?? [])
       ];
       // Tek tip isci: altinla alinan rolsuz (kimlikte "worker"); baslangic
@@ -15123,28 +15197,8 @@ export class MatchRoom extends Room<MatchState> {
 
   private openPlayerSetupShop(playerId: string, player: Player) {
     player.shopRerolls = 0;
-    player.shopOffers = drawShopOffers({ wave: this.wave, preferredAxes: getCharacterCardAxes(player.characterId), towers: this.getPlayerTowerDefinitions(playerId), buildableTowers: this.getPlayerBuildableTowerDefinitions(playerId, player), ownedItemIds: player.ownedShopItemIds, ownedCardIds: player.ownedCardIds, marksAvailable: this.canTeamMarkEnemies(), excludeItemIds: this.getShopOfferExclusions(player), loadout: this.getPlayerShopLoadout(playerId), random: this.runtime.random });
+    player.shopOffers = drawShopOffers({ preferredAxes: getCharacterCardAxes(player.characterId), towers: this.getPlayerTowerDefinitions(playerId), buildableTowers: this.getPlayerBuildableTowerDefinitions(playerId, player), ownedItemIds: player.ownedShopItemIds, ownedCardIds: player.ownedCardIds, marksAvailable: this.canTeamMarkEnemies(), loadout: this.getPlayerShopLoadout(playerId), random: this.runtime.random });
   }
-
-  /**
-   * Bu dalga vitrine bir daha cikmayacak esyalar. Riskli Yatirim dalga basina
-   * bir kez: alinan teklif vitrinden dusuyordu ama yenileme onu ayni hazirlikta
-   * geri getirebiliyordu ve ikinci alim bir +400 daha veriyordu.
-   */
-  private getShopOfferExclusions(_player: Player) {
-    // Ogretici vitrini sade: haritaya yerlestirilen esyalar kurulum ister,
-    // Riskli Yatirim nexus caniyla oynar; ikisi de bu asamada yok.
-    if (this.tutorialMode) return ["riskli-yatirim", "bariyer", "ziftli-zemin"];
-    return this.riskyInvestmentWave === this.wave ? ["riskli-yatirim"] : [];
-  }
-
-  /**
-   * Riskli Yatirim'in bu macta en son alindigi dalga. Takimda dalga basina
-   * bir kez: bedel takimin nexusundan odeniyor, yani co-op'ta herkes ayri
-   * alabilseydi takim bir dalgada 10 yerine 40 can kaybedebilirdi. Odada
-   * duruyor, oyuncuda degil: yuva devri ve yeniden baglanma onu etkilemiyor.
-   */
-  private riskyInvestmentWave = -1;
 
   private rerollShop(client: Client) {
     const player = this.state.players.get(client.sessionId);
@@ -15155,61 +15209,29 @@ export class MatchRoom extends Room<MatchState> {
     player.gold -= price;
     player.goldSpent += price;
     player.shopRerolls += 1;
-    player.shopOffers = drawShopOffers({ wave: this.wave, preferredAxes: getCharacterCardAxes(player.characterId), towers: this.getPlayerTowerDefinitions(client.sessionId), buildableTowers: this.getPlayerBuildableTowerDefinitions(client.sessionId, player), ownedItemIds: player.ownedShopItemIds, ownedCardIds: player.ownedCardIds, marksAvailable: this.canTeamMarkEnemies(), excludeItemIds: this.getShopOfferExclusions(player), loadout: this.getPlayerShopLoadout(client.sessionId), random: this.runtime.random });
+    player.shopOffers = drawShopOffers({ preferredAxes: getCharacterCardAxes(player.characterId), towers: this.getPlayerTowerDefinitions(client.sessionId), buildableTowers: this.getPlayerBuildableTowerDefinitions(client.sessionId, player), ownedItemIds: player.ownedShopItemIds, ownedCardIds: player.ownedCardIds, marksAvailable: this.canTeamMarkEnemies(), loadout: this.getPlayerShopLoadout(client.sessionId), random: this.runtime.random });
   }
 
   /**
-   * Magaza alimi. Kule esyasinin envanteri yok: istek hedef kuleyi de tasiyor,
-   * alim ile takma tek islem. Kule uygun degilse altin kesilmiyor, esya
-   * vitrinde kaliyor.
+   * Magaza alimi. Envanter yok: istek hedef kuleyi de tasiyor, alim ile
+   * takma tek islem. Kule uygun degilse altin kesilmiyor, esya vitrinde
+   * kaliyor.
    */
   private buyShopItem(client: Client, message: BuyShopItemMessage) {
     const player = this.state.players.get(client.sessionId);
     const item = message.itemId ? getShopItem(message.itemId) : undefined;
     if (!player || !item || !(this.setupPhase || this.tutorialMode) || !player.shopOffers.some(({ id }) => id === item.id)) return;
-    // Bedel alanin ussunden (us duzeni); eski kuralda takim canindan.
-    const riskPool = this.getHealthPoolFor(client.sessionId);
-    if (item.id === "riskli-yatirim" && (!riskPool || riskPool.hp <= RISKY_INVESTMENT_NEXUS_COST || this.riskyInvestmentWave === this.wave)) return;
     const price = getShopItemPrice(item, player.ownedShopItemIds, this.getPlayerShopLoadout(client.sessionId), this.wave);
     if (player.gold < price) return;
-    const tower = isGlobalShopItem(item) ? undefined : this.equipShopItem(client, message);
-    if (!isGlobalShopItem(item) && !tower) return;
+    const tower = this.equipShopItem(client, message);
+    if (!tower) return;
     player.gold -= price;
     player.goldSpent += price;
     player.ownedShopItemIds.push(item.id);
     this.invalidateTowerGrants();
-
-    if (tower) {
-      // Ogretici: tek alim yeter, vitrin kapaniyor (dalga suruyor, magaza kalmasin).
-      player.shopOffers = this.tutorialMode ? [] : player.shopOffers.filter(({ id }) => id !== item.id);
-      client.send("shop:purchased", { itemId: item.id, price, towerId: tower.id });
-      return;
-    }
-
-    player.runModifiers.push(...item.effects);
-    // Kilit uzerinden okunuyor ki ayni kilidi veren baska bir esya ya da kart
-    // eklendiginde burasi degismek zorunda kalmasin.
-    if (item.unlocks?.includes("nexusShield")) player.nexusShieldCharges += 3;
-    if (item.deposit) this.addGoldDeposit(player, item.deposit);
-    if (item.id === "bariyer" || item.id === "ziftli-zemin") {
-      const charges = this.shopPlacementCharges.get(client.sessionId) ?? { bariyer: 0, "ziftli-zemin": 0 };
-      charges[item.id] += 1;
-      this.shopPlacementCharges.set(client.sessionId, charges);
-      client.send("shop:placement-required", { itemId: item.id });
-    }
-    if (item.id === "riskli-yatirim" && riskPool && riskPool.hp > RISKY_INVESTMENT_NEXUS_COST) {
-      this.riskyInvestmentWave = this.wave;
-      riskPool.hp -= RISKY_INVESTMENT_NEXUS_COST;
-      player.gold += RISKY_INVESTMENT_GOLD;
-      // Takimin vitrinlerinden de duser; herkese kimin aldigi soyleniyor.
-      for (const other of this.state.players.values()) {
-        if (other !== player) other.shopOffers = other.shopOffers.filter(({ id }) => id !== "riskli-yatirim");
-      }
-      const notice: RiskyInvestmentMessage = { buyerId: client.sessionId, nexusCost: RISKY_INVESTMENT_NEXUS_COST, gold: RISKY_INVESTMENT_GOLD };
-      this.broadcast("shop:risky-investment", notice);
-    }
+    // Ogretici: tek alim yeter, vitrin kapaniyor (dalga suruyor, magaza kalmasin).
     player.shopOffers = this.tutorialMode ? [] : player.shopOffers.filter(({ id }) => id !== item.id);
-    client.send("shop:purchased", { itemId: item.id, price });
+    client.send("shop:purchased", { itemId: item.id, price, towerId: tower.id });
   }
 
   /**
@@ -15252,7 +15274,7 @@ export class MatchRoom extends Room<MatchState> {
    * Kuleye yeni eklenecek etkilerin can tavanina getirdigi oran.
    *
    * Can bonusu mevcut cana oranli uygulanmali, yoksa hasarli bir kule esya
-   * takildiginda tam cana donerdi. Esya takma, hedefli kart ve onizleme ayni
+   * takildiginda tam cana donerdi. Esya takma, kart secimi ve onizleme ayni
    * orani buradan okur; biri ayri hesaplarsa onizleme ile sonuc ayrisir.
    * Etkiler henuz kulenin listesine yazilmamis olmali.
    */
@@ -15293,34 +15315,34 @@ export class MatchRoom extends Room<MatchState> {
     tower.targetingMode = message.mode;
   }
 
-  private placeShopMapItem(client: Client, message: PlaceShopMapItemMessage) {
-    // Esya kimligi iki degerden biri olmali. Bir donem yalnizca hakkin
+  private placeCardTile(client: Client, message: PlaceCardTileMessage) {
+    // Tur iki degerden biri olmali. Bir donem yalnizca hakkin
     // `<= 0` olmadigina bakiliyordu: "constructor" gibi bir kimlik nesnenin
     // prototipinden bir fonksiyon okuyordu, karsilastirma yanlis cikiyor ve
     // tek bir alimdan sonra sinirsiz bariyer kuruluyordu (her biri butun
     // haritayi yayinliyordu).
-    const itemId = message.itemId;
-    if (itemId !== "bariyer" && itemId !== "ziftli-zemin") return;
+    const kind = message.kind;
+    if (kind !== "bariyer" && kind !== "ziftli-zemin") return;
     if (!this.setupPhase || !isFiniteNumber(message.x) || !isFiniteNumber(message.y)) return;
-    const charges = this.shopPlacementCharges.get(client.sessionId);
-    if (!charges || !(charges[itemId] > 0)) return;
+    const charges = this.cardTileCharges.get(client.sessionId);
+    if (!charges || !(charges[kind] > 0)) return;
     const cell = worldToGrid(message.x, message.y, this.activeMap);
     // Reddedilen kare hakki dusurmuyor; istemci yer secmeyi yeniden aciyor.
-    const askAgain = () => client.send("shop:placement-required", { itemId });
+    const askAgain = () => client.send("card:tile-required", { kind, left: charges[kind] });
     if (!isInsideMap(this.activeMap, cell.col, cell.row) || getTile(this.activeMap, cell.col, cell.row) !== "road" || cell.row === 0 || cell.row === this.activeMap.rows - 1) return askAgain();
-    // Kule ve duvar kareleri haritada "road" kaliyor: yapinin altina konan esya bosa giderdi.
+    // Kule ve duvar kareleri haritada "road" kaliyor: yapinin altina konan kare bosa giderdi.
     if (this.getTowerAtCell(cell.col, cell.row)) return askAgain();
     // Us duzeninde dort kenar da dogum yeri; ussun karesine de konmuyor.
     if (this.isBaseMode() && (cell.col === 0 || cell.col === this.activeMap.cols - 1 || this.isCellInAnyBase(cell.col, cell.row))) return askAgain();
     // Bariyer bir yapi: kurulum yasak bolgeye konmuyor. Zift zemin etkisi,
     // yapi degil; bolgede de serilebiliyor.
-    if (itemId === "bariyer" && this.getBuildZoneLookup().has(cell.col, cell.row)) {
+    if (kind === "bariyer" && this.getBuildZoneLookup().has(cell.col, cell.row)) {
       askAgain();
       client.send("placement:rejected", serverTextMessage("placement.forbiddenZone"));
       return;
     }
     const key = `${cell.col}:${cell.row}`;
-    if (itemId === "ziftli-zemin") {
+    if (kind === "ziftli-zemin") {
       if (this.tarredCells.has(key)) return askAgain();
       this.tarredCells.add(key);
     } else {
@@ -15331,11 +15353,12 @@ export class MatchRoom extends Room<MatchState> {
       this.markNavigationDirty();
       this.broadcast("match:map", this.activeMap);
     }
-    charges[itemId] -= 1;
+    charges[kind] -= 1;
+    this.askForCardTile(client);
   }
 
   /**
-   * `sourceTower`: olduren kule. Ona takili esyanin ya da hedefli kartin
+   * `sourceTower`: olduren kule. Ona takili esyanin
    * tecrube bonusu yalnizca kulenin sahibinin payina ve yalnizca kulenin
    * **kendi** listesinden ekleniyor -- oyuncunun listesi zaten okunuyor,
    * `getTowerRunModifiers` onu ikinci kez sayardi.
@@ -17404,7 +17427,7 @@ export class MatchRoom extends Room<MatchState> {
     return totals;
   }
 
-  private sendTowerPreview(client: Client, message: { requestId?: string; towerId?: string; cardId?: string; itemId?: string } | undefined) {
+  private sendTowerPreview(client: Client, message: { requestId?: string; towerId?: string; itemId?: string } | undefined) {
     if (!message || typeof message.requestId !== "string" || message.requestId.length > 80) return;
     // Ret metni Turkce; yaninda anahtari (`errorKey`) ve gerekirse parametreleri.
     const reject = (errorKey: ServerTextKey | typeof PREVIEW_EQUIP_REJECTED_KEY, error: string = SERVER_TEXT[errorKey as ServerTextKey], errorParams?: Record<string, string>) =>
@@ -17414,25 +17437,18 @@ export class MatchRoom extends Room<MatchState> {
     this.previewRequestTimes.set(client.sessionId, now);
     const player = this.state.players.get(client.sessionId);
     const tower = message.towerId ? this.towers.get(message.towerId) : undefined;
-    const card = this.pendingCardChoices.get(client.sessionId)?.find((entry) => entry.id === message.cardId && entry.scope.kind === "targeted");
     const item = message.itemId ? getShopItem(message.itemId) : undefined;
-    if (!player || !tower || tower.ownerId !== client.sessionId || (!!message.cardId === !!message.itemId)) return reject("preview.invalidTarget");
-    if (message.cardId && (!card || !canTargetedCardGoToTower(card, tower.definition) || !canAcceptTargetedCard(tower.targetedCardIds))) return reject("preview.cardRejected");
-    if (message.itemId && (!item || !player.shopOffers.some(({ id }) => id === item.id))) return reject("preview.itemRejected");
-    if (item) {
-      // Satin almayla ayni ret metni.
-      const check = canEquipShopItem(item, tower.definition, tower.equippedShopItemIds);
-      if (!check.ok) {
-        const text = getEquipRejectedCue({ itemId: item.id, reason: check.reason, need: check.need })?.text;
-        return text ? reject(PREVIEW_EQUIP_REJECTED_KEY, text, { itemId: item.id, reason: check.reason, ...(check.need ? { need: check.need } : {}) }) : reject("preview.itemRejected");
-      }
+    if (!player || !tower || tower.ownerId !== client.sessionId || !message.itemId) return reject("preview.invalidTarget");
+    if (!item || !player.shopOffers.some(({ id }) => id === item.id)) return reject("preview.itemRejected");
+    // Satin almayla ayni ret metni.
+    const check = canEquipShopItem(item, tower.definition, tower.equippedShopItemIds);
+    if (!check.ok) {
+      const text = getEquipRejectedCue({ itemId: item.id, reason: check.reason, need: check.need })?.text;
+      return text ? reject(PREVIEW_EQUIP_REJECTED_KEY, text, { itemId: item.id, reason: check.reason, ...(check.need ? { need: check.need } : {}) }) : reject("preview.itemRejected");
     }
-    const change = card ?? item;
-    if (!change) return reject("preview.optionGone");
-    const changeEffects = item ? getShopItemTowerEffects(item, tower.definition) : change.effects;
+    const changeEffects = getShopItemTowerEffects(item, tower.definition);
     const after: TowerModel = { ...tower, grantCache: undefined, runModifiers: [...tower.runModifiers, ...changeEffects],
-      targetedCardIds: card ? [...tower.targetedCardIds, card.id] : [...tower.targetedCardIds],
-      equippedShopItemIds: item ? [...tower.equippedShopItemIds, item.id] : [...tower.equippedShopItemIds] };
+      equippedShopItemIds: [...tower.equippedShopItemIds, item.id] };
     // Takmayla ayni oranli kural: can da olcekleniyor. Zirhin bir kismi can
     // oranina bakiyor (Tam Govde, Reaktif Zirh); yalnizca azami can buyuseydi
     // onizleme yarali bir kuleyi gosterirdi.
@@ -17462,8 +17478,15 @@ export class MatchRoom extends Room<MatchState> {
     // Mermi hizi satiri yalnizca degisiklik mermi hizina dokunuyorsa (Erim
     // Pompasi'nin cevrimi, Kinetik Uzatici, Genlesme Odasi); obur onizlemelerde gurultu.
     const touchesSpeed = changeEffects.some((modifier) => modifier.stat === "projectileSpeed")
-      || (item?.conversions ?? []).some((conversion) => conversion.to === "projectileSpeed" || conversion.from === "projectileSpeed");
+      || (item.conversions ?? []).some((conversion) => conversion.to === "projectileSpeed" || conversion.from === "projectileSpeed");
     const speedStats: PreviewStat[] = touchesSpeed ? [["projectileSpeed", (value) => this.getTowerProjectileSpeedMultiplier(value)]] : [];
+    // Kritik satirlari yalnizca degisiklik kritige dokunuyorsa; hedefe bagli
+    // paylar (dis yari, baska dusman, birikim) sayiya girmiyor.
+    const touches = (stat: ModifierStat) => changeEffects.some((modifier) => modifier.stat === stat) || (item.conversions ?? []).some((conversion) => conversion.to === stat);
+    const critStats: PreviewStat[] = [
+      ...(touches("critChance") ? [["critChance", (value: TowerModel) => this.getTowerCritChance(value)] as PreviewStat] : []),
+      ...(touches("critHit") ? [["critHit", (value: TowerModel) => this.getTowerCritHitFlat(value)] as PreviewStat] : [])
+    ];
     // Zirh satiri yalnizca degisiklik zirha dokunuyorsa (Percinli Kaplama, Agir
     // Plaka, Reaktif Zirh, Dehset Zirhi); kosullu pay bugunku canla.
     const armorStats: PreviewStat[] = changeEffects.some((modifier) => (ARMOR_PREVIEW_STATS as readonly string[]).includes(modifier.stat)) ? [["armor", (value) => this.getTowerArmor(value)]] : [];
@@ -17485,18 +17508,19 @@ export class MatchRoom extends Room<MatchState> {
       ...sustainedStats,
       ...legendaryStats,
       ...speedStats,
+      ...critStats,
       ...armorStats
     ];
     // Efsanevi ihtimal yuzde ("%35"); obur satirlar iki ondalik.
-    const format = (key: string, value: number) => key === "legendary" ? `%${Math.round(value * 100)}` : value.toFixed(2);
+    const format = (key: string, value: number) => key === "legendary" || key === "critChance" ? `%${Math.round(value * 100)}` : value.toFixed(2);
     const values = stats.map(([key, get]) => ({ key: `preview.stat.${key}`, label: SERVER_TEXT[`preview.stat.${key}` as ServerTextKey], before: format(key, get(tower)), after: format(key, get(after)) }));
     const lines = values.map(({ label, before, after: next }) => `${label}: ${before} → ${next}`);
     // Istemci degisen satiri one cikarir; ayni kalanlar arasinda kaybolmasin.
     const changed = values.map(({ before, after: next }) => before !== next);
-    client.send("tower:preview", { requestId: message.requestId, title: `${change.name} · ${tower.definition.name}`,
-      description: `${change.description} ${SERVER_TEXT["preview.disclaimer"]}`, lines, changed,
+    client.send("tower:preview", { requestId: message.requestId, title: `${item.name} · ${tower.definition.name}`,
+      description: `${item.description} ${SERVER_TEXT["preview.disclaimer"]}`, lines, changed,
       // Istemci baslik, aciklama ve etiketleri kendi dilinde bunlardan kuruyor.
-      lineKeys: values.map(({ key }) => key), ...(card ? { cardId: card.id } : { itemId: change.id }), definitionId: tower.definition.id });
+      lineKeys: values.map(({ key }) => key), itemId: item.id, definitionId: tower.definition.id });
   }
 
   /**
@@ -17537,7 +17561,6 @@ export class MatchRoom extends Room<MatchState> {
     if (tower.ownerId !== viewerId) block.ro = 1;
     if ((tower.killCount ?? 0) > 0) block.k = tower.killCount;
     if (tower.equippedShopItemIds.length > 0) block.it = [...tower.equippedShopItemIds];
-    if (tower.targetedCardIds.length > 0) block.tc = [...tower.targetedCardIds];
     // Uretim hizi: panelin stok satiri "en fazla X/sn" yaziyor (produceFactoryResources ile ayni carpanlar).
     if (definition.resourceProvider === "ammunition") {
       block.pp = roundTowerStat(getAmmoFactoryProductionRate(tower.level)
@@ -17690,11 +17713,25 @@ export class MatchRoom extends Room<MatchState> {
       if (ownAir - ownGround > 0.0005) conditional.push(["air", roundTowerStat(ownAir - ownGround)]);
       const farCrit = getModifierAdd(modifiers, "farCritChance");
       if (farCrit > 0) conditional.push(["far", roundTowerStat(farCrit)]);
+      const switchCrit = getModifierAdd(modifiers, "switchCrit");
+      if (switchCrit > 0) conditional.push(["switch", roundTowerStat(switchCrit)]);
+      const patience = getModifierAdd(modifiers, "critPatience");
+      if (patience > 0) conditional.push(["patience", roundTowerStat(patience)]);
       if (conditional.length > 0) block.ccx = conditional;
       const definitionCritDamage = definition.engine?.critical?.damageMultiplier ?? TOWER_BASE_CRITICAL_DAMAGE_MULTIPLIER;
       const engineCritDamage = critical?.damageMultiplier ?? TOWER_BASE_CRITICAL_DAMAGE_MULTIPLIER;
       const critDamage = 1 + Math.max(0, engineCritDamage - 1 + getModifierAdd(modifiers, "critDamage"));
       block.cm = closeTowerStatValue(critDamage, definitionCritDamage, [["engine:critical", engineCritDamage - definitionCritDamage], ...sourcesOf("critDamage")], [], "absolute");
+
+      const critFlat = this.getTowerCritHitFlat(tower);
+      if (critFlat > 0) block.cf = critFlat;
+      const blastAdd = this.getTowerBlastHitFlat(tower);
+      const blasts: TowerStatSource[] = [];
+      for (const [kind, stat] of [["crit", "critBlast"], ["fifth", "fifthHitBlast"], ["kill", "killBlast"]] as const) {
+        const amount = getModifierAdd(modifiers, stat);
+        if (amount > 0) blasts.push([kind, amount + blastAdd]);
+      }
+      if (blasts.length > 0) block.xb = blasts;
 
       // Hedefe bagli hasar paylari: `damageEnemy` onlari vurus ve kritik
       // paylariyla ayni toplama ekliyor; hedef olmadan bilinmiyor, liste.
@@ -17717,7 +17754,8 @@ export class MatchRoom extends Room<MatchState> {
       // yorunge, dalga, lanet ve sentez hasari baska bir ritimle dagitiyor.
       // `damageEnemy` gibi: vurus ve kritik paylari toplaniyor, carpilmiyor.
       if (ballistic || executor === "debug-laser") {
-        block.dps = roundTowerStat((resolvedDamage * (1 + hitAdd + block.cc.v * (critDamage - 1)) + hitFlat) * shots * rate);
+        const critShare = Math.min(1, block.cc.v);
+        block.dps = roundTowerStat((resolvedDamage * (1 + hitAdd + critShare * (critDamage - 1)) + hitFlat + critShare * critFlat) * shots * rate);
       }
     }
 
@@ -18538,7 +18576,6 @@ export class MatchRoom extends Room<MatchState> {
       stackStates: {},
       triggerCooldowns: {},
       runModifiers: [],
-      targetedCardIds: [],
       equippedShopItemIds: [],
       targetingMode: definition.engine?.targeting ?? "first",
       shopKillStacks: 0,
@@ -19839,21 +19876,13 @@ export class MatchRoom extends Room<MatchState> {
     const playerModifiers: RunModifiers = [];
     for (const cardId of player.ownedCardIds) {
       const card = getCardDefinition(cardId);
-      if (card && card.scope.kind !== "targeted") playerModifiers.push(...card.effects);
-    }
-    for (const itemId of player.ownedShopItemIds) {
-      const item = getShopItem(itemId);
-      if (item && isGlobalShopItem(item)) playerModifiers.push(...item.effects);
+      if (card) playerModifiers.push(...card.effects);
     }
     player.runModifiers = playerModifiers;
 
     for (const tower of this.towers.values()) {
       if (tower.ownerId !== sessionId) continue;
       const towerModifiers: RunModifiers = [];
-      for (const cardId of tower.targetedCardIds) {
-        const card = getCardDefinition(cardId);
-        if (card) towerModifiers.push(...card.effects);
-      }
       for (const itemId of tower.equippedShopItemIds) {
         const item = getShopItem(itemId);
         if (item) towerModifiers.push(...getShopItemTowerEffects(item, tower.definition));
@@ -19885,7 +19914,6 @@ export class MatchRoom extends Room<MatchState> {
           id: tower.id,
           definitionId: tower.definition.id,
           level: tower.level,
-          cardIds: [...tower.targetedCardIds],
           itemIds: [...tower.equippedShopItemIds]
         }))
     };
@@ -19939,34 +19967,25 @@ export class MatchRoom extends Room<MatchState> {
     const card = message.cardId ? getCardDefinition(message.cardId) : undefined;
     if (!card) return;
 
-    if (card.scope.kind === "targeted") {
-      const tower = message.towerId ? this.towers.get(message.towerId) : undefined;
-      if (!tower || tower.ownerId !== client.sessionId) return;
-      const index = tower.targetedCardIds.indexOf(card.id);
-      if (message.on === false) {
-        if (index < 0) return;
-        tower.targetedCardIds.splice(index, 1);
-      } else {
-        if (index >= 0) return;
-        tower.targetedCardIds.push(card.id);
-      }
-    }
-
     const owned = player.ownedCardIds.indexOf(card.id);
     if (message.on === false) {
-      if (owned >= 0) player.ownedCardIds.splice(owned, 1);
+      if (owned >= 0) {
+        player.ownedCardIds.splice(owned, 1);
+        this.undoCardPick(client.sessionId, player, card);
+      }
     } else if (owned < 0 || (card.stackable && this.countOwned(player.ownedCardIds, card.id) < (card.maxStacks ?? Infinity))) {
       player.ownedCardIds.push(card.id);
+      this.applyCardPick(client.sessionId, player, card);
     }
 
     this.rebuildCreativeLoadout(client.sessionId);
     this.sendCreativeLoadout(client);
+    if (message.on !== false) this.askForCardTile(client);
   }
 
   /**
    * Esyayi takar ya da cikarir.
    *
-   * Kuresel esyalar dogrudan oyuncuya yaziliyor. Kuleye takilanlarda
    * `canEquipShopItem` kurali korunuyor: on esyalik tavan ve uyumluluk gercek
    * oyun kurallari ve onlari delmek, geri kalan kodun beklemedigi bir kule
    * uretirdi.
@@ -19977,29 +19996,6 @@ export class MatchRoom extends Room<MatchState> {
     const item = message.itemId ? getShopItem(message.itemId) : undefined;
     if (!item) return;
     const adding = message.on !== false;
-
-    if (isGlobalShopItem(item)) {
-      const owned = player.ownedShopItemIds.indexOf(item.id);
-      if (adding) {
-        if (owned >= 0 && !item.repeatable) return;
-        if (item.repeatable && this.countOwned(player.ownedShopItemIds, item.id) >= (item.maxStacks ?? Infinity)) return;
-        player.ownedShopItemIds.push(item.id);
-        // Magazadaki alimla ayni: vadeli altin bu dalgadan sayilmaya basliyor.
-        if (item.deposit) this.addGoldDeposit(player, item.deposit);
-      } else {
-        if (owned < 0) return;
-        player.ownedShopItemIds.splice(owned, 1);
-        // Cikarilan mevduatin henuz odenmemis son kaydi da duser.
-        if (item.deposit) {
-          const deposits = player.goldDeposits ?? [];
-          const index = deposits.map((deposit) => deposit.amount).lastIndexOf(item.deposit.payout);
-          if (index >= 0) player.goldDeposits = deposits.filter((_, position) => position !== index);
-        }
-      }
-      this.rebuildCreativeLoadout(client.sessionId);
-      this.sendCreativeLoadout(client);
-      return;
-    }
 
     const tower = message.towerId ? this.towers.get(message.towerId) : undefined;
     if (!tower || tower.ownerId !== client.sessionId) return;
@@ -21511,13 +21507,13 @@ export class MatchRoom extends Room<MatchState> {
    *
    * Yalnizca gercekten vuran yapi sayiliyor. Ucaksavar Kiti genel kapsamli
    * ve duvara, tamir merkezine ya da Sunucu'ya da takilabiliyor; onlar hic
-   * ates etmedigi halde uyari kalkiyordu. Sunucu `canTowerHoldTargetedCard`
+   * ates etmedigi halde uyari kalkiyordu. Sunucu `isAttackingTower`
    * olcutunden geciyor ama hic tetiklemiyor, ayrica eleniyor.
    */
   private playerHasAirDefense(playerId: string) {
     for (const tower of this.towers.values()) {
       if (tower.ownerId !== playerId || tower.hp <= 0) continue;
-      if (!canTowerHoldTargetedCard(tower.definition) || tower.definition.id === "warrior-2") continue;
+      if (!isAttackingTower(tower.definition) || tower.definition.id === "warrior-2") continue;
       if (this.canTowerHitAir(tower)) return true;
     }
     return false;
@@ -22034,7 +22030,8 @@ export class MatchRoom extends Room<MatchState> {
       : 0;
     const critChance = canCrit
       ? Math.max(0, TOWER_BASE_CRITICAL_CHANCE + (critical?.baseChance ?? 0) + conditionalCritChance + coldCritChance + frozenCritChance + markedCritChance
-        + (damageSourceTower ? this.getTowerOwnConditionalCritChance(damageSourceTower, enemy) : 0) + getModifierAdd(damageModifiers, "critChance"))
+        + (damageSourceTower ? this.getTowerOwnConditionalCritChance(damageSourceTower, enemy) + this.getTowerHitHistoryCritChance(damageSourceTower, enemy, damageModifiers) : 0)
+        + getModifierAdd(damageModifiers, "critChance"))
       : 0;
     const critDamageAdd = canCrit
       ? Math.max(0, (critical?.damageMultiplier ?? TOWER_BASE_CRITICAL_DAMAGE_MULTIPLIER) - 1 + getModifierAdd(damageModifiers, "critDamage"))
@@ -22045,6 +22042,10 @@ export class MatchRoom extends Room<MatchState> {
     if (critAdd > 0 && damageSourceTower && !damageSourceTower.lastShotVented) {
       const vent = getModifierAdd(damageModifiers, "critVent");
       if (vent > 0) this.ventTowerShotHeat(damageSourceTower, vent);
+    }
+    // Kritik Ivme, Kritik Tetik: kritikten sonra kisa bir atis hizi penceresi.
+    if (critAdd > 0 && damageSourceTower && getModifierAdd(damageModifiers, "critHaste") > 0) {
+      damageSourceTower.critHasteUntil = now + scaleGameDuration(CRIT_HASTE_MS);
     }
     // Dogrudan vurus: kulenin kendi vurusu ve vurusunun alani. Sicrama, durum
     // tiki, yapay oldurme ve efsanevi etkilerin kendi hasari degil. Rolanti
@@ -22059,6 +22060,8 @@ export class MatchRoom extends Room<MatchState> {
         damageSourceTower!.ambushRangeUntil = now + scaleGameDuration(AMBUSH_RANGE_HOLD_MS);
       }
       damageSourceTower!.lastHitAt = now;
+      if (getModifierAdd(damageModifiers, "critPatience") > 0) damageSourceTower!.critPatienceHits = critAdd > 0 ? 0 : (damageSourceTower!.critPatienceHits ?? 0) + 1;
+      if (getModifierAdd(damageModifiers, "switchCrit") > 0) damageSourceTower!.lastDirectHitEnemyId = enemy.id;
     }
     const legendaryHit = directHit && Boolean(this.getTowerGrantState(damageSourceTower!).legendaryChances);
     const prevTrace = enemy.reactions?.trace;
@@ -22083,7 +22086,8 @@ export class MatchRoom extends Room<MatchState> {
     const markedMultiplier = vulnerability * markMultiplier;
     // Duz puanlar (isci etkileri, Yonlendirme) yuzdelerden sonra, isaretten once.
     const flatDamage = directHit && !this.hitFlatSpent && !FLAT_DAMAGE_EXEMPT_SOURCES.has(sourceDefinitionId)
-      ? this.getTowerHitFlatDamage(damageSourceTower!, now) + this.getTowerTargetHitFlat(damageSourceTower!, enemy, damageModifiers) + (guided ? PROJECTILE_GUIDANCE_DAMAGE_BONUS : 0)
+      ? this.getTowerHitFlatDamage(damageSourceTower!, now) + this.getTowerTargetHitFlat(damageSourceTower!, enemy, damageModifiers)
+        + (critAdd > 0 ? this.getTowerCritHitFlat(damageSourceTower!) : 0) + (guided ? PROJECTILE_GUIDANCE_DAMAGE_BONUS : 0)
       : 0;
     const whole = takeWholeDamage(
       damage * (this.fixedDamageActive ? 1 : Math.max(0, 1 + shopDamageAdd + critAdd) * (directHit ? 1 : markedMultiplier)) + flatDamage,
@@ -22261,14 +22265,16 @@ export class MatchRoom extends Room<MatchState> {
     }
     if (directHit) this.applyArmorFearHit(damageSourceTower!, enemy, now);
 
-    // Ek Bicak Yuvasi ve Infilak Basligi: vurus komsulara sicriyor. Sicrama
-    // kendisi yeniden sicramiyor ve kritik atmiyor (`hitSplashActive`).
+    // Ek Bicak Yuvasi: vurus komsuya sicriyor; kritik ve besinci vurus
+    // patliyor. Sicrama ve patlama kendisi yeniden sicramiyor, patlamiyor ve
+    // kritik atmiyor (`hitSplashActive`).
     if (damageSourceTower && damage > 0 && !this.hitSplashActive && !legendarySecondary && !sourceDefinitionId.startsWith("status:") && !isSyntheticKillSource(sourceDefinitionId)) {
-      this.applyTowerHitSplashes(damageSourceTower, enemy, damage, critAdd, { sourceDefinitionId, sourceOwnerId, damageType, sourceTowerLevel, hitType });
+      this.applyTowerHitSplashes(damageSourceTower, enemy, damage, critAdd > 0, { sourceDefinitionId, sourceOwnerId, damageType, sourceTowerLevel, hitType });
     }
 
     if (this.openUltimateReports.length > 0) {
-      this.tallyTimedUltimateHit(enemy, sourceDefinitionId, damageSourceTower, enemy.hp <= 0, now);
+      // Patlama hedefi bu vurusun icinde oldurduyse oldurme orada sayildi.
+      this.tallyTimedUltimateHit(enemy, sourceDefinitionId, damageSourceTower, enemy.hp <= 0 && this.enemies.has(enemy.id), now);
     }
 
     if (enemy.hp > 0) {
@@ -22291,6 +22297,8 @@ export class MatchRoom extends Room<MatchState> {
     // Oldurucu vurus da temas: araligindaki zar tutmussa hedefin yerinden
     // zincir ve patlama cikabiliyor (canli hedef isteyenler bekliyor).
     if (legendaryHit) this.resolveLegendaryHit(damageSourceTower!, enemy, true, now, sourceOwnerId, damageType, hitType);
+    // Kulenin oldurdugu dusman patliyor; sicrama ve patlamanin oldurdugu patlamiyor.
+    if (damageSourceTower && !this.hitSplashActive) this.applyTowerKillBlast(damageSourceTower, enemy, { sourceDefinitionId, sourceOwnerId, damageType, sourceTowerLevel, hitType });
     // Tasan Guc'te tavan yok: yazi "artan hasar" diyor.
     if (directHit && excessDamage > 0) this.carryOverkill(damageSourceTower!, enemy, excessDamage, damageModifiers, { sourceDefinitionId, sourceOwnerId, damageType, sourceTowerLevel, hitType });
     return true;
@@ -24242,7 +24250,6 @@ export class MatchRoom extends Room<MatchState> {
         // karsilastirma degisikligi goremezdi. Bos liste `stripWireDefaults`
         // ile dusuyor; alan kayittan tumuyle ciktigi icin yaratici modda son
         // kart sokuldugunde delta istemciye `null` gonderebiliyor.
-        ,targetedCardIds: [...tower.targetedCardIds]
         ,unlockBits: this.getTowerUnlockBits(tower)
       }))),
       projectiles: Array.from(this.projectiles.values())
@@ -24744,6 +24751,7 @@ export class MatchRoom extends Room<MatchState> {
       const target = this.getTowerCurrentTarget(tower);
       if (target && target.hp > 0 && target.hp < target.maxHp * WOUNDED_FIRE_RATE_HP_RATIO) add += wounded;
     }
+    if ((tower.critHasteUntil ?? 0) > this.runtime.now()) add += getModifierAdd(modifiers, "critHaste");
     const crowd = getModifierAdd(modifiers, "crowdFireRate");
     if (crowd !== 0) add += crowd * this.countTowerCrowd(tower);
     return add;
@@ -25122,7 +25130,7 @@ export class MatchRoom extends Room<MatchState> {
   /**
    * Kuleye etki eden kart ve esyalarin motor eklerini toplar.
    *
-   * Hedefli kartlar ve takili esyalar dogrudan kulenindir. Genel ve etiketli
+   * Takili esyalar dogrudan kulenindir. Genel ve etiketli
    * kartlar oyuncuda durur ve ancak kuleye uyuyorsa sayilir; bu, modifier
    * kapsam kuraliyla ayni kural olmak zorunda, yoksa "sadece isin kulelerinde"
    * yazan bir kart butun kulelerin motorunu degistirirdi.
@@ -25130,8 +25138,7 @@ export class MatchRoom extends Room<MatchState> {
   private collectTowerGrants(tower: TowerModel) {
     const grants: TowerGrant[] = [];
     const unlocks = new Set<Unlock>();
-    // Cevrimler kart basina bir kez: ayni kart iki yoldan gelse de (hedefli ve
-    // desteden) tavan ikiye katlanmasin.
+    // Cevrimler kart basina bir kez: yigilan kart tavani ikiye katlamasin.
     const conversions = new Map<string, StatConversion & { source: string }>();
 
     const takeShopItem = (itemId: string) => {
@@ -25160,7 +25167,6 @@ export class MatchRoom extends Room<MatchState> {
     // modelinde (testlerin elle kurdugu yari modeller dahil) cagriliyor;
     // listeler eksikse bos say.
     for (const itemId of tower.equippedShopItemIds ?? []) takeShopItem(itemId);
-    for (const cardId of tower.targetedCardIds ?? []) takeCard(getCardDefinition(cardId));
     for (const cardId of this.state.players.get(tower.ownerId)?.ownedCardIds ?? []) {
       const card = getCardDefinition(cardId);
       // Modifier kapsam kuraliyla ayni. Arayuzun "bu kuleye etki edenler"
@@ -25271,9 +25277,6 @@ export class MatchRoom extends Room<MatchState> {
   private playerHasUnlock(playerId: string, unlock: Unlock) {
     const player = this.state.players.get(playerId);
     if (!player) return false;
-    for (const itemId of player.ownedShopItemIds) {
-      if (getShopItem(itemId)?.unlocks?.includes(unlock)) return true;
-    }
     for (const cardId of player.ownedCardIds) {
       if (cardCatalog.find((card) => card.id === cardId)?.unlocks?.includes(unlock)) return true;
     }
@@ -26040,7 +26043,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   /** Tasan Guc (`overkillCarry`): artan hasar en yakin dusmana. Sicrama sayiliyor: kritik, duz puan ve yeni tasma yok. */
-  private carryOverkill(tower: TowerModel, enemy: EnemyModel, overkill: number, modifiers: readonly Modifier[], hit: { sourceDefinitionId: string; sourceOwnerId: string; damageType: DamageType; sourceTowerLevel: number; hitType?: HitType }) {
+  private carryOverkill(tower: TowerModel, enemy: EnemyModel, overkill: number, modifiers: readonly Modifier[], hit: TowerHitContext) {
     const amount = wholeDamage(overkill * getModifierAdd(modifiers, "overkillCarry"));
     if (!(amount > 0)) return;
     let nearest: EnemyModel | undefined;
@@ -26061,46 +26064,89 @@ export class MatchRoom extends Room<MatchState> {
     }
   }
 
+  /** Vurus gecmisine bakan kritik: Sabir Yayi (kritiksiz vuruslar birikiyor) ve Avci Dislisi (baska dusman). */
+  private getTowerHitHistoryCritChance(tower: TowerModel, enemy: EnemyModel, modifiers: readonly Modifier[]) {
+    let chance = getModifierAdd(modifiers, "critPatience") * (tower.critPatienceHits ?? 0);
+    if (tower.lastDirectHitEnemyId !== undefined && tower.lastDirectHitEnemyId !== enemy.id) chance += getModifierAdd(modifiers, "switchCrit");
+    return chance;
+  }
+
+  /** Kritik vurusa eklenen puan; cevrimden (Ses Duvari) gelen kusurat asagi yuvarlaniyor. */
+  private getTowerCritHitFlat(tower: TowerModel) {
+    return Math.floor(getModifierAdd(this.getTowerRunModifiers(tower), "critHit") + 1e-6);
+  }
+
+  /** Kulenin butun patlamalarina eklenen puan (Yuksek Infilak, Sarapnel Kilifi). */
+  private getTowerBlastHitFlat(tower: TowerModel) {
+    return getModifierAdd(this.getTowerRunModifiers(tower), "blastHit");
+  }
+
   /**
-   * Vurusun komsulara sicramasi.
+   * Vurusun cevreye etkisi.
    *
-   * - Ek Bicak Yuvasi (`hitSplash`): her vurusun payi en yakin bir komsuya.
-   * - Infilak Basligi (`critSplash`): kritik vurusun payi cevredeki herkese.
-   *
-   * Pay ana vurusun ham hasarindan (kritik dahil, zirh ve direnc oncesi);
-   * komsunun kendi zirhi ve direnci sicramada ayrica isliyor. Sicrama
-   * yeniden sicramiyor ve kritik atmiyor.
+   * - Ek Bicak Yuvasi (`hitSplash`): her vurusun payi en yakin bir komsuya;
+   *   pay ana vurusun ham hasarindan, komsunun zirhi ve direnci ayrica.
+   * - `critBlast`, `fifthHitBlast`: kritik ve her besinci vurus patliyor.
    */
-  private applyTowerHitSplashes(tower: TowerModel, enemy: EnemyModel, damage: number, critAdd: number, hit: { sourceDefinitionId: string; sourceOwnerId: string; damageType: DamageType; sourceTowerLevel: number; hitType?: HitType }) {
+  private applyTowerHitSplashes(tower: TowerModel, enemy: EnemyModel, damage: number, crit: boolean, hit: TowerHitContext) {
     const modifiers = this.getTowerRunModifiers(tower);
     const hitSplash = getModifierAdd(modifiers, "hitSplash");
-    const critSplash = critAdd > 0 ? getModifierAdd(modifiers, "critSplash") : 0;
-    if (!(hitSplash > 0) && !(critSplash > 0)) return;
-    const cell = getMapGridSize(this.activeMap);
-    this.hitSplashActive = true;
-    try {
-      if (hitSplash > 0) {
-        const radius = cell * HIT_SPLASH_RADIUS_CELLS;
-        let nearest: EnemyModel | undefined;
-        let best = Number.POSITIVE_INFINITY;
-        // Sicrama halkasina govdesi degenlerin merkezce en yakini.
-        for (const other of this.getEnemiesTouchingRing(enemy.x, enemy.y, radius)) {
-          if (other === enemy || other.hp <= 0 || other.untargetable) continue;
-          const distance = distanceSq(enemy.x, enemy.y, other.x, other.y);
-          if (distance <= best) { best = distance; nearest = other; }
-        }
-        if (nearest) this.damageEnemy(nearest, damage * hitSplash, 0, hit.sourceDefinitionId, hit.sourceOwnerId, hit.damageType, 0, hit.sourceTowerLevel, tower.id, hit.hitType);
+    if (hitSplash > 0) {
+      let nearest: EnemyModel | undefined;
+      let best = Number.POSITIVE_INFINITY;
+      // Sicrama halkasina govdesi degenlerin merkezce en yakini.
+      for (const other of this.getEnemiesTouchingRing(enemy.x, enemy.y, getMapGridSize(this.activeMap) * HIT_SPLASH_RADIUS_CELLS)) {
+        if (other === enemy || other.hp <= 0 || other.untargetable) continue;
+        const distance = distanceSq(enemy.x, enemy.y, other.x, other.y);
+        if (distance <= best) { best = distance; nearest = other; }
       }
-      if (critSplash > 0) {
-        const radius = cell * CRIT_SPLASH_RADIUS_CELLS;
-        const amount = damage * (1 + critAdd) * critSplash;
-        for (const other of this.getEnemiesTouchingRing(enemy.x, enemy.y, radius)) {
-          if (other === enemy || other.hp <= 0) continue;
-          this.damageEnemy(other, amount, 0, hit.sourceDefinitionId, hit.sourceOwnerId, hit.damageType, 0, hit.sourceTowerLevel, tower.id, hit.hitType);
+      if (nearest) {
+        this.hitSplashActive = true;
+        try {
+          this.damageEnemy(nearest, damage * hitSplash, 0, hit.sourceDefinitionId, hit.sourceOwnerId, hit.damageType, 0, hit.sourceTowerLevel, tower.id, hit.hitType);
+        } finally {
+          this.hitSplashActive = false;
         }
+      }
+    }
+    // Ayni vurusta iki sebep varsa tek patlama: ikisinin puani toplaniyor.
+    let blast = 0;
+    if (crit) {
+      const add = getModifierAdd(modifiers, "critBlast");
+      if (add > 0) blast += add + this.getTowerBlastHitFlat(tower);
+    }
+    const fifth = getModifierAdd(modifiers, "fifthHitBlast");
+    if (fifth > 0) {
+      tower.blastHitCount = (tower.blastHitCount ?? 0) + 1;
+      if (tower.blastHitCount % POWER_SHOT_INTERVAL === 0) blast += fifth + this.getTowerBlastHitFlat(tower);
+    }
+    if (blast > 0) this.applyTowerBlast(tower, enemy.x, enemy.y, blast, hit);
+  }
+
+  /** Oldurulen dusmanin patlamasi (`killBlast`). */
+  private applyTowerKillBlast(tower: TowerModel, enemy: EnemyModel, hit: TowerHitContext) {
+    const add = getModifierAdd(this.getTowerRunModifiers(tower), "killBlast");
+    if (add > 0) this.applyTowerBlast(tower, enemy.x, enemy.y, add + this.getTowerBlastHitFlat(tower), hit);
+  }
+
+  /** Duz hasarli patlama: halkaya govdesi degen herkese. Carpan, kritik ve yeni patlama yok; zirh isliyor. */
+  private applyTowerBlast(tower: TowerModel, x: number, y: number, amount: number, hit: TowerHitContext) {
+    const radius = getMapGridSize(this.activeMap) * HIT_BLAST_RADIUS_CELLS;
+    const victims = this.getEnemiesTouchingRing(x, y, radius).filter((other) => other.hp > 0 && this.canTowerTargetEnemy(tower, other));
+    const now = this.runtime.now();
+    if (now >= (tower.blastVisualAt ?? 0)) {
+      tower.blastVisualAt = now + scaleGameDuration(HIT_BLAST_VISUAL_GAP_MS);
+      this.broadcastLegendaryProc({ k: "blast", x: roundNetworkNumber(x), y: roundNetworkNumber(y), t: tower.id, r: Math.round(radius) });
+    }
+    this.hitSplashActive = true;
+    this.fixedDamageActive = true;
+    try {
+      for (const victim of victims) {
+        if (victim.hp > 0) this.damageEnemy(victim, amount, 0, hit.sourceDefinitionId, hit.sourceOwnerId, hit.damageType, 0, hit.sourceTowerLevel, tower.id, hit.hitType);
       }
     } finally {
       this.hitSplashActive = false;
+      this.fixedDamageActive = false;
     }
   }
 
@@ -26246,7 +26292,7 @@ export class MatchRoom extends Room<MatchState> {
     const y = enemy.y;
     const victims = this.getEnemiesTouchingRing(x, y, radius)
       .filter((other) => other.hp > 0 && this.canTowerTargetEnemy(tower, other));
-    const damage = this.getTowerLegendaryPower(tower) * BLAST_DAMAGE_SECONDS;
+    const damage = this.getTowerLegendaryPower(tower) * BLAST_DAMAGE_SECONDS + this.getTowerBlastHitFlat(tower);
     this.broadcastLegendaryProc({ k: "blast", x: roundNetworkNumber(x), y: roundNetworkNumber(y), t: tower.id, r: Math.round(radius) });
     for (const victim of victims) {
       this.damageEnemy(victim, damage, 0, LEGENDARY_SOURCE_IDS.blast, hit.sourceOwnerId || tower.ownerId, hit.damageType, 0, tower.level, tower.id, hit.hitType);

@@ -121,7 +121,7 @@ function nisanAl(room, tower, aciRadyan, saniye) {
 const STAT_LABEL = {
   turnRate: "dönüş hızı",
   accuracy: "isabet",
-  critChance: "kritik şansı",
+  critChance: "kritik ihtimali",
   critDamage: "kritik hasarı",
   fireRate: "atış hızı",
   heat: "ısı",
@@ -264,9 +264,8 @@ test("yeni esyalar tek seferlik ve fiyatlari komsulariyla ayni bantta", () => {
   for (const id of NEW_ITEM_IDS) {
     const item = getShopItem(id);
     assert.equal(item.repeatable, false, id);
-    assert.equal(item.target, "tower", id);
-    assert.equal(isShopItemAvailable(item, 1, []), true, id);
-    assert.equal(isShopItemAvailable(item, 1, [id]), false, `${id} ikinci kez satilabiliyor`);
+    assert.equal(isShopItemAvailable(item, []), true, id);
+    assert.equal(isShopItemAvailable(item, [id]), false, `${id} ikinci kez satilabiliyor`);
     assert.ok(item.price >= 80 && item.price <= 130, `${id} fiyati ${item.price}`);
     assert.ok(["power", "class"].includes(item.category), id);
     // Kapsamli esya "class", kosulsuz olan "power": magaza ayni dili konusuyor.
@@ -407,7 +406,7 @@ test("Nisan Durbunu nisan almayan kuleye takilamiyor", () => {
 
 test("isabetten gelen kritik saf bir fonksiyon: eksi isabet bir sey vermiyor", () => {
   assert.equal(getAccuracyCritChance(-0.5), 0);
-  assert.ok(Math.abs(getAccuracyCritChance(0.5) - 0.15) < 1e-12);
+  assert.ok(Math.abs(getAccuracyCritChance(0.5) - 0.125) < 1e-12);
   assert.ok(Math.abs(getAccuracyCritChance(3) - 3 * ACCURACY_CRIT_RATIO) < 1e-12);
 });
 
@@ -427,11 +426,11 @@ test("kilidi kartlardan zaten gelen esya taninir; kilit vermeyen esya hicbir zam
   for (const [itemId, cardId] of ciftler) {
     const item = getShopItem(itemId);
     assert.equal(isShopItemAlreadyUnlocked(item, [], [takipci]), false, itemId);
-    assert.equal(isShopItemAlreadyUnlocked(item, ["seri-atis"], [takipci]), false, `${itemId}: ilgisiz kart`);
+    assert.equal(isShopItemAlreadyUnlocked(item, ["genis-ufuk"], [takipci]), false, `${itemId}: ilgisiz kart`);
     assert.equal(isShopItemAlreadyUnlocked(item, [cardId], [takipci]), true, `${itemId} + ${cardId}`);
   }
   // Kilit vermeyen esya: kart ne olursa olsun.
-  assert.equal(isShopItemAlreadyUnlocked(getShopItem("peltier-plakasi"), ["seri-atis"], [takipci]), false);
+  assert.equal(isShopItemAlreadyUnlocked(getShopItem("peltier-plakasi"), ["genis-ufuk"], [takipci]), false);
   // Iki kilit veren esyanin tek kilidi acik: hala bir sey ekliyor.
   assert.equal(isShopItemAlreadyUnlocked(getShopItem("nobetci-protokolu"), ["avci-egitimi"], [takipci]), false);
 });
@@ -445,15 +444,15 @@ test("etiketli kart kilidi yalnizca uydugu kulelerde sayiliyor", () => {
   assert.equal(isShopItemAlreadyUnlocked(getShopItem("dokme-radyator"), ["radyator"], []), true);
 });
 
-test("hedefli kart ve takili esya kule basina sayiliyor", () => {
-  // Cifte Namlu hedefli: vitrin onu saymiyor (esya baska kuleye gidebilir), ama
-  // kartin takildigi kulede ayni kilidi veren esya bir sey eklemiyor. Katalogda
-  // boyle bir esya yok, o yuzden sentetik.
+test("takili esyanin kilidi kule basina sayiliyor", () => {
+  // Cifte Namlu bir kulede takili: vitrin onu saymiyor (esya baska kuleye
+  // gidebilir), ama takildigi kulede ayni kilidi veren esya bir sey eklemiyor.
+  // Katalogda boyle bir ikinci esya yok, o yuzden sentetik.
   const takipci = kule("warrior-1");
   const esya = { ...getShopItem("dokme-radyator"), unlocks: ["attack:doubleShot"] };
-  assert.equal(isShopItemAlreadyUnlocked(esya, ["cifte-namlu"], [takipci]), false);
-  assert.equal(isShopItemUnlockRedundant(esya, getTowerGrantedUnlocks({ tower: takipci, ownedCardIds: ["cifte-namlu"], targetedCardIds: ["cifte-namlu"] })), true);
-  assert.equal(isShopItemUnlockRedundant(esya, getTowerGrantedUnlocks({ tower: takipci, ownedCardIds: ["cifte-namlu"] })), false);
+  assert.equal(isShopItemAlreadyUnlocked(esya, [], [takipci]), false);
+  assert.equal(isShopItemUnlockRedundant(esya, getTowerGrantedUnlocks({ tower: takipci, ownedCardIds: [], equippedItemIds: ["cifte-namlu"] })), true);
+  assert.equal(isShopItemUnlockRedundant(esya, getTowerGrantedUnlocks({ tower: takipci, ownedCardIds: [] })), false);
   // Ayni kilidi veren bir esya kulede zaten takili.
   assert.equal(isShopItemUnlockRedundant(getShopItem("dokme-radyator"), getTowerGrantedUnlocks({ tower: takipci, ownedCardIds: [], equippedItemIds: ["dokme-radyator"] })), true);
 });
@@ -464,11 +463,11 @@ test("kule kilit hesabi sunucunun kilit kumesiyle ayni", () => {
   const sunucu = kur(room, "warrior-2");
   kartAl(room, "av-refleksi");
   kartAl(room, "radyator");
-  kartAl(room, "cifte-namlu", sunucu.id);
+  assert.ok(esyaTak(room, takipci, "cifte-namlu"));
   assert.ok(esyaTak(room, takipci, "dokme-radyator"));
   const player = room.state.players.get("p1");
   for (const tower of [takipci, sunucu]) {
-    const shared = getTowerGrantedUnlocks({ tower: tower.definition, ownedCardIds: player.ownedCardIds, targetedCardIds: tower.targetedCardIds, equippedItemIds: tower.equippedShopItemIds });
+    const shared = getTowerGrantedUnlocks({ tower: tower.definition, ownedCardIds: player.ownedCardIds, equippedItemIds: tower.equippedShopItemIds });
     assert.deepEqual([...shared].sort(), [...room.getTowerGrantState(tower).unlocks].sort(), tower.definition.id);
   }
 });

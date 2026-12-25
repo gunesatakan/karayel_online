@@ -38,17 +38,16 @@ export function getServerLinkJoinedText(ownerName: string | undefined): TeamSign
 }
 
 /**
- * `shop:risky-investment`: bir oyuncu Riskli Yatirim aldi. Takimda dalga
- * basina bir kez alinabiliyor ve bedeli takimin nexusundan; herkese gidiyor,
- * alan kendi bildirimini gostermiyor.
+ * `card:nexus-cost`: bir oyuncu bedeli nexustan odenen bir kart secti
+ * (Riskli Yatirim). Herkese gidiyor; secen kendi bildirimini gostermiyor.
  */
-export type RiskyInvestmentMessage = { buyerId: string; nexusCost: number; gold: number };
+export type CardNexusCostMessage = { playerId: string; cardId: string; nexusCost: number; gold: number };
 
-/** "Atakan Riskli Yatırım aldı" / "nexus −10, +400 altın". */
-export function getRiskyInvestmentNoticeText(buyerName: string | undefined, nexusCost: number, gold: number): TeamSignalText {
-  const name = buyerName?.trim() || lt("Takım arkadaşın", "Your teammate");
+/** "Atakan Riskli Yatırım seçti" / "nexus −10, +800 altın". */
+export function getCardNexusCostNoticeText(playerName: string | undefined, cardName: string, nexusCost: number, gold: number): TeamSignalText {
+  const name = playerName?.trim() || lt("Takım arkadaşın", "Your teammate");
   return {
-    title: lt(`${name} Riskli Yatırım aldı`, `${name} bought Risky Investment`),
+    title: lt(`${name} ${cardName} seçti`, `${name} picked ${cardName}`),
     detail: lt(`nexus −${nexusCost}, +${gold} altın`, `nexus −${nexusCost}, +${gold} gold`)
   };
 }

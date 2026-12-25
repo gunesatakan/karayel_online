@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TRACKING_MARK_DAMAGE_BY_STACKS, cardCatalog, deliveryScore } from "../packages/shared/dist/index.js";
-import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { TRACKING_MARK_DAMAGE_BY_STACKS, deliveryScore, getShopItem, canEquipShopItem } from "../packages/shared/dist/index.js";
+import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
 function setup() {
@@ -115,18 +115,14 @@ test("lack of targets does not masquerade as ammunition downtime", () => {
   assert.equal(room.defenseRows.size, 0);
 });
 
-test("preview uses actual card stats without mutating the tower", () => {
+test("preview uses actual item stats without mutating the tower", () => {
   const { room, towers: [tower] } = setup();
-  const card = cardCatalog.find((entry) => entry.id === "seri-atis");
-  room.pendingCardChoices.set("p1", [card]);
   const before = JSON.stringify(tower.runModifiers);
-  let preview;
-  room.sendTowerPreview({ sessionId: "p1", send: (_type, value) => { preview = value; } }, { towerId: tower.id, cardId: card.id, requestId: "1" });
-  assert.equal(preview.error, undefined);
+  const preview = requestPreview(room, { towerId: tower.id, itemId: "seri-atis" });
   assert.equal(JSON.stringify(tower.runModifiers), before);
-  assert.equal(tower.targetedCardIds.length, 0);
-  room.chooseCard(client, { towerId: tower.id, cardId: card.id });
-  // Karttan sonraki aralik, kart gercekten takilinca kulenin araligi.
+  assert.deepEqual(tower.equippedShopItemIds, []);
+  takeTowerItem(room, "seri-atis", tower.id);
+  // Esyadan sonraki aralik, esya gercekten takilinca kulenin araligi.
   const interval = previewValues(preview, "Atış / etki aralığı (sn)");
   assert.ok(interval.after < interval.before, "atis hizi onizlemede artmadi");
   assert.ok(Math.abs(interval.after - room.getTowerFireInterval(tower) / 1000) < 0.01, `${interval.after}`);
@@ -151,8 +147,7 @@ function requestPreview(room, change) {
 
 test("preview doubles Çifte Namlu's ammo and energy per trigger, heat grows by a quarter", () => {
   const { room, towers: [tower] } = setup();
-  room.pendingCardChoices.set("p1", [cardCatalog.find((entry) => entry.id === "cifte-namlu")]);
-  const preview = requestPreview(room, { towerId: tower.id, cardId: "cifte-namlu" });
+  const preview = requestPreview(room, { towerId: tower.id, itemId: "cifte-namlu" });
   const shots = previewValues(preview, "Mermi / tetikleme");
   assert.deepEqual([shots.before, shots.after, shots.changed], [1, 2, true]);
   for (const [label, ratio] of [["Mühimmat / tetikleme", 2], ["Isı / tetikleme", 1.25], ["Enerji / tetikleme", 2]]) {
@@ -165,33 +160,23 @@ test("preview doubles Çifte Namlu's ammo and energy per trigger, heat grows by 
   assert.equal(damage.changed, false, "mermi basina hasar degismez");
 });
 
-test("Çifte Namlu metni ikinci merminin cikmadigi kuleleri adlandiriyor", () => {
-  // Kart kuleye kalici bagli; Sunucu gibi kendi dongusu olan kulede ikinci
-  // mermi hic cikmiyor. Metin bunu soylemeli, onizleme de mermi satiri
-  // gostermemeli.
-  const card = cardCatalog.find((entry) => entry.id === "cifte-namlu");
-  for (const name of ["Yörünge", "aura", "Sunucu", "Ölüler Bağı"]) {
-    assert.ok(card.description.includes(name), `metin ${name} istisnasini soylemiyor: ${card.description}`);
-  }
+test("Çifte Namlu ikinci merminin cikmadigi kuleye takilamiyor", () => {
+  // Sunucu gibi kendi dongusu olan kulede ikinci mermi hic cikmiyor: esya da
+  // o kuleye takilmamali, yoksa altin bosa giderdi.
   const room = createRoom("warrior");
   room.placeTower(client, { ...findBuildableSpot(room, "warrior-2"), definitionId: "warrior-2" }, { free: true, ignoreLimit: true });
   const sunucu = [...room.towers.values()].at(-1);
   assert.equal(sunucu.definition.id, "warrior-2");
-  room.pendingCardChoices.set("p1", [card]);
-  const preview = requestPreview(room, { towerId: sunucu.id, cardId: card.id });
-  assert.ok(!preview.lines.some((line) => line.startsWith("Mermi / tetikleme")), `Sunucu'da mermi satiri cikti: ${preview.lines.join(" | ")}`);
-  assert.equal(preview.changed.some(Boolean), false, "Sunucu'da Çifte Namlu bir seyi degistiriyor gorunuyor");
+  assert.equal(canEquipShopItem(getShopItem("cifte-namlu"), sunucu.definition, []).ok, false);
+  assert.throws(() => takeTowerItem(room, "cifte-namlu", sunucu.id));
 });
 
 test("Zırhlı Gövde grows the tower's max health and keeps the damage ratio", () => {
   const { room, towers: [tower] } = setup();
-  const card = cardCatalog.find((entry) => entry.id === "zirhli-govde");
-  room.pendingCardChoices.set("p1", [card]);
   tower.hp = tower.maxHp / 2;
   const maxHpBefore = tower.maxHp;
-  const preview = requestPreview(room, { towerId: tower.id, cardId: card.id });
-  room.chooseCard(client, { towerId: tower.id, cardId: card.id });
-  assert.ok(tower.targetedCardIds.includes(card.id));
+  const preview = requestPreview(room, { towerId: tower.id, itemId: "zirhli-govde" });
+  takeTowerItem(room, "zirhli-govde", tower.id);
   assert.ok(Math.abs(tower.maxHp - (maxHpBefore + 200)) < 1e-9, `can tavani ${maxHpBefore} -> ${tower.maxHp}, beklenen +200`);
   assert.ok(Math.abs(tower.hp / tower.maxHp - 0.5) < 1e-9, "hasar orani korunmadi");
   const health = previewValues(preview, "Azami can");
@@ -199,11 +184,15 @@ test("Zırhlı Gövde grows the tower's max health and keeps the damage ratio", 
   assert.equal(health.changed, true);
 });
 
-test("preview rejects other players' towers and unoffered cards", () => {
+test("preview rejects other players' towers and unoffered items", () => {
   const { room, towers: [tower] } = setup();
   let preview;
-  room.sendTowerPreview({ sessionId: "p2", send: (_type, value) => { preview = value; } }, { towerId: tower.id, cardId: "seri-atis", requestId: "1" });
+  room.sendTowerPreview({ sessionId: "p2", send: (_type, value) => { preview = value; } }, { towerId: tower.id, itemId: "seri-atis", requestId: "1" });
   assert.ok(preview.error);
+  room.previewRequestTimes.clear();
+  room.state.players.get("p1").shopOffers = [];
+  room.sendTowerPreview({ sessionId: "p1", send: (_type, value) => { preview = value; } }, { towerId: tower.id, itemId: "seri-atis", requestId: "2" });
+  assert.ok(preview.error, "vitrinde olmayan esya onizlendi");
 });
 
 test("tracking assist is a subset of damage and excludes overkill", () => {

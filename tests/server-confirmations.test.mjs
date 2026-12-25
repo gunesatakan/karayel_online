@@ -30,6 +30,7 @@ import {
   WORKER_DEVELOPMENT_CELLS,
   WORKER_DEVELOPMENT_XP_COSTS,
   WORKER_ROLE_LABELS,
+  cardCatalog,
   countEquippableTowers,
   getFeedbackPriority,
   getEquipRejectedCue,
@@ -39,7 +40,6 @@ import {
   getUltimatePowerMultiplier,
   getUltimateUpgradeCue,
   getWorkerDevelopmentCue,
-  isGlobalShopItem,
   shopCatalog,
   towerCatalog
 } from "../packages/shared/dist/index.js";
@@ -172,23 +172,14 @@ test("magaza: takilabilir kule sayisi sunucunun kabul ettigi sayi; ret altin kes
   assert.ok(mixed >= 2, "ornek esyalar hem takilan hem takilamayan kule icermeli");
 });
 
-test("magaza: global esya 'alindi' der, bariyerin talimati onayin icinde kalir", () => {
-  const { room, player } = roomWithTowers("onur");
+test("Bariyer karti: secim onayi once, yer secme istegi sonra; her karede kalan hak soyleniyor", () => {
+  const { room } = roomWithTowers("onur");
   const client = recordingClient();
-  buy(room, player, client, "nexus-kalkani");
-  const shield = client.sent.find((entry) => entry.type === "shop:purchased");
-  assert.equal(shield.payload.towerId, undefined);
-  const shieldCue = getShopPurchaseCue(shield.payload);
-  assert.equal(shieldCue.text, "Nexus Kalkanı alındı");
-  assert.equal(shieldCue.durationMs, CONFIRMATION_NOTICE_MS);
-
-  const barrierClient = recordingClient();
-  buy(room, player, barrierClient, "bariyer");
-  // Sira onemli: talimat once geliyor, onay onu tek toast yerinde ezmemeli.
-  assert.deepEqual(barrierClient.sent.map((entry) => entry.type), ["shop:placement-required", "shop:purchased"]);
-  const barrierCue = getShopPurchaseCue(barrierClient.sent[1].payload, { placementPending: true });
-  assert.equal(barrierCue.text, "Bariyer alındı · yerleştirmek için bir yol karesi seç");
-  assert.equal(barrierCue.durationMs, CONFIRMATION_INSTRUCTION_MS);
+  room.setupPhase = true;
+  const card = cardCatalog.find((entry) => entry.id === "bariyer");
+  room.pendingCardChoices.set(client.sessionId, [card]);
+  room.chooseCard(client, { cardId: card.id });
+  assert.deepEqual(client.sent.filter(({ type }) => type.startsWith("card:")).map(({ type, payload }) => [type, payload.left]), [["card:applied", undefined], ["card:tile-required", 2]]);
 });
 
 test("takma: esya ve kule adi, guclu atim o kuleye; ret kisa sebebi soyler", () => {
@@ -313,6 +304,7 @@ test("bilinmeyen ya da bozuk yuk toast acmaz", () => {
   assert.equal(getShopPurchaseCue({ itemId: "olmayan-esya" }), undefined);
   assert.equal(getShopPurchaseCue(undefined), undefined);
   assert.equal(getShopPurchaseCue({ towerId: "t1" }), undefined);
+  assert.equal(getShopPurchaseCue({ itemId: "peltier-plakasi" }), undefined, "kulesiz alim yok");
   assert.equal(getEquipRejectedCue({ reason: "towerFull" }), undefined);
   assert.equal(getStructureRepairCue({ cost: 20 }), undefined);
   assert.equal(getUltimateUpgradeCue({ level: 0 }), undefined);
@@ -328,14 +320,9 @@ test("butun onay metinleri telefonda iki satirlik toast'a sigar", () => {
   const texts = [];
   const longestTowerName = Object.values(towerCatalog).flat().reduce((longest, tower) => tower.name.length > longest.length ? tower.name : longest, "");
   for (const item of shopCatalog) {
-    if (isGlobalShopItem(item)) {
-      texts.push(getShopPurchaseCue({ itemId: item.id }).text);
-      texts.push(getShopPurchaseCue({ itemId: item.id }, { placementPending: true }).text);
-    } else {
-      texts.push(getShopPurchaseCue({ itemId: item.id, towerId: "t" }, { towerName: longestTowerName }).text);
-      for (const reason of ["towerFull", "incompatibleTower", "notOwned"]) {
-        texts.push(getEquipRejectedCue({ itemId: item.id, reason }).text);
-      }
+    texts.push(getShopPurchaseCue({ itemId: item.id, towerId: "t" }, { towerName: longestTowerName }).text);
+    for (const reason of ["towerFull", "incompatibleTower", "notOwned"]) {
+      texts.push(getEquipRejectedCue({ itemId: item.id, reason }).text);
     }
   }
   texts.push(getStructureRepairCue({ towerId: "t", cost: 9999 }, longestTowerName).text);

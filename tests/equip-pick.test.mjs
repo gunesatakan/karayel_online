@@ -54,7 +54,7 @@ test("envanter yok: cekmece, dugme, durum ve takma mesaji kalkti", () => {
 });
 
 test("vitrinde kule esyasina dokunmak kule secmeyi baslatiyor; satin alma istegi gitmiyor", () => {
-  assert.match(caseBody("buyShopItem"), /if \(item && !isGlobalShopItem\(item\)\) \{\n\s+this\.beginItemPurchase\(item\.id\);\n\s+break;/);
+  assert.match(caseBody("buyShopItem"), /if \(item\) this\.beginItemPurchase\(item\.id\);/);
   const begin = method(scene, "beginItemPurchase");
   assert.match(begin, /if \(this\.countEquippableLocalTowers\(itemId\) === 0\) \{\n\s+this\.showNotice\(t\("controls\.equip\.noTarget"\)\);\n\s+return;/);
   assert.match(begin, /this\.pendingEquipItemId = itemId;/);
@@ -94,7 +94,7 @@ test("arayuz: secim baslayinca magaza ve cekmeceler kapaniyor, yerinde serit; ba
 test("takilacak kulesi olmayan esyanin dugmesi kapali ve sebebi yaziyor", () => {
   assert.match(controls, /button\.disabled = !item\.affordable \|\| item\.noTower === true;/);
   assert.match(controls, /item\.noTower \? NO_TOWER_TAG\(\) : ""/);
-  assert.match(scene, /noTower: !isGlobalShopItem\(item\) && this\.countEquippableLocalTowers\(item\.id\) === 0/);
+  assert.match(scene, /noTower: this\.countEquippableLocalTowers\(item\.id\) === 0/);
 });
 
 test("serit: esyanin adi ve fiyati, halkali kule sayisi, Vazgec", () => {
@@ -124,8 +124,8 @@ test("esya seciliyken kuleye dokunmak alim: kule paneli acilmiyor", () => {
   assert.match(scene, /if \(this\.tryEquipPendingItem\(tower\.id\)\) \{\n\s+return;\n\s+\}\n\s+this\.selectedPlacedTowerId = tower\.id;/);
 });
 
-test("bekleyen bariyer yerlesimi ve isci kipleri kule secimini yutmuyor", () => {
-  assert.match(scene, /if \(this\.pendingShopPlacement && !this\.pendingEquipItemId && this\.isBattlePointer\(pointer\)\) \{/);
+test("bekleyen kart karesi ve isci kipleri kule secimini yutmuyor", () => {
+  assert.match(scene, /if \(this\.pendingCardTile && !this\.pendingEquipItemId && this\.isBattlePointer\(pointer\) && !this\.findTowerAt\(pointer\.worldX, pointer\.worldY\)\) \{/);
   assert.match(method(scene, "beginItemPurchase"), /this\.workerBanMode = false;\n\s+this\.workerPick = undefined;/);
 });
 

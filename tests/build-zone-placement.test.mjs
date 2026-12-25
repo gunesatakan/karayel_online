@@ -183,15 +183,15 @@ test("duvar bolge karesine degen kenara kurulamiyor; degmeyen kenar serbest", ()
 test("bariyer bolgeye konmuyor; zift zemin serilebiliyor", () => {
   const room = arena(1, 44);
   room.setupPhase = true;
-  room.shopPlacementCharges.set("p1", { bariyer: 1, "ziftli-zemin": 1 });
+  room.cardTileCharges.set("p1", { bariyer: 1, "ziftli-zemin": 1 });
   const fake = fakeClient("p1");
   const [cell] = zoneCells(room);
   const point = gridToWorld(cell.col, cell.row, room.activeMap);
-  room.placeShopMapItem(fake, { itemId: "bariyer", ...point });
-  assert.equal(room.shopPlacementCharges.get("p1").bariyer, 1, "bariyer bolgeye kondu");
+  room.placeCardTile(fake, { kind: "bariyer", ...point });
+  assert.equal(room.cardTileCharges.get("p1").bariyer, 1, "bariyer bolgeye kondu");
   assert.equal(rejections(fake).length, 1);
-  room.placeShopMapItem(fake, { itemId: "ziftli-zemin", ...point });
-  assert.equal(room.shopPlacementCharges.get("p1")["ziftli-zemin"], 0);
+  room.placeCardTile(fake, { kind: "ziftli-zemin", ...point });
+  assert.equal(room.cardTileCharges.get("p1")["ziftli-zemin"], 0);
 });
 
 test("bolge hareketi kapatmiyor: isci bolge karesinden geciyor", () => {

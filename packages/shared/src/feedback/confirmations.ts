@@ -29,7 +29,7 @@ import type { FeedbackKind } from "./index.js";
 export type ShopPurchasedMessage = {
   itemId?: string;
   price?: number;
-  /** Kule esyasi: alinirken takildigi kule. Kuresel esyada yok. */
+  /** Alinirken takildigi kule. */
   towerId?: string;
 };
 /** `shop:equip-rejected` (MatchRoom `buyShopItem`, `creativeToggleItem`). */
@@ -55,7 +55,7 @@ export type WorkerDevelopmentUnlockedMessage = { role?: string; skillId?: string
 /**
  * Kule atiminin dili.
  *
- * "equip" guclu atim: esya kuleye kalici baglaniyor, hedefli kartla ayni an.
+ * "equip" guclu atim: esya kuleye kalici baglaniyor.
  * "repair" hafif atim ve kulenin can cubuguyla birlikte oynuyor.
  */
 export type ConfirmationPulseStyle = "equip" | "repair";
@@ -101,39 +101,21 @@ export function countEquippableTowers(
   return count;
 }
 
-/**
- * Magaza alimi.
- *
- * Kule esyasi alinirken takiliyor: tek onay, hedefli kartla ayni an (guclu
- * atim ve takma sesi). Bariyer ve zift ayrica bir kare istiyor;
- * sunucu `shop:placement-required`'i onaydan hemen once yolluyor ve tek toast
- * yeri var, o yuzden talimat onayin icine tasiniyor, ezilmiyor.
- */
+/** Magaza alimi: esya alinirken takiliyor; tek onay, guclu atim ve takma sesi. */
 export function getShopPurchaseCue(
   message: ShopPurchasedMessage,
-  context: { towerName?: string; placementPending?: boolean } = {}
+  context: { towerName?: string } = {}
 ): ServerConfirmationCue | undefined {
   const item = message?.itemId ? getShopItem(message.itemId) : undefined;
-  if (!item) return undefined;
-  if (message.towerId) {
-    const name = context.towerName?.trim();
-    return {
-      text: name ? lt(`${item.name} takıldı · ${name}`, `${item.name} equipped · ${name}`) : lt(`${item.name} kuleye takıldı`, `${item.name} equipped on a tower`),
-      durationMs: CONFIRMATION_NOTICE_MS,
-      sfx: "equip",
-      step: 0,
-      pulse: { towerId: message.towerId, style: "equip" }
-    };
-  }
-  if (context.placementPending) {
-    return {
-      text: lt(`${item.name} alındı · yerleştirmek için bir yol karesi seç`, `${item.name} bought · pick a path tile to place it`),
-      durationMs: CONFIRMATION_INSTRUCTION_MS,
-      sfx: "purchase",
-      step: 0
-    };
-  }
-  return { text: lt(`${item.name} alındı`, `${item.name} bought`), durationMs: CONFIRMATION_NOTICE_MS, sfx: "purchase", step: 0 };
+  if (!item || !message.towerId) return undefined;
+  const name = context.towerName?.trim();
+  return {
+    text: name ? lt(`${item.name} takıldı · ${name}`, `${item.name} equipped · ${name}`) : lt(`${item.name} kuleye takıldı`, `${item.name} equipped on a tower`),
+    durationMs: CONFIRMATION_NOTICE_MS,
+    sfx: "equip",
+    step: 0,
+    pulse: { towerId: message.towerId, style: "equip" }
+  };
 }
 
 /**

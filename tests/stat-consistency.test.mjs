@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cardCatalog, applyTowerStack, getTowerStackMultiplier } from "../packages/shared/dist/index.js";
-import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
@@ -34,7 +34,7 @@ for (const [character, id] of [
     const base = room.getTowerFireInterval(tower);
     warmUp(room, tower);
     near(room.getTowerFireInterval(tower), base / 1.5);
-    pick(room, "seri-atis", tower.id);
+    takeTowerItem(room, "seri-atis", tower.id);
     near(room.getTowerFireInterval(tower), base / 1.75);
     room.enemies.clear();
     room.updateGrantedActiveSeconds(tower, 16);
@@ -61,7 +61,8 @@ for (const id of ["warrior-5", "warrior-3"]) {
     const { room, tower } = setup("warrior", id);
     const base = room.getTowerFireInterval(tower);
     warmUp(room, tower);
-    pick(room, "seri-atis", tower.id);
+    // Seri Atis bu kulelere takilmiyor; kural statin kendisinde de duruyor.
+    tower.runModifiers.push({ scope: "tower", stat: "fireRate", add: 0.25, source: "test" });
     near(room.getTowerFireInterval(tower), base);
   });
 }

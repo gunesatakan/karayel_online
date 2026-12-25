@@ -10,7 +10,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { GAME_SPEED_MULTIPLIER, cardCatalog } from "../packages/shared/dist/index.js";
-import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
 
@@ -18,15 +18,15 @@ function kuleliOda(cardId, definitionId = "warrior-1") {
   const room = createRoom("warrior");
   room.placeTower(client, { ...findBuildableSpot(room, definitionId), definitionId }, { free: true, ignoreLimit: true });
   const tower = [...room.towers.values()].at(-1);
-  if (cardId) kartAl(room, cardId, tower.id);
+  if (cardId) kartAl(room, cardId);
   tower.energy = tower.maxEnergy;
   return { room, tower };
 }
 
-function kartAl(room, cardId, towerId) {
+function kartAl(room, cardId) {
   const card = cardCatalog.find((entry) => entry.id === cardId);
   room.pendingCardChoices.set("p1", [card]);
-  room.chooseCard(client, card.scope.kind === "targeted" ? { cardId, towerId } : { cardId });
+  room.chooseCard(client, { cardId });
   assert.ok(room.state.players.get("p1").ownedCardIds.includes(cardId), `${cardId} alinamadi`);
 }
 
@@ -193,7 +193,8 @@ test("Namlu Molası: 6 oyun saniyesi bos kalan kule 10 muhimmat dolduruyor; ikma
 });
 
 test("Çifte Namlu: ikinci mermi muhimmati tam, isinin ceyregini oduyor", () => {
-  const { room, tower } = kuleliOda("cifte-namlu");
+  const { room, tower } = kuleliOda();
+  takeTowerItem(room, "cifte-namlu", tower.id);
   tower.temperature = 0;
   tower.ammo = tower.maxAmmo;
   const isi = room.getTowerShotHeat(tower);

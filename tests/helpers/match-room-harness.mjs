@@ -34,6 +34,18 @@ export const SHIELDED_ENEMIES = {
   brute: { type: "brute", hp: 84, maxHp: 84, shield: 18, maxShield: 18, armor: 34 }
 };
 
+/**
+ * Esyayi oyuncuya verip kuleye takar (vitrin ve fiyat atlaniyor). Takilamazsa
+ * hata: olcum sessizce esyasiz kuleyle yapilmasin.
+ */
+export function takeTowerItem(room, itemId, towerId, client = { sessionId: "p1", send() {} }) {
+  const tower = room.towers.get(towerId);
+  const before = tower?.equippedShopItemIds.length;
+  room.state.players.get(client.sessionId).ownedShopItemIds.push(itemId);
+  room.equipShopItem(client, { itemId, towerId });
+  if (tower?.equippedShopItemIds.length !== before + 1) throw new Error(`${itemId} ${towerId} kulesine takilmadi`);
+}
+
 export function createRoom(characterId) {
   const room = new MatchRoom();
   const player = {

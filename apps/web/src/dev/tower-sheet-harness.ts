@@ -38,7 +38,7 @@ function createFakeGame(canvas: HTMLElement) {
 }
 
 const BLOCKS: Record<string, TowerStatsWire> = {
-  "warrior-1": {"id":"t1","c":34,"k":37,"it":["peltier-plakasi","hafif-muhimmat","atis-denetleyicisi"],"tc":["seri-atis"],"tm":"first","dt":"physical","ht":"projectile","r":{"v":145,"b":96.667,"m":[["character:atakan-passive",1.5]]},"d":{"v":81,"b":60,"s":[["character:atakan-passive",0.5],["test",-0.15]]},"f":{"v":3.934,"b":1.692,"s":[["shop:atis-denetleyicisi",0.25],["conversion:tork-aktarimi:0",0.3]],"m":[["character:atakan-passive",1.5]]},"su":0.25,"cc":{"v":0.13,"b":0.01,"s":[["shop:peltier-plakasi",0.12]]},"cm":{"v":3,"b":2,"s":[["shop:peltier-plakasi",1]]},"dps":401.5,"tr":{"v":199.4,"b":68.755,"s":[["card:nisan-takimi",0.2],["card:tork-aktarimi",0.5],["card:seri-atis",1.2]]},"ac":{"v":17,"b":20,"s":[["card:nisan-takimi",0.15]]},"ps":{"v":156.9,"b":95.111,"s":[["card:nisan-takimi",0.25],["shop:hafif-muhimmat",0.4]]},"dx":[["air",0.35],["shielded",0.3],["brute",0.3]],"fe":[["mark",0.2,6500]],"hs":12,"hc":3,"hl":100,"hr":30,"am":1.021,"oe":0.6},
+  "warrior-1": {"id":"t1","c":34,"k":37,"it":["peltier-plakasi","hafif-muhimmat","atis-denetleyicisi"],"tm":"first","dt":"physical","ht":"projectile","r":{"v":145,"b":96.667,"m":[["character:atakan-passive",1.5]]},"d":{"v":81,"b":60,"s":[["character:atakan-passive",0.5],["test",-0.15]]},"f":{"v":3.934,"b":1.692,"s":[["shop:atis-denetleyicisi",0.25],["conversion:tork-aktarimi:0",0.3]],"m":[["character:atakan-passive",1.5]]},"su":0.25,"cc":{"v":0.13,"b":0.01,"s":[["shop:peltier-plakasi",0.12]]},"cm":{"v":3,"b":2,"s":[["shop:peltier-plakasi",1]]},"dps":401.5,"tr":{"v":199.4,"b":68.755,"s":[["card:nisan-takimi",0.2],["card:tork-aktarimi",0.5],["card:seri-atis",1.2]]},"ac":{"v":17,"b":20,"s":[["card:nisan-takimi",0.15]]},"ps":{"v":156.9,"b":95.111,"s":[["card:nisan-takimi",0.25],["shop:hafif-muhimmat",0.4]]},"dx":[["air",0.35],["shielded",0.3],["brute",0.3]],"fe":[["mark",0.2,6500]],"hs":12,"hc":3,"hl":100,"hr":30,"am":1.021,"oe":0.6},
   "warrior-3": {"id":"t1","attackMode":"isolated","c":34,"tm":"first","dt":"none","ht":"aura","r":{"v":159,"b":106,"m":[["character:atakan-passive",1.5]]},"f":{"v":4.545},"e":1,"fe":[["slow",0.322,850],["aslow",0.322]],"hs":1,"hc":3,"hl":100,"hr":30,"ec":3.743},
   "warehouse-1": { "id": "t1", "c": 34 },
   "warrior-7": { "id": "t1", "c": 34, "pp": 1.75 },
@@ -169,7 +169,7 @@ function stateFor(): Record<string, unknown> {
     // Oyundaki gibi ad ve aciklama katalogdan (yazi boyu ve tasma gercek metinle sinansin).
     equippedItems: (block.it ?? []).map((id) => ({ id, name: getShopItem(id)?.name ?? id, description: getShopItem(id)?.description ?? "" })),
     equippedCapacity: MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER,
-    towerCards: { targetedCardIds: block.tc ?? [], ownerCardIds: towerId === "warrior-1" ? ["nisan-takimi", "tork-aktarimi"] : ["nisan-takimi"] },
+    towerCards: { ownerCardIds: towerId === "warrior-1" ? ["nisan-takimi", "tork-aktarimi"] : ["nisan-takimi"] },
     skills: []
   };
 }

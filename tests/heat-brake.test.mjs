@@ -252,12 +252,11 @@ test("onizleme atis hizi ile sogutmayi surekli atista karsilastiriyor", () => {
   const { room, tower } = kuleliOda();
 
   // Seri Atis atis hizini buyutuyor ama isi bagliyken surekli hiz yerinde.
-  room.pendingCardChoices.set("p1", [kart("seri-atis")]);
-  const hiz = onizle(room, { towerId: tower.id, cardId: "seri-atis" });
+  const hiz = onizle(room, { towerId: tower.id, itemId: "seri-atis" });
   const aralik = onizlemeDegeri(hiz, "Atış / etki aralığı (sn)");
   assert.ok(aralik.after < aralik.before, "olcum bos: Seri Atış araligi kisaltmadi");
   const hizliSurekli = onizlemeDegeri(hiz, "Sürekli tetikleme / sn");
-  assert.equal(hizliSurekli.changed, false, `isi bagliyken atis hizi karti surekli hizi degistirdi: ${hizliSurekli.before} -> ${hizliSurekli.after}`);
+  assert.equal(hizliSurekli.changed, false, `isi bagliyken atis hizi esyasi surekli hizi degistirdi: ${hizliSurekli.before} -> ${hizliSurekli.after}`);
 
   // Sogutma Sivisi +%50 soguma: surekli hiz ayni oranda buyuyor.
   const soguk = onizlemeDegeri(onizle(room, { towerId: tower.id, itemId: "sogutma-sivisi" }), "Sürekli tetikleme / sn");

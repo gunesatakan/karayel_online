@@ -402,7 +402,7 @@ test("hedefleme kipi baska bir kip acilinca ve dalga bitince kapaniyor", () => {
   assert.ok(body("private handleUltimateButton()").includes("this.cancelExecuteTargeting();"), "ulti");
   assert.ok(body("private startTowerDragAt(").includes("this.cancelExecuteTargeting();"), "kule surukleme");
   assert.ok(body("private watchWaveClear(").includes("this.cancelExecuteTargeting();"), "dalga sonu");
-  assert.match(scene, /this\.pendingShopPlacement = message\.itemId;\s*this\.cancelExecuteTargeting\(\);/, "magaza yerlestirmesi");
+  assert.match(scene, /this\.pendingCardTile = message\.kind;\s*this\.pendingCardTilesLeft = message\.left \?\? 1;\s*this\.cancelExecuteTargeting\(\);/, "kart karesi yerlestirmesi");
 });
 
 test("isaretli hedefte infaz: oldurme normal, 'isaret' etki payi sisirilmiyor (Oluler Bagi'nin infazi da)", () => {

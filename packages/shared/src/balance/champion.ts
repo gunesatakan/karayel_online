@@ -334,21 +334,6 @@ export function getWaveSpawnCount(wave: number, slotCount: number, plan = getWav
 }
 
 /**
- * Sizinti hasarinin birim basina dagilimi: toplam tam sayi, her birim tam
- * sayi, toplamlari tam olarak `leakDamage`. Nexus kalkani birim birim tutuyor
- * -- sampiyon yerine gectigi dusmanlar kadar kalkan sarji yiyor, birini degil.
- */
-export function splitChampionLeakDamage(leakDamage: number, replaced: number) {
-  const units = Math.max(1, Math.floor(replaced));
-  const total = Math.max(0, Math.round(leakDamage));
-  const parts: number[] = [];
-  for (let index = 0; index < units; index += 1) {
-    parts.push(Math.round(((index + 1) * total) / units) - Math.round((index * total) / units));
-  }
-  return parts;
-}
-
-/**
  * `champion:down`: sampiyon oldu. Sunucu bir kez yolluyor; tick'te veri yok.
  * Sure oyun zamaniyla (milisaniye): dogumdan olume.
  */

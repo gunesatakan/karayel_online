@@ -78,7 +78,6 @@ test("katalog: 2 kart ve 1 esya, Turkce ve Ingilizce metinli, kart ve esya kural
     assert.ok(item(id), id);
     assert.ok(enShopItems[id]?.name && enShopItems[id]?.description, `${id}: Ingilizce metin`);
   }
-  assert.equal(item("ders-defteri").target, "tower");
 });
 
 test("tecrube yuzdesi: kart kalmadi ama eski kayittaki bonus islemeye devam ediyor", () => {

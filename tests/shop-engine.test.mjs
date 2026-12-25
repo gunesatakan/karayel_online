@@ -21,9 +21,9 @@ test("shop prices grow additively by purchase count", () => {
   assert.equal(getShopRerollPrice(2), 80);
 });
 
-test("catalog contains 125 valid, unique and numeric single-line items", () => {
-  assert.equal(shopCatalog.length, 125);
-  assert.equal(new Set(shopCatalog.map(({ id }) => id)).size, 125);
+test("catalog contains 129 valid, unique and numeric single-line items", () => {
+  assert.equal(shopCatalog.length, 129);
+  assert.equal(new Set(shopCatalog.map(({ id }) => id)).size, 129);
   for (const entry of shopCatalog) {
     assert.match(entry.description, /\d/);
     assert.equal(entry.description.includes("\n"), false);
@@ -36,29 +36,27 @@ for (const expectedId of [
   "namlu-yatagi", "nisangah", "hafif-muhimmat", "isi-emici", "yanki-odasi",
   "buz-cekirdegi", "zirh-plakasi", "verim-hatti",
   "hedef-kilidi", "avci-protokolu", "nobetci-protokolu", "enkaz-alani", "kristal-rafinerisi",
-  "besinci-isci", "ek-yuva-magaza", "bariyer", "ziftli-zemin", "nexus-kalkani",
-  "ganimet-avcisi", "riskli-yatirim"
+  "ganimet-avcisi", "seri-atis", "zirhli-govde", "takinti", "atis-kontrol-birimi",
+  "derin-dondurma", "sogutma-kanali", "cifte-namlu", "dehset-zirhi"
 ]) {
   test(`mağaza öğesi ${expectedId} çalıştırılabilir veri taşır`, () => {
     const entry = shopCatalog.find(({ id }) => id === expectedId);
     assert.ok(entry);
-    assert.ok(entry.effects.length > 0 || entry.unlocks?.length > 0 || entry.grants !== undefined || ["besinci-isci", "bariyer", "ziftli-zemin", "riskli-yatirim"].includes(entry.id));
+    assert.ok(entry.effects.length > 0 || entry.unlocks?.length > 0 || entry.grants !== undefined);
     assert.ok(entry.scope?.kind);
     assert.ok(entry.price >= 0);
   });
 }
 
 test("offers contain three unique weighted eligible items", () => {
-  const offers = drawShopOffers({ wave: 1, preferredAxes: ["cc"], towers: [], ownedItemIds: [], random: () => 0.5 });
+  const offers = drawShopOffers({ preferredAxes: ["cc"], towers: [], ownedItemIds: [], random: () => 0.5 });
   assert.equal(offers.length, 3);
   assert.equal(new Set(offers.map(({ id }) => id)).size, 3);
-  assert.equal(offers.some(({ unlockWave }) => unlockWave && unlockWave > 1), false);
 });
 
-test("shop availability enforces wave, stack and exclusion rules", () => {
-  assert.equal(isShopItemAvailable({ ...item, unlockWave: 5 }, 4, []), false);
-  assert.equal(isShopItemAvailable(item, 5, ["x", "x"]), false);
-  assert.equal(isShopItemAvailable({ ...item, id: "atis-haritasi" }, 5, ["av-kayit-defteri"]), false);
+test("shop availability enforces stack and exclusion rules", () => {
+  assert.equal(isShopItemAvailable(item, ["x", "x"]), false);
+  assert.equal(isShopItemAvailable({ ...item, id: "atis-haritasi" }, ["av-kayit-defteri"]), false);
 });
 
 test("tagged shop scope reuses card tower matching", () => {

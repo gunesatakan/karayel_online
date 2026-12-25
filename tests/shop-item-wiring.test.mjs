@@ -1,9 +1,9 @@
 /**
  * Magaza esyalarinin gercekten baglanip baglanmadigi.
  *
- * Bir esyanin degistiricisi iki yerden birine yazilir: kuresel esyalarinki
- * oyuncunun listesine, kuleye takilanlarinki o kulenin listesine. Vaat edilen
- * seyi okuyan kod da bir katmandan okur. Ikisi tutmazsa esya satin alinir,
+ * Bir esyanin degistiricisi takildigi kulenin listesine yazilir (herkese etki
+ * eden icerik yalnizca kart, 2026-12-25). Vaat edilen seyi okuyan kod da bir
+ * katmandan okur. Ikisi tutmazsa esya satin alinir,
  * takilir, arayuzde gorunur ve **hicbir sey yapmaz** -- hata sessizdir, cunku
  * kirilan bir sey yoktur, sadece hicbir sey olmaz.
  *
@@ -21,53 +21,48 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  cardCatalog,
   getModifierAdd,
   getShopItem,
-  isGlobalShopItem,
   shopCatalog
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
 
-/** Esyayi satin alinmis sayar: kureselse oyuncuya, degilse envantere. */
+/** Esyayi satin alinmis sayar. */
 function buyItem(room, itemId) {
   const item = getShopItem(itemId);
   assert.ok(item, `${itemId} katalogda yok`);
   const player = room.state.players.get("p1");
   player.ownedShopItemIds.push(itemId);
-  if (isGlobalShopItem(item)) {
-    player.runModifiers.push(...item.effects);
-  } else {
-  }
   return item;
 }
 
-test("işçi eşyaları bütün işçilere ulaşır", () => {
-  // "Tum iscilerin" diyen esya, hangi binaya bakildigindan bagimsiz olmali.
-  for (const itemId of ["vardiya-amiri", "seyyar-depo"]) {
-    const item = getShopItem(itemId);
-    assert.ok(isGlobalShopItem(item), `${itemId} hala kuleye takiliyor`);
+test("işçi kartları bütün işçilere ulaşır", () => {
+  // "Tum iscilerin" diyen kart, hangi binaya bakildigindan bagimsiz olmali.
+  for (const cardId of ["lojistik-doktrini", "seyyar-depo", "celik-yelek"]) {
+    const card = cardCatalog.find((entry) => entry.id === cardId);
+    assert.equal(card?.scope.kind, "global", cardId);
 
     const room = createRoom("warrior");
-    buyItem(room, itemId);
+    room.pendingCardChoices.set("p1", [card]);
+    room.chooseCard(client, { cardId });
     room.ensureLogisticsWorkers();
 
     const workers = [...room.drones.values()].filter((worker) => worker.ownerId === "p1");
     assert.ok(workers.length > 0, "isci yok");
     for (const worker of workers) {
-      const stat = item.effects[0].stat;
+      const stat = card.effects[0].stat;
       assert.ok(
         getModifierAdd(room.getWorkerModifiers(worker), stat) > 0,
-        `${itemId}: bir isciye ulasmadi (${stat})`
+        `${cardId}: bir isciye ulasmadi (${stat})`
       );
     }
   }
 });
 
 test("binaya takılan işçi eşyaları o binanın işçisine ulaşmayı sürdürür", () => {
-  // Kuresele cevirdigimiz esyalar, kasten bina basina calisan kardeslerini
-  // bozmamali: bunlar zaten dogru yazilmisti.
   const room = createRoom("warrior");
   const spot = findBuildableSpot(room, "warrior-8");
   assert.ok(spot, "Enerji Merkezi icin yer bulunamadi");
@@ -102,12 +97,11 @@ test("kuleye takılan eşya yalnızca oyuncudan okunan bir stat vaat edemez", ()
   const yalnizcaOyuncudanOkunanlar = new Set(["goldGain", "towerCapacity", "ultimateCharge", "skillCooldown", "championGold", "garrisonGold", "upgradeGold", "heavyKillGold", "statusKillGold"]);
 
   for (const item of shopCatalog) {
-    if (isGlobalShopItem(item)) continue;
     for (const modifier of item.effects ?? []) {
       assert.ok(
         !yalnizcaOyuncudanOkunanlar.has(modifier.stat),
         `${item.id} ("${item.name}") kuleye takiliyor ama ${modifier.stat} yalnizca oyuncudan okunuyor: `
-          + "ya GLOBAL_SHOP_ITEM_IDS listesine girmeli ya da stat kule katmanindan da okunmali"
+          + "ya kart olmali ya da stat kule katmanindan da okunmali"
       );
     }
   }
@@ -145,7 +139,7 @@ const KULE_KATMANINDAN_OKUNANLAR = new Set([
   "damageExperience",
   // Isi, atis hizi ve nisan, ikinci tur: hepsi kulenin listesinden okunuyor ve
   // davranislari tests/heat-aim-redesign.test.mjs'te gercek odada olculuyor.
-  "leadTargeting", "damageVsFast", "retargetDamage", "critSplash", "farCritChance", "hitSplash",
+  "leadTargeting", "damageVsFast", "retargetDamage", "farCritChance", "hitSplash",
   "slowBleed", "slowVulnerability", "coolingFlat", "brakeCooling", "ventHeat", "killCooling",
   "neighborCooling", "heatBleed", "coldFireRate", "trackRhythm", "brakeDamage", "restartShots", "heatShock",
   // Atis hizi, soguma ve isi, ucuncu tur; efsanevi vurus etkileri. Davranislari
@@ -163,12 +157,14 @@ const KULE_KATMANINDAN_OKUNANLAR = new Set([
   "woundedArmor", "healthRange",
   // Vurus turu: davranislari tests/hit-round.test.mjs'te gercek odada.
   "lowHealthHit", "coldHit", "soloHit", "killGrowthHit", "overkillCarry", "reserveMagazine", "thorns",
-  "idleCooling", "coldSalvo", "focusRange", "lastStand"
+  "idleCooling", "coldSalvo", "focusRange", "lastStand",
+  // Kritik ve patlama turu ile karttan esyaya gecenler: davranislari
+  // tests/crit-blast-round.test.mjs ve tests/armor-round.test.mjs'te gercek odada.
+  "critHit", "critBlast", "critPatience", "switchCrit", "blastHit", "fifthHitBlast", "killBlast", "critHaste", "armorFear"
 ]);
 
 test("kuleye takılan eşyanın her statı kule katmanından okunuyor", () => {
   for (const item of shopCatalog) {
-    if (isGlobalShopItem(item)) continue;
     for (const modifier of item.effects ?? []) {
       assert.ok(
         KULE_KATMANINDAN_OKUNANLAR.has(modifier.stat),

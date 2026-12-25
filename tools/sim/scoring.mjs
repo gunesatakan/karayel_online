@@ -97,7 +97,11 @@ export const STAT_SCORE = {
   fullHealthHit: 0.25, lowHealthHit: 0.35, farHit: 0.4, neighborHit: 0.8, hotHit: 0.3, coldHit: 0.25,
   soloHit: 0.35, killGrowthHit: 0.9, fifthShotHit: 0.14, overkillCarry: 0.5, thorns: 0.12,
   fullAmmoHeatRelief: 1.2, neighborKillVent: 0.08, skillVent: 0.02, reserveMagazine: 0.4,
-  coldSalvo: 0.08, restartShots: 0.12
+  coldSalvo: 0.08, restartShots: 0.12,
+  // Kritik ve patlama turu: kritik puani tuttugu oranda (~%15-25), patlama
+  // kalabalikta ~2 dusman; besinci vurusunki beste bir.
+  critHit: 0.13, critHaste: 0.8, critPatience: 15, switchCrit: 1.2, farCritChance: 1.5,
+  critBlast: 0.25, fifthHitBlast: 0.28, killBlast: 0.4, blastHit: 0.15
 };
 
 function grantDamageAdd(grant) {
@@ -130,20 +134,18 @@ export function effectScore(effects) {
 
 /** Kartin bu kurulustaki degeri: kapsam (kac kuleye isliyor) dahil. */
 export function cardScore(card, axes, towerDefinitions) {
-  const conversionScore = (card.conversions ?? []).reduce((sum, conversion) => sum + (conversion.cap ?? conversion.ratio) * 0.5, 0) * STAT_SCORE.damage;
-  const total = effectScore(card.effects) + (behaviourDamageAdd(card) + goldUnlockScore(card)) * STAT_SCORE.damage + conversionScore;
+  const conversionScore = (card.conversions ?? []).reduce((sum, conversion) => sum + (conversion.cap ?? conversion.ratio) * 0.5 * (conversion.to.startsWith("crit") ? STAT_SCORE[conversion.to] : STAT_SCORE.damage), 0);
+  // Secildigi an odeyen kart (mevduat, yatirim, zift, bariyer): kabaca bir kart.
+  const total = (card.onPick ? 1 : 0) + effectScore(card.effects) + (behaviourDamageAdd(card) + goldUnlockScore(card)) * STAT_SCORE.damage + conversionScore;
   const axisBonus = (card.axes ?? []).some((axis) => axes.includes(axis)) ? 0.5 : 0;
   if (towerDefinitions.length === 0) return total + axisBonus;
   const matching = towerDefinitions.filter((definition) => cardAppliesToTower(card, definition)).length;
-  const reach = card.scope.kind === "targeted"
-    ? (matching > 0 ? 1 / Math.max(1, Math.sqrt(towerDefinitions.length)) : 0)
-    : card.scope.kind === "global" ? 1 : matching / towerDefinitions.length;
+  const reach = card.scope.kind === "global" ? 1 : matching / towerDefinitions.length;
   return total * reach + axisBonus * (reach > 0 ? 1 : 0);
 }
 
 export function shopItemScore(item) {
-  const depositScore = item.deposit ? 1 : 0;
   // Cevrim esyalari: hedef statin tavaninin yarisi kadar (kartlardaki gibi kaba).
   const conversionScore = (item.conversions ?? []).reduce((sum, conversion) => sum + (conversion.cap ?? conversion.ratio) * 0.5 * (STAT_SCORE[conversion.to] ?? 0.3), 0);
-  return effectScore(item.effects) + depositScore + (behaviourDamageAdd(item) + goldUnlockScore(item)) * STAT_SCORE.damage + conversionScore;
+  return effectScore(item.effects) + (behaviourDamageAdd(item) + goldUnlockScore(item)) * STAT_SCORE.damage + conversionScore;
 }

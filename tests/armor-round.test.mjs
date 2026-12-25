@@ -1,6 +1,6 @@
 /**
- * Zirh turu: dort kart (Takviye Levhasi, Tam Govde, Katmanli Zirh, Dehset
- * Zirhi) ve dort esya (Agir Plaka, Kompozit Govde, Reaktif Zirh, Kutle
+ * Zirh turu: uc kart (Takviye Levhasi, Tam Govde, Katmanli Zirh) ve bes esya
+ * (Dehset Zirhi, Agir Plaka, Kompozit Govde, Reaktif Zirh, Kutle
  * Telemetresi).
  *
  * Sahibin istegi (2026-10-24): yapilara can ya da zirh veren kart ve esya
@@ -22,7 +22,6 @@ import {
   VETERAN_ARMOR_MAX_WAVES,
   WOUNDED_ARMOR_HP_RATIO,
   canEquipShopItem,
-  canTargetedCardGoToTower,
   cardCatalog,
   cardReachesTower,
   getArmorFearDurationMs,
@@ -51,8 +50,8 @@ const kule = (id) => allTowers.find((tower) => tower.id === id);
 const wall = (gameMs) => gameMs / GAME_SPEED_MULTIPLIER;
 const BASE_ARMOR = 3;
 
-const CARD_IDS = ["takviye-levhasi", "tam-govde", "katmanli-zirh", "dehset-zirhi"];
-const ITEM_IDS = ["agir-plaka", "kompozit-govde", "reaktif-zirh", "kutle-telemetresi"];
+const CARD_IDS = ["takviye-levhasi", "tam-govde", "katmanli-zirh"];
+const ITEM_IDS = ["dehset-zirhi", "agir-plaka", "kompozit-govde", "reaktif-zirh", "kutle-telemetresi"];
 
 function oda() {
   const room = clearBuildZones(createRoom("warrior"));
@@ -129,16 +128,14 @@ function saat(t) {
 
 // ------------------------------------------------------------------ katalog
 
-test("katalog: dort kart ve dort esya, nadirlik, kapsam, fiyat ve Ingilizce metin", () => {
-  assert.deepEqual(CARD_IDS.map((id) => card(id)?.rarity), ["common", "uncommon", "rare", "rare"]);
-  assert.deepEqual(CARD_IDS.map((id) => card(id).scope.kind), ["global", "global", "global", "targeted"]);
+test("katalog: uc kart ve bes esya, nadirlik, kapsam, fiyat ve Ingilizce metin", () => {
+  assert.deepEqual(CARD_IDS.map((id) => card(id)?.rarity), ["common", "uncommon", "rare"]);
+  assert.deepEqual(CARD_IDS.map((id) => card(id).scope.kind), ["global", "global", "global"]);
   assert.equal(card("takviye-levhasi").maxStacks, 2);
-  assert.equal(card("dehset-zirhi").stackable, false, "tek kuleye: alininca destede bir daha cikmiyor");
   for (const id of CARD_IDS) assert.ok(enCards[id]?.name && /\d/.test(enCards[id].description), `${id} Ingilizcesi yok`);
   for (const id of ITEM_IDS) {
     const entry = item(id);
     assert.ok(entry, `${id} yok`);
-    assert.equal(entry.target, "tower");
     assert.equal(entry.rarity, undefined);
     assert.ok(entry.price >= 60 && entry.price <= 200, `${id} fiyati ${entry.price}`);
     assert.ok(enShopItems[id]?.name && /\d/.test(enShopItems[id].description), `${id} Ingilizcesi yok`);
@@ -277,18 +274,22 @@ test("onizleme: can da olcekleniyor; zirh satiri canla kosullu zirhi takilacagi 
   assert.match(preview(room2, hurt.id, "reaktif-zirh"), new RegExp(`${BASE_ARMOR.toFixed(2)} → ${(BASE_ARMOR * 2).toFixed(2)}`));
 });
 
-test("Dehset Zirhi yalnizca hasar veren kuleye gidiyor; oteki hedefli kartlar degismedi", () => {
-  const terror = card("dehset-zirhi");
-  for (const id of ["warrior-2", "warrior-3"]) assert.equal(canTargetedCardGoToTower(terror, kule(id)), false, `${id} vurmuyor`);
-  assert.equal(canTargetedCardGoToTower(terror, kule("warrior-4")), true);
-  assert.equal(canTargetedCardGoToTower(card("zirhli-govde"), kule("warrior-3")), true, "can karti aura kulesine gidebiliyor");
+test("Dehset Zirhi yalnizca hasar veren kuleye takiliyor; vurmayan kulede alim reddediliyor", () => {
+  const terror = item("dehset-zirhi");
+  for (const id of ["warrior-2", "warrior-3"]) assert.equal(canEquipShopItem(terror, kule(id), []).ok, false, `${id} vurmuyor`);
+  assert.equal(canEquipShopItem(terror, kule("warrior-4"), []).ok, true);
+  assert.equal(canEquipShopItem(item("zirhli-govde"), kule("warrior-3"), []).ok, true, "can esyasi aura kulesine gidebiliyor");
   const room = oda();
   const aura = kur(room, "warrior-3");
+  const player = room.state.players.get("p1");
   const sent = [];
-  room.pendingCardChoices.set("p1", [terror]);
-  room.chooseCard({ sessionId: "p1", send: (type, payload) => sent.push([type, payload]) }, { cardId: "dehset-zirhi", towerId: aura.id });
-  assert.ok(sent.some(([type]) => type === "card:rejected"), "vurmayan kuleye gitti");
-  assert.equal(room.state.players.get("p1").ownedCardIds.includes("dehset-zirhi"), false);
+  const gold = player.gold;
+  player.shopOffers = [terror];
+  room.setupPhase = true;
+  room.buyShopItem({ sessionId: "p1", send: (type, payload) => sent.push([type, payload]) }, { itemId: "dehset-zirhi", towerId: aura.id });
+  assert.ok(sent.some(([type]) => type === "shop:equip-rejected"), "vurmayan kuleye gitti");
+  assert.deepEqual(aura.equippedShopItemIds, []);
+  assert.equal(player.gold, gold);
 });
 
 // ------------------------------------------------------------- menzil
@@ -329,10 +330,9 @@ test("Dehset Zirhi: tek kuleye zirh +3; dalgada her oyun saniyesi zar, yalnizca 
   const room = oda();
   const tower = kur(room);
   const other = kur(room);
-  kartAl(room, "dehset-zirhi", tower.id);
-  assert.equal(room.getTowerArmor(tower), BASE_ARMOR + cardAdd("dehset-zirhi", "armorFlat"));
+  esyaTak(room, tower, "dehset-zirhi");
+  assert.equal(room.getTowerArmor(tower), BASE_ARMOR + itemAdd("dehset-zirhi", "armorFlat"));
   assert.equal(room.getTowerArmor(other), BASE_ARMOR, "obur kule almiyor");
-  assert.ok(tower.targetedCardIds.includes("dehset-zirhi"));
 
   // Zar: yalnizca en buyuk yuz.
   assert.equal(rollArmorFearDie(() => 0), false);
@@ -366,7 +366,7 @@ test("Dehset Zirhi: dolu kulenin sonraki vurusu korkutuyor (zirh basina 0,25 sn)
   const clock = saat(t);
   const room = oda();
   const tower = kur(room);
-  kartAl(room, "dehset-zirhi", tower.id);
+  esyaTak(room, tower, "dehset-zirhi");
   const first = dusman(room, tower.x + 20, tower.y);
   const second = dusman(room, tower.x + 24, tower.y);
   const later = dusman(room, tower.x + 28, tower.y);
@@ -379,7 +379,7 @@ test("Dehset Zirhi: dolu kulenin sonraki vurusu korkutuyor (zirh basina 0,25 sn)
   assert.equal(tower.armorFearArmed, true);
   room.armorFearRandom = () => 0;
   const armor = room.getTowerArmor(tower);
-  const durationMs = getArmorFearDurationMs(cardAdd("dehset-zirhi", "armorFear"), armor);
+  const durationMs = getArmorFearDurationMs(itemAdd("dehset-zirhi", "armorFear"), armor);
   near(durationMs, armor * 250, "zirh basina 0,25 sn");
   vur(room, tower, first);
   vur(room, tower, second);
@@ -398,7 +398,7 @@ test("Dehset Zirhi: harcanan hak yikilan ya da beklemeye alinan kulede de kapani
   for (const state of ["yikik", "beklemede"]) {
     const room = oda();
     const tower = kur(room);
-    kartAl(room, "dehset-zirhi", tower.id);
+    esyaTak(room, tower, "dehset-zirhi");
     const first = dusman(room, tower.x + 20, tower.y);
     const later = dusman(room, tower.x + 24, tower.y);
     room.armorFearRandom = () => 0.999;
@@ -420,8 +420,8 @@ test("Dehset Zirhi: zirh buyudukce korku uzuyor, tavan 6 sn; kaba direnci isliyo
   const clock = saat(t);
   const room = oda();
   const tower = kur(room);
-  kartAl(room, "dehset-zirhi", tower.id);
-  const per = cardAdd("dehset-zirhi", "armorFear");
+  esyaTak(room, tower, "dehset-zirhi");
+  const per = itemAdd("dehset-zirhi", "armorFear");
   const before = getArmorFearDurationMs(per, room.getTowerArmor(tower));
   esyaTak(room, tower, "agir-plaka");
   const after = getArmorFearDurationMs(per, room.getTowerArmor(tower));

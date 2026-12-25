@@ -155,7 +155,6 @@ import {
   respondsToThrottle,
   performanceToPercent,
   getShopItem,
-  isGlobalShopItem,
   getShopItemPrice,
   getShopRerollPrice,
   getTowerGrantedUnlocks,
@@ -173,16 +172,14 @@ import {
   normalizeMapData,
   pruneStaticSnapshotCache,
   worldToGrid,
-  canAcceptTargetedCard,
-  canTargetedCardGoToTower,
   cardReachesTower,
   getCardDefinition,
   getCardRarity,
   getCardTowerReach,
-  MAX_TARGETED_CARDS_PER_TOWER,
   towerCatalog,
   type CharacterDefinition,
   type CardDefinition,
+  type CardTileKind,
   type CharacterId,
   type DamageEventSnapshot,
   FEEDBACK_KIND_RULES,
@@ -247,7 +244,7 @@ import {
   getUltimateTeamChipText,
   type UltimateCastMessage,
   getServerLinkJoinedText,
-  getRiskyInvestmentNoticeText,
+  getCardNexusCostNoticeText,
   SERVER_LINK_LIMIT,
   SERVER_RELAY_ENERGY_PER_SECOND,
   canTowerRelayThroughServer,
@@ -288,7 +285,7 @@ import {
   type SkillExecuteMessage,
   type SkillRejectedMessage,
   type ServerLinkJoinedMessage,
-  type RiskyInvestmentMessage,
+  type CardNexusCostMessage,
   type UltimateResultMessage,
   type KillStreakTier,
   type ConfirmationPulseStyle,
@@ -576,7 +573,7 @@ type CreativeLoadout = {
   wave: number;
   cardIds: string[];
   itemIds: string[];
-  towers: Array<{ id: string; definitionId: string; level: number; cardIds: string[]; itemIds: string[] }>;
+  towers: Array<{ id: string; definitionId: string; level: number; itemIds: string[] }>;
 };
 
 type ControlActionDetail = {
@@ -1324,12 +1321,6 @@ export class GameScene extends Phaser.Scene {
   private selectedTowerDefinition: TowerDefinition = towerCatalog.zeynep[0];
   /** Vitrinden secilmis, haritada kule bekleyen esya; henuz satin alinmadi. */
   private pendingEquipItemId?: string;
-  /**
-   * Hedefli kartin kulesi haritadan seciliyor: kart perdesi gizli, haritanin
-   * cevresinde secim cercevesi, ustte kartin adi ve geri donus.
-   */
-  private cardTargetPick?: { card: CardDefinition; color: number; banner: HTMLElement };
-  private mapPickFrame?: Phaser.GameObjects.Graphics;
   /** Secili isciyle uygun kaynaklar ve gorev binalari (isin renginde halka). */
   private workerPickMarks?: Phaser.GameObjects.Graphics;
   /** Vitrinden secilen esyanin takilabilecegi kulelerin halkalari. */
@@ -2095,7 +2086,9 @@ export class GameScene extends Phaser.Scene {
   private snapshotBuffer: BufferedSnapshot[] = [];
   private latestPerfSnapshot?: GameSnapshot;
   private latestServerPerf?: ServerPerfSnapshot;
-  private pendingShopPlacement?: "bariyer" | "ziftli-zemin";
+  /** Kartla gelen, haritada yer bekleyen kare; sunucu her seferinde birini istiyor. */
+  private pendingCardTile?: CardTileKind;
+  private pendingCardTilesLeft = 0;
   /**
    * Us duzeni (`vfx/player-bases.ts`): usler, acik kenarlarin isareti ve us
    * kurma kipinin cizimi. Kurallar paylasilan modulde, sunucu yetkili.
@@ -2620,7 +2613,6 @@ export class GameScene extends Phaser.Scene {
     this.renderStreakGlows(now);
     this.resolvePendingPlacement();
     this.tickWallLine(now);
-    this.renderMapPickFrame(now);
     this.renderWorkerPickMarks(now);
     this.renderEquipPickMarks(now);
     this.tickPlayerBases(now);
@@ -3689,7 +3681,7 @@ export class GameScene extends Phaser.Scene {
   private isWallHandleBlocked() {
     return !this.room || this.creativeMode || this.matchResultShown || Boolean(
       this.pendingAction || this.isGuidanceDragging || this.draggedTowerDefinition || this.workerPick
-      || this.pendingUltimateColumn || this.pendingShopPlacement || this.workerBanMode
+      || this.pendingUltimateColumn || this.pendingCardTile || this.workerBanMode
       || this.performanceSliderDragging || this.cardChoiceRoot || this.basePick || this.localEliminated
     );
   }
@@ -4387,7 +4379,7 @@ export class GameScene extends Phaser.Scene {
         break;
       case "creativeCard":
         if (detail.cardId) {
-          this.room?.send("creative:card", { cardId: detail.cardId, towerId: this.selectedPlacedTowerId, on: detail.on });
+          this.room?.send("creative:card", { cardId: detail.cardId, on: detail.on });
         }
         break;
       case "creativeItem":
@@ -4508,12 +4500,7 @@ export class GameScene extends Phaser.Scene {
       case "buyShopItem":
         if (detail.itemId) {
           const item = getShopItem(detail.itemId);
-          if (item && !isGlobalShopItem(item)) {
-            this.beginItemPurchase(item.id);
-            break;
-          }
-          this.feedback?.unlockAudio();
-          this.room?.send("shop:buy", { itemId: detail.itemId });
+          if (item) this.beginItemPurchase(item.id);
         }
         break;
       case "rerollShop":
@@ -4639,7 +4626,7 @@ export class GameScene extends Phaser.Scene {
     return this.getPendingEquipRejection(itemId, tower) ? 0.35 : 1;
   }
 
-  private previewTowerChange(change: { towerId: string; cardId?: string; itemId?: string }, apply: () => void, applyLabel?: string) {
+  private previewTowerChange(change: { towerId: string; itemId: string }, apply: () => void, applyLabel?: string) {
     const requestId = String(++this.previewSequence);
     const dialog = openDefenseDialog(t("scene.preview.title"), [t("scene.preview.loading")]);
     this.pendingPreview = { requestId, apply, applyLabel, dialog };
@@ -4983,7 +4970,6 @@ export class GameScene extends Phaser.Scene {
       itemIds: this.creativeLoadout?.itemIds ?? [],
       selectedTowerId: this.selectedPlacedTowerId,
       selectedTowerLevel: selected?.level,
-      selectedTowerCardIds: selected?.cardIds ?? [],
       selectedTowerItemIds: selected?.itemIds ?? []
     };
   }
@@ -4993,7 +4979,7 @@ export class GameScene extends Phaser.Scene {
    *
    * Yalnizca kule sahibinin kartlari: kart sahibinin kulelerine isliyor, baska
    * oyuncunun destesi bu kuleye dokunmuyor. Sahibi odadan ayrildiysa destesi
-   * de yok; kuleye bagli hedefli kartlar yine gorunuyor. Deste suzmesi kart
+   * de yok. Deste suzmesi kart
    * secim ekraninin "N kulene etki eder" satiri ve `card:applied` listesiyle
    * ayni fonksiyondan (`cardReachesTower`) geciyor: duvara hasar karti,
    * her kuleye altin karti yazan bir liste secim ekraniyla celisirdi.
@@ -5002,7 +4988,6 @@ export class GameScene extends Phaser.Scene {
     if (!tower) return undefined;
     const ownerCardIds = this.playerSnapshots.find((player) => player.id === tower.ownerId)?.ownedCardIds ?? [];
     return {
-      targetedCardIds: tower.targetedCardIds ?? [],
       ownerCardIds: definition ? this.getOwnerCardsForTower(definition, ownerCardIds) : []
     };
   }
@@ -5821,14 +5806,15 @@ export class GameScene extends Phaser.Scene {
    * yolluyor; yani hep "senin" anin.
    */
   /**
-   * Takim arkadasi Riskli Yatirim aldi: nexus bu dalga 10 can kaybetti ve
-   * esya bu dalga takimda bir daha alinamaz. Alan kendi alimini zaten goruyor.
+   * Takim arkadasi bedeli nexustan odenen bir kart aldi (Riskli Yatirim).
+   * Alan kendi secimini zaten goruyor.
    */
-  private receiveRiskyInvestment(message: RiskyInvestmentMessage) {
-    if (!message || typeof message.buyerId !== "string" || this.matchResultShown) return;
-    if (message.buyerId === this.localSessionId) return;
-    const buyer = this.describePlayer(message.buyerId);
-    const toast: TeamNoticeToast = { ...getRiskyInvestmentNoticeText(buyer.name, message.nexusCost, message.gold), color: buyer.color };
+  private receiveCardNexusCost(message: CardNexusCostMessage) {
+    if (!message || typeof message.playerId !== "string" || this.matchResultShown) return;
+    if (message.playerId === this.localSessionId) return;
+    const buyer = this.describePlayer(message.playerId);
+    const cardName = getCardDefinition(message.cardId)?.name ?? message.cardId;
+    const toast: TeamNoticeToast = { ...getCardNexusCostNoticeText(buyer.name, cardName, message.nexusCost, message.gold), color: buyer.color };
     this.game.events.emit("game:hud-team-notice", toast);
   }
 
@@ -6310,14 +6296,14 @@ export class GameScene extends Phaser.Scene {
    * Haritada baska bir eylem bekliyor ya da suruyor mu. Bunlarin her birinin
    * harita dokunusunda kendi anlami var ve hepsi kalkan jestinden once gelir:
    * cekmeceden kule surukleme, Yonlendirme / Execute hedeflemesi, isci hedefi,
-   * ulti sutunu, esya yerlestirme, isci yasagi, performans kolu, kart perdesi,
+   * ulti sutunu, kare yerlestirme, isci yasagi, performans kolu, kart perdesi,
    * us kurma kipi. Elenen oyuncunun becerisi yok (sunucu komutunu yok sayiyor).
    */
   private isShieldGestureBlocked() {
     return Boolean(
       this.pendingAction || this.isGuidanceDragging || this.draggedTowerDefinition || this.workerPick
-      || this.pendingUltimateColumn || this.pendingShopPlacement || this.workerBanMode
-      || this.performanceSliderDragging || this.cardChoiceRoot || this.cardTargetPick
+      || this.pendingUltimateColumn || this.pendingCardTile || this.workerBanMode
+      || this.performanceSliderDragging || this.cardChoiceRoot
       || this.basePick || this.localEliminated
     ) || performance.now() < this.ignoreMapPointerUntil;
   }
@@ -6988,7 +6974,7 @@ export class GameScene extends Phaser.Scene {
     if (this.draggedTowerDefinition) return "YARIM SURUKLEME";
     if (performance.now() < this.ignoreMapPointerUntil) return "beklemede";
     if (this.pendingUltimateColumn) return this.isBattlePointer(pointer) ? "ulti sutunu" : "ULTI: ARENA DISI";
-    if (this.pendingShopPlacement && !this.pendingEquipItemId) return this.isBattlePointer(pointer) ? "esya yerlestirme" : "ESYA: ARENA DISI";
+    if (this.pendingCardTile && !this.pendingEquipItemId && !this.findTowerAt(pointer.worldX, pointer.worldY)) return this.isBattlePointer(pointer) ? "kare yerlestirme" : "KARE: ARENA DISI";
     if (this.workerBanMode) return this.isBattlePointer(pointer) ? "isci yasagi" : "YASAK: ARENA DISI";
     if (this.isGuidanceDragging) return "yonlendirme";
     if (!this.isBattlePointer(pointer)) return "ARENA DISI";
@@ -7252,11 +7238,6 @@ export class GameScene extends Phaser.Scene {
       this.resolveWorkerPickTap(pointer);
       return;
     }
-    // Hedefli kartin kulesi seciliyor: dokunus yalnizca hedef secer.
-    if (this.cardTargetPick && this.isBattlePointer(pointer)) {
-      this.resolveCardTargetTap(pointer);
-      return;
-    }
     if (this.hitSellButton(pointer)) {
       this.requestSellSelectedTower();
       return;
@@ -7275,9 +7256,10 @@ export class GameScene extends Phaser.Scene {
     }
     // Bariyer/zift yerlesimi beklerken kule esyasi secildiyse dokunus once
     // esyanin: yerlesim hakki beklemede kaliyor, alimdan sonra sorulmaya devam.
-    if (this.pendingShopPlacement && !this.pendingEquipItemId && this.isBattlePointer(pointer)) {
-      this.room?.send("shop:place", { itemId: this.pendingShopPlacement, x: pointer.worldX, y: pointer.worldY });
-      this.pendingShopPlacement = undefined;
+    // Kulenin ustune kare konmuyor: oradaki dokunus kuleyi seciyor, hak bekliyor.
+    if (this.pendingCardTile && !this.pendingEquipItemId && this.isBattlePointer(pointer) && !this.findTowerAt(pointer.worldX, pointer.worldY)) {
+      this.room?.send("card:place", { kind: this.pendingCardTile, x: pointer.worldX, y: pointer.worldY });
+      this.pendingCardTile = undefined;
       return;
     }
     // Yasak kipi kule secmeden once bakiliyor: kip acikken haritaya basmanin
@@ -8853,10 +8835,12 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         this.showNotice(t("scene.line.result", { placed, skipped }));
       }
     });
-    room.onMessage("shop:placement-required", (message: { itemId?: "bariyer" | "ziftli-zemin" }) => {
-      this.pendingShopPlacement = message.itemId;
+    room.onMessage("card:tile-required", (message: { kind?: CardTileKind; left?: number }) => {
+      if (message?.kind !== "bariyer" && message?.kind !== "ziftli-zemin") return;
+      this.pendingCardTile = message.kind;
+      this.pendingCardTilesLeft = message.left ?? 1;
       this.cancelExecuteTargeting();
-      this.showNotice(message.itemId === "bariyer" ? t("scene.shop.pickBarrierTile") : t("scene.shop.pickTarTile"));
+      this.showCardTilePrompt(message.kind, message.left);
     });
     // Us duzeni: yerlesim reddi yalnizca isteyene; dusus herkese (son dusen us
     // mac sonu sahnesinin patlama noktasi). Eleme ve bildirim snapshot'tan.
@@ -8867,9 +8851,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     // Sunucu bu onaylari yalnizca yapan oyuncuya yolluyor; hepsi ayni
     // yoldan geciyor: toast, yonetmen sesi, kule varsa atim.
     room.onMessage("shop:purchased", (message: ShopPurchasedMessage) => this.confirmServerAction(getShopPurchaseCue(message, {
-      towerName: this.findTowerName(message?.towerId),
-      // Kare isteyen esyanin talimati onaydan hemen once geldi; onay onu ezmesin.
-      placementPending: Boolean(message?.itemId) && this.pendingShopPlacement === message.itemId
+      towerName: this.findTowerName(message?.towerId)
     })));
     room.onMessage("shop:equip-rejected", (message: EquipRejectedMessage) => this.confirmServerAction(getEquipRejectedCue(message)));
     room.onMessage("structure:repaired", (message: StructureRepairedMessage) => {
@@ -8893,8 +8875,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     room.onMessage("skill:rejected", (message: SkillRejectedMessage) => this.receiveSkillRejected(message));
     // Sunucu baska birinin kulesine baglanabiliyor: tek seferlik mesaj.
     room.onMessage("link:joined", (message: ServerLinkJoinedMessage) => this.receiveServerLinkJoined(message));
-    // Riskli Yatirim takimda dalga basina bir kez ve bedeli takimin nexusundan.
-    room.onMessage("shop:risky-investment", (message: RiskyInvestmentMessage) => this.receiveRiskyInvestment(message));
+    // Bedeli nexustan odenen kart: takim arkadaslarina tek satir.
+    room.onMessage("card:nexus-cost", (message: CardNexusCostMessage) => this.receiveCardNexusCost(message));
     // Sonucu degistiren kombolar: tek seferlik mesaj, damga kulenin ustunde.
     room.onMessage("combo:stamp", (message: ComboStampMessage) => this.receiveComboStamp(message));
     room.onMessage("champion:down", (message: ChampionDownMessage) => this.receiveChampionDown(message));
@@ -9676,8 +9658,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       button.addEventListener("click", () => {
         if (this.cardChoicePending) return;
         if (performance.now() < this.cardDealStartedAt + timing.pickableAtMs) return;
-        if (card.scope.kind === "targeted") this.startCardTargetPick(card);
-        else this.submitCardChoice({ cardId: card.id });
+        this.submitCardChoice({ cardId: card.id });
       });
       grid?.append(button);
     });
@@ -9760,21 +9741,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     this.cardDealTimers = [];
   }
 
-  /**
-   * Kule hedefli kart tasiyabilir mi.
-   *
-   * Olcut sunucudakiyle ayni fonksiyonlardan geliyor: vurusu olan kule ve
-   * dolmamis hedefli kart yuvasi. Arayuzun de suzmesi sart: sunucu zaten
-   * reddediyor ama oyuncunun once secip sonra reddedilmesi, listede hic
-   * gormemesinden cok daha kotu. Kart ekranindaki "N kule tasiyabilir"
-   * sayisi da buradan geciyor, yani sayi ile hedef listesi ayni kuleler.
-   * Vurus isteyen kart (Dehset Zirhi) vurmayan kuleyi saymiyor.
-   */
-  private canTowerHoldCard(card: CardDefinition, tower: TowerSnapshot) {
-    const definition = towerCatalog[tower.characterId]?.find((entry) => entry.id === tower.definitionId);
-    return definition ? canTargetedCardGoToTower(card, definition) && canAcceptTargetedCard(tower.targetedCardIds ?? []) : false;
-  }
-
   /** Yerel oyuncunun kuleleri tanimlariyla birlikte; kart erisimi tanimdan okunuyor. */
   private getLocalTowerProfiles() {
     const profiles: Array<{ tower: TowerSnapshot; definition: TowerDefinition }> = [];
@@ -9795,12 +9761,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
    * oyuncu kuleyi sonra kuracak olabilir -- ama bunu bilerek almali.
    */
   private getCardReach(card: CardDefinition, towers: ReadonlyArray<{ tower: TowerSnapshot; definition: TowerDefinition }>) {
-    if (card.scope.kind === "targeted") {
-      const count = towers.filter(({ tower }) => this.canTowerHoldCard(card, tower)).length;
-      return count > 0
-        ? { text: t("scene.card.reachTargeted", { count }), muted: false }
-        : { text: t("scene.card.reachTargetedNone"), muted: true };
-    }
     if (getCardTowerReach(card) === "none") {
       return { text: t("scene.card.reachPlayer"), muted: false };
     }
@@ -9808,148 +9768,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     return count > 0
       ? { text: t("scene.card.reachTowers", { count }), muted: false }
       : { text: t("scene.card.reachTowersNone"), muted: true };
-  }
-
-  /**
-   * Hedefli kartin kulesi haritadan seciliyor.
-   *
-   * Eskiden kuleler perdede bir liste olarak geliyordu; ayni turden kuleler
-   * yalnizca adlariyla birbirinden ayrilmiyordu. Simdi perde gizleniyor ve
-   * oyuncu kuleyi haritada, yerini gorerek seciyor. Secim kipinde oldugu
-   * haritanin cevresindeki cerceveden ve uygun kulelerin halkasindan
-   * okunuyor. Kartin tasiyabilecegi kule yoksa liste ekraninin bos mesaji
-   * kaliyor: oyuncu cikmaz sokakta kalmasin.
-   */
-  private startCardTargetPick(card: CardDefinition) {
-    const root = this.cardChoiceRoot ?? document.querySelector<HTMLElement>("#card-root");
-    const eligible = (this.latestPerfSnapshot?.towers ?? [])
-      .some((tower) => tower.ownerId === this.localSessionId && this.canTowerHoldCard(card, tower));
-    if (!root || !eligible) {
-      this.showTargetedTowerChoices(card);
-      return;
-    }
-    this.endCardTargetPick();
-    const accent = this.getCardAccent(card);
-    const banner = document.createElement("div");
-    banner.className = "map-pick-banner";
-    banner.style.setProperty("--pick-color", accent);
-    banner.setAttribute("role", "status");
-    banner.innerHTML = `
-      <span class="map-pick-banner__text">
-        <small>${upper(getCardText(card).name)}</small>
-        <strong>${t("scene.card.mapPickTitle")}</strong>
-      </span>
-      <button type="button">${t("scene.card.backToCards")}</button>`;
-    banner.querySelector("button")?.addEventListener("click", () => this.endCardTargetPick());
-    document.body.append(banner);
-    root.classList.add("card-draft--map-pick");
-    this.cardTargetPick = { card, color: Number.parseInt(accent.slice(1), 16), banner };
-    // Karta dokunan parmak haritaya da dusmesin.
-    this.ignoreMapPointerUntil = performance.now() + 250;
-  }
-
-  /** Haritadan secim biter; kart perdesi (hala aciksa) geri gelir. */
-  private endCardTargetPick() {
-    const pick = this.cardTargetPick;
-    if (!pick) return;
-    this.cardTargetPick = undefined;
-    pick.banner.remove();
-    (this.cardChoiceRoot ?? document.querySelector<HTMLElement>("#card-root"))?.classList.remove("card-draft--map-pick");
-    this.mapPickFrame?.clear().setVisible(false);
-  }
-
-  /**
-   * Secim kipinde haritaya dokunuldu. Kartin tasiyabilecegi kuleyse onizleme
-   * aciliyor ve "uygula" karti gonderiyor; tasiyamayacagi kulede kisa sebep,
-   * kip acik kaliyor. Bos kareye dokunus sessiz: cerceve ne beklendigini soyluyor.
-   */
-  private resolveCardTargetTap(pointer: Phaser.Input.Pointer) {
-    const pick = this.cardTargetPick;
-    if (!pick || performance.now() < this.ignoreMapPointerUntil) return;
-    const tower = this.findTowerAt(pointer.worldX, pointer.worldY);
-    if (!tower) return;
-    if (tower.ownerId !== this.localSessionId || !this.canTowerHoldCard(pick.card, tower)) {
-      this.showNotice(t("scene.card.mapPickInvalid"));
-      return;
-    }
-    const cardId = pick.card.id;
-    this.previewTowerChange({ cardId, towerId: tower.id }, () => {
-      this.endCardTargetPick();
-      this.submitCardChoice({ cardId, towerId: tower.id });
-    });
-  }
-
-  /**
-   * Secim kipinin isareti: haritanin cevresinde kartin renginde ince bir
-   * cerceve ve kose ayraclari, karti alabilecek kulelerde halka. Yavas bir
-   * nabiz; hareket azaltmada sabit.
-   */
-  private renderMapPickFrame(now: number) {
-    const pick = this.cardTargetPick;
-    if (!pick) return;
-    const frame = this.mapPickFrame ?? this.add.graphics().setDepth(57);
-    this.mapPickFrame = frame;
-    frame.clear().setVisible(true);
-    const bounds = getMapWorldBounds(this.selectedMapData);
-    const still = this.feedback?.reducedMotion ?? false;
-    const pulse = still ? 1 : 0.6 + 0.4 * (0.5 + 0.5 * Math.sin(now / 320));
-    const inset = 3;
-    const left = bounds.left + inset;
-    const top = bounds.top + inset;
-    const right = bounds.left + bounds.width - inset;
-    const bottom = bounds.top + bounds.height - inset;
-    frame.lineStyle(2, pick.color, 0.55 * pulse).strokeRect(left, top, right - left, bottom - top);
-    const arm = Math.min(right - left, bottom - top) * 0.09;
-    frame.lineStyle(4, pick.color, 0.95 * pulse);
-    for (const [x, y, dx, dy] of [[left, top, 1, 1], [right, top, -1, 1], [left, bottom, 1, -1], [right, bottom, -1, -1]]) {
-      frame.lineBetween(x, y, x + dx * arm, y);
-      frame.lineBetween(x, y, x, y + dy * arm);
-    }
-    const cellSize = this.getMapCellSize();
-    for (const tower of this.latestPerfSnapshot?.towers ?? []) {
-      if (tower.ownerId !== this.localSessionId || !this.canTowerHoldCard(pick.card, tower)) continue;
-      const radius = getTowerBodySize(tower.definitionId, cellSize * getTowerGridSpan(tower.definitionId)) * 0.62;
-      frame.lineStyle(2, pick.color, 0.9 * pulse).strokeCircle(tower.x, tower.y, radius);
-    }
-  }
-
-  private showTargetedTowerChoices(card: CardDefinition) {
-    const root = this.cardChoiceRoot ?? document.querySelector<HTMLElement>("#card-root");
-    if (!root) return;
-    const towers = (this.latestPerfSnapshot?.towers ?? [])
-      .filter((tower) => tower.ownerId === this.localSessionId && this.canTowerHoldCard(card, tower));
-    const panel = root.querySelector<HTMLElement>(".card-draft__panel");
-    if (!panel) return;
-    panel.classList.add("card-draft__panel--targets");
-    panel.innerHTML = `
-      <header class="card-draft__header">
-        <button class="card-draft__back" type="button" aria-label="${t("scene.card.backToCards")}">←</button>
-        <span class="card-draft__eyebrow">${upper(getCardText(card).name)}</span>
-        <h2>${t("scene.card.targetTitle")}</h2>
-        <p>${t("scene.card.targetSubtitle")}</p>
-        <span class="card-draft__status" role="status" aria-live="polite"></span>
-      </header>
-      <div class="tower-choice-list"></div>`;
-    const currentChoices = [...this.cardChoices];
-    panel.querySelector(".card-draft__back")?.addEventListener("click", () => this.showCardChoices(currentChoices));
-    const list = panel.querySelector<HTMLElement>(".tower-choice-list");
-    if (towers.length === 0) {
-      // Cikmaz sokak birakmamak icin: elinde yalnizca duvar ve kaynak
-      // binasi olan oyuncu bos bir listeye bakip ne yapacagini bilemezdi.
-      const empty = document.createElement("p");
-      empty.className = "tower-choice-empty";
-      empty.textContent = t("scene.card.targetNone", { max: MAX_TARGETED_CARDS_PER_TOWER });
-      list?.append(empty);
-    }
-    towers.forEach((tower) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "tower-choice";
-      button.dataset.towerId = tower.id;
-      button.innerHTML = `<span class="tower-choice__orb" style="--tower-color:#${tower.color.toString(16).padStart(6, "0")}"></span><span><strong>${getTowerDisplayName(tower.definitionId, tower.name)}</strong><small>${t("scene.card.towerChoiceMeta", { level: tower.level, damage: Math.round(tower.damageDealt ?? 0) })}</small></span><span class="tower-choice__arrow">→</span>`;
-      button.addEventListener("click", () => this.previewTowerChange({ cardId: card.id, towerId: tower.id }, () => this.submitCardChoice({ cardId: card.id, towerId: tower.id })));
-      list?.append(button);
-    });
   }
 
   /**
@@ -10001,8 +9819,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
    *
    * Kart ekrani bir donem yalnizca kapaniyordu; oyuncu karti aldigini ve
    * nereye isledigini hicbir yerde goremiyordu. Kule listesi sunucudan
-   * geliyor -- secim ekranindaki sayiyla ayni kural -- ve hedefli kartta
-   * yalnizca secilen kule. Halka yukseltmeyle ayni dil, rengi kartin.
+   * geliyor -- secim ekranindaki sayiyla ayni kural. Halka yukseltmeyle ayni dil, rengi kartin.
    */
   private handleCardApplied(message: { cardId?: string; towerIds?: string[] }) {
     this.hideCardChoices();
@@ -10016,15 +9833,24 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const cellSize = this.getMapCellSize();
     for (const tower of this.latestPerfSnapshot?.towers ?? []) {
       if (!towerIds.has(tower.id)) continue;
-      this.playTowerPulse(tower, getTowerBodySize(tower.definitionId, cellSize * getTowerGridSpan(tower.definitionId)), color, card.scope.kind === "targeted");
+      this.playTowerPulse(tower, getTowerBodySize(tower.definitionId, cellSize * getTowerGridSpan(tower.definitionId)), color, false);
     }
-    if (card.scope.kind !== "targeted" && getCardTowerReach(card) === "none") {
+    if (card.onPick?.tiles && this.pendingCardTile) {
+      // Kare talimati onaydan once gelmis olabilir; onay onu ezmesin.
+      this.showCardTilePrompt(this.pendingCardTile, this.pendingCardTilesLeft);
+    } else if (getCardTowerReach(card) === "none") {
       this.showNotice(t("scene.card.applied", { name: card.name }));
     } else if (towerIds.size > 0) {
       this.showNotice(t("scene.card.appliedTowers", { name: card.name, count: towerIds.size }));
     } else {
       this.showNotice(t("scene.card.appliedNone", { name: card.name }));
     }
+  }
+
+  /** Kart karesi icin yer isteyen kisa not; birden cok kare varsa kalani da soyluyor. */
+  private showCardTilePrompt(kind: CardTileKind, left = 1) {
+    const text = kind === "bariyer" ? t("scene.card.pickBarrierTile") : t("scene.card.pickTarTile");
+    this.showNotice(left > 1 ? t("scene.card.tilesLeft", { text, left }) : text);
   }
 
   /**
@@ -10114,7 +9940,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     return isShopItemAlreadyUnlocked(item, this.localPlayerSnapshot?.ownedCardIds ?? [], this.getLocalTowerProfiles().map(({ definition }) => definition));
   }
 
-  /** Secilen kulede kartlar, hedefli kartlar ve takili esyalar kilidi zaten aciyor mu. */
+  /** Secilen kulede kartlar ve takili esyalar kilidi zaten aciyor mu. */
   private isShopItemAlreadyUnlockedOnTower(itemId: string, towerId: string) {
     const item = getShopItem(itemId);
     const profile = this.getLocalTowerProfiles().find(({ tower }) => tower.id === towerId);
@@ -10122,7 +9948,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     return isShopItemUnlockRedundant(item, getTowerGrantedUnlocks({
       tower: profile.definition,
       ownedCardIds: this.localPlayerSnapshot?.ownedCardIds ?? [],
-      targetedCardIds: profile.tower.targetedCardIds ?? [],
       equippedItemIds: profile.tower.equippedShopItemIds ?? []
     }));
   }
@@ -10159,7 +9984,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   }
 
   private hideCardChoices() {
-    this.endCardTargetPick();
     this.clearCardChoiceTimeout();
     this.clearCardDealTimers();
     this.cardChoicePending = false;
@@ -10172,7 +9996,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     this.flushLinkMoments();
   }
 
-  private submitCardChoice(message: { cardId: string; towerId?: string }) {
+  private submitCardChoice(message: { cardId: string }) {
     if (!this.room || this.cardChoicePending) return;
     this.stampPickedChoice(message);
     this.setCardChoicePending(true, t("scene.card.applying"));
@@ -10213,17 +10037,15 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   }
 
   /**
-   * Secim damgasi: secilen kart (hedefli kartta secilen kule) 150 ms'de bir
+   * Secim damgasi: secilen kart 150 ms'de bir
    * kez basiliyor, "SEÇİLDİ" iniyor ve damga sesi caliyor. Istek hemen
    * gidiyor; beklemeyi `receiveCardApplied` yapiyor, yani damga gecikme
    * eklemiyor. Secilen kart bekleme boyunca parlak kaliyor, digerleri
    * sonukleserek geri cekiliyor.
    */
-  private stampPickedChoice(message: { cardId: string; towerId?: string }) {
-    const buttons = this.cardChoiceRoot?.querySelectorAll<HTMLElement>(message.towerId ? ".tower-choice" : ".run-card");
-    const picked = Array.from(buttons ?? []).find((button) => (message.towerId
-      ? button.dataset.towerId === message.towerId
-      : button.dataset.cardId === message.cardId));
+  private stampPickedChoice(message: { cardId: string }) {
+    const picked = Array.from(this.cardChoiceRoot?.querySelectorAll<HTMLElement>(".run-card") ?? [])
+      .find((button) => button.dataset.cardId === message.cardId);
     // Dagitim sinifi secilen karttan kalkiyor: kalirsa ret ya da zaman
     // asiminda `is-picked` silininca dagitim animasyonu yeniden basliyor,
     // kart gecikmesi kadar kaybolup arka yuzu olmadan bir daha donuyordu.
@@ -10239,7 +10061,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     this.cardChoicePending = pending;
     if (!pending) this.clearCardChoiceTimeout();
     const root = this.cardChoiceRoot ?? document.querySelector<HTMLElement>("#card-root");
-    root?.querySelectorAll<HTMLButtonElement>(".run-card, .tower-choice").forEach((button) => {
+    root?.querySelectorAll<HTMLButtonElement>(".run-card").forEach((button) => {
       button.disabled = pending;
       // Reddedilen ya da zaman asimina ugrayan secimin damgasi kalkiyor.
       if (!pending) button.classList.remove("is-picked");
@@ -10271,7 +10093,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   private getCardScopeLabel(card: CardDefinition) {
     const scope = card.scope;
     if (scope.kind === "global") return getCardTowerReach(card) === "none" ? t("scene.scope.general") : t("scene.scope.allTowers");
-    if (scope.kind === "targeted") return t("scene.scope.pickTower");
     const parts = [
       scope.aims ? t("scene.scope.aims") : "",
       scope.projectiles ? t("scene.scope.projectiles") : "",
@@ -10293,6 +10114,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
 
   private renderSetupPhase(snapshot: GameSnapshot) {
     const active = Boolean(snapshot.setupPhase);
+    // Kare yalnizca kurulumda konuyor; konmayan hak sunucuda, sonraki kart seciminde yeniden isteniyor.
+    if (!active) this.pendingCardTile = undefined;
     const localReady = Boolean(this.localSessionId && snapshot.setupReadyPlayerIds?.includes(this.localSessionId));
     // Kart secimi acikken ongoru kutusu cizilmiyor: cubugun altina asili kutu
     // secim penceresinin basligini ortuyordu. Magaza ve isci alma perdesi de
@@ -10667,7 +10490,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const eliminated = local?.destroyed === true;
     if (eliminated !== this.localEliminated) this.setLocalEliminated(eliminated, live);
     // Kurma kipi ussu olmayan oyuncuda kendiliginden; kart perdesi acikken bekliyor.
-    if (this.localBaseMissing && !this.basePick && !this.cardChoiceRoot && !this.cardTargetPick) {
+    if (this.localBaseMissing && !this.basePick && !this.cardChoiceRoot) {
       this.startBasePick("place");
     } else if (this.basePick && (!live || eliminated || !this.baseServer
       || (this.basePick.mode === "place" && local)
@@ -15121,7 +14944,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
           const price = this.getLocalShopItemPrice(item.id);
           // Teklif sunucunun kopyasi (Turkce metin); ad ve aciklama katalogdan, dile gore.
           const local = getShopItem(item.id);
-          return { id: item.id, name: local?.name ?? item.name, description: local?.description ?? item.description, price, category: item.category, affordable: this.localPlayerSnapshot!.gold >= price, fresh: shopFresh?.has(item.id) === true, alreadyUnlocked: this.isShopItemAlreadyUnlockedLocally(item.id), noTower: !isGlobalShopItem(item) && this.countEquippableLocalTowers(item.id) === 0 };
+          return { id: item.id, name: local?.name ?? item.name, description: local?.description ?? item.description, price, category: item.category, affordable: this.localPlayerSnapshot!.gold >= price, fresh: shopFresh?.has(item.id) === true, alreadyUnlocked: this.isShopItemAlreadyUnlockedLocally(item.id), noTower: this.countEquippableLocalTowers(item.id) === 0 };
         })
       } : undefined,
       equippedItems: selectedTower?.equippedShopItemIds?.map((itemId) => {
@@ -15331,7 +15154,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
    */
   private syncTowerStatsRequest(tower: TowerSnapshot | undefined) {
     const key = tower
-      ? `${tower.id}|${tower.level}|${(tower.targetedCardIds ?? []).join(",")}|${(tower.equippedShopItemIds ?? []).join(",")}|${tower.targetingMode ?? ""}`
+      ? `${tower.id}|${tower.level}|${(tower.equippedShopItemIds ?? []).join(",")}|${tower.targetingMode ?? ""}`
       : "";
     if (key === this.towerStatsRequestKey) return;
     this.towerStatsRequestKey = key;

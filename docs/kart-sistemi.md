@@ -3,6 +3,19 @@
 Roguelike katmanının veri dili. Yeni içerik eklemek için sunucuya kod yazman
 gerekmiyor; bu dosyadaki üç yoldan biriyle kartı tanımlaman yeterli.
 
+## Kalıcı kural: kart herkese, eşya tek kuleye
+
+Sahibin kararı (2026-12-25), yeni içerikte de geçerli:
+
+- Herkese etki eden şey **yalnızca kart** olur. Mağazada küresel eşya yok; her eşya
+  satın alınırken bir kuleye (ya da binaya) takılır.
+- Kart **herkese** etki eder. Tek kuleye takılan kart yok; tek kuleyi güçlendiren
+  içerik eşyadır. Bir türün bütün kulelerine işleyen `tagged` kart kurala uyar.
+
+Tipler de böyle: `CardScope`ta tek kule, `ShopItem`da küresel seçenek yok.
+`tests/card-item-rule.test.mjs` bütün katalogda kilitliyor. Eski kayıtlar
+yüklenirken `migrateLegacyLoadout` ile çevriliyor.
+
 ## Neden üç yol var
 
 Bir kart uzun süre yalnızca `Modifier` taşıyabiliyordu: otuz stattan birine düz
@@ -33,9 +46,10 @@ ayrı `+%25 saldırı hızı` kartı `%56` değil `%50` verir. Yeni bir stat ger
 `ModifierStat` birleşimine ekle ve **okuyucusunu da yaz** — okunmayan stat ölü
 içeriktir ve `catalog-coverage` testi bunu yakalar.
 
-Hasar ya da kritik yüzdesi veren kart ve eşya **yok** (2026-12-24, sahibin isteği:
+Hasar yüzdesi veren kart ve eşya **yok** (2026-12-24, sahibin isteği:
 can ve hasar tek haneli tam sayı, vuruş kafadan hesaplanabilmeli); `catalog-coverage`
-testi geri gelmelerini yakalar. Aynı karar 2026-12-25'te öteki sayılara da uygulandı:
+testi geri gelmelerini yakalar. Kritik ihtimali yüzde puanı olarak geri geldi
+(2026-12-25, sahibin isteği); kritik ve patlama **hasarı** yalnızca düz puan. Aynı karar 2026-12-25'te öteki sayılara da uygulandı:
 can (`towerHealth`, `veteranHealth`) ve hasar azaltma (`woundedDamageReduction`) **düz
 sayı** (yapı tabanı 100 can), kalan yüzdeler yuvarlak basamakta (%5, %10, %25, %50,
 %75, %100). Bu dosyadaki tur notlarının sayıları ilk ayarlardır; güncel sayı
@@ -118,16 +132,19 @@ bir kule mekaniğine bağlı olmadığı için her olayla kullanılabilir.
 
 ## Kapsam
 
-`scope` üç değer alır:
+Kartın `scope`u iki değer alır:
 
-- `global` — oyuncunun bütün kulelerine işler.
-- `targeted` — tek bir kuleye takılır, kule başına en fazla 3 tane.
+- `global` — oyuncunun bütün kulelerine (ya da işçilerine, nexusuna) işler.
 - `tagged` — `axes`, `hitTypes`, `damageTypes`, `shapes`, `ammoTypes` filtreleri;
   ayrıca `hasAreaRadius` (etki alanı olan), `aims` (nişan alan, `towerAims`),
   `projectiles` (mermi hızının bir şey değiştirdiği, `towerFiresProjectiles`),
   `alongFacing` (atışı namlu yönünde giden nişan kulesi, `towerFiresAlongFacing`;
   isabet içeriğinin kapsamı) ve `combat` (hasar veren kule, `towerDealsDamage`;
   kritik ve öldürme eşyaları duvara ya da hasarsız aura binasına takılmasın).
+
+Seçildiği an bir kez işleyen kart etkisini `onPick`te taşır: `gold`, `nexusCost`
+(can yetmiyorsa seçim reddedilir), `deposit` (vadeli altın) ve `tiles` (oyuncu
+haritada kare seçer: `card:tile-required` → `card:place`).
 
 `tagged` bir kart hiçbir kuleye uymuyorsa **ölü içeriktir** ve test onu reddeder.
 Şekil filtresi her kulede dolu olduğu için en güvenli dar kapsam odur; vuruş ve
@@ -310,6 +327,7 @@ Perçinli Kaplama eşyası). Dört kart, dört eşya; sabitler
 `getTowerArmor`, dalga sonu (`advanceWaveGrowth`), `updateTowers`
 (`rollTowerArmorFear`), `damageEnemy` (`applyArmorFearHit`) ve `getTowerOwnRange`;
 testler `tests/armor-round.test.mjs`.
+Dehşet Zırhı 2026-12-25'te eşyaya döndü (130 g): tek kuleye işliyor.
 
 - **Takviye Levhası** (yaygın, en fazla 2 kez, `armorFlat` 2): bütün yapıların
   zırhı +2 (duvar ve kaynak binası dahil).
@@ -319,7 +337,7 @@ testler `tests/armor-round.test.mjs`.
 - **Katmanlı Zırh** (nadir, `veteranArmor` 1): dalga sonunda ayakta duran her
   yapının zırhı +1, en fazla 5 dalga (+5). Sertleşen Gövde gibi sayaç yapıya
   ait (`veteranArmorWaves`) ve kart alındıktan sonra işler.
-- **Dehşet Zırhı** (nadir, hedefli, tek kule, `armorFlat` 3 + `armorFear` 0,25):
+- **Dehşet Zırhı** (eşya, 130 g, `armorFlat` 3 + `armorFear` 0,25):
   kulenin zırhı +3. Dalga sırasında kule her oyun saniyesi altılı zar atar
   (`armorFearRandom`, kayıtlı odada tohumlu); yalnızca 6 sonraki vuruşu doldurur,
   dolu kule zar atmaz. Dolu kulenin doğrudan vuruşu (patlamanın ve delmenin
@@ -330,7 +348,7 @@ testler `tests/armor-round.test.mjs`.
   vuruşları da korkutur; sonraki tick'te kapanır (yıkılan ya da beklemeye
   alınan kulede de: havadaki mermisi korkutmaz). Kurulumda ve dalga sonu
   duraklamasında zar yok. Yalnız düşmana gerçekten vuran kuleye takılır
-  (`canTargetedCardGoToTower`): Sunucu, İzolasyon, Saray Arşivi ve Abartı'ya değil.
+  (`canEquipShopItem`): Sunucu, İzolasyon, Saray Arşivi ve Abartı'ya değil.
 - **Ağır Plaka** (eşya, 100 g, `armorFlat` 6, `repairCost` +0,25): zırh +6,
   bedeli onarımda (altınla onarım yalnız kurulumda ve %25 pahalı).
 - **Kompozit Gövde** (eşya, 105 g, `towerHealth` 50, `armorFlat` 2): can ve
@@ -374,6 +392,22 @@ Mermi puanı mermi kurulurken `getTowerFlatDamage`a girer.
 - Cephane kartları: Son Atış deponun son 8 mühimmatıyla atılanı (bütün kulelerde) 2 katına çıkarır ve ısısız yapar; Boşalan
   Şarjör kule boş kaldıkça kanamayı saniyede bir tazeler; Namlu Molası 6
   saniye boş kalan kuleye 10 mühimmat koyar.
+
+### Kritik ve patlama turu
+
+Sahibin isteği (2026-12-25): dönüş hızı, saldırı hızı, mermi hızı, kritik ihtimali,
+kritik hasarı ve patlama hasarına kart ve eşya. Testler
+`tests/crit-blast-round.test.mjs`.
+
+- **Statlar:** `critChance` (yüzde puanı), `critHit` (kritik vuruşa düz puan),
+  `critBlast` / `fifthHitBlast` / `killBlast` (kritikte, her 5. vuruşta, öldürünce
+  patlama), `blastHit` (kulenin bütün patlamalarına düz puan), `critHaste` (kritikten
+  sonra 2 sn atış hızı), `critPatience` (kritiksiz vuruş başına birikim), `switchCrit`
+  (başka düşmana geçince), `farCritChance`, `critVent`.
+- **Patlama:** 1,5 kare, vurulan düşman dahil. Kritik atmaz, sıçramaz, yeniden
+  patlamaz. Aynı vuruşta kritik ve 5. vuruş çakışırsa tek patlama, puanlar toplanır.
+- Çakışan bağlantılar: dönüş hızı → kritik ihtimali (Merkezkaç, Savurma Mili),
+  mermi hızı → kritik hasarı (Ses Duvarı), isabet → kritik ihtimali (Göz Kararı).
 
 ## Denge
 

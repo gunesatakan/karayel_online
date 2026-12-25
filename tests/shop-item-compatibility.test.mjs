@@ -6,7 +6,6 @@
  *   kilitlerinden ve motor eklerinden turetiliyor. Sunucu reddediyor, vitrin
  *   kurulabilir hicbir kulede is gormeyen esyayi sunmuyor.
  * - Kan Bankasi bedeli kopya basina; nexus dusukken o dalga bonus yok.
- * - Nexus Kalkani'nin kullanilmayan haklari dalga sonunda siliniyor.
  * - Durum etkisi gucu yavaslatmayi da olcekliyor (Izolasyon, Kin, aura).
  * - Sure esyalari isareti, Termal Funye yanmasini ve aurayi da uzatiyor.
  * - Ucaksavar Kiti havayi zaten vuran kulede ceza degil bonus.
@@ -17,7 +16,6 @@ import assert from "node:assert/strict";
 import {
   CLEAN_WAVE_GOLD,
   GAME_SPEED_MULTIPLIER,
-  INSURANCE_CLEAN_WAVE_GOLD,
   KIN_SLOW_FAR_FRACTION,
   PLAYABLE_CHARACTER_IDS,
   SERVER_TEXT,
@@ -44,7 +42,7 @@ const allTowers = [...new Map(Object.values(towerCatalog).flat().map((tower) => 
 const kule = (id) => allTowers.find((tower) => tower.id === id);
 /** Oynanabilir operatorlerin kurabildigi her yapi: kadrolari ve ortak yapilar. */
 const playableTowers = [...new Map(PLAYABLE_CHARACTER_IDS.flatMap((id) => towerCatalog[id]).map((tower) => [tower.id, tower])).values()];
-const towerItems = shopCatalog.filter((item) => item.target === "tower");
+const towerItems = shopCatalog;
 const item = (id) => {
   const entry = getShopItem(id);
   assert.ok(entry, `${id} katalogda yok`);
@@ -353,7 +351,7 @@ test("vitrin: oynanabilir operatorde hicbir kulede is gormeyen esya cikmiyor; to
     if (useless.size > 0) olculen += 1;
     let unfiltered = 0;
     for (let seed = 1; seed <= 150; seed += 1) {
-      const options = { wave: 10, preferredAxes: [], towers: [], ownedItemIds: [], count: 5 };
+      const options = { preferredAxes: [], towers: [], ownedItemIds: [], count: 5 };
       const offers = drawShopOffers({ ...options, buildableTowers: buildable, random: zar(seed) });
       assert.equal(offers.length, 5);
       for (const offer of offers) assert.equal(useless.has(offer.id), false, `${characterId}: ${offer.id} vitrine cikti`);
@@ -376,7 +374,6 @@ test("sunucu vitrini ve yenilemesi operatorun kurabildigi yapilara bakiyor", () 
       if (round % 2 === 0) room.openPlayerSetupShop("p1", player);
       else room.rerollShop(client);
       for (const offer of player.shopOffers) {
-        if (offer.target !== "tower") continue;
         assert.ok(buildable.some((tower) => isShopItemUsefulOnTower(offer, tower)), `${characterId}: ${offer.id}`);
       }
     }
@@ -384,21 +381,6 @@ test("sunucu vitrini ve yenilemesi operatorun kurabildigi yapilara bakiyor", () 
 });
 
 // ------------------------------------------------------------ 4. Kan Bankasi
-
-// ------------------------------------------------------------ 5. Nexus Kalkani
-
-test("Nexus Kalkani: kullanilmayan haklar dalga sonunda siliniyor", () => {
-  const { room, client, player } = oda("warrior");
-  kur(room, client, "warrior-1");
-  room.setupPhase = true;
-  player.shopOffers = [item("nexus-kalkani")];
-  room.buyShopItem(client, { itemId: "nexus-kalkani" });
-  assert.equal(player.nexusShieldCharges, 3);
-  const wave = room.wave;
-  dalgayiKapat(room);
-  assert.equal(room.wave, wave + 1, "dalga kapanmadi");
-  assert.equal(player.nexusShieldCharges, 0, "haklar sonraki dalgaya tasindi");
-});
 
 // ------------------------------------------------------------ 6. Durum etkisi gucu yavaslatmada
 
@@ -506,21 +488,15 @@ test("Uzun Fitil Takipci isaretini uzatiyor", () => {
 
 // ------------------------------------------------------------ 9. Altin
 
-test("S kademesindeki altin esyalari yariya indi; kuresel olanlarin fiyati 4 kat; Temiz Sicil karti ayni", () => {
-  // Odul Fermani ve Sigorta Policesi kuresel:
-  // fiyatlari 2026-12-11'de 4 kat oldu (sahibin istegi).
+test("S kademesindeki altin esyalari yariya indi; Temiz Sicil karti ayni", () => {
   const table = [
     ["artik-enerji-toplayici", "overkillGold", 2, 70],
     ["savas-tazminati", "damageGold", 20, 90],
-    ["odul-fermani", "championGold", 300, 480],
     ["darphane-modulu", "waveIncome", 80, 80]
   ];
   for (const [id, stat, value, price] of table) {
     near(getModifierAdd(item(id).effects, stat), value, id);
     assert.equal(item(id).price, price, `${id} fiyati`);
   }
-  assert.equal(INSURANCE_CLEAN_WAVE_GOLD, 180);
   assert.equal(CLEAN_WAVE_GOLD, 360, "Temiz Sicil karti degismemeli");
-  assert.equal(item("sigorta-policesi").price, 480);
-  assert.equal(item("sigorta-policesi").description, "Sızıntısız biten her dalga sonunda +180 altın.");
 });

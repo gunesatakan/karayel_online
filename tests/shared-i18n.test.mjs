@@ -35,7 +35,7 @@ import {
   getKillStreakBuffText,
   getMelisZoneAffectedTowerIds,
   getMelisZoneEffectText,
-  getRiskyInvestmentNoticeText,
+  getCardNexusCostNoticeText,
   getRunMapKey,
   getServerLinkJoinedText,
   getSharedLocale,
@@ -264,7 +264,7 @@ test("geri bildirim: onay, ulti, seri, asist, takim ve sinerji metinleri", () =>
   const item = shopCatalog[0];
   const cues = inBoth(() => [
     getShopPurchaseCue({ itemId: item.id, towerId: "t1" }).text,
-    getShopPurchaseCue({ itemId: item.id }, { placementPending: true }).text,
+    getShopPurchaseCue({ itemId: item.id, towerId: "t1" }, { towerName: "T" }).text,
     getEquipRejectedCue({ itemId: item.id, reason: "towerFull" }).text,
     getStructureRepairCue({ towerId: "t1", cost: 40 }).text,
     getUltimateUpgradeCue({ level: 2 }).text
@@ -300,7 +300,7 @@ test("geri bildirim: onay, ulti, seri, asist, takim ve sinerji metinleri", () =>
     getKillAssistText("mark", "Ali", "Ece"),
     getKillAssistText("freeze", undefined, "Ece"),
     getServerLinkJoinedText("AttackLord"),
-    getRiskyInvestmentNoticeText("Ali", 10, 400),
+    getCardNexusCostNoticeText("Ali", "X", 10, 400),
     getSynergyStampText("isolationLost"),
     getSynergyCulpritNotice("formationBroken", "Ece"),
     getExecuteRejectText("immune"),

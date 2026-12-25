@@ -293,15 +293,14 @@ test("haritada isciye dokunmak onu seciyor; ozel kipler once; hedef beklerken ka
   // Bekleyen eylem yokken isciye dokunus onu secer.
   assert.match(tap, /if \(!this\.pendingAction\) \{\n\s+const tapped = this\.findTappedWorkerAt\(pointer\.worldX, pointer\.worldY\);\n\s+if \(tapped\) \{\n\s+this\.workerPick = \{ workerId: tapped\.id \};\n\s+this\.emitControlState\(\);\n\s+return;/);
   // Ozel kiplerin hepsi isci seciminden once: kip acikken yoldan gecen isci
-  // dokunusu yutmuyor (atama, kart hedefi, sat, ulti, esya, yasak, yonlendirme,
+  // dokunusu yutmuyor (atama, sat, ulti, kart karesi, yasak, yonlendirme,
   // bekleme penceresi, arena disi, infaz hedefi).
   const select = tap.indexOf("const tapped = this.findTappedWorkerAt(");
   for (const branch of [
     "this.resolveWorkerPickTap(pointer);",
-    "this.resolveCardTargetTap(pointer);",
     "this.requestSellSelectedTower();",
     'this.room?.send("useUltimate"',
-    'this.room?.send("shop:place"',
+    'this.room?.send("card:place"',
     'this.room?.send("worker:banCell"',
     'this.room?.send("useSkill", { slot: 0',
     "performance.now() < this.ignoreMapPointerUntil",

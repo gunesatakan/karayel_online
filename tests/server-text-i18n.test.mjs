@@ -9,7 +9,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { SERVER_FULL_MESSAGE, SERVER_TEXT, activityLabels, cardCatalog, getRoomRejectionKey } from "../packages/shared/dist/index.js";
+import { SERVER_FULL_MESSAGE, SERVER_TEXT, activityLabels, cardCatalog, getRoomRejectionKey, getShopItem } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 import { importWebModule } from "./helpers/web-module.mjs";
 
@@ -39,7 +39,7 @@ const FORMER_TURKISH = {
   "lobby.notAllReady": "Baslatmak icin herkes hazir olmali.",
   "card.noPendingChoice": "Bekleyen kart seçimi bulunamadı. Bağlantı yenileniyor olabilir.",
   "card.invalidChoice": "Bu kart artık geçerli bir seçenek değil.",
-  "card.towerCannotTake": "Seçilen kule bu kartı alamıyor. Başka bir kule seç.",
+  "card.nexusTooLow": SERVER_TEXT["card.nexusTooLow"],
   // Yeni metin (kart yenileme reddi); eskisi yok.
   "card.rerollUsed": "Bu seçimde yenileme hakkın kalmadı.",
   // Yeni metin (isci atama reddi, `worker:rejected`); eskisi yok.
@@ -64,6 +64,8 @@ const FORMER_TURKISH = {
   "equip.incompatible.alongFacing": "Bu eşya bu kuleye takılamaz: yalnızca nişan alan mermi ve çarpma kulelerine takılır.",
   "equip.incompatible.projectiles": "Bu eşya bu kuleye takılamaz: yalnızca mermi atan kulelere takılır.",
   "equip.incompatible.pierce": "Bu eşya bu kuleye takılamaz: yalnızca mermisi düşman delebilen kulelere takılır.",
+  "equip.incompatible.fireRate": "Bu eşya bu kuleye takılamaz: atış hızı sabit olan ışın ve aura kulelerine takılmaz.",
+  "equip.incompatible.doubleShot": "Bu eşya bu kuleye takılamaz: yörünge, aura ve lanet kulelerine takılmaz.",
   "equip.incompatible.heat": "Bu eşya bu kuleye takılamaz: yalnızca ateşte ısınan kulelere takılır.",
   "equip.incompatible.ammo": "Bu eşya bu kuleye takılamaz: yalnızca mühimmatla ateş eden kulelere takılır.",
   "equip.incompatible.energy": "Bu eşya bu kuleye takılamaz: yalnızca enerji tüketen saldırı kulelerine takılır.",
@@ -76,11 +78,11 @@ const FORMER_TURKISH = {
   "equip.incompatible.class": "Bu eşya bu kuleye takılamaz: bu kulenin sınıfına uymaz.",
   "preview.tooSoon": "Biraz sonra tekrar dene.",
   "preview.invalidTarget": "Geçersiz hedef.",
-  "preview.cardRejected": "Bu kule kartı alamıyor.",
   "preview.itemRejected": "Bu kule eşyayı alamıyor.",
-  "preview.optionGone": "Seçenek artık mevcut değil.",
   "preview.disclaimer": "Anlık koşullar gösterilir; koşullu davranışlar ve gelecekte birikecek yükler açıklamaya tabidir.",
   "preview.stat.damage": "Hasar / etki",
+  "preview.stat.critChance": "Kritik ihtimali",
+  "preview.stat.critHit": "Kritik ek hasarı",
   "preview.stat.interval": "Atış / etki aralığı (sn)",
   "preview.stat.range": "Menzil",
   "preview.stat.maxHp": "Azami can",
@@ -132,14 +134,17 @@ test("kart redleri anahtar tasiyor; Turkce gerekce ayni", () => {
   room.chooseCard(client, { cardId: "yok" });
   room.pendingCardChoices.set("p1", []);
   room.chooseCard(client, { cardId: "yok" });
-  const targeted = cardCatalog.find((card) => card.scope.kind === "targeted");
-  room.pendingCardChoices.set("p1", [targeted]);
-  room.chooseCard(client, { cardId: targeted.id, towerId: "olmayan-kule" });
+  // Bedeli nexustan odenen kart: can yetmiyorsa secim reddediliyor, secenekler duruyor.
+  const riskli = cardCatalog.find((card) => card.id === "riskli-yatirim");
+  room.teamHealth = riskli.onPick.nexusCost;
+  room.pendingCardChoices.set("p1", [riskli]);
+  room.chooseCard(client, { cardId: riskli.id });
+  assert.equal(room.pendingCardChoices.has("p1"), true);
   const rejected = sent.filter(({ type }) => type === "card:rejected").map(({ payload }) => payload);
   assert.deepEqual(rejected, [
     { reason: FORMER_TURKISH["card.noPendingChoice"], key: "card.noPendingChoice" },
     { reason: FORMER_TURKISH["card.invalidChoice"], key: "card.invalidChoice" },
-    { reason: FORMER_TURKISH["card.towerCannotTake"], key: "card.towerCannotTake" }
+    { reason: FORMER_TURKISH["card.nexusTooLow"], key: "card.nexusTooLow" }
   ]);
 });
 
@@ -171,43 +176,41 @@ function requestPreview(room, message) {
 
 test("onizleme: Turkce metin ayni, yaninda satir anahtarlari ve kimlikler", () => {
   const { room, tower } = setupPreviewRoom();
-  const card = cardCatalog.find((entry) => entry.id === "seri-atis");
-  room.pendingCardChoices.set("p1", [card]);
-  const preview = requestPreview(room, { towerId: tower.id, cardId: card.id });
-  assert.equal(preview.title, `${card.name} · ${tower.definition.name}`);
-  assert.equal(preview.description, `${card.description} ${FORMER_TURKISH["preview.disclaimer"]}`);
+  const item = getShopItem("seri-atis");
+  const preview = requestPreview(room, { towerId: tower.id, itemId: item.id });
+  assert.equal(preview.title, `${item.name} · ${tower.definition.name}`);
+  assert.equal(preview.description, `${item.description} ${FORMER_TURKISH["preview.disclaimer"]}`);
   assert.equal(preview.lineKeys.length, preview.lines.length);
   preview.lines.forEach((line, index) => {
     const label = FORMER_TURKISH[preview.lineKeys[index]];
     assert.ok(label, `bilinmeyen satir anahtari ${preview.lineKeys[index]}`);
     assert.match(line, new RegExp(`^${label.replace(/[()/]/g, "\\$&")}: -?[\\d.]+ → -?[\\d.]+$`));
   });
-  assert.equal(preview.cardId, card.id);
+  assert.equal(preview.itemId, item.id);
   assert.equal(preview.definitionId, "warrior-1");
 
-  const rejected = requestPreview(room, { towerId: tower.id, cardId: "teklif-edilmemis" });
-  assert.deepEqual(rejected, { requestId: "1", error: "Bu kule kartı alamıyor.", errorKey: "preview.cardRejected" });
-  const invalid = requestPreview(room, { towerId: "yok", cardId: card.id });
+  const rejected = requestPreview(room, { towerId: tower.id, itemId: "teklif-edilmemis" });
+  assert.deepEqual(rejected, { requestId: "1", error: "Bu kule eşyayı alamıyor.", errorKey: "preview.itemRejected" });
+  const invalid = requestPreview(room, { towerId: "yok", itemId: item.id });
   assert.deepEqual(invalid, { requestId: "1", error: "Geçersiz hedef.", errorKey: "preview.invalidTarget" });
   let tooSoon;
-  room.sendTowerPreview({ sessionId: "p1", send: (_type, value) => { tooSoon = value; } }, { requestId: "2", towerId: tower.id, cardId: card.id });
+  room.sendTowerPreview({ sessionId: "p1", send: (_type, value) => { tooSoon = value; } }, { requestId: "2", towerId: tower.id, itemId: item.id });
   assert.deepEqual(tooSoon, { requestId: "2", error: "Biraz sonra tekrar dene.", errorKey: "preview.tooSoon" });
 });
 
 test("onizleme Ingilizcede: baslik, aciklama, etiketler ve red; sayilar aynen, Turkcede degismiyor", () => {
   const { room, tower } = setupPreviewRoom();
-  const card = cardCatalog.find((entry) => entry.id === "seri-atis");
-  room.pendingCardChoices.set("p1", [card]);
-  const preview = requestPreview(room, { towerId: tower.id, cardId: card.id });
+  const item = getShopItem("seri-atis");
+  const preview = requestPreview(room, { towerId: tower.id, itemId: item.id });
 
   const turkish = inLocale("tr", () => web.localizeTowerPreview(preview));
   assert.deepEqual(turkish, { title: preview.title, description: preview.description, lines: preview.lines, error: undefined });
 
   const english = inLocale("en", () => web.localizeTowerPreview(preview));
-  const englishCard = inLocale("en", () => ({ name: web.getCardDefinition(card.id).name, description: web.getCardDefinition(card.id).description }));
-  assert.notEqual(englishCard.name, card.name);
-  assert.equal(english.title, `${englishCard.name} · ${web.enTowers["warrior-1"].name}`);
-  assert.ok(english.description.startsWith(englishCard.description));
+  const englishItem = inLocale("en", () => ({ name: web.getShopItem(item.id).name, description: web.getShopItem(item.id).description }));
+  assert.notEqual(englishItem.name, item.name);
+  assert.equal(english.title, `${englishItem.name} · ${web.enTowers["warrior-1"].name}`);
+  assert.ok(english.description.startsWith(englishItem.description));
   assert.ok(english.description.endsWith(en["server.preview.disclaimer"]));
   english.lines.forEach((line, index) => {
     assert.equal(line.slice(line.indexOf(":")), preview.lines[index].slice(preview.lines[index].indexOf(":")), "sayilar degismemeli");
@@ -215,9 +218,9 @@ test("onizleme Ingilizcede: baslik, aciklama, etiketler ve red; sayilar aynen, T
     assert.ok(!TURKISH_LETTERS.test(line), line);
   });
 
-  const rejected = requestPreview(room, { towerId: tower.id, cardId: "teklif-edilmemis" });
-  assert.equal(inLocale("en", () => web.localizeTowerPreview(rejected)).error, "This tower cannot take the card.");
-  assert.equal(inLocale("tr", () => web.localizeTowerPreview(rejected)).error, "Bu kule kartı alamıyor.");
+  const rejected = requestPreview(room, { towerId: tower.id, itemId: "teklif-edilmemis" });
+  assert.equal(inLocale("en", () => web.localizeTowerPreview(rejected)).error, "This tower cannot take the item.");
+  assert.equal(inLocale("tr", () => web.localizeTowerPreview(rejected)).error, "Bu kule eşyayı alamıyor.");
   // Eski sunucu: anahtar yok, Turkce metin kaliyor.
   assert.equal(inLocale("en", () => web.localizeTowerPreview({ requestId: "1", error: "Bilinmeyen" })).error, "Bilinmeyen");
 });

@@ -7,10 +7,10 @@
  * kart kimligi tasiyan tek bir mesaj yoktu.
  *
  * Testlerin tuttugu sozler:
- *   1. Genel ve hedefli kart secilince oyuncu kaydinda, hedefli kart ayrica
- *      kulenin kaydinda gorunuyor; kartsiz kayit alani hic tasimiyor.
- *   2. Kule kayitlari delta ile gidiyor; eklenen kart deltada, sokulen son
- *      kart `null` olarak gidiyor ve tam yeniden gonderim onu tasiyor.
+ *   1. Secilen kart oyuncu kaydinda gorunuyor; kartsiz kayit alani hic
+ *      tasimiyor. Kartlar herkese etki ediyor: kule kaydinda kart yok.
+ *   2. Kule kayitlari delta ile gidiyor; takilan esya deltada bir kez gidiyor
+ *      ve tam yeniden gonderim onu tasiyor.
  *   3. Sunucunun motor cozumlemesi deste kuralini (`ownedCardAppliesToTower`)
  *      kullaniyor. "Bu kuleye etki edenler" listesi bunun alt kumesi olan
  *      `cardReachesTower`'i okuyor (card-reach testi); liste kuralin
@@ -25,11 +25,11 @@ import {
   ownedCardAppliesToTower,
   towerCatalog
 } from "../packages/shared/dist/index.js";
-import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const GENEL = "genis-ufuk";
-const HEDEFLI = "seri-atis";
+const ESYA = "seri-atis";
 
 function kart(id) {
   const card = cardCatalog.find((entry) => entry.id === id);
@@ -47,9 +47,9 @@ function kuleliOda() {
   return { room, tower };
 }
 
-function sec(room, cardId, towerId) {
+function sec(room, cardId) {
   room.pendingCardChoices.set("p1", [kart(cardId)]);
-  room.chooseCard(client, towerId ? { cardId, towerId } : { cardId });
+  room.chooseCard(client, { cardId });
   assert.equal(room.pendingCardChoices.has("p1"), false, `${cardId} secimi islenmedi`);
 }
 
@@ -61,31 +61,22 @@ test("kart secilmeden oyuncu ve kule kaydi kart alani tasimiyor", () => {
   // her karede bosuna bayt demek.
   const { room, tower } = kuleliOda();
   assert.equal("ownedCardIds" in oyuncuKaydi(room), false);
-  assert.equal("targetedCardIds" in kuleKaydi(room, tower.id), false);
+  assert.deepEqual(kuleKaydi(room, tower.id).equippedShopItemIds ?? [], []);
 });
 
-test("genel ve hedefli kart secilince oyuncu ve kule kaydinda gorunuyor", () => {
+test("secilen kart oyuncu kaydinda gorunuyor; yigilan kart her alimda bir kez yaziliyor", () => {
   const { room, tower } = kuleliOda();
-
   sec(room, GENEL);
   assert.deepEqual(oyuncuKaydi(room).ownedCardIds, [GENEL]);
-  assert.equal("targetedCardIds" in kuleKaydi(room, tower.id), false, "genel kart kuleye yazilmis");
-
-  sec(room, HEDEFLI, tower.id);
-  assert.deepEqual(kuleKaydi(room, tower.id).targetedCardIds, [HEDEFLI]);
-  // Sunucu hedefli karti oyuncuya da yaziyor; envanter listesi onu da gostermeli.
-  assert.deepEqual(oyuncuKaydi(room).ownedCardIds, [GENEL, HEDEFLI]);
-
-  // Yigilan kart her alimda bir kez yazilir: arayuz sayiyi buradan cikariyor.
+  takeTowerItem(room, ESYA, tower.id);
+  assert.deepEqual(oyuncuKaydi(room).ownedCardIds, [GENEL], "esya kart destesine yazildi");
+  // Arayuz sayiyi buradan cikariyor.
   sec(room, GENEL);
-  sec(room, HEDEFLI, tower.id);
-  assert.deepEqual(oyuncuKaydi(room).ownedCardIds, [GENEL, HEDEFLI, GENEL, HEDEFLI]);
-  assert.deepEqual(kuleKaydi(room, tower.id).targetedCardIds, [HEDEFLI, HEDEFLI]);
+  assert.deepEqual(oyuncuKaydi(room).ownedCardIds, [GENEL, GENEL]);
 });
 
-test("hedefli kart kule deltasinda gidiyor, sokulunce null gidiyor", () => {
+test("takilan esya kule deltasinda bir kez gidiyor, tam kayit onu tasiyor", () => {
   const { room, tower } = kuleliOda();
-  room.creativeMode = true;
   const onbellek = new Map();
   const gonder = () => {
     const { wire, towerBaseline, enemyBaseline } = room.applyWireDelta(room.getSnapshot());
@@ -97,41 +88,30 @@ test("hedefli kart kule deltasinda gidiyor, sokulunce null gidiyor", () => {
   };
 
   gonder();
-  assert.equal(gonder().targetedCardIds, undefined, "degismeyen alan deltada tekrar gitti");
-
-  sec(room, HEDEFLI, tower.id);
-  assert.deepEqual(gonder().targetedCardIds, [HEDEFLI], "eklenen kart deltada yok");
-  assert.deepEqual(onbellek.get(tower.id).targetedCardIds, [HEDEFLI]);
-  assert.equal(gonder().targetedCardIds, undefined, "degismeyen liste her karede tekrar gitti");
-
+  assert.equal(gonder().equippedShopItemIds, undefined, "degismeyen alan deltada tekrar gitti");
+  takeTowerItem(room, ESYA, tower.id);
+  assert.deepEqual(gonder().equippedShopItemIds, [ESYA], "takilan esya deltada yok");
+  assert.deepEqual(onbellek.get(tower.id).equippedShopItemIds, [ESYA]);
+  assert.equal(gonder().equippedShopItemIds, undefined, "degismeyen liste her karede tekrar gitti");
   // Tam yeniden gonderim (yeniden baglanma, `snapshot:requestFull`) listeyi tasiyor.
   room.markTowerWireStale();
-  assert.deepEqual(gonder().targetedCardIds, [HEDEFLI], "tam kayit hedefli karti tasimiyor");
-
-  // Yaratici mod son karti sokunca alan istemcide asili kalmamali.
-  room.creativeToggleCard(client, { cardId: HEDEFLI, towerId: tower.id, on: false });
-  assert.deepEqual(tower.targetedCardIds, []);
-  assert.equal(gonder().targetedCardIds, null, "sokulen son kart null olarak gitmedi");
-  assert.equal("targetedCardIds" in onbellek.get(tower.id), false, "istemcide eski liste kaldi");
+  assert.deepEqual(gonder().equippedShopItemIds, [ESYA], "tam kayit esyayi tasimiyor");
 });
 
-test("deste kurali: hedefli kart sayilmaz, genel kart her yapiya, etiketli uyana isler", () => {
+test("deste kurali: genel kart her yapiya, etiketli uyana isler", () => {
   const kuleler = [...new Map(Object.values(towerCatalog).flat().map((tower) => [tower.id, tower])).values()];
   const kaynakBinasi = kuleler.find((tower) => tower.resourceProvider);
   assert.ok(kaynakBinasi, "katalogda kaynak binasi yok");
 
   for (const card of cardCatalog) {
     for (const tower of kuleler) {
-      const beklenen = card.scope.kind === "targeted"
-        ? false
-        : card.scope.kind === "global" || cardAppliesToTower(card, tower);
+      const beklenen = card.scope.kind === "global" || cardAppliesToTower(card, tower);
       assert.equal(ownedCardAppliesToTower(card, tower), beklenen, `${card.id} / ${tower.id}`);
     }
   }
   // Genel kart kaynak binasina da isler: sunucu genel kartin modifier ve
   // motor eklerini kapsama bakmadan dagitiyor.
   assert.equal(ownedCardAppliesToTower(kart(GENEL), kaynakBinasi), true);
-  assert.equal(ownedCardAppliesToTower(kart(HEDEFLI), towerCatalog.warrior[0]), false);
   const etiketli = cardCatalog.find((card) => card.scope.kind === "tagged" && kuleler.some((tower) => !cardAppliesToTower(card, tower)));
   assert.ok(etiketli, "uymayan kulesi olan etiketli kart yok");
 });

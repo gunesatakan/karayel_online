@@ -21,7 +21,7 @@ import {
   hasUnlockBit,
   shopCatalog
 } from "../packages/shared/dist/index.js";
-import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
 
@@ -134,20 +134,17 @@ test("takili esyanin kilidi yalnizca o kulede acilir", () => {
   assert.equal(room.towerHasUnlock(other, "heat:radiator"), false);
 });
 
-test("hedefli kart kilidi yalnizca takildigi kuleye verir", () => {
+test("kuleye takilan esyanin kilidi baska kuleye sizmiyor", () => {
   const { room, tower, player } = setup();
   const second = findBuildableSpot(room, "onur-3");
   room.placeTower({ sessionId: "p1" }, { x: second.x, y: second.y, definitionId: "onur-3" });
   const other = [...room.towers.values()].find((candidate) => candidate.id !== tower.id);
 
-  const card = cardCatalog.find((candidate) => candidate.id === "cifte-namlu");
-  room.pendingCardChoices.set("p1", [card]);
-  room.chooseCard(client, { cardId: card.id, towerId: tower.id });
+  takeTowerItem(room, "cifte-namlu", tower.id);
 
-  assert.deepEqual(tower.targetedCardIds, [card.id]);
-  assert.equal(room.towerHasUnlock(tower, "attack:doubleShot"), true, "kart takildigi kulede acmadi");
+  assert.equal(room.towerHasUnlock(tower, "attack:doubleShot"), true, "esya takildigi kulede acmadi");
   assert.equal(room.towerHasUnlock(other, "attack:doubleShot"), false, "kilit baska kuleye sizdi");
-  assert.equal(player.ownedCardIds.includes(card.id), true);
+  assert.equal(player.ownedCardIds.length, 0);
 });
 
 test("genel kart kilidi oyuncunun tum kulelerinde acilir", () => {

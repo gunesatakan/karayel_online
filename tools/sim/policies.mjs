@@ -37,10 +37,7 @@ const {
   getTowerMaxLevel,
   occupiesTowerSlot,
   towerDealsDamage,
-  canTowerHoldTargetedCard,
-  canAcceptTargetedCard,
   canEquipShopItem,
-  isGlobalShopItem,
   getShopItemPrice,
   getUcubePerkTier,
   isExecuteImmune,
@@ -161,8 +158,8 @@ const PROVIDERS = {
   zeynep: { energy: "zeynep-10", ammo: "zeynep-9" }
 };
 const AIR_GUARD = { warrior: "warrior-1", zeynep: "zeynep-1" };
-// Nexus cani isteyen (Riskli Yatirim) ve haritaya yerlestirilen esyalar bota kapali.
-const SKIPPED_ITEMS = new Set(["riskli-yatirim", "bariyer", "ziftli-zemin"]);
+/** Botun oynayamadigi kartlar: haritaya kare koyduran ve nexus caniyla odenen. */
+const SKIPPED_CARDS = new Set(["riskli-yatirim", "bariyer", "ziftli-zemin"]);
 
 /**
  * Bir oyuncunun botu.
@@ -898,7 +895,7 @@ export function createBot(ctx, rawOptions = {}) {
     if (!choices) return false;
     const definitions = combatTowers().map((tower) => tower.definition);
     const focus = typeof options.cards === "string" && options.cards.startsWith("focus:") ? options.cards.slice(6) : undefined;
-    const usable = choices.filter((card) => card.scope.kind !== "targeted" || targetFor(card));
+    const usable = choices.filter((card) => !SKIPPED_CARDS.has(card.id));
     const scored = (usable.length ? usable : choices).map((card) => ({
       card,
       score: cardScore(card, axes, definitions) + (focus && (card.axes ?? []).includes(focus) ? 100 : 0)
@@ -916,25 +913,16 @@ export function createBot(ctx, rawOptions = {}) {
     if (options.cards === "random") pick = scored[Math.floor(rng() * scored.length)];
     else if (options.cards === "worst") pick = [...scored].sort((a, b) => a.score - b.score)[0];
     else pick = [...scored].sort((a, b) => b.score - a.score)[0];
-    const target = pick.card.scope.kind === "targeted" ? targetFor(pick.card) : undefined;
-    send("card:choose", { cardId: pick.card.id, ...(target ? { towerId: target.id } : {}) });
+    send("card:choose", { cardId: pick.card.id });
     if (!room.pendingCardChoices.has(playerId)) {
       decisions.push(`w${room.wave}:card:${pick.card.id}`);
       rerolledThisDraft = false;
       return true;
     }
-    // Hedefli kart reddedildiyse ilk hedefsiz karta dus.
-    const fallback = choices.find((card) => card.scope.kind !== "targeted");
+    const fallback = choices.find((card) => card.id !== pick.card.id);
     if (fallback) send("card:choose", { cardId: fallback.id });
     rerolledThisDraft = false;
     return true;
-  }
-
-  function targetFor(card) {
-    return combatTowers()
-      .filter((tower) => canTowerHoldTargetedCard(tower.definition) && canAcceptTargetedCard(tower.targetedCardIds) && tower.definition.id !== "warrior-2"
-        && (card.scope.kind !== "targeted" || shared.cardAppliesToTower(card, tower.definition)))
-      .sort((a, b) => b.damageDealt - a.damageDealt || b.level - a.level)[0];
   }
 
   // ------------------------------------------------------------ magaza
@@ -944,10 +932,10 @@ export function createBot(ctx, rawOptions = {}) {
     let spent = 0;
     let acted = false;
     for (let guard = 0; guard < 8; guard += 1) {
-      const offers = (player().shopOffers ?? []).filter((item) => !SKIPPED_ITEMS.has(item.id));
+      const offers = player().shopOffers ?? [];
       const loadout = room.getPlayerShopLoadout(playerId);
       const priced = offers.map((item) => ({ item, price: getShopItemPrice(item, player().ownedShopItemIds, loadout, room.wave), score: shopItemScore(item) }))
-        .filter((entry) => entry.price <= Math.min(player().gold, budget - spent) && (isGlobalShopItem(entry.item) || equipTarget(entry.item)));
+        .filter((entry) => entry.price <= Math.min(player().gold, budget - spent) && equipTarget(entry.item));
       if (priced.length === 0) break;
       let pick;
       if (options.shop === "random") {
@@ -958,8 +946,8 @@ export function createBot(ctx, rawOptions = {}) {
       }
       if (!pick) break;
       // Kule esyasi alinirken takiliyor (envanter yok).
-      const target = isGlobalShopItem(pick.item) ? undefined : equipTarget(pick.item);
-      const changed = attempt("shop:buy", { itemId: pick.item.id, ...(target ? { towerId: target.id } : {}) }, () => player().ownedShopItemIds.length);
+      const target = equipTarget(pick.item);
+      const changed = attempt("shop:buy", { itemId: pick.item.id, towerId: target.id }, () => player().ownedShopItemIds.length);
       if (!changed) break;
       spent += pick.price;
       acted = true;

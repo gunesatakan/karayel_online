@@ -69,7 +69,7 @@ function kosu(overrides = {}) {
     cleanStreak: 0,
     bestCleanStreak: 7,
     waves: [],
-    players: [{ slot: 0, name: "Test", characterId: "warrior", kills: 150, damage: 12000, cards: ["seri-atis"] }],
+    players: [{ slot: 0, name: "Test", characterId: "warrior", kills: 150, damage: 12000, cards: ["genis-ufuk"] }],
     ...overrides
   };
 }
@@ -101,7 +101,7 @@ function oda(characterId = "warrior") {
   room.broadcast = (type, payload) => yayinlar.push({ type, payload });
   room.clients = [];
   const player = room.state.players.get("p1");
-  Object.assign(player, { slot: 0, connected: true, shopOffers: [], shopRerolls: 0, nexusShieldCharges: 0, ownedCardIds: ["seri-atis", "kalin-zirh"] });
+  Object.assign(player, { slot: 0, connected: true, shopOffers: [], shopRerolls: 0, nexusShieldCharges: 0, ownedCardIds: ["genis-ufuk", "kalin-zirh"] });
   return { room, yayinlar, player };
 }
 
@@ -352,7 +352,7 @@ test("uctan uca: gercek odanin yenilgi raporu solo kayda ve kosu kaydina yaziliy
   assert.equal(entry.key, applied.key);
   assert.equal(entry.result, "defeat");
   assert.equal(entry.wave, 7);
-  assert.deepEqual(entry.cards, ["seri-atis", "kalin-zirh"], "yerel oyuncunun destesi, secim sirasiyla");
+  assert.deepEqual(entry.cards, ["genis-ufuk", "kalin-zirh"], "yerel oyuncunun destesi, secim sirasiyla");
   assert.deepEqual(entry.leakHistory, run.waves.map((record) => record.l));
   assert.equal(sanitizeRunLog(JSON.parse(JSON.stringify(serializeRunLog([entry]))))[0].id, entry.id, "depodan donus kaybetmiyor");
 

@@ -30,8 +30,6 @@ export function isFastEnemy(enemy: { type?: string; movementKind?: string }) {
   return enemy.type === "runner" || enemy.movementKind === "air";
 }
 
-/** `critSplash`: kritik vurusun patlama yaricapi, izgara karesi cinsinden. */
-export const CRIT_SPLASH_RADIUS_CELLS = 1.5;
 /** `hitSplash`: vurusun sictigi komsu dusmanin en uzak mesafesi, izgara karesi. */
 // Olcumde dalga icindeki dusmanlar ~1,7 kare arayla yuruyor; 1,2 karede
 // sicrayacak komsu neredeyse hic bulunmuyordu.

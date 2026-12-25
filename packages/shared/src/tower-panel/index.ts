@@ -103,10 +103,14 @@ export type TowerStatsWire = {
   // --- Kritik
   /** Kritik ihtimali (kesir): kulenin kendisine bakan kosullar dahil, yer hedefiyle. */
   cc?: TowerStatValue;
-  /** Hedefe bagli ek kritik: [kosul, ihtimal]. `st:<durum>`, `frozen`, `marked`, `air`. */
+  /** Hedefe bagli ek kritik: [kosul, ihtimal]. `st:<durum>`, `frozen`, `marked`, `air`, `far`, `switch`, `patience`. */
   ccx?: TowerStatSource[];
   /** Kritik hasar carpani (2 = iki kat). */
   cm?: TowerStatValue;
+  /** Kritik vurusa eklenen duz hasar puani. */
+  cf?: number;
+  /** Vurus patlamalari: [sebep, hasar]. `crit`, `fifth`, `kill`. */
+  xb?: TowerStatSource[];
   /**
    * Hedefe bagli hasar paylari: [hedef, pay]. `air`, `shielded`, `brute`,
    * `grunt`, `runner`, `shooter`, `siege`, `slowed` (vurus ve kritik paylariyla
@@ -156,9 +160,8 @@ export type TowerStatsWire = {
   // --- Ilerleme ve donanim
   /** Bu kosuda oldurme. */
   k?: number;
-  /** Takili esyalar ve hedefli kartlar. */
+  /** Takili esyalar. */
   it?: string[];
-  tc?: string[];
   /** Hedefleme kipi. */
   tm?: string;
 };

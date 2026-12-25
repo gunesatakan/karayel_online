@@ -56,7 +56,6 @@ import {
   getShopItem,
   getShopItemOfferWeight,
   gridToWorld,
-  isGlobalShopItem,
   shopCatalog,
   cardAppliesToTower,
   isShopItemAvailable,
@@ -572,7 +571,7 @@ test("esya nadirligi: eski esyalarin vitrin agirligi degismedi, efsanevi esyalar
     if (item.rarity === "legendary") {
       assert.equal(getShopItemOfferWeight(item), SHOP_LEGENDARY_OFFER_WEIGHT);
       assert.ok(item.price >= 300, `${item.id} pahali degil`);
-      assert.ok(!isGlobalShopItem(item) && item.description.includes("Takıldığı"));
+      assert.ok(item.description.includes("Takıldığı"));
     } else {
       assert.equal(item.rarity, undefined);
       assert.equal(getShopItemOfferWeight(item), 1, `${item.id} agirligi degisti`);
@@ -584,11 +583,11 @@ test("esya nadirligi: eski esyalarin vitrin agirligi degismedi, efsanevi esyalar
   let legendary = 0;
   let offers = 0;
   for (let index = 0; index < 3000; index += 1) {
-    const draw = drawShopOffers({ wave: 10, preferredAxes: [], towers, ownedItemIds: [], random });
+    const draw = drawShopOffers({ preferredAxes: [], towers, ownedItemIds: [], random });
     offers += draw.length;
     legendary += draw.filter((item) => item.rarity === "legendary").length;
   }
-  const weightTotal = shopCatalog.filter((item) => isShopItemAvailable(item, 10, []))
+  const weightTotal = shopCatalog.filter((item) => isShopItemAvailable(item, []))
     .reduce((sum, item) => sum + getShopItemOfferWeight(item)
       * (item.scope.kind === "tagged" && !towers.some((tower) => shopItemAppliesToTower(item, tower)) ? 0.15 : 1), 0);
   const expected = (LEGENDARY_EFFECTS.length * SHOP_LEGENDARY_OFFER_WEIGHT) / weightTotal;

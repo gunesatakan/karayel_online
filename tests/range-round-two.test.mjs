@@ -160,7 +160,7 @@ test("karsit ciftler: Atis Haritasi / Av Kayit Defteri ve Erim Pompasi / Kinetik
       const cue = getEquipRejectedCue({ itemId: second, reason: "itemConflict" });
       assert.ok(cue.text.includes(item(first).name), `ret metni karsit esyayi anmiyor: ${cue.text}`);
       // Vitrin karsiti takili tek kuleye ikinciyi sunmuyor.
-      assert.equal(isShopItemAvailable(item(second), 10, [first], { towers: [{ definition: kule("warrior-4"), equippedItemIds: [first] }] }), false);
+      assert.equal(isShopItemAvailable(item(second), [first], { towers: [{ definition: kule("warrior-4"), equippedItemIds: [first] }] }), false);
     }
     // Gercek oda da reddediyor.
     const room = oda();
