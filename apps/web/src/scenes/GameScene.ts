@@ -62,7 +62,7 @@ import {
 import { ErrorCode, Room } from "colyseus.js";
 import { CombatVfx, readTextureAccent } from "../vfx/combat-vfx";
 import { ENEMY_PHOSPHOR_ALPHA, fitsEnemyContour, getEnemyPhosphorTexture, type EnemyPhosphorTexture } from "../vfx/enemy-phosphor";
-import { CombatClarity, CROWD_IMPACT_DEPTH, ENEMY_GROUND_DEPTH, getEnemyDepth } from "../vfx/clarity";
+import { CombatClarity, CROWD_IMPACT_DEPTH, ENEMY_GROUND_DEPTH, SHOT_BODY_DEPTH, SHOT_GLOW_DEPTH, SHOT_SHADE_DEPTH, SHOT_SPRITE_DEPTH, getEnemyDepth } from "../vfx/clarity";
 import { AtakanSignatureVfx, type SignatureFrame } from "../vfx/atakan-signatures";
 import { TAHT_COPY_ID, ZeynepReceiptTracker, ZeynepSignatureVfx, type CourtEventInput, type CourtFrame, type ReceiptContext } from "../vfx/zeynep-signatures";
 import { getTowerBodySize, getTowerSpriteSize, getTowerTextureKey, TOWER_VISUAL_SCALE } from "../tower-art";
@@ -95,7 +95,7 @@ import {
   type DeathStyle
 } from "../vfx/weapon-feel";
 import { BeamInterpolator, BeamRenderer, type BeamRenderOptions } from "../vfx/beam-renderer";
-import { FlashPool, GlowStampPool } from "../vfx/flash-pool";
+import { FlashPool, GLOW_STAMP_CAP, GlowStampPool } from "../vfx/flash-pool";
 import { fnvHash, hashNoise, TEAMMATE_EXTRA_ALPHA, toTier } from "../vfx/kit";
 import { drawServerReactorArcs, type ServerReactorInput } from "../vfx/server-reactor";
 import { VfxLod } from "../vfx/lod";
@@ -1509,6 +1509,8 @@ export class GameScene extends Phaser.Scene {
   private flashPool?: FlashPool;
   /** Mermilerin isisi (kademe 2-3): karede tek dortgenlik ADD damgalar. */
   private glowStamps?: GlowStampPool;
+  /** Mermilerin koyu cevresi (`SHOT_SHADE`). */
+  private shotShades?: GlowStampPool;
   /** Yuk altinda once kivilcim, sonra duman, sonra yer izi, en son iz uzunlugu dusuyor. */
   private readonly vfxLod = new VfxLod();
   private lastVfxFrameAt = 0;
@@ -2242,21 +2244,23 @@ export class GameScene extends Phaser.Scene {
     this.beamRenderer = new BeamRenderer(this.beamGraphics, this.beamGlowGraphics, this.vfxLod);
     this.beamInterpolator.clear();
     this.beamHitTracker.clear();
-    // Mermi izleri mermilerin (11) hemen altinda: iz cekirdegi ortmemeli.
-    this.projectileTrailGraphics = this.add.graphics().setDepth(10.9);
-    const projectileGlow = this.add.graphics().setDepth(10.85).setBlendMode(Phaser.BlendModes.ADD);
+    // Ucan mermi dusmanlarin ustunde (`clarity`): koyu cevre, isik, govde.
+    this.projectileTrailGraphics = this.add.graphics().setDepth(SHOT_BODY_DEPTH);
+    const projectileGlow = this.add.graphics().setDepth(SHOT_GLOW_DEPTH).setBlendMode(Phaser.BlendModes.ADD);
     // Namlu ve carpma kule govdesinin (12) ustunde, seviye halkasinin (12.6)
     // altinda: namlu cakmasi eskiden kulenin altinda kaliyordu.
     const attackEvents = this.add.graphics().setDepth(ATTACK_EVENT_DEPTH);
     this.attackEventGraphics = attackEvents;
     this.clarity.reset();
     this.flashPool = new FlashPool(this, FLASH_DEPTH);
-    this.glowStamps = new GlowStampPool(this, 10.86);
+    this.glowStamps = new GlowStampPool(this, SHOT_GLOW_DEPTH);
+    this.shotShades = new GlowStampPool(this, SHOT_SHADE_DEPTH, GLOW_STAMP_CAP, Phaser.BlendModes.NORMAL);
     this.transferVfx = new TransferVfx(this);
     this.attackVfx = new AttackVfx(this.projectileTrailGraphics, projectileGlow, attackEvents, this.flashPool, {
       transfers: this.transferVfx,
       lod: this.vfxLod,
       stamps: this.glowStamps,
+      shades: this.shotShades,
       halo: () => this.clarity.glow,
       reducedMotion: () => this.feedback?.reducedMotion ?? false,
       // Kendi agir vurusun (Sunucu, Obsesyon, Kin; silahin hissi): yonetmenin
@@ -2542,6 +2546,8 @@ export class GameScene extends Phaser.Scene {
       this.flashPool = undefined;
       this.glowStamps?.destroy();
       this.glowStamps = undefined;
+      this.shotShades?.destroy();
+      this.shotShades = undefined;
       this.attackVfx?.clear();
       this.atakanSignatures?.clear();
       this.signatureTowers = [];
@@ -11244,13 +11250,14 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       // kiziyor, birakinca soguyor. Patlamanin rengi taban tondan (kizginsiz).
       const heat = this.getEnemyBeamHeat(mover, now);
       // Kalabalikta onlarca dusman ayni anda bembeyaz bir lekeye donuyordu: orada
-      // govde yerinde kaliyor, vurusu konturun beyazlamasi soyluyor (`syncEnemyPhosphor`).
+      // govde yerinde kaliyor, vurusu konturun parlamasi soyluyor (`syncEnemyPhosphor`).
       const flashing = isEnemyHitFlashActive(mover.hitFlashAt, now);
       mover.contourFlash = flashing && this.clarity.busy;
       if (flashing && !this.clarity.busy) {
         mover.sprite.setTintFill(ENEMY_HIT_FLASH_COLOR);
       } else {
-        mover.sprite.setTint(heat > 0 ? mixColor(baseTint, BEAM_HEAT_COLOR, heat * BEAM_HEAT_MAX_MIX) : baseTint);
+        // Kalabalikta govde kararip geri cekiliyor: parlak olan mermi (`clarity`).
+        mover.sprite.setTint(mixColor(0x000000, heat > 0 ? mixColor(baseTint, BEAM_HEAT_COLOR, heat * BEAM_HEAT_MAX_MIX) : baseTint, this.clarity.enemy));
       }
       const hasShield = enemy.shield > 0 && enemy.maxShield > 0;
       const shieldRatio = hasShield ? Phaser.Math.Clamp(enemy.shield / enemy.maxShield, 0, 1) : 0;
@@ -11363,10 +11370,9 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     image.x = sprite.x;
     image.y = sprite.y;
     if (image.rotation !== sprite.rotation) image.setRotation(sprite.rotation);
-    if (image.tintFill !== Boolean(mover.contourFlash)) {
-      if (mover.contourFlash) image.setTintFill(ENEMY_HIT_FLASH_COLOR);
-      else image.clearTint();
-    }
+    // Kalabalikta kontur koyu kizil, vurulunca bir an tam neon (beyaz mermiyle karisiyordu).
+    const tone = mover.contourFlash ? 0xffffff : mixColor(0x000000, 0xffffff, this.clarity.enemyLine);
+    if (image.tintTopLeft !== tone) image.setTint(tone);
     const scaleX = sprite.scaleX * glow.scaleX;
     const scaleY = sprite.scaleY * glow.scaleY;
     if (image.scaleX !== scaleX || image.scaleY !== scaleY) image.setScale(scaleX, scaleY);
@@ -12846,7 +12852,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         if (!sprite) {
           continue;
         }
-        sprite.setActive(true).setVisible(true).setDepth(11);
+        sprite.setActive(true).setVisible(true).setDepth(SHOT_SPRITE_DEPTH);
         if (sprite.body) {
           sprite.body.enable = false;
         }
@@ -12886,8 +12892,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       const isMelisProjectile = projectile.definitionId?.startsWith("archer-");
       sprite.setAlpha(isMelisProjectile ? 0.92 : 1);
       // Derinlik her karede yeniden yazilinca Phaser her karede sahneyi siraliyor.
-      const depth = isMelisProjectile ? 11.2 : 11;
-      if (sprite.depth !== depth) sprite.setDepth(depth);
+      if (sprite.depth !== SHOT_SPRITE_DEPTH) sprite.setDepth(SHOT_SPRITE_DEPTH);
     }
   }
 
@@ -13527,8 +13532,9 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       };
       this.enemyShieldStamps.set(rest, stamp);
     }
-    layer.add(stamp.fill, enemy.x, enemy.y, 0.04 + ratio * 0.08, radius / rest);
-    layer.add(stamp.ring, enemy.x, enemy.y, 0.42 + ratio * 0.45, radius / rest);
+    const light = this.clarity.enemy;
+    layer.add(stamp.fill, enemy.x, enemy.y, (0.04 + ratio * 0.08) * light, radius / rest);
+    layer.add(stamp.ring, enemy.x, enemy.y, (0.42 + ratio * 0.45) * light, radius / rest);
   }
 
   private stampReactionTrace(layer: StampLayer, type: ReactionElement, x: number, y: number) {
@@ -13552,12 +13558,14 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const hpRatio = Phaser.Math.Clamp(enemy.hp / Math.max(1, maxHp), 0, 1);
     // Kalabalikta tek cubuk: kalkani govdenin halkasi, izi ise tepkimenin kendisi soyluyor.
     const busy = this.clarity.busy && !champion;
+    // Sayi ve cubuk da kalabalikta kararir: en parlak sey mermi (`clarity`).
+    const light = champion ? 1 : this.clarity.enemyLine;
     // Sayi hep ayni yerde: cubuk ilk vurusta belirince kaymasin. Kalabalikta
     // yalnizca vurulan dusmanda, ust uste binen sayilar okunmuyor.
     const hurt = hpRatio < 1 || enemy.shield < enemy.maxShield;
     if (this.healthGlyphs && (hurt || !busy)) {
       const numberY = y + height + (enemy.maxShield > 0 ? 4 : 0) + HEALTH_NUMBER_HEIGHT / 2 + 1;
-      stampHealthNumber(layer, this.healthGlyphs, enemy.x, numberY, getCachedHealthNumberParts(enemy.hp, enemy.shield), champion ? 1.25 : 1);
+      stampHealthNumber(layer, this.healthGlyphs, enemy.x, numberY, getCachedHealthNumberParts(enemy.hp, enemy.shield), champion ? 1.25 : 1, light);
     }
     // Hic hasar almamis dusmanda cubuk yok (kule ve iscilerde de oyle): cubuk
     // "buna vuruyorsun" demek, kalabalikta da oyle okunuyor. Sampiyonda hep var.
@@ -13568,7 +13576,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const back = champion ? stamps.championBack : stamps.back;
     layer.addBar(back, x - 1, y - 1, width + 2, 0.92);
     if (champion) layer.addBar(stamps.championFrame, x - 1.5, y - 1.5, width + 3, 0.95);
-    layer.addBar(champion ? stamps.championHp : stamps.hp, x, y, width * hpRatio);
+    layer.addBar(champion ? stamps.championHp : stamps.hp, x, y, width * hpRatio, light);
     if (enemy.et && !busy) this.stampReactionTrace(layer, enemy.et, x - 6, y + height / 2);
     if (enemy.maxShield > 0 && !busy) {
       const shieldRatio = Phaser.Math.Clamp(enemy.shield / Math.max(1, enemy.maxShield), 0, 1);

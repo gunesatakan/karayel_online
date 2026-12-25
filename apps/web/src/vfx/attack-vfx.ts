@@ -58,7 +58,7 @@ import {
 import type { FlashSink, GlowStampSink } from "./flash-pool";
 import { VfxLod } from "./lod";
 import { getShotColor } from "./neon-shots";
-import { getPhosphorGlow } from "./phosphor";
+import { SHOT_SHADE, SHOT_STREAK, SHOT_STREAK_POINTS, getPhosphorGlow } from "./phosphor";
 import { getVfxProfile, getVfxTier, type VfxProfile, type VfxTierRecipe } from "./vfx-profiles";
 import { getFeelTierIndex, getWeaponFeel, type DeathStyle } from "./weapon-feel";
 import { HIT_SIGNATURE_MS, drawHitSignature, getHitSignature, type HitSignature, type HitSignatureGates, type HitSignatureInput } from "./hit-signatures";
@@ -165,6 +165,8 @@ export type AttackVfxOptions = {
    * `glow` Graphics'ine tek daireyle ciziliyor (testler ve yedek).
    */
   stamps?: GlowStampSink;
+  /** Merminin koyu cevresi (duz karisim, isigin altinda); yoksa cizilmiyor. */
+  shades?: GlowStampSink;
   /** Kalabalikta genis halenin alfa carpani (`clarity`); govde ve dar isik kisilmiyor. */
   halo?: () => number;
   /** Yanik izlerinin yuzeyi (dusmanlarin altinda); yoksa iz cizilmiyor. */
@@ -304,6 +306,8 @@ export class AttackVfx {
     this.glow.clear();
     const stamps = this.options.stamps;
     stamps?.beginFrame();
+    const shades = this.options.shades;
+    shades?.beginFrame();
     const lod = this.options.lod;
     const still = this.still;
     const transfers = this.options.transfers;
@@ -345,6 +349,7 @@ export class AttackVfx {
       }
 
       const radius = bodyRadius * sink;
+      if (entry && moving) this.drawStreak(projectile.x, projectile.y, angle, entry.count, SHOT_STREAK[tier - 1] * scale * sink, Math.max(0.8 * scale, radius * 0.3), hue, recipe.heat, extra);
       if (profile.silhouette === "lance") {
         // Mizrak (zeynep-signatures): kipin tonu, Taht'ta dizilim kertikleri.
         LANCE_OPTIONS.mode = getLanceMode(projectile.definitionId);
@@ -392,11 +397,28 @@ export class AttackVfx {
         ? getAtakanShotGlowBase(profile.silhouette, radius, recipe.thickness)
         : radius * Math.sqrt(recipe.thickness);
       const fade = (transfer?.glowAlpha ?? extra) * sink;
+      shades?.stamp(projectile.x, projectile.y, 0x000000, span * SHOT_SHADE.size, SHOT_SHADE.alpha * sink);
       this.stampGlow(projectile.x, projectile.y, hue, span * phosphor.halo.size, phosphor.halo.alpha * fade * haloAlpha);
       this.stampGlow(projectile.x, projectile.y, hue, span * phosphor.bloom.size, phosphor.bloom.alpha * fade);
     }
     this.trails.endFrame();
     stamps?.endFrame();
+    shades?.endFrame();
+  }
+
+  /** Hiz cizgisi: geriye sivrilen neon kama ve icinde acik tonlu ince damar. */
+  private drawStreak(x: number, y: number, angle: number, points: number, reach: number, half: number, hue: number, heat: number, alpha: number) {
+    const length = reach * Math.min(1, (points - 1) / SHOT_STREAK_POINTS);
+    if (length <= 1) return;
+    const g = this.body;
+    const ux = Math.cos(angle);
+    const uy = Math.sin(angle);
+    const tipX = x - ux * length;
+    const tipY = y - uy * length;
+    g.fillStyle(hue, 0.85 * alpha);
+    g.fillTriangle(x - uy * half, y + ux * half, x + uy * half, y - ux * half, tipX, tipY);
+    g.fillStyle(shotCore(hue, heat), 0.9 * alpha);
+    g.fillTriangle(x - uy * half * 0.45, y + ux * half * 0.45, x + uy * half * 0.45, y - ux * half * 0.45, x - ux * length * 0.6, y - uy * length * 0.6);
   }
 
   /** Tek ADD isik damgasi; havuz yoksa (testler) ayni sey `glow` Graphics'ine tek daireyle. */

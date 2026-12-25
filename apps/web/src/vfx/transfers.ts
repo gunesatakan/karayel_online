@@ -1,3 +1,4 @@
+import { SHOT_BODY_DEPTH } from "./clarity";
 import type Phaser from "phaser";
 import { TOWER_GRID_SIZE, type ProjectileSnapshot, type ProjectileTransferEvent, type TransferId } from "@karayel/shared";
 import { clamp01, TEAMMATE_EXTRA_ALPHA } from "./kit";
@@ -193,7 +194,7 @@ export class TransferVfx {
   private sceneCrowd = 0;
 
   constructor(scene: Phaser.Scene) {
-    this.g = scene.add.graphics().setDepth(11.1);
+    this.g = scene.add.graphics().setDepth(SHOT_BODY_DEPTH);
   }
 
   setCrowd(level: number) {

@@ -222,10 +222,10 @@ export function drawObsessionShot(g: VfxGraphics, input: AtakanShotInput) {
     }
   }
 
-  // Govde: ton kenari, tonun koyusu ic (siyaha yakin ic mermiyi karanlikta kaybediyordu).
+  // Govde: ton kenari, az koyu ic (koyu ic mermiyi kalabalikta kaybediyordu).
   g.fillStyle(hue, 0.95);
   fillLens(g, x, y, ux, uy, length, half);
-  g.fillStyle(darken(hue, 0.5), 0.96);
+  g.fillStyle(darken(hue, 0.2), 0.96);
   fillLens(g, x, y, ux, uy, length * 0.76, half * 0.68);
 
   // Kademe 2+: iris ve on kenarda ince bir isik. Isik sol ustten (kule

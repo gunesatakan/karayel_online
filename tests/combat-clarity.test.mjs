@@ -5,7 +5,9 @@
  * mumkun degil ... Vuruslar ile dusmanlar kaotik bir renk solenine donuyor. Ve
  * birbirinden ayirmak guc." Kilitlenen:
  * - sakin sahnede efektler aynen; kalabalikta soluyor ama kaybolmuyor;
- * - dusman mermi, isin ve izlerin ustunde; olum efektleri ve kulelerin altinda;
+ * - dusman isin ve carpmalarin ustunde; olum efektleri ve kulelerin altinda;
+ * - ucan mermi dusmanin ustunde ve ondan cok daha parlak (2026-12-25: "Dusmanlar
+ *   ile mermiler arasinda belirgin bir kontrast farki olmali");
  * - kalabalikta tepkimeler soguk, dusman konturu sicak (mermi neon: projectile-phosphor);
  * - kalabalikta vurulan dusman beyaz lekeye donmuyor, yazilar kalkiyor;
  * - kule seviye kadrani dusman kizilini kullanmiyor.
@@ -16,8 +18,9 @@ import { readFileSync } from "node:fs";
 import { importWebModule } from "./helpers/web-module.mjs";
 
 const clarityModule = await importWebModule("apps/web/src/vfx/clarity.ts");
-const { toHsl, mixColor } = await importWebModule("apps/web/src/vfx/kit.ts");
+const { toHsl, mixColor, shotCore } = await importWebModule("apps/web/src/vfx/kit.ts");
 const { ENEMY_PHOSPHOR_TONE } = await importWebModule("apps/web/src/vfx/enemy-phosphor.ts");
+const { getNeonShotColor, OBSESSION_NEON, UCUBE_NEON, DUAL_LANCE_NEON } = await importWebModule("apps/web/src/vfx/neon-shots.ts");
 const { reactionColors } = await importWebModule("apps/web/src/vfx/reactions.ts");
 const { CombatClarity, CROWD_FULL, CROWD_START, CROWD_SHOT_TONE, CROWD_TONE_MIX } = clarityModule;
 
@@ -62,12 +65,44 @@ test("seviye tek karede ziplamiyor, esikte titremiyor", () => {
   assert.equal(clarity.busy, false, "sakinden cikarken ayni ara deger sakin kaliyor");
 });
 
-test("dusman atislarin ustunde, olum efektleri ve kulelerin altinda", () => {
+/** WCAG goreli parlaklik ve kontrast orani. */
+const luminance = (color) => [16, 8, 0].reduce((sum, shift, index) => {
+  const value = ((color >> shift) & 255) / 255;
+  return sum + [0.2126, 0.7152, 0.0722][index] * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+}, 0);
+const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
+
+test("kalabalikta dusman kararip geri cekiliyor, mermi en parlak sey", () => {
+  const calm = new CombatClarity();
+  assert.equal(calm.enemy, 1);
+  assert.equal(calm.enemyLine, 1);
+  const crowd = new CombatClarity();
+  settle(crowd, CROWD_FULL, 0);
+  assert.ok(crowd.enemy >= 0.5 && crowd.enemy <= 0.6, `govde ${crowd.enemy}`);
+  assert.ok(crowd.enemyLine > crowd.enemy && crowd.enemyLine <= 0.7, `kontur ${crowd.enemyLine}`);
+  const line = mixColor(0x000000, ENEMY_PHOSPHOR_TONE, crowd.enemyLine);
+  for (const color of [0xadf765, 0x4dffbd, 0x58d9ff, 0x8b5cf6, 0xc2367f, 0xe0a030, ...OBSESSION_NEON, ...UCUBE_NEON, ...DUAL_LANCE_NEON]) {
+    const core = shotCore(getNeonShotColor(color), 0.5);
+    assert.ok(contrast(core, line) >= 3, `${color.toString(16)} kontura karsi ${contrast(core, line).toFixed(2)}`);
+  }
+  // Vurulan dusman beyaza degil kendi neon kizilina parliyor.
+  assert.match(scene, /const tone = mover\.contourFlash \? 0xffffff : mixColor\(0x000000, 0xffffff, this\.clarity\.enemyLine\);\n\s*if \(image\.tintTopLeft !== tone\) image\.setTint\(tone\);/);
+});
+
+test("ucan mermi dusmanin ve olum efektinin ustunde, kulenin altinda", () => {
+  const { ENEMY_AIR_DEPTH, SHOT_SHADE_DEPTH, SHOT_GLOW_DEPTH, SHOT_BODY_DEPTH, SHOT_SPRITE_DEPTH } = clarityModule;
+  const order = [ENEMY_AIR_DEPTH + 0.15, 11.7, SHOT_SHADE_DEPTH, SHOT_GLOW_DEPTH, SHOT_BODY_DEPTH, SHOT_SPRITE_DEPTH, 11.8];
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.equal(new Set(order).size, order.length);
+  assert.match(scene, /new GlowStampPool\(this, SHOT_SHADE_DEPTH, GLOW_STAMP_CAP, Phaser\.BlendModes\.NORMAL\)/);
+});
+
+test("dusman isin ve carpmalarin ustunde, olum efektleri ve kulelerin altinda", () => {
   const { ENEMY_GROUND_DEPTH, ENEMY_AIR_DEPTH, CROWD_IMPACT_DEPTH, getEnemyDepth } = clarityModule;
   assert.equal(getEnemyDepth(false), ENEMY_GROUND_DEPTH);
   assert.equal(getEnemyDepth(true), ENEMY_AIR_DEPTH);
-  // En ustteki atis katmani: aktarim izi 11.1, Melis mermisi 11.2. Dusmana bagli yuzeyler -0.08 .. +0.15.
-  assert.ok(ENEMY_GROUND_DEPTH - 0.08 > 11.2 && ENEMY_GROUND_DEPTH - 0.08 > CROWD_IMPACT_DEPTH + 0.01);
+  // Dusmana bagli yuzeyler -0.08 .. +0.15.
+  assert.ok(ENEMY_GROUND_DEPTH - 0.08 > CROWD_IMPACT_DEPTH + 0.01);
   assert.ok(ENEMY_AIR_DEPTH - 0.08 > ENEMY_GROUND_DEPTH + 0.15, "yer ve hava yuzeyleri karisiyor");
   assert.ok(ENEMY_AIR_DEPTH + 0.15 < 11.7, "olum efekti dusmanin altinda kaliyor");
   assert.doesNotMatch(scene, /movementKind === "air" \? 9/, "eski sabit derinlik kalmis");
