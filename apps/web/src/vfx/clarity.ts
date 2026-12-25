@@ -47,11 +47,12 @@ export const CROWD_IMPACT_DEPTH = 11.2;
 /**
  * Ucan mermi dusmanlarin ve olum efektlerinin (11.7) ustunde, kulelerin (12)
  * altinda. Eskiden dusmanin altindaydi (10.85-11.2): kalabalikta parlak govde
- * neon mermiyi ortuyordu. Sirasiyla koyu cevre, isik, govde, dokulu mermi.
+ * neon mermiyi ortuyordu. Sirasiyla koyu cevre, govde, isik, dokulu
+ * mermi: isik govdenin ustunde, govde onu ortmuyor ve kendisi de yaniyor.
  */
 export const SHOT_SHADE_DEPTH = 11.72;
-export const SHOT_GLOW_DEPTH = 11.73;
 export const SHOT_BODY_DEPTH = 11.75;
+export const SHOT_GLOW_DEPTH = 11.76;
 export const SHOT_SPRITE_DEPTH = 11.77;
 
 export class CombatClarity {

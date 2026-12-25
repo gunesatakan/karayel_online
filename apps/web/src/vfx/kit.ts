@@ -736,7 +736,7 @@ export function whiteHot(hue: number, heat = 0.5) {
  * renksiz beyaz bir nokta yapiyordu; burada ton cekirdekte de okunuyor.
  */
 export function shotCore(hue: number, heat = 0.5) {
-  return liftToWhite(hue, 0.4 + 0.35 * clamp01(heat));
+  return liftToWhite(hue, 0.52 + 0.33 * clamp01(heat));
 }
 
 /**

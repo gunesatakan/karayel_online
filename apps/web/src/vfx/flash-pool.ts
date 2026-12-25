@@ -203,11 +203,13 @@ export function bakeFlashTextures(scene: Phaser.Scene) {
  */
 export interface GlowStampSink {
   beginFrame(): void;
-  stamp(x: number, y: number, tint: number, size: number, alpha: number): void;
+  /** `angle` ve `stretch` (boy / en) yalnizca uzun damgada: `size` boyu. */
+  stamp(x: number, y: number, tint: number, size: number, alpha: number, angle?: number, stretch?: number): void;
   endFrame(): void;
 }
 
-export const GLOW_STAMP_CAP = 256;
+/** Mermi basina uc damga (hale, dar isik, hiz cizgisi). */
+export const GLOW_STAMP_CAP = 512;
 
 export class GlowStampPool implements GlowStampSink {
   private readonly images: Phaser.GameObjects.Image[] = [];
@@ -222,7 +224,7 @@ export class GlowStampPool implements GlowStampSink {
     this.used = 0;
   }
 
-  stamp(x: number, y: number, tint: number, size: number, alpha: number) {
+  stamp(x: number, y: number, tint: number, size: number, alpha: number, angle = 0, stretch = 1) {
     if (this.used >= this.cap || alpha <= 0.002 || size <= 0) return;
     let image = this.images[this.used];
     if (!image) {
@@ -232,7 +234,7 @@ export class GlowStampPool implements GlowStampSink {
     }
     this.used += 1;
     const scale = size / FLASH_TEXTURE_PX.glow.width;
-    image.setPosition(x, y).setScale(scale).setAlpha(Math.min(1, alpha) * this.dim);
+    image.setPosition(x, y).setRotation(angle).setScale(scale, scale / stretch).setAlpha(Math.min(1, alpha) * this.dim);
     if (image.tintTopLeft !== tint) image.setTint(tint);
     if (!image.visible) image.setVisible(true);
   }

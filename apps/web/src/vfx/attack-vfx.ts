@@ -58,7 +58,7 @@ import {
 import type { FlashSink, GlowStampSink } from "./flash-pool";
 import { VfxLod } from "./lod";
 import { getShotColor } from "./neon-shots";
-import { SHOT_SHADE, SHOT_STREAK, SHOT_STREAK_POINTS, getPhosphorGlow } from "./phosphor";
+import { SHOT_SHADE, SHOT_STREAK, SHOT_STREAK_GLOW, SHOT_STREAK_POINTS, getPhosphorGlow } from "./phosphor";
 import { getVfxProfile, getVfxTier, type VfxProfile, type VfxTierRecipe } from "./vfx-profiles";
 import { getFeelTierIndex, getWeaponFeel, type DeathStyle } from "./weapon-feel";
 import { HIT_SIGNATURE_MS, drawHitSignature, getHitSignature, type HitSignature, type HitSignatureGates, type HitSignatureInput } from "./hit-signatures";
@@ -418,6 +418,8 @@ export class AttackVfx {
     g.fillStyle(hue, 0.85 * alpha);
     g.fillTriangle(x - uy * half, y + ux * half, x + uy * half, y - ux * half, tipX, tipY);
     g.fillStyle(shotCore(hue, heat), 0.9 * alpha);
+    // Cizginin isigi: boyunca tek ince ADD damga (`SHOT_STREAK_GLOW`).
+    this.options.stamps?.stamp(x - ux * length * 0.4, y - uy * length * 0.4, hue, length * 1.2, SHOT_STREAK_GLOW.alpha * alpha, angle, length * 1.2 / (half * SHOT_STREAK_GLOW.width));
     g.fillTriangle(x - uy * half * 0.45, y + ux * half * 0.45, x + uy * half * 0.45, y - ux * half * 0.45, x - ux * length * 0.6, y - uy * length * 0.6);
   }
 
