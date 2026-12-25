@@ -22,6 +22,7 @@ Kuralların saf parçası `packages/shared/src/base/index.ts`, oda tarafı `apps
 ## Aralıksız akış
 
 - Hazırlık evresi yalnız ilk dalgadan önce ve kayıtlı maça dönünce var; ikisinde de başlat düğmesi bekleniyor. Sonrasında dalganın son düşmanı doğunca sıradaki dalga başlıyor (`updateSpawning` → `advanceWave`); sahadakilerin ölmesi beklenmiyor.
+- Kayıt dalga başında, sahadaki düşmanlarla birlikte alınıyor (`pausedField`). Dönülen maçta düşmanlar başlat düğmesine kadar donuk görünüyor; bu sırada kule soğumuyor, beceri ve ulti ne doluyor ne kullanılıyor, operatör ve işçi iyileşmiyor, ölen işçi dönmüyor. Üzerlerindeki geçici etkiler (yavaşlatma, yanık, işaret) düşüyor.
 - Geçişte: dalga altını, dalga sayan kart ve eşyalar, savunma özeti ve kontrol noktası kaydı. Oyun durmuyor; istemci yalnız kısa bir "DALGA n/20" damgası gösteriyor.
 - **Bedava yenilenme yok:** geçiş yapıları onarmıyor, ısıyı sıfırlamıyor. Can tamirciyle ve altınla onarımla (artık her an), ısı soğuyarak iniyor.
 - Son dalganın bütün düşmanları ölünce zafer.
@@ -62,8 +63,7 @@ Hiç üs yokken (test düzeneğinin eski haritası, `createRoom`) oda eski kural
 
 ## Açık işler
 
-- Karşı atak şeritleri düşman değil; tarayıcı çubuğu sol kenardan da girebiliyor.
-- Kayıtlı maça dönünce sahadaki düşmanlar taşınmıyor.
+- Karşı atak şeritleri düşman değil; onlar da yalnız üst ve sağ kenardan giriyor.
 
 ## Tepe ve çukurlar kaldırıldı
 

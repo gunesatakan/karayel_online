@@ -61,7 +61,7 @@ test("wave boundary survives disposal with rewards, open chest, towers and owner
   const { room: next, client: returned } = await create("second", { ...options, resumeCheckpoint: true, stage: 1 });
   assert.equal(next.stage, 2);
   assert.equal(next.wave, 2);
-  // Kalinan dalga baslat dugmesini bekliyor; sahadaki dusmanlar tasinmiyor.
+  // Kalinan dalga baslat dugmesini bekliyor (saha bostu; dolu saha: continuous-flow).
   assert.equal(next.setupPhase, true);
   assert.equal(next.waveSpawned, 0);
   assert.equal(next.enemies.size, 0);
