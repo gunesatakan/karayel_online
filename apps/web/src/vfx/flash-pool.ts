@@ -207,7 +207,7 @@ export interface GlowStampSink {
   endFrame(): void;
 }
 
-export const GLOW_STAMP_CAP = 192;
+export const GLOW_STAMP_CAP = 256;
 
 export class GlowStampPool implements GlowStampSink {
   private readonly images: Phaser.GameObjects.Image[] = [];

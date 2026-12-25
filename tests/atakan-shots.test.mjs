@@ -96,7 +96,7 @@ test("Obsesyon bir göz: badem mercek, uçuşa dik yarık göz bebeği; seviye 5
   // Gozbebegi: en sicak renkle iki ucgen; uclari ucusa dik (y ekseninde).
   const recipe = profiles.getVfxProfile("warrior-4").tiers[0];
   const calls = draw(1);
-  const hot = calls.findIndex(([name, color]) => name === "fillStyle" && color === profiles.getVfxProfile("warrior-4").tiers[0].core);
+  const hot = calls.findIndex(([name, color]) => name === "fillStyle" && color === kit.shotCore(input("warrior-4", 1).hue, recipe.heat));
   const pupil = calls.slice(hot + 1, hot + 3).filter(([name]) => name === "fillTriangle");
   assert.equal(pupil.length, 2, "gozbebegi yok");
   const ys = pupil.flatMap(([, , y1, , y2, , y3]) => [y1, y2, y3]);

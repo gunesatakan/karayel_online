@@ -64,10 +64,11 @@ import {
 import { PRESSURE_WAVE_GAIN, gainColor, getTierEdge } from "./combat-vfx";
 import { createBodyScratch, writeSnapshotEnemyBody, type HeadingSource } from "./enemy-bodies";
 import { getMarkReticleHalf } from "./atakan-signatures";
-import { TEAMMATE_EXTRA_ALPHA, clamp01, darken, drawSlug, fillDisc, fnvHash, groundHue, whiteHot, type VfxGraphics, type VfxTier } from "./kit";
+import { TEAMMATE_EXTRA_ALPHA, clamp01, darken, drawSlug, fillDisc, fnvHash, groundHue, shotCore, whiteHot, type VfxGraphics, type VfxTier } from "./kit";
 import { VfxLod } from "./lod";
 import { getTahtDualLanceColor, getTahtRayBeamColor, TAHT_DUAL_LANCE_GOLD } from "./taht-tiers";
 import { TIER_HEAT, TIER_WEIGHT } from "./vfx-profiles";
+import { getSigilNeon } from "./neon-shots";
 
 /**
  * Beyaz ic parlamanin genel siniri: saniyede en fazla 3 (isiga duyarlilik;
@@ -229,6 +230,8 @@ function strokeArc(g: VfxGraphics, x: number, y: number, radius: number, start: 
 
 export type LanceDrawOptions = {
   mode: LanceMode;
+  /** Govdenin neon tonu (`getShotColor`). */
+  color: number;
   tier: VfxTier;
   /** Cekirdegin sicakligi (kademenin yogunlugu). */
   heat: number;
@@ -244,7 +247,7 @@ export type LanceDrawOptions = {
 };
 
 /** Mizragin secenekleri; attack-vfx karede yerinde yaziyor. */
-export const LANCE_OPTIONS: LanceDrawOptions = { mode: "hiza", tier: 1, heat: TIER_HEAT[0], weight: TIER_WEIGHT[0], radius: 7, scale: 1 };
+export const LANCE_OPTIONS: LanceDrawOptions = { mode: "hiza", color: 0xffffff, tier: 1, heat: TIER_HEAT[0], weight: TIER_WEIGHT[0], radius: 7, scale: 1 };
 
 /**
  * Mizrak: ince uzun govde (kipin tonu kenarda, cekirdek beyaz-sicak) ve
@@ -252,9 +255,8 @@ export const LANCE_OPTIONS: LanceDrawOptions = { mode: "hiza", tier: 1, heat: TI
  * kuyrukta dizilimin uc kertigi (uyelerin tonunda; kip bilgisi).
  */
 export function drawZeynepLance(g: VfxGraphics, x: number, y: number, angle: number, options: LanceDrawOptions) {
-  const { mode, radius: r, weight, heat, tier } = options;
+  const { mode, color, radius: r, weight, heat, tier } = options;
   const dual = mode === "dual";
-  const color = dual ? getTahtDualLanceColor(tier) : LANCE_BODY[mode];
   const ux = Math.cos(angle);
   const uy = Math.sin(angle);
   const nx = -uy;
@@ -266,7 +268,7 @@ export function drawZeynepLance(g: VfxGraphics, x: number, y: number, angle: num
   const tip = r * body.tip;
   const half = r * body.headHalf * weight;
   const back = r * body.headBack;
-  g.fillStyle(whiteHot(color, heat), 0.97);
+  g.fillStyle(shotCore(color, heat), 0.97);
   g.fillTriangle(x + ux * tip, y + uy * tip, x - ux * back + nx * half, y - uy * back + ny * half, x - ux * back - nx * half, y - uy * back - ny * half);
   if (dual && tier >= 2) drawDualLanceCore(g, x, y, ux, uy, nx, ny, r, weight, tier, color, options);
 
@@ -278,22 +280,22 @@ export function drawZeynepLance(g: VfxGraphics, x: number, y: number, angle: num
   const side = r * body.sigilSide;
   const pip = Math.max(body.minPip, r * body.pip);
   const lead = pip * body.leadPip;
-  g.fillStyle(sigil[0], 0.95);
+  g.fillStyle(getSigilNeon(sigil[0], ZEYNEP_MEMBER_COLORS.kin), 0.95);
   g.fillRect(sx + nx * side - pip / 2, sy + ny * side - pip / 2, pip, pip);
-  g.fillStyle(sigil[1], 0.95);
+  g.fillStyle(getSigilNeon(sigil[1], ZEYNEP_MEMBER_COLORS.kin), 0.95);
   g.fillRect(sx - nx * side - pip / 2, sy - ny * side - pip / 2, pip, pip);
-  g.fillStyle(sigil[2], 0.95);
+  g.fillStyle(getSigilNeon(sigil[2], ZEYNEP_MEMBER_COLORS.kin), 0.95);
   g.fillRect(sx + ux * r * body.sigilLead - lead / 2, sy + uy * r * body.sigilLead - lead / 2, lead, lead);
 }
 
 /**
  * Cift mizragin 5. ve 10. seviyesi: 5'te govdenin ortasinda ince acik
- * tonlu sert cekirdek; 10'da siyah govdeye altin kenar ve govdenin iki
+ * tonlu sert cekirdek; 10'da altin govde ve govdenin iki
  * yaninda titresen ince altin kilif. Parlama yok.
  */
 function drawDualLanceCore(g: VfxGraphics, x: number, y: number, ux: number, uy: number, nx: number, ny: number, r: number, weight: number, tier: VfxTier, color: number, options: LanceDrawOptions) {
   const body = LANCE_SHOT_BODY;
-  const coreColor = tier >= 3 ? TAHT_DUAL_LANCE_GOLD : whiteHot(color, 0.55);
+  const coreColor = shotCore(color, tier >= 3 ? 1 : 0.7);
   g.lineStyle(Math.max(body.minCoreWidth, r * body.coreWidth * weight), coreColor, 0.95);
   g.lineBetween(x - ux * r * body.coreBack, y - uy * r * body.coreBack, x + ux * r * body.coreFront, y + uy * r * body.coreFront);
   if (tier < 3) return;
@@ -301,7 +303,7 @@ function drawDualLanceCore(g: VfxGraphics, x: number, y: number, ux: number, uy:
   const side = Math.max(body.minSheathSide, r * body.sheathSide * weight);
   const back = r * body.sheathBack;
   const front = r * body.sheathFront;
-  g.lineStyle(Math.max(body.minSheathWidth, r * body.sheathWidth), TAHT_DUAL_LANCE_GOLD, clamp01(pulse));
+  g.lineStyle(Math.max(body.minSheathWidth, r * body.sheathWidth), color, clamp01(pulse));
   g.lineBetween(x - ux * back + nx * side, y - uy * back + ny * side, x + ux * front + nx * side, y + uy * front + ny * side);
   g.lineBetween(x - ux * back - nx * side, y - uy * back - ny * side, x + ux * front - nx * side, y + uy * front - ny * side);
 }

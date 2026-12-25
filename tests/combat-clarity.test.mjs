@@ -6,7 +6,7 @@
  * birbirinden ayirmak guc." Kilitlenen:
  * - sakin sahnede efektler aynen; kalabalikta soluyor ama kaybolmuyor;
  * - dusman mermi, isin ve izlerin ustunde; olum efektleri ve kulelerin altinda;
- * - kalabalikta atislar soguk, dusman konturu sicak;
+ * - kalabalikta tepkimeler soguk, dusman konturu sicak (mermi neon: projectile-phosphor);
  * - kalabalikta vurulan dusman beyaz lekeye donmuyor, yazilar kalkiyor;
  * - kule seviye kadrani dusman kizilini kullanmiyor.
  */
@@ -18,7 +18,7 @@ import { importWebModule } from "./helpers/web-module.mjs";
 const clarityModule = await importWebModule("apps/web/src/vfx/clarity.ts");
 const { toHsl, mixColor } = await importWebModule("apps/web/src/vfx/kit.ts");
 const { ENEMY_PHOSPHOR_TONE } = await importWebModule("apps/web/src/vfx/enemy-phosphor.ts");
-const { transferColors } = await importWebModule("apps/web/src/vfx/transfers.ts");
+const { reactionColors } = await importWebModule("apps/web/src/vfx/reactions.ts");
 const { CombatClarity, CROWD_FULL, CROWD_START, CROWD_SHOT_TONE, CROWD_TONE_MIX } = clarityModule;
 
 const scene = readFileSync(new URL("../apps/web/src/scenes/GameScene.ts", import.meta.url), "utf8").replaceAll("\r\n", "\n");
@@ -73,14 +73,14 @@ test("dusman atislarin ustunde, olum efektleri ve kulelerin altinda", () => {
   assert.doesNotMatch(scene, /movementKind === "air" \? 9/, "eski sabit derinlik kalmis");
 });
 
-test("kalabalikta atislar soguk, dusman konturu sicak", () => {
+test("kalabalikta tepkimeler soguk, dusman konturu sicak", () => {
   const hue = (color) => toHsl(color).h;
   const cold = hue(CROWD_SHOT_TONE);
   const turn = cold <= 1 ? 1 : 360;
   assert.ok(cold / turn > 0.5 && cold / turn < 0.65, `atis tonu ${cold}`);
   const warm = hue(ENEMY_PHOSPHOR_TONE) / turn;
   assert.ok(warm < 0.06 || warm > 0.96, `kontur ${warm}`);
-  for (const [kind, color] of Object.entries(transferColors)) {
+  for (const [kind, color] of Object.entries(reactionColors)) {
     const quiet = mixColor(color, CROWD_SHOT_TONE, CROWD_TONE_MIX);
     const spread = (value) => Math.max(value >> 16, (value >> 8) & 255, value & 255) - Math.min(value >> 16, (value >> 8) & 255, value & 255);
     assert.ok(spread(quiet) < 110, `${kind} kalabalikta hala cok doygun: ${spread(quiet)}`);

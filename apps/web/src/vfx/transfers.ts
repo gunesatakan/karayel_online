@@ -1,12 +1,11 @@
 import type Phaser from "phaser";
 import { TOWER_GRID_SIZE, type ProjectileSnapshot, type ProjectileTransferEvent, type TransferId } from "@karayel/shared";
-import { CROWD_SHOT_TONE } from "./clarity";
-import { clamp01, mixColor, TEAMMATE_EXTRA_ALPHA } from "./kit";
+import { clamp01, TEAMMATE_EXTRA_ALPHA } from "./kit";
 
 type Graphics = Phaser.GameObjects.Graphics;
 export const transferColors: Record<TransferId, number> = {
-  prism: 0x60eeff, surge: 0xffdc52, expose: 0xd39aff, focus: 0xfff1b2,
-  notch: 0xff7958, arc: 0x66aaff, drag: 0x4cf6bf, halo: 0xff94d8
+  prism: 0x33e4ff, surge: 0xffd21f, expose: 0xb86bff, focus: 0xfff066,
+  notch: 0xffab1f, arc: 0x4d9dff, drag: 0x1fffae, halo: 0xff5ce0
 };
 const white = 0xfffdf6;
 const transferAlpha = 0.8;
@@ -16,17 +15,15 @@ const pathScale = 16;
 
 // Local +X follows the velocity. Only the wake stretches as the shot clears the beam.
 export function drawTransfer(g: Graphics, kind: TransferId, x: number, y: number, r: number,
-  phase: number, still: boolean, low: boolean, angle = 0, wake = 1, alpha = 1, crowd = 0, tone = 0) {
+  phase: number, still: boolean, low: boolean, angle = 0, wake = 1, alpha = 1, crowd = 0) {
   alpha *= transferAlpha;
   const detail = 1 - crowd;
   const compact = low || crowd >= 0.5;
   const t = still ? 0.4 : phase % 1;
   const pulse = Math.sin(t * Math.PI * 2);
   const c = transferColors[kind];
-  // Kalabalikta sekiz ayri doygun renk tek soguk tona yaklasiyor; bicim turu anlatmaya devam ediyor.
-  const hue = (color: number) => tone > 0 ? mixColor(color, CROWD_SHOT_TONE, tone) : color;
-  const fill = (color = c, opacity = 1) => g.fillStyle(hue(color), opacity * alpha);
-  const line = (color: number, width: number, opacity = 1) => g.lineStyle(width, hue(color), opacity * alpha);
+  const fill = (color = c, opacity = 1) => g.fillStyle(color, opacity * alpha);
+  const line = (color: number, width: number, opacity = 1) => g.lineStyle(width, color, opacity * alpha);
   const streak = (end: number, v: number, width: number, color: number, opacity = 1) =>
     fill(color, opacity).fillTriangle(-end, v, -0.28, -width, -0.28, width);
   g.save().translateCanvas(x, y).rotateCanvas(angle).scaleCanvas(r, r);
@@ -41,7 +38,7 @@ export function drawTransfer(g: Graphics, kind: TransferId, x: number, y: number
   switch (kind) {
     case "prism":
       streak(5.6, -1.02, 0.37, c);
-      streak(5.6, 1.02, 0.37, 0xff72c4);
+      streak(5.6, 1.02, 0.37, 0xff5cd6);
       if (detail > 0) streak(4.8 + 0.4 * pulse, 0, 0.21, white, detail);
       break;
     case "surge":
@@ -57,7 +54,7 @@ export function drawTransfer(g: Graphics, kind: TransferId, x: number, y: number
       const steps = compact ? 12 : 28;
       g.save().scaleCanvas(1 / pathScale, 1 / pathScale);
       for (const s of [-1, 1]) {
-        line(s < 0 ? c : 0xff9cec, 0.18 * pathScale).beginPath().moveTo(0, 0);
+        line(s < 0 ? c : 0xff7af0, 0.18 * pathScale).beginPath().moveTo(0, 0);
         for (let i = 1; i <= steps; i++) {
           const u = i / steps;
           g.lineTo(-5.7 * u * pathScale, s * 0.78 * pathScale * Math.sin((4 * u - 2 * t) * Math.PI) * Math.sin(u * Math.PI));
@@ -77,7 +74,7 @@ export function drawTransfer(g: Graphics, kind: TransferId, x: number, y: number
       }
       break;
     case "notch":
-      streak(5.8, 0, 0.45, 0xff6133, 0.67);
+      streak(5.8, 0, 0.45, 0xff9500, 0.67);
       for (let i = 0; i < (compact ? 2 : 3); i++) {
         const u = 1.04 + (i + t) * 1.22;
         const h = 1.2 - u * 0.12;
@@ -112,7 +109,7 @@ export function drawTransfer(g: Graphics, kind: TransferId, x: number, y: number
       break;
     }
     case "halo": {
-      streak(5.8, 0, 0.48, 0xff4d9f);
+      streak(5.8, 0, 0.48, 0xff2ecb);
       streak(5.2, 0, 0.18, white);
       const rings = compact ? 2 : 3;
       for (let i = 0; i < rings; i++) {
@@ -134,7 +131,7 @@ export function drawTransfer(g: Graphics, kind: TransferId, x: number, y: number
   switch (kind) {
     case "prism":
       fill().fillTriangle(-1.33, -0.7, 1, 0, -0.39, 0);
-      fill(0xff72c4).fillTriangle(-1.33, 0.7, 1, 0, -0.39, 0);
+      fill(0xff5cd6).fillTriangle(-1.33, 0.7, 1, 0, -0.39, 0);
       fill(white).fillTriangle(-0.32, -0.28, 1, 0, -0.32, 0.28);
       break;
     case "surge":
@@ -192,18 +189,15 @@ export class TransferVfx {
   private scale = 1;
   private low = false;
   private still = false;
-  /** Sahnenin kalabaligi (`clarity`): iz kisaliyor, renk soguk tona yaklasiyor. */
+  /** Sahnenin kalabaligi (`clarity`): iz kisaliyor; renk neon kaliyor (`neon-shots`). */
   private sceneCrowd = 0;
-  private tone = 0;
 
   constructor(scene: Phaser.Scene) {
     this.g = scene.add.graphics().setDepth(11.1);
   }
 
-  setCrowd(level: number, tone: number) {
+  setCrowd(level: number) {
     this.sceneCrowd = level;
-    this.tone = tone;
-    this.g.setAlpha(1 - 0.3 * level);
   }
 
   charge(event: ProjectileTransferEvent, now: number, own = true) {
@@ -269,7 +263,7 @@ export class TransferVfx {
       const fade = (1 - (now - e.start) / traceMs) * (e.own ? 1 : TEAMMATE_EXTRA_ALPHA);
       const r = 5.5 * scale;
       drawTransfer(this.g, e.kind, e.x, e.y, r, 0, true, low, e.angle,
-        Math.max(0.2, Math.min(1, e.distance / (6.2 * r))), fade, Math.max(this.sceneCrowd, this.crowdAt(e.x, e.y)), this.tone);
+        Math.max(0.2, Math.min(1, e.distance / (6.2 * r))), fade, Math.max(this.sceneCrowd, this.crowdAt(e.x, e.y)));
     }
   }
 
@@ -287,10 +281,9 @@ export class TransferVfx {
     if (!own) charge.own = false;
     const alpha = charge.own ? 1 : TEAMMATE_EXTRA_ALPHA;
     const crowd = Math.max(this.sceneCrowd, this.crowdAt(shot.x, shot.y));
-    charge.tint = this.tone > 0 ? mixColor(transferColors[charge.kind], CROWD_SHOT_TONE, this.tone) : transferColors[charge.kind];
     charge.glowAlpha = transferAlpha * alpha * (1 - 0.75 * crowd);
     drawTransfer(this.g, charge.kind, shot.x, shot.y, r, (this.now - charge.seen) / 410,
-      this.still, this.low, direction ?? charge.angle, wake, sink * alpha, crowd, this.tone);
+      this.still, this.low, direction ?? charge.angle, wake, sink * alpha, crowd);
     return charge;
   }
 }
