@@ -216,7 +216,7 @@ export class GlowStampPool implements GlowStampSink {
   /** Butun damgalarin alfa carpani (kalabalikta kisiliyor, `clarity`). */
   dim = 1;
 
-  constructor(private readonly scene: Phaser.Scene, private readonly depth = 10.85, private readonly cap = GLOW_STAMP_CAP) {}
+  constructor(private readonly scene: Phaser.Scene, private readonly depth = 10.85, private readonly cap = GLOW_STAMP_CAP, private readonly blend: number = Phaser.BlendModes.ADD) {}
 
   beginFrame() {
     this.used = 0;
@@ -227,7 +227,7 @@ export class GlowStampPool implements GlowStampSink {
     let image = this.images[this.used];
     if (!image) {
       if (!this.scene.textures.exists(FLASH_TEXTURE_KEYS.glow)) return;
-      image = this.scene.add.image(x, y, FLASH_TEXTURE_KEYS.glow).setBlendMode(Phaser.BlendModes.ADD).setDepth(this.depth);
+      image = this.scene.add.image(x, y, FLASH_TEXTURE_KEYS.glow).setBlendMode(this.blend).setDepth(this.depth);
       this.images.push(image);
     }
     this.used += 1;

@@ -1,5 +1,6 @@
 import type Phaser from "phaser";
 import { getHealthBars } from "@karayel/shared";
+import { mixColor } from "./kit";
 import type { ShapeStamp, ShapeStamps } from "./shape-stamps";
 import type { StampLayer } from "./stamp-layer";
 
@@ -86,14 +87,15 @@ export function getCachedHealthNumberParts(hp: number, shield: number) {
   return parts;
 }
 
-/** Sayiyi (x, y) merkezine basar. */
-export function stampHealthNumber(layer: StampLayer, glyphs: HealthGlyphs, x: number, y: number, parts: readonly HealthNumberPart[], scale = 1) {
+/** Sayiyi (x, y) merkezine basar; `light` rakamin parlakligi (koyu cevresi ayni). */
+export function stampHealthNumber(layer: StampLayer, glyphs: HealthGlyphs, x: number, y: number, parts: readonly HealthNumberPart[], scale = 1, light = 1) {
   let length = 0;
   for (const part of parts) length += part.text.length;
   let cursor = x - (length - 1) * ADVANCE * scale / 2;
   for (const part of parts) {
+    const tint = light < 1 ? mixColor(0x000000, part.tint, light) : part.tint;
     for (let index = 0; index < part.text.length; index += 1) {
-      layer.add(glyphs[part.text[index]], cursor, y, 1, scale, part.tint);
+      layer.add(glyphs[part.text[index]], cursor, y, 1, scale, tint);
       cursor += ADVANCE * scale;
     }
   }

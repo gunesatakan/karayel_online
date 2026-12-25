@@ -35,10 +35,22 @@ export type PhosphorTier = {
  * Dusmanlarin fosfor siniri bunlarin altinda (`enemy-phosphor`).
  */
 export const PHOSPHOR_GLOW: readonly [PhosphorTier, PhosphorTier, PhosphorTier] = [
-  { halo: { size: 5.2, alpha: 0.38 }, bloom: { size: 2.6, alpha: 0.5 } },
-  { halo: { size: 6.8, alpha: 0.53 }, bloom: { size: 2.9, alpha: 0.6 } },
-  { halo: { size: 8.6, alpha: 0.69 }, bloom: { size: 3.2, alpha: 0.7 } }
+  { halo: { size: 5.2, alpha: 0.38 }, bloom: { size: 3, alpha: 0.75 } },
+  { halo: { size: 6.8, alpha: 0.53 }, bloom: { size: 3.2, alpha: 0.85 } },
+  { halo: { size: 8.6, alpha: 0.69 }, bloom: { size: 3.5, alpha: 0.95 } }
 ];
+
+/**
+ * Merminin koyu cevresi (govde yaricapi biriminde cap): duz karisimli siyah,
+ * yumusak bir leke. Isik onun ustune basiliyor; mermi acik renkli dusmanin,
+ * parlamanin ya da topragin onunde de kendi karanliginda okunuyor.
+ */
+export const SHOT_SHADE: PhosphorLayer = { size: 6.4, alpha: 0.8 };
+
+/** Hiz cizgisi: merminin arkasinda sivrilen neon kama (dunya birimi, kademe basina). Dusmanda boyle bir bicim yok. */
+export const SHOT_STREAK = [34, 40, 46] as const;
+/** Cizginin tam boya ulastigi iz noktasi sayisi: namludan cikan mermide uzayarak basliyor. */
+export const SHOT_STREAK_POINTS = 5;
 
 export function getPhosphorGlow(tier: VfxTier): PhosphorTier {
   return PHOSPHOR_GLOW[tier - 1];
