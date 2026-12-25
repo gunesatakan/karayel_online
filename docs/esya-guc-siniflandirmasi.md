@@ -258,7 +258,7 @@ Tank testinde düşmanlar kuleye saldırıyor; can eşyalarının DPS etkisi kul
 
 | Eşya | Fiyat | Etki | Değer ölçütü | Altın başına güç | Kademe |
 |---|---|---|---|---|---|
-| Bariyer | 180 (×1,6, 3) | Bir yol karesini kapatır (düşman yolu uzar ya da engeli kırar) | (a) yol uzatma ve huni kurma; haritaya bağlı | — | **B** |
+| Bariyer | 180 (×1,6, 3) | Bir yol karesini kapatır (kırılamaz; düşman dolaşır, tam kapatma reddedilir) | (a) yol uzatma ve huni kurma; haritaya bağlı | — | **B** |
 | Avcı Protokolü | 60 | En zayıf ve rastgele hedefleme | (a) yardımcı | — | **C** |
 | Nöbetçi Protokolü | 60 | En yakın ve son hedefleme | (a) yardımcı | — | **C** |
 | Ek Yuva | 210 (×1,5, 2) | Kule kapasitesi +1 (20 → 21), 5. dalgadan sonra | (a) yalnız kontenjan dolunca | düşük | **C** |

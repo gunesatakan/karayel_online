@@ -11,6 +11,7 @@ import Phaser from "phaser";
 import { installAdaptiveArcs } from "../vfx/adaptive-arcs";
 import { STAMP_PRUNE_AT, ShapeStamps, type ShapeStamp } from "../vfx/shape-stamps";
 import { getBarStampWidth, StampLayer, type BarStamp } from "../vfx/stamp-layer";
+import { getCardTileRenderKey, isBarrierCell, stampCardTiles } from "../vfx/card-tiles";
 import { HEALTH_NUMBER_HEIGHT, getCachedHealthNumberParts, getHealthGlyphs, stampHealthNumber, type HealthGlyphs } from "../vfx/enemy-health-number";
 import { openConfirmDialog, openDefenseDialog, defenseSummaryLines } from "../defense-ui";
 import { TOWER_STATS_REFRESH_MS, type TowerStatsWire } from "@karayel/shared";
@@ -1667,6 +1668,9 @@ export class GameScene extends Phaser.Scene {
   private shapeStamps?: ShapeStamps;
   /** Dusmanlarin can cubuklari ve kalkan halkalari: hazir resimden, katman basina tek nesne. */
   private enemyBarLayer?: StampLayer;
+  /** Bariyer ve Ziftli Zemin kareleri: zeminin ustunde, kule golgesinin altinda. */
+  private cardTileLayer?: StampLayer;
+  private cardTileStampRun = "";
   private enemyShieldGroundLayer?: StampLayer;
   private enemyShieldAirLayer?: StampLayer;
   private enemyBarStamps?: EnemyBarStamps;
@@ -2411,6 +2415,8 @@ export class GameScene extends Phaser.Scene {
     const stamps = new ShapeStamps(this, () => getSceneRenderScale(this));
     this.shapeStamps = stamps;
     this.enemyBarLayer = new StampLayer(this, 16);
+    this.cardTileLayer = new StampLayer(this, 1.9);
+    this.cardTileStampRun = "";
     this.enemyShieldGroundLayer = new StampLayer(this, getEnemyDepth(false) - 0.08);
     this.enemyShieldAirLayer = new StampLayer(this, getEnemyDepth(true) - 0.08);
     this.streakGlowImages.length = 0;
@@ -2763,7 +2769,7 @@ export class GameScene extends Phaser.Scene {
   /** Haritanin cizim anahtari: kareler ve yasak bolgeler; ayniysa yeniden cizilmiyor. */
   private getMapRenderKey(map: EditableMapData) {
     const zones = this.buildZones && this.buildZones.cols === map.cols && this.buildZones.rows === map.rows ? this.buildZones : undefined;
-    return `${map.cols}x${map.rows}:${map.tiles.join("")}|${getBuildZoneRenderKey(zones)}`;
+    return `${map.cols}x${map.rows}:${map.tiles.join("")}|${getBuildZoneRenderKey(zones)}|${getCardTileRenderKey(map)}`;
   }
 
   /** Secili haritaya ait yasak bolgeler; olcu tutmuyorsa (eski arena) yok. */
@@ -4776,6 +4782,10 @@ export class GameScene extends Phaser.Scene {
 
     // Ussun (ayakta ya da kalinti) karesine yapi kurulmuyor (sunucudaki kural).
     if (this.isPreviewOnBase(x, y)) {
+      return false;
+    }
+    // Bariyerin ustune de kurulmuyor.
+    if (footprint.some((cell) => isBarrierCell(this.selectedMapData, cell.col, cell.row))) {
       return false;
     }
 
@@ -10305,10 +10315,12 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       return;
     }
 
+    // Ayni olcude yalnizca bir kare degistiyse oyuncunun yakinlastirmasi bozulmasin.
+    const resized = map.cols !== this.selectedMapData.cols || map.rows !== this.selectedMapData.rows || map.scale !== this.selectedMapData.scale;
     this.selectedMapData = map;
     this.renderedMapKey = mapKey;
     this.drawMap();
-    this.configureArenaCamera();
+    if (resized) this.configureArenaCamera();
   }
 
   /** Tuvalin dunya birimindeki olcusu; cihazin oranina gore degisir. */
@@ -10641,7 +10653,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       rows: map.rows,
       cellSize: this.getMapCellSize(),
       origin: getMapOrigin(map),
-      isCellBlocked: (col, row) => blocked.has(row * map.cols + col) || zones.has(col, row),
+      isCellBlocked: (col, row) => blocked.has(row * map.cols + col) || zones.has(col, row) || isBarrierCell(map, col, row),
       others: (this.basesSnapshot ?? []).filter((base) => base.ownerId !== localId)
     });
   }
@@ -11396,6 +11408,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     }
     // Ekran olcegi ya da WebGL baglami degisince halka ve golge yeniden basiliyor.
     const stampRun = `${this.shapeStamps?.version ?? 0}@${getSceneRenderScale(this).toFixed(3)}`;
+    this.refreshCardTiles(stampRun);
     for (const tower of towers) {
       let rendered = this.towers.get(tower.id);
       let landing = false;
@@ -13886,6 +13899,15 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     if (stamp) this.applyShapeStamp(image, stamp, tower.x, tower.y);
   }
 
+  /** Kart kareleri yalnizca harita, ekran olcegi ya da WebGL baglami degisince yeniden diziliyor. */
+  private refreshCardTiles(stampRun: string) {
+    const run = `${stampRun}|${this.renderedMapKey}`;
+    if (run === this.cardTileStampRun || !this.cardTileLayer || !this.shapeStamps) return;
+    this.cardTileStampRun = run;
+    const origin = getMapOrigin(this.selectedMapData);
+    stampCardTiles(this.cardTileLayer, this.shapeStamps, this.selectedMapData, { originX: origin.x, originY: origin.y, cellSize: this.getMapCellSize() });
+  }
+
   private pruneShapeStamps() {
     const stamps = this.shapeStamps;
     if (!stamps || stamps.size <= STAMP_PRUNE_AT) return;
@@ -13893,6 +13915,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     for (const tower of this.towers.values()) used.add(tower.halo.texture.key).add(tower.ground.texture.key);
     for (const image of this.streakGlowImages) if (image.visible) used.add(image.texture.key);
     this.enemyBarLayer?.collectKeys(used);
+    this.cardTileLayer?.collectKeys(used);
     this.enemyShieldGroundLayer?.collectKeys(used);
     this.enemyShieldAirLayer?.collectKeys(used);
     stamps.prune(used);

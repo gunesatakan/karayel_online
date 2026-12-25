@@ -7,6 +7,9 @@ export type MapResourceNode = {
   row: number;
 };
 
+/** Kartla haritaya konan kare: Bariyer gecilmiyor, Ziftli Zemin yavaslatiyor. */
+export type MapCardTile = { kind: "bariyer" | "ziftli-zemin"; col: number; row: number };
+
 export type EditableMapData = {
   version: 1;
   scale: MapScale;
@@ -21,6 +24,8 @@ export type EditableMapData = {
    * Bugun harita duzenleyicisi bu alani yazmiyor.
    */
   resourceNodes?: MapResourceNode[];
+  /** Mac icinde kartla konan kareler; istege bagli. Istemci bunlari ciziyor. */
+  cardTiles?: MapCardTile[];
 };
 
 /** Bir haritanin tasiyabilecegi en fazla acik dugum konumu (gecersiz/siskin veri kirpilir). */
@@ -226,6 +231,10 @@ export function normalizeMapData(map: unknown, fallbackScale: MapScale = DEFAULT
 
   const validKinds = new Set<MapTileKind>(["empty", "road", "tower", "spawn", "nexus"]);
   const resourceNodes = normalizeMapResourceNodes(candidate.resourceNodes, cols, rows);
+  const cardTiles = (Array.isArray(candidate.cardTiles) ? candidate.cardTiles : []).filter((tile) =>
+    (tile?.kind === "bariyer" || tile?.kind === "ziftli-zemin")
+    && Number.isInteger(tile.col) && Number.isInteger(tile.row)
+    && tile.col >= 0 && tile.col < cols && tile.row >= 0 && tile.row < rows);
   return {
     version: 1,
     scale,
@@ -233,7 +242,8 @@ export function normalizeMapData(map: unknown, fallbackScale: MapScale = DEFAULT
     rows,
     tiles: candidate.tiles.map((tile) => validKinds.has(tile as MapTileKind) ? tile as MapTileKind : "tower"),
     // Anahtar yalnizca gecerli bir konum varken: konumsuz haritalar eskisiyle ayni kaliyor.
-    ...(resourceNodes.length > 0 ? { resourceNodes } : {})
+    ...(resourceNodes.length > 0 ? { resourceNodes } : {}),
+    ...(cardTiles.length > 0 ? { cardTiles } : {})
   };
 }
 

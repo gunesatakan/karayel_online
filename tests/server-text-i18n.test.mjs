@@ -47,6 +47,7 @@ const FORMER_TURKISH = {
   // Yeni metin (kurulum yasak bolge reddi, `placement:rejected`); eskisi yok.
   "placement.forbiddenZone": "Bu bölgeye kurulum yapılamaz",
   // Yeni metinler (duvar cizgisi reddi, `placement:rejected`); eskisi yok.
+  "placement.barrierSeals": "Bariyer yolu tamamen kapatamaz",
   "placement.lineNothing": "Bu hatta duvar kurulamadı",
   "placement.lineNoGold": "Altın yetmedi: duvar kurulamadı",
   "body.placeFailed": "Kare doldu: kule kurulamadı, altın iade edildi",

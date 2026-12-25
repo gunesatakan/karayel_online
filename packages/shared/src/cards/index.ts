@@ -1,3 +1,4 @@
+import type { MapCardTile } from "../map.js";
 import { towerCatalog } from "../characters/index.js";
 import type { DamageType, HitType } from "../combat.js";
 import type { AmmoType, TowerAttackShape, TowerAxis, TowerDefinition } from "../characters/common/types.js";
@@ -344,7 +345,7 @@ export const CARD_RARITY_ORDER: readonly CardRarity[] = ["common", "uncommon", "
 export const NEXUS_SHIELD_CHARGES_PER_WAVE = 1;
 
 /** Haritada kare secilerek kullanilan kart etkileri. */
-export type CardTileKind = "bariyer" | "ziftli-zemin";
+export type CardTileKind = MapCardTile["kind"];
 
 /**
  * Secildigi an bir kez isleyen kart etkileri (`effects` gibi kalici degil).
