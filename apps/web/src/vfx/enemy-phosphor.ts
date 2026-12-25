@@ -29,8 +29,8 @@ const MIN_LINE_PX = 1;
 /**
  * Konturun tonu: tam doygun neon kizil ("neonsal parlaklik ekle ama cevreye
  * yayilmasin"); turuncuya kayinca toprakta pas gibi kaliyor. Yere indirilmis
- * tonlarin (`getPhosphorTone`) bilerek disinda: soluk hali yetmedi. Kalabalikta
- * atislar soguk tona cekiliyor (`clarity`), bu renk yalnizca dusmanda.
+ * tonlarin bilerek disinda: soluk hali yetmedi. Kizil yalnizca dusmanda: mermi
+ * renkleri bu bolgeye giremiyor (`neon-shots`).
  */
 export const ENEMY_PHOSPHOR_TONE = 0xff4141;
 

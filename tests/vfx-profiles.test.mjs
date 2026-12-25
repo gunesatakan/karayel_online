@@ -726,6 +726,7 @@ test("galeri senaryosu yığın alanlarını besliyor: Obsesyon yükseliyor, Ucu
 /* ------------------------------------------------------------------ */
 
 const zeynep = await importWebModule("apps/web/src/vfx/zeynep-signatures.ts");
+const neon = await importWebModule("apps/web/src/vfx/neon-shots.ts");
 const GOLD = 0xf59e0b;
 const WHITE_GOLD = 0xfde68a;
 const ZEYNEP_SIGNED = ["zeynep-1", "zeynep-2", "zeynep-3", "zeynep-6", "zeynep-8"];
@@ -748,10 +749,11 @@ test("Zeynep imzaları mekaniği taşıyor; ferman/nişan/regalya süsleri yok",
   assert.ok(!attacking.some((tower) => tower.id === "zeynep-8"));
 });
 
-test("Zeynep mızrağı: gövde kipin tonunda, altın yok; kademe ağırlıkla ve sıcaklıkla", () => {
+test("Zeynep mızrağı: gövde kipin neon tonunda, altın rütbe yok; kademe ağırlıkla ve sıcaklıkla", () => {
   const lod = new VfxLod();
   lod.force(0);
   const colors = zeynep.ZEYNEP_MEMBER_COLORS;
+  const hiza = neon.getNeonShotColor(colors.hiza);
   const draw = (definitionId, tier) => {
     const body = createRecorder();
     const glow = createRecorder();
@@ -761,18 +763,18 @@ test("Zeynep mızrağı: gövde kipin tonunda, altın yok; kademe ağırlıkla v
     }
     return { body, glow, colors: allColors(body, glow), width: maxWidth(body) };
   };
-  for (const [definitionId, bodyColor] of [["zeynep-1", colors.hiza], ["zeynep-3", colors.taht], ["zeynep-3-kin-projectile", colors.kin], [zeynep.TAHT_COPY_ID, colors.hiza]]) {
+  for (const [definitionId, bodyColor] of [["zeynep-1", () => hiza], ["zeynep-3", (tier) => neon.DUAL_LANCE_NEON[tier - 1]], ["zeynep-3-kin-projectile", () => neon.KIN_LANCE_NEON], [zeynep.TAHT_COPY_ID, () => hiza]]) {
     const [t1, t2, t3] = [1, 2, 3].map((tier) => draw(definitionId, tier));
-    for (const drawn of [t1, t2, t3]) {
-      assert.ok(drawn.colors.has(bodyColor), `${definitionId} govdesi kipin tonunda olmali`);
+    for (const [index, drawn] of [t1, t2, t3].entries()) {
+      assert.ok(drawn.colors.has(bodyColor(index + 1)), `${definitionId} govdesi kipin tonunda olmali`);
       assert.ok(!drawn.colors.has(GOLD) && !drawn.colors.has(WHITE_GOLD), `${definitionId}: altin rutbe`);
     }
     assert.ok(t1.width < t2.width && t2.width < t3.width, `${definitionId} govde agirlasmiyor ${t1.width} / ${t2.width} / ${t3.width}`);
   }
   // Taht'in kertikleri: uyelerin tonunda uc isaret; Hiza'da yok.
   const sigil = (definitionId) => draw(definitionId, 1).body.calls.filter(([name]) => name === "fillStyle").map(([, color]) => color);
-  assert.ok(sigil("zeynep-3-kin-projectile").includes(colors.kin) && sigil("zeynep-3-kin-projectile").includes(colors.hiza), "Kin kipi: Hiza ve Kin isaretleri");
-  assert.ok(!sigil("zeynep-1").includes(colors.taht), "Hiza'nin dizilim isareti olmamali");
+  assert.ok(sigil("zeynep-3-kin-projectile").includes(neon.KIN_LANCE_NEON) && sigil("zeynep-3-kin-projectile").includes(hiza), "Kin kipi: Hiza ve Kin isaretleri");
+  assert.ok(!sigil("zeynep-1").includes(neon.getNeonShotColor(colors.taht)), "Hiza'nin dizilim isareti olmamali");
   assert.deepEqual(zeynep.getLanceSigil("copy"), [colors.taht, colors.taht, colors.hiza], "kopya: iki Taht ve Hiza");
 });
 

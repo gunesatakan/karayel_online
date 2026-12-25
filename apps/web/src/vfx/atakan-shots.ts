@@ -26,7 +26,7 @@
  * yol yok; kademe 3 mermi ~370 kose.
  */
 import { OBSESSION_SHOT_BODY, UCUBE_SHOT_BODY, getProjectileDiscSides } from "@karayel/shared";
-import { clamp01, coolingColor, darken, fillDisc, hashNoise, whiteHot, type TrailEntry, type VfxGraphics, type VfxTier } from "./kit";
+import { clamp01, coolingColor, darken, fillDisc, hashNoise, shotCore, type TrailEntry, type VfxGraphics, type VfxTier } from "./kit";
 import type { VfxTierRecipe } from "./vfx-profiles";
 
 export type AtakanShotInput = {
@@ -188,7 +188,7 @@ export function drawObsessionShot(g: VfxGraphics, input: AtakanShotInput) {
   const weight = OBSESSION_THICKNESS * recipe.thickness;
   const length = r * OBSESSION_LENGTH;
   const half = r * OBSESSION_HALF;
-  const core = whiteHot(hue, recipe.heat);
+  const core = shotCore(hue, recipe.heat);
 
   // Bakis izi: mercegin arkasindan sivrilen ton kamasi ve ortasinda ince
   // beyaz-sicak bir cizgi; ucusun hizini o tasiyor.
@@ -201,7 +201,7 @@ export function drawObsessionShot(g: VfxGraphics, input: AtakanShotInput) {
   g.fillTriangle(baseX + nx * half * 0.6, baseY + ny * half * 0.6, baseX - nx * half * 0.6, baseY - ny * half * 0.6, tipX, tipY);
   g.lineStyle(r * 0.3 * weight, hue, 0.35);
   g.lineBetween(baseX, baseY, baseX - ux * streak * 0.75, baseY - uy * streak * 0.75);
-  const vein = whiteHot(hue, recipe.heat * 0.7);
+  const vein = shotCore(hue, recipe.heat * 0.7);
   if (tier === 1) {
     g.lineStyle(0.42 * scale * weight, vein, 0.55);
     g.lineBetween(baseX, baseY, baseX - ux * streak * 0.6, baseY - uy * streak * 0.6);
@@ -222,10 +222,10 @@ export function drawObsessionShot(g: VfxGraphics, input: AtakanShotInput) {
     }
   }
 
-  // Govde: ton kenari, koyu ic.
+  // Govde: ton kenari, tonun koyusu ic (siyaha yakin ic mermiyi karanlikta kaybediyordu).
   g.fillStyle(hue, 0.95);
   fillLens(g, x, y, ux, uy, length, half);
-  g.fillStyle(darken(hue, 0.82), 0.96);
+  g.fillStyle(darken(hue, 0.5), 0.96);
   fillLens(g, x, y, ux, uy, length * 0.76, half * 0.68);
 
   // Kademe 2+: iris ve on kenarda ince bir isik. Isik sol ustten (kule
@@ -234,7 +234,7 @@ export function drawObsessionShot(g: VfxGraphics, input: AtakanShotInput) {
     g.fillStyle(hue, 0.92);
     fillDisc(g, x, y, half * 0.46);
     const side = nx + ny <= 0 ? 1 : -1;
-    g.lineStyle(0.5 * scale * weight, whiteHot(hue, recipe.heat * 0.6), 0.7);
+    g.lineStyle(0.5 * scale * weight, shotCore(hue, recipe.heat * 0.6), 0.7);
     let previousX = 0;
     let previousY = 0;
     for (let step = 0; step <= 2; step += 1) {
@@ -253,7 +253,7 @@ export function drawObsessionShot(g: VfxGraphics, input: AtakanShotInput) {
     const turn = input.still ? 0 : (input.now / FOCUS_TURN_MS) * Math.PI * 2;
     const flicker = input.still ? 1 : 0.55 + 0.45 * hashNoise(input.seed + Math.floor(input.now / SHOT_RESEED_MS) * 3);
     const ringRadius = half * 0.72;
-    g.lineStyle(0.32 * scale * weight, whiteHot(hue, recipe.heat * 0.8), clamp01(0.85 * flicker * input.extra));
+    g.lineStyle(0.32 * scale * weight, shotCore(hue, recipe.heat * 0.8), clamp01(0.85 * flicker * input.extra));
     for (let arc = 0; arc < arcs; arc += 1) {
       const start = turn + (arc * Math.PI * 2) / arcs;
       let previousArcX = x + Math.cos(start) * ringRadius;
@@ -301,7 +301,7 @@ export function drawObsessionShot(g: VfxGraphics, input: AtakanShotInput) {
       const back = length * 0.5 + spark * r * 0.3;
       const lateral = Math.sin(phase) * half * 0.6;
       const size = (0.75 + 0.35 * depth) * scale * Math.sqrt(weight);
-      g.fillStyle(whiteHot(hue, recipe.heat * 0.85), (0.55 + 0.35 * depth) * input.extra);
+      g.fillStyle(shotCore(hue, recipe.heat * 0.85), (0.55 + 0.35 * depth) * input.extra);
       g.fillRect(x - ux * back + nx * lateral - size / 2, y - uy * back + ny * lateral - size / 2, size, size);
     }
   }
@@ -380,8 +380,8 @@ export function drawUcubeShot(g: VfxGraphics, input: AtakanShotInput) {
   const size = r * UCUBE_SHOT_SIZE;
   // Agirlik kademeyle artmiyor: cizgiler her kademede ayni kalinlikta.
   const weight = thick;
-  const core = whiteHot(hue, recipe.heat);
-  const filament = whiteHot(hue, recipe.heat * 0.8);
+  const core = shotCore(hue, recipe.heat);
+  const filament = shotCore(hue, recipe.heat * 0.8);
   const reseed = input.still ? 0 : Math.floor(input.now / SHOT_RESEED_MS) * 7;
   // Bas ve damla: merminin govdesi (isabet sekli ayni sayilardan, `UCUBE_SHOT_BODY`).
   const head = size * UCUBE_SHOT_BODY.head * thick;
