@@ -9,9 +9,11 @@ import { clamp01 } from "./kit";
  * ekran kalabaliklasinca kisiyor. Sakin dalgada (0) efektler oldugu gibi.
  *
  * Kural (sahibin istegi, 2026-12-25: "Dusmanlar ile mermiler arasinda
- * belirgin bir kontrast farki olmali"): parlaklik merminin, koyuluk dusmanin.
- * - Kalabalik arttikca dusmanin govdesi, konturu, kalkani ve can sayisi
- *   kararip geri cekiliyor; vurulunca konturu bir an tam parlakligina donuyor.
+ * belirgin bir kontrast farki olmali"; "Harita karanlik, dusmanlar da karanlik
+ * tonda"): zemin koyu, dusman orta, mermi en parlak.
+ * - Dusman govdesi koyu zeminle merminin arasinda, orta parlaklikta: resimler
+ *   oyle pisirildi (`tools/lift-enemy-art.py`). Kalabalikta karartmak denendi ve
+ *   geri alindi: govde koyu haritada zemine karisti (kontrast 1,05).
  * - Ucan mermi en ustte, neon ve kisilmadan (`neon-shots`, `phosphor`);
  *   yalnizca genis halesi soluyor.
  * - Carpma, patlama ve isinlar dusmanin altinda, soluk ve soguk tonda.
@@ -84,10 +86,6 @@ export class CombatClarity {
   get glow() { return 1 - 0.75 * this.level; }
   /** Carpma ve olum. */
   get impact() { return 1 - 0.65 * this.level; }
-  /** Dusmanin govdesi ve kalkani: kalabalikta koyu siluet. 1/32'lik basamak: ton her karede degismesin. */
-  get enemy() { return 1 - 0.45 * Math.round(this.level * 32) / 32; }
-  /** Dusmanin konturu ve can sayisi: govdeden az kararan, yeri okunan cizgi. */
-  get enemyLine() { return 1 - 0.38 * Math.round(this.level * 32) / 32; }
   /** Tepkimeler: buyuk ve renkli, en cok onlar kisiliyor. */
   get reaction() { return 1 - 0.6 * this.level; }
   /** Rengin soguk tona karisma orani. */

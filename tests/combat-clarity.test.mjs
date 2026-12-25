@@ -6,7 +6,7 @@
  * birbirinden ayirmak guc." Kilitlenen:
  * - sakin sahnede efektler aynen; kalabalikta soluyor ama kaybolmuyor;
  * - dusman isin ve carpmalarin ustunde; olum efektleri ve kulelerin altinda;
- * - ucan mermi dusmanin ustunde ve ondan cok daha parlak (2026-12-25: "Dusmanlar
+ * - zemin koyu, dusman orta, ucan mermi en ustte ve en parlak (2026-12-25: "Dusmanlar
  *   ile mermiler arasinda belirgin bir kontrast farki olmali");
  * - kalabalikta tepkimeler soguk, dusman konturu sicak (mermi neon: projectile-phosphor);
  * - kalabalikta vurulan dusman beyaz lekeye donmuyor, yazilar kalkiyor;
@@ -14,7 +14,9 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { decodePng } from "../tools/measure-enemy-hitboxes.mjs";
 import { importWebModule } from "./helpers/web-module.mjs";
 
 const clarityModule = await importWebModule("apps/web/src/vfx/clarity.ts");
@@ -65,28 +67,38 @@ test("seviye tek karede ziplamiyor, esikte titremiyor", () => {
   assert.equal(clarity.busy, false, "sakinden cikarken ayni ara deger sakin kaliyor");
 });
 
-/** WCAG goreli parlaklik ve kontrast orani. */
+/** WCAG goreli parlaklik. */
 const luminance = (color) => [16, 8, 0].reduce((sum, shift, index) => {
   const value = ((color >> shift) & 255) / 255;
   return sum + [0.2126, 0.7152, 0.0722][index] * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
 }, 0);
-const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
 
-test("kalabalikta dusman kararip geri cekiliyor, mermi en parlak sey", () => {
-  const calm = new CombatClarity();
-  assert.equal(calm.enemy, 1);
-  assert.equal(calm.enemyLine, 1);
-  const crowd = new CombatClarity();
-  settle(crowd, CROWD_FULL, 0);
-  assert.ok(crowd.enemy >= 0.5 && crowd.enemy <= 0.6, `govde ${crowd.enemy}`);
-  assert.ok(crowd.enemyLine > crowd.enemy && crowd.enemyLine <= 0.7, `kontur ${crowd.enemyLine}`);
-  const line = mixColor(0x000000, ENEMY_PHOSPHOR_TONE, crowd.enemyLine);
+/** Bes bolum zemininin en aciginin ortanca parlakligi (oyundaki 0xb8b8b8 tonu haric). */
+const BRIGHTEST_GROUND = 0.03;
+
+test("dusman resimleri koyu haritadan ayriliyor, mermi onlardan da parlak", () => {
+  const folder = new URL("../apps/web/public/images/enemies/", import.meta.url);
+  const files = readdirSync(folder).filter((file) => file.endsWith(".png"));
+  assert.ok(files.length >= 37);
+  for (const file of files) {
+    const { width, height, alpha, pixels, channels } = decodePng(fileURLToPath(new URL(file, folder)));
+    const values = [];
+    for (let index = 0; index < width * height; index += 7) {
+      const at = index * channels;
+      if (alpha[index] > 150) values.push(luminance((pixels[at] << 16) | (pixels[at + 1] << 8) | pixels[at + 2]));
+    }
+    values.sort((x, y) => x - y);
+    const middle = values[values.length >> 1];
+    assert.ok((middle + 0.05) / (BRIGHTEST_GROUND + 0.05) >= 2.5, `${file} zemine karisiyor (${middle.toFixed(3)}): tools/lift-enemy-art.py`);
+  }
+  // Kalabalikta dusman karartilmiyor (denendi: kontrast 1,05).
+  assert.ok(!("enemy" in CombatClarity.prototype) && !("enemyLine" in CombatClarity.prototype));
+  // Vurulan dusmanin konturu beyaz degil: beyaz merminin.
+  assert.match(scene, /image\.setTintFill\(ENEMY_CONTOUR_FLASH_COLOR\)/);
   for (const color of [0xadf765, 0x4dffbd, 0x58d9ff, 0x8b5cf6, 0xc2367f, 0xe0a030, ...OBSESSION_NEON, ...UCUBE_NEON, ...DUAL_LANCE_NEON]) {
     const core = shotCore(getNeonShotColor(color), 0.5);
-    assert.ok(contrast(core, line) >= 3, `${color.toString(16)} kontura karsi ${contrast(core, line).toFixed(2)}`);
+    assert.ok((luminance(core) + 0.05) / (0.17 + 0.05) >= 2, `${color.toString(16)} orta parlakliktaki govdeye karsi sonuk`);
   }
-  // Vurulan dusman beyaza degil kendi neon kizilina parliyor.
-  assert.match(scene, /const tone = mover\.contourFlash \? 0xffffff : mixColor\(0x000000, 0xffffff, this\.clarity\.enemyLine\);\n\s*if \(image\.tintTopLeft !== tone\) image\.setTint\(tone\);/);
 });
 
 test("ucan mermi dusmanin ve olum efektinin ustunde, kulenin altinda", () => {

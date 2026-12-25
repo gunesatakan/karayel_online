@@ -183,7 +183,7 @@ export function decodePng(path) {
   }
   const alpha = new Uint8Array(width * height);
   for (let i = 0; i < width * height; i += 1) alpha[i] = pixels[i * bpp + bpp - 1];
-  return { width, height, alpha };
+  return { width, height, alpha, pixels, channels: bpp };
 }
 
 // --- Maske ---------------------------------------------------------------------------
