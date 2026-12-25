@@ -188,7 +188,7 @@ test("alinan isciler anlik goruntuye yazilir", () => {
 test("temel isciler ve Besinci Isci kimliklerini ve varsayilan islerini koruyor", () => {
   // Eski rol kayitlari yalnizca kimlik ve varsayilan is veriyor; kip isin aynasi.
   const room = createRoom("warrior");
-  room.state.players.get("p1").ownedShopItemIds.push("besinci-isci");
+  room.state.players.get("p1").ownedCardIds.push("besinci-isci");
   room.ensureLogisticsWorkers();
   const nodeKind = (worker) => room.getEconomyNodes().find((node) => node.id === worker.assignment?.nodeId)?.kind;
 

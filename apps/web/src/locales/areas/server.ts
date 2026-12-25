@@ -31,7 +31,7 @@ export const trServer = {
   // ------------------------------------------------------------ Kart secimi
   "server.card.noPendingChoice": "Bekleyen kart seçimi bulunamadı. Bağlantı yenileniyor olabilir.",
   "server.card.invalidChoice": "Bu kart artık geçerli bir seçenek değil.",
-  "server.card.towerCannotTake": "Seçilen kule bu kartı alamıyor. Başka bir kule seç.",
+  "server.card.nexusTooLow": "Nexusun canı bu kartın bedeline yetmiyor. Başka bir kart seç.",
   "server.card.rerollUsed": "Bu seçimde yenileme hakkın kalmadı.",
   "server.worker.nodeDepleted": "Bu kaynak tükendi. Başka bir kaynak seç.",
   "server.placement.forbiddenZone": "Bu bölgeye kurulum yapılamaz",
@@ -50,6 +50,8 @@ export const trServer = {
   "server.equip.incompatible.alongFacing": "Bu eşya bu kuleye takılamaz: yalnızca nişan alan mermi ve çarpma kulelerine takılır.",
   "server.equip.incompatible.projectiles": "Bu eşya bu kuleye takılamaz: yalnızca mermi atan kulelere takılır.",
   "server.equip.incompatible.pierce": "Bu eşya bu kuleye takılamaz: yalnızca mermisi düşman delebilen kulelere takılır.",
+  "server.equip.incompatible.fireRate": "Bu eşya bu kuleye takılamaz: atış hızı sabit olan ışın ve aura kulelerine takılmaz.",
+  "server.equip.incompatible.doubleShot": "Bu eşya bu kuleye takılamaz: yörünge, aura ve lanet kulelerine takılmaz.",
   "server.equip.incompatible.heat": "Bu eşya bu kuleye takılamaz: yalnızca ateşte ısınan kulelere takılır.",
   "server.equip.incompatible.ammo": "Bu eşya bu kuleye takılamaz: yalnızca mühimmatla ateş eden kulelere takılır.",
   "server.equip.incompatible.energy": "Bu eşya bu kuleye takılamaz: yalnızca enerji tüketen saldırı kulelerine takılır.",
@@ -64,9 +66,7 @@ export const trServer = {
   // ------------------------------------------------------------ Kule onizlemesi
   "server.preview.tooSoon": "Biraz sonra tekrar dene.",
   "server.preview.invalidTarget": "Geçersiz hedef.",
-  "server.preview.cardRejected": "Bu kule kartı alamıyor.",
   "server.preview.itemRejected": "Bu kule eşyayı alamıyor.",
-  "server.preview.optionGone": "Seçenek artık mevcut değil.",
   "server.preview.title": "{change} · {tower}",
   "server.preview.disclaimer": "Anlık koşullar gösterilir; koşullu davranışlar ve gelecekte birikecek yükler açıklamaya tabidir.",
   "server.preview.stat.damage": "Hasar / etki",
@@ -81,6 +81,8 @@ export const trServer = {
   "server.preview.stat.sustained": "Sürekli tetikleme / sn",
   "server.preview.stat.projectileSpeed": "Mermi hızı",
   "server.preview.stat.armor": "Zırh",
+  "server.preview.stat.critChance": "Kritik ihtimali",
+  "server.preview.stat.critHit": "Kritik ek hasarı",
   "server.preview.stat.legendary": "Efsanevi ihtimal / sn",
 
   // ------------------------------------------------------------ Kule durumu (snapshot `status`, kalip)
@@ -167,7 +169,7 @@ export const enServer: Readonly<Record<keyof typeof trServer, string>> = {
 
   "server.card.noPendingChoice": "No pending card choice found. The connection may be refreshing.",
   "server.card.invalidChoice": "This card is no longer a valid option.",
-  "server.card.towerCannotTake": "The selected tower cannot take this card. Pick another tower.",
+  "server.card.nexusTooLow": "Your nexus has too little health to pay for this card. Pick another card.",
   "server.card.rerollUsed": "No rerolls left for this draft.",
   "server.worker.nodeDepleted": "This resource is depleted. Pick another one.",
   "server.placement.forbiddenZone": "Can't build in a no-build zone",
@@ -186,6 +188,8 @@ export const enServer: Readonly<Record<keyof typeof trServer, string>> = {
   "server.equip.incompatible.alongFacing": "This item cannot go on this tower: it only fits aiming projectile and impact towers.",
   "server.equip.incompatible.projectiles": "This item cannot go on this tower: it only fits projectile towers.",
   "server.equip.incompatible.pierce": "This item cannot go on this tower: it only fits towers whose shots can pierce.",
+  "server.equip.incompatible.fireRate": "This item cannot go on this tower: it does not fit beam and aura towers with a fixed rate.",
+  "server.equip.incompatible.doubleShot": "This item cannot go on this tower: it does not fit orbit, aura and curse towers.",
   "server.equip.incompatible.heat": "This item cannot go on this tower: it only fits towers that build heat.",
   "server.equip.incompatible.ammo": "This item cannot go on this tower: it only fits ammo-fed towers.",
   "server.equip.incompatible.energy": "This item cannot go on this tower: it only fits attacking towers that use energy.",
@@ -199,9 +203,7 @@ export const enServer: Readonly<Record<keyof typeof trServer, string>> = {
 
   "server.preview.tooSoon": "Try again in a moment.",
   "server.preview.invalidTarget": "Invalid target.",
-  "server.preview.cardRejected": "This tower cannot take the card.",
   "server.preview.itemRejected": "This tower cannot take the item.",
-  "server.preview.optionGone": "The option is no longer available.",
   "server.preview.title": "{change} · {tower}",
   "server.preview.disclaimer": "Shows current conditions; conditional behavior and loads that build up later are covered in the description.",
   "server.preview.stat.damage": "Damage / effect",
@@ -216,6 +218,8 @@ export const enServer: Readonly<Record<keyof typeof trServer, string>> = {
   "server.preview.stat.sustained": "Sustained triggers / s",
   "server.preview.stat.projectileSpeed": "Projectile speed",
   "server.preview.stat.armor": "Armor",
+  "server.preview.stat.critChance": "Crit chance",
+  "server.preview.stat.critHit": "Crit bonus damage",
   "server.preview.stat.legendary": "Legendary chance / s",
 
   "server.status.disabled": "Disabled",

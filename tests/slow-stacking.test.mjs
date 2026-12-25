@@ -290,7 +290,7 @@ test("oda: aura yavaslatmalari da etki basina -- Izolasyon aurasi vurusuyla ayni
 test("oda: Derin Dondurma birlesik hiza bakiyor -- uc farkli %30 (0,343) donduruyor", () => {
   const room = oda();
   const tower = kur(room);
-  kartAl(room, "derin-dondurma", tower.id);
+  esyaTak(room, tower, "derin-dondurma");
   const enemy = dusmanKoy(room, tower);
   const now = Date.now();
   room.addEnemySlowFloor(enemy, 0.7, now + 4000, tower.id, now);

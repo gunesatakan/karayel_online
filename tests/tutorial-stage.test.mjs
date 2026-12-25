@@ -361,13 +361,11 @@ test("hazirlik: ulti sarji, beceri itibari, kart eli ve dalga icinde magaza", as
     send(room, client, "tutorial:prepare", { step: "cards" });
     const hand = client.sent.filter((entry) => entry.type === "card:choices").at(-1)?.payload;
     assert.ok(hand?.length > 0, "kart eli gelmedi");
-    const card = hand.find((choice) => choice.scope.kind !== "targeted") ?? hand[0];
-    send(room, client, "card:choose", { cardId: card.id, towerId: [...room.towers.keys()][0] });
+    // Secildigi an yer ya da bedel isteyen kartlar ogretici elinde yok: adim tikanmasin.
+    for (const choice of hand) assert.equal(choice.onPick, undefined, `${choice.id} ogretici elinde`);
+    send(room, client, "card:choose", { cardId: hand[0].id });
     assert.ok(progressOf(client).some((entry) => entry.action === "card"), "kart secimi sayilmadi");
     assert.ok(player.shopOffers.length > 0, "kart seciminden sonra vitrin acilmadi");
-    for (const offer of player.shopOffers) {
-      assert.ok(!["riskli-yatirim", "bariyer", "ziftli-zemin"].includes(offer.id), `${offer.id} ogretici vitrininde`);
-    }
 
     // Magaza dalga icinde de satiyor; tek alimdan sonra vitrin kapaniyor.
     assert.equal(room.setupPhase, false);
@@ -375,7 +373,7 @@ test("hazirlik: ulti sarji, beceri itibari, kart eli ve dalga icinde magaza", as
     // Kule esyasi haritadaki kuleye takilarak aliniyor; ogretici vitrininde
     // takilacak kulesi olmayan esya yok (adim tikanmasin).
     const targetOf = (offer) => [...room.towers.values()].find((tower) => canEquipShopItem(offer, tower.definition, tower.equippedShopItemIds).ok)?.id;
-    for (const offer of player.shopOffers) assert.ok(offer.target === "global" || targetOf(offer), `${offer.id} hicbir kuleye takilamiyor`);
+    for (const offer of player.shopOffers) assert.ok(targetOf(offer), `${offer.id} hicbir kuleye takilamiyor`);
     send(room, client, "shop:buy", { itemId: player.shopOffers[0].id, towerId: targetOf(player.shopOffers[0]) });
     assert.ok(progressOf(client).some((entry) => entry.action === "shop"), "alim sayilmadi");
     assert.equal(player.shopOffers.length, 0, "vitrin acik kaldi");

@@ -385,9 +385,7 @@ export type PlayerSnapshot = {
    * yoksa alan gonderilmez.
    *
    * Kartlar bir donem tele hic cikmiyordu ve oyuncu secim ekranindan sonra
-   * ne sectigini bir daha goremiyordu. Hedefli kartlar da burada: sunucu
-   * onlari hem kuleye hem oyuncuya yaziyor. Hangi kuleye bagli olduklari
-   * kulenin `targetedCardIds` alaninda.
+   * ne sectigini bir daha goremiyordu.
    */
   ownedCardIds?: string[];
   ownedShopItemIds?: string[];
@@ -754,8 +752,6 @@ export type TowerSnapshot = import("./resource-economy.js").EconomyStock & {
   targetingMode?: import("./characters/common/types.js").TowerTargetingMode;
   /** Bu kuleye takili magaza esyalari; takilan esya sokulemez. */
   equippedShopItemIds?: string[];
-  /** Bu kuleye baglanmis hedefli kartlar; yigilan kart her alimda bir kez. */
-  targetedCardIds?: string[];
   /**
    * Kulenin acik davranis kilitleri, bit maskesi olarak. Sunucu cozup gonderir;
    * istemci ayni cozumlemeyi tekrar yazarsa iki taraf kacinilmaz olarak ayrisir.
@@ -1329,12 +1325,12 @@ export type {
 export {
   SERVER_LINK_NOTICE_COOLDOWN_MS,
   getServerLinkJoinedText,
-  getRiskyInvestmentNoticeText,
+  getCardNexusCostNoticeText,
   getTurkishGenitive
 } from "./feedback/team-signals.js";
 export type {
   ServerLinkJoinedMessage,
-  RiskyInvestmentMessage,
+  CardNexusCostMessage,
   TeamSignalText
 } from "./feedback/team-signals.js";
 export {
@@ -1803,10 +1799,8 @@ export type { ApplyStatusEffectOptions, StatusEffectLevel, StatusEffectRuntimeSt
 export { applyTowerStack, getTowerStackFlatDamage, getTowerStackMultiplier, resetTowerStack } from "./stacks/index.js";
 export type { ApplyTowerStackOptions, TowerStackRuntimeState } from "./stacks/index.js";
 export {
-  MAX_TARGETED_CARDS_PER_TOWER,
   DEFAULT_MODIFIER_CAPS,
   appendLegacyMultiplier,
-  canAcceptTargetedCard,
   getModifierAdd,
   getModifierMultiplier,
   getStatConversionAdd,
@@ -1847,9 +1841,10 @@ export {
   RUN_HOT_DAMAGE_PER_DEGREE,
   RUN_HOT_HEAT_LOCK_THRESHOLD,
   cardCatalog,
-  canTowerHoldTargetedCard,
-  canTargetedCardGoToTower,
-  targetedCardNeedsHits,
+  isAttackingTower,
+  isCardPickAffordable,
+  NEXUS_SHIELD_CHARGES_PER_WAVE,
+  FROZEN_CRIT_CHANCE,
   cardAppliesToTower,
   cardReachesTower,
   drawCards,
@@ -1865,27 +1860,22 @@ export {
   LEGENDARY_CARD_NAMES,
   describeLegendaryEffect
 } from "./cards/index.js";
-export type { CardDefinition, CardDrawOwnedUnlocks, CardDrawSourceBonuses, CardRarity, CardScope, CardTowerProfile, CardTowerReach, Unlock } from "./cards/index.js";
+export type { CardDefinition, CardPickEffect, CardTileKind, CardDrawOwnedUnlocks, CardDrawSourceBonuses, CardRarity, CardScope, CardTowerProfile, CardTowerReach, Unlock } from "./cards/index.js";
 export { NEUTRAL_ATTACK_MULTIPLIERS, isEmptyTowerGrant, resolveTowerAttackMultipliers, resolveTowerEngine } from "./grants/index.js";
 export type { TowerAttackGrant, TowerAttackMultipliers, TowerGrant } from "./grants/index.js";
 export {
   SHOP_OFFER_COUNT,
-  RISKY_INVESTMENT_GOLD,
-  RISKY_INVESTMENT_NEXUS_COST,
   SHOP_REROLL_BASE_PRICE,
   SHOP_REROLL_PRICE_STEP,
   DEFAULT_SHOP_PRICE_GROWTH,
-  GLOBAL_SHOP_ITEM_IDS,
   MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER,
   canEquipShopItem,
-  isGlobalShopItem,
   shopItemAppliesToTower,
   getShopItemCount,
   getShopItemTowerLimit,
   getExclusiveShopItemId,
   getShopItemPrice,
   getShopRerollPrice,
-  getShopItemLastOfferWave,
   isShopItemAvailable,
   getShopItem,
   drawShopOffers,
@@ -1894,14 +1884,13 @@ export {
   isShopItemAlreadyUnlocked,
   isShopItemUnlockRedundant,
   shopCatalog,
-  INSURANCE_CLEAN_WAVE_GOLD,
   BLOOD_BANK_NEXUS_COST,
   getShopItemTowerEffects,
   SHOP_LEGENDARY_OFFER_WEIGHT,
   getShopItemOfferWeight,
   LEGENDARY_ITEM_NAMES
 } from "./shop/index.js";
-export type { EquipShopItemFailure, ShopItem, ShopItemCategory, ShopItemLoadout, ShopItemRarity, ShopItemTarget, ShopState, ShopUnlock } from "./shop/index.js";
+export type { EquipShopItemFailure, ShopItem, ShopItemCategory, ShopItemLoadout, ShopItemRarity, ShopState, ShopUnlock } from "./shop/index.js";
 export {
   SHOP_ITEM_NEEDS,
   getShopItemNeeds,
@@ -2102,7 +2091,6 @@ export {
   getWaveChampionType,
   getWaveChampionPlan,
   getWaveSpawnCount,
-  splitChampionLeakDamage,
   sanitizeChampionDownMessage,
   formatChampionSeconds,
   getChampionDownText

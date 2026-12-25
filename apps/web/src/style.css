@@ -49,11 +49,6 @@ canvas {
   touch-action: none;
 }
 
-/* Hedefli kartin kulesi haritadan seciliyor: perde secim bitene kadar gizli. */
-#card-root.card-draft--map-pick {
-  display: none;
-}
-
 .map-pick-banner {
   position: fixed;
   top: max(60px, calc(env(safe-area-inset-top) + 58px));
@@ -220,8 +215,7 @@ canvas {
   .card-draft__badge--animate { animation: none; }
 }
 
-.run-card:disabled,
-.tower-choice:disabled {
+.run-card:disabled {
   cursor: wait;
   opacity: .58;
   transform: none;
@@ -288,19 +282,6 @@ canvas {
   vertical-align: 1px;
 }
 
-.card-draft__back {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 42px;
-  height: 42px;
-  color: #e0f2fe;
-  cursor: pointer;
-  background: rgba(15, 23, 42, .8);
-  border: 1px solid rgba(125, 211, 252, .3);
-  border-radius: 50%;
-}
-
 /*
  * Eli yenile: elde bir kez. Sert cizgili bir konsol dugmesi -- parilti yok,
  * kartlarla yarismasin. 44 px dokunus hedefi; hak bitince sonuk ve kapali,
@@ -360,16 +341,6 @@ canvas {
   color: #64748b;
   border-color: rgba(100, 116, 139, .5);
 }
-
-.tower-choice-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.tower-choice-empty { margin: 0; padding: 14px 12px; color: #94a3b8; font-size: 12px; line-height: 1.5; text-align: center; }
-.tower-choice { display: grid; grid-template-columns: 42px 1fr 24px; gap: 12px; align-items: center; min-height: 68px; padding: 10px 14px; color: #f8fafc; text-align: left; cursor: pointer; background: rgba(15, 27, 52, .76); border: 1px solid rgba(100, 116, 139, .34); border-radius: 14px; transition: 150ms ease; }
-.tower-choice:hover, .tower-choice:focus-visible { border-color: #38bdf8; background: rgba(14, 116, 144, .18); outline: none; transform: translateX(3px); }
-.tower-choice__orb { width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, white, var(--tower-color) 25%, #020617 72%); box-shadow: 0 0 18px var(--tower-color); }
-.tower-choice strong, .tower-choice small { display: block; }
-.tower-choice strong { font-size: 17px; }
-.tower-choice small { margin-top: 2px; color: #94a3b8; font-size: 12px; }
-.tower-choice__arrow { color: #67e8f9; font-size: 20px; }
 
 @keyframes card-veil-in { from { opacity: 0; } }
 @keyframes card-panel-in { from { opacity: 0; transform: translateY(18px) scale(.98); } }
@@ -504,15 +475,12 @@ canvas {
  * iniyor; kule atimi ve toast bundan sonra. Secilen kart bekleme sirasinda
  * sonuklesmiyor, digerleri sonukleserek geri cekiliyor.
  */
-.run-card.is-picked,
-.tower-choice.is-picked {
+.run-card.is-picked {
   position: relative;
   animation: run-card-pick 150ms ease-out;
 }
-.run-card.is-picked:disabled,
-.tower-choice.is-picked:disabled { opacity: 1; }
-.run-card.is-picked::after,
-.tower-choice.is-picked::after {
+.run-card.is-picked:disabled { opacity: 1; }
+.run-card.is-picked::after {
   /* "SEÇİLDİ": kacisli yaziliyor, CSS dosyasi hangi kodlamayla sunulursa sunulsun bozulmasin. */
   content: "SE\C7\130LD\130";
   position: absolute;
@@ -530,7 +498,6 @@ canvas {
   pointer-events: none;
   animation: run-card-stamp 150ms cubic-bezier(.2, 1.3, .4, 1) both;
 }
-.tower-choice.is-picked::after { top: 50%; bottom: auto; margin-top: -11px; }
 @keyframes run-card-pick {
   45% { transform: scale(.965); }
 }
@@ -553,7 +520,6 @@ canvas {
   /* "YENİ" sira numarasinin yaninda ~80 px tutuyor; kapsam hapi onun ustune binmesin (320 px'te en uzun kapsam kisaliyor). */
   .run-card--new .run-card__scope { max-width: calc(100% - 104px); }
   .run-card__reach { margin-top: 6px; font-size: 13px; }
-  .tower-choice-list { grid-template-columns: 1fr; }
 }
 
 /*

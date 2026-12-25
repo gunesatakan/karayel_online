@@ -95,7 +95,6 @@ test("Regülatör kolu yukari itmenin isisini gercekten dusurur", () => {
 test("Aşırı Sürücü kuleye takilan esya olarak ayni kolu ucuzlatir", () => {
   const item = getShopItem("asiri-surucu");
   assert.ok(item, "Aşırı Sürücü katalogda yok");
-  assert.equal(item.target, "tower");
   assert.ok(item.description.includes("Takıldığı"), "aciklama kuleye takildigini soylemiyor");
   const modifier = item.effects.find(({ stat }) => stat === "performanceCost");
   assert.ok(modifier && modifier.add < 0, "bedeli dusuren bir etki yok");

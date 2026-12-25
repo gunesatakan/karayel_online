@@ -42,7 +42,7 @@ Her maddenin sonuna ✅ / ❌ ve kısa bir not yaz. ❌ için cihaz modelini, ta
 - [ ] **Dalga:** Devam'a bas. Dalga sırasında takılma ya da ani yavaşlama var mı? Varsa hangi dalgada?
 - [ ] **Kart seçimi:**
   - Üç kart da tam görünüyor.
-  - Hedefli kartta kule seçimi çalışıyor.
+  - Bariyer ve Ziftli Zemin kartında haritadan kare seçimi çalışıyor; kalan hak yazıyor.
 - [ ] **Mağaza:**
   - Kaydırma çalışıyor ve "Mağazayı Kapat" görünüyor.
   - En fazla 3 eşya var; takılacak kulesi olmayan eşyanın düğmesi kapalı ve "uygun kule yok" yazıyor.

@@ -71,19 +71,12 @@ function kartAl(room, id) {
   return secilen;
 }
 
-test("onarım hızı kart ve eşyaları katalogda", () => {
-  for (const id of ["usta-cirak", "seri-kaynak"]) {
+test("onarım hızı kartları katalogda", () => {
+  for (const id of ["usta-cirak", "seri-kaynak", "yedek-parca-sandigi"]) {
     assert.ok(
       kart(id).effects.some((m) => m.stat === "workerRepairRate" && m.add > 0),
       `${id}: onarim hizi vermiyor`
     );
-  }
-  for (const id of ["pnomatik-anahtar", "yedek-parca-sandigi"]) {
-    const esya = getShopItem(id);
-    assert.ok(esya, `${id} katalogda yok`);
-    assert.ok(esya.effects.some((m) => m.stat === "workerRepairRate" && m.add > 0), `${id}: onarim hizi vermiyor`);
-    // Tamircinin hizi kendisine ait; hedefi her an degistigi icin binaya takilamaz.
-    assert.equal(esya.target, "global", `${id} kuleye takiliyor`);
   }
 });
 

@@ -419,7 +419,6 @@ export type RunDeckCard = {
   rarity: CardRarity;
   /** Yigilan kart her aliminda bir kez; satirda "×2". */
   count: number;
-  targeted: boolean;
 };
 
 export type RunDeck = {
@@ -452,7 +451,7 @@ export function buildRunDeck(cardIds: readonly unknown[] | undefined): RunDeck {
       continue;
     }
     const rarity = getCardRarity(definition);
-    const card: RunDeckCard = { id, name: definition.name, rarity, count: 1, targeted: definition.scope.kind === "targeted" };
+    const card: RunDeckCard = { id, name: definition.name, rarity, count: 1 };
     byId.set(id, card);
     deck.cards.push(card);
     deck.rarities[rarity] += 1;

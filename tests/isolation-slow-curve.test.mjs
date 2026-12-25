@@ -29,9 +29,10 @@ import {
   getTowerAuraLevelMultiplier,
   getTowerHitSlowFraction,
   isStatusEffectActive,
-  towerCatalog
+  towerCatalog,
+  getShopItem
 } from "../packages/shared/dist/index.js";
-import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const yakin = (actual, expected, message, epsilon = 1e-6) =>
@@ -247,7 +248,7 @@ test("Derin Dondurma esigi %60 yavaslama: hiz 0,39 ve tam 0,4 donuyor, 0,41 donm
   for (const [hiz, donmali] of [[0.39, true], [1 - 0.4 * 1.5, true], [0.4, true], [0.41, false]]) {
     const room = oda();
     const tower = kur(room, "warrior-1", 1);
-    kartAl(room, "derin-dondurma", tower.id);
+    takeTowerItem(room, "derin-dondurma", tower.id);
     const enemy = dusman(room);
     enemy.x = tower.x + 8;
     enemy.y = tower.y;
@@ -257,10 +258,10 @@ test("Derin Dondurma esigi %60 yavaslama: hiz 0,39 ve tam 0,4 donuyor, 0,41 donm
   }
 });
 
-test("kart metni yeni esigi soyluyor", () => {
-  const kart = cardCatalog.find((card) => card.id === "derin-dondurma");
-  assert.match(kart.description, /%60 ya da daha fazla yavaşlayan/);
-  assert.doesNotMatch(kart.description, /yarıya/);
+test("esya metni esigi soyluyor", () => {
+  const esya = getShopItem("derin-dondurma");
+  assert.match(esya.description, /%60 ya da daha fazla yavaşlayan/);
+  assert.doesNotMatch(esya.description, /yarıya/);
 });
 
 // ------------------------------------------------------- Bayat durum, yayin

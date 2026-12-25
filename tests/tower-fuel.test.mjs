@@ -11,7 +11,8 @@ import {
   LOGISTICS_WORKER_CAPACITY,
   cardCatalog,
   shouldConsumeTowerOperatingEnergy,
-  towerCatalog
+  towerCatalog,
+  getShopItem
 } from "../packages/shared/dist/index.js";
 
 const tower = (id) => Object.values(towerCatalog).flat().find((definition) => definition.id === id);
@@ -88,8 +89,8 @@ test("shotFuelCost spesifik maliyetle toplamsal birleşir ve çalışma enerjisi
 });
 
 test("seri-atis Debug Lazer atış enerjisine yüzde 25 ceza uygular", () => {
-  const card = cardCatalog.find((candidate) => candidate.id === "seri-atis");
-  const multiplier = getTowerShotFuelModifierMultiplier(card.effects, "energyCost");
+  const item = getShopItem("seri-atis");
+  const multiplier = getTowerShotFuelModifierMultiplier(item.effects, "energyCost");
   assert.equal(multiplier, 1.25);
-  assert.equal(card.effects.some((effect) => effect.stat === "shotFuelCost"), true);
+  assert.equal(item.effects.some((effect) => effect.stat === "shotFuelCost"), true);
 });

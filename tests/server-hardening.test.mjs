@@ -403,7 +403,7 @@ test("bariyer hakki: 'constructor' kimligi hakki delmiyor, hak bir kez harcaniyo
   const room = createRoom("warrior");
   room.broadcast = () => {};
   room.setupPhase = true;
-  room.shopPlacementCharges.set("p1", { bariyer: 1, "ziftli-zemin": 0 });
+  room.cardTileCharges.set("p1", { bariyer: 1, "ziftli-zemin": 0 });
   const roadCells = [];
   const { cols, rows, tiles } = room.activeMap;
   for (let row = 1; row < rows - 1 && roadCells.length < 6; row += 1) {
@@ -414,26 +414,26 @@ test("bariyer hakki: 'constructor' kimligi hakki delmiyor, hak bir kez harcaniyo
   assert.ok(roadCells.length >= 6, "yol hucresi bulunamadi");
   const cellPoint = ({ col, row }) => gridToWorld(col, row, room.activeMap);
   const tileAt = ({ col, row }) => room.activeMap.tiles[row * cols + col];
-  const client = { sessionId: "p1" };
+  const client = { sessionId: "p1", send() {} };
 
   for (const [index, itemId] of ["constructor", "__proto__", "toString", "hasOwnProperty"].entries()) {
     const point = cellPoint(roadCells[index]);
-    room.placeShopMapItem(client, { itemId, ...point });
+    room.placeCardTile(client, { kind: itemId, ...point });
     assert.equal(tileAt(roadCells[index]), "road", `${itemId} kimligiyle bariyer kuruldu`);
   }
 
   const first = cellPoint(roadCells[4]);
   const cell = worldToGrid(first.x, first.y, room.activeMap);
-  room.placeShopMapItem(client, { itemId: "bariyer", ...first });
+  room.placeCardTile(client, { kind: "bariyer", ...first });
   assert.equal(tileAt(cell), "tower", "hakki olan bariyer kurulmadi");
-  assert.equal(room.shopPlacementCharges.get("p1").bariyer, 0);
+  assert.equal(room.cardTileCharges.get("p1").bariyer, 0);
 
   const second = cellPoint(roadCells[5]);
-  room.placeShopMapItem(client, { itemId: "bariyer", ...second });
+  room.placeCardTile(client, { kind: "bariyer", ...second });
   assert.equal(tileAt(roadCells[5]), "road", "hak bittikten sonra bariyer kuruldu");
-  room.placeShopMapItem(client, { itemId: "constructor", ...second });
+  room.placeCardTile(client, { kind: "constructor", ...second });
   assert.equal(tileAt(roadCells[5]), "road");
-  assert.equal(Object.prototype.hasOwnProperty.call(room.shopPlacementCharges.get("p1"), "constructor"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(room.cardTileCharges.get("p1"), "constructor"), false);
 });
 
 /** Kontrol edilebilir yeniden baglanma penceresi; Colyseus'un Deferred'i gibi `reject` tasiyor. */

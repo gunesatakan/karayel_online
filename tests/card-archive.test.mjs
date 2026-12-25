@@ -5,7 +5,7 @@
  *
  *   1. Arsiv yalnizca buyuyor: gorulen kart ya da esya hicbir yoldan
  *      "gorulmedi"ye donmuyor; "YENİ" yalnizca hic gorulmemise iniyor.
- *   2. Sayac katalogdan: "64/125" kartlar, esyalar ayri; bicimi dogru ama
+ *   2. Sayac katalogdan: "64/137" kartlar, esyalar ayri; bicimi dogru ama
  *      katalogda olmayan kimlik silinmiyor ama sayilmiyor.
  *   3. "Kac kosuda secildi" kosu basina bir kez, yigilan kart bir kez;
  *      yaratici kosu ve takim arkadasinin destesi sayilmiyor.
@@ -70,15 +70,15 @@ test("gorulme: yalnizca hic gorulmemis olan YENİ, sirayla ve bir kez; arsiv ger
   assert.deepEqual(findUnseenArchiveIds(esyali.archive, "items", [esya, shopCatalog[1].id]), [shopCatalog[1].id]);
 });
 
-test("sayac: katalogdan '64/121' ve '30/125'; bilinmeyen kimlik korunuyor ama sayilmiyor", () => {
-  assert.equal(cardCatalog.length, 121, "plan ve menu metni bu sayiyla yazildi");
-  assert.equal(shopCatalog.length, 125);
+test("sayac: katalogdan '64/137' ve '30/129'; bilinmeyen kimlik korunuyor ama sayilmiyor", () => {
+  assert.equal(cardCatalog.length, 137, "plan ve menu metni bu sayiyla yazildi");
+  assert.equal(shopCatalog.length, 129);
 
   let arsiv = markArchiveSeen(createEmptyCardArchive(), "cards", [...kartlar(64), "gelecekteki-kart"]).archive;
   arsiv = markArchiveSeen(arsiv, "items", shopCatalog.slice(0, 30).map((item) => item.id)).archive;
-  assert.deepEqual(getArchiveProgress(arsiv, "cards"), { seen: 64, total: 121 });
-  assert.equal(formatArchiveProgress(getArchiveProgress(arsiv, "cards")), "64/121");
-  assert.equal(formatArchiveProgress(getArchiveProgress(arsiv, "items")), "30/125");
+  assert.deepEqual(getArchiveProgress(arsiv, "cards"), { seen: 64, total: 137 });
+  assert.equal(formatArchiveProgress(getArchiveProgress(arsiv, "cards")), "64/137");
+  assert.equal(formatArchiveProgress(getArchiveProgress(arsiv, "items")), "30/129");
   assert.ok(arsiv.cards.includes("gelecekteki-kart"), "eski bir sekme yeni surumun gordugunu silmesin");
 
   // Yuzde asagi yuvarlaniyor: son kart gorulmeden %100 yazmiyor.
@@ -88,8 +88,8 @@ test("sayac: katalogdan '64/121' ve '30/125'; bilinmeyen kimlik korunuyor ama sa
 
   // Butun katalog arsivlenebilir: her kart ve esya kimligi bicime uyuyor.
   const tam = markArchiveSeen(markArchiveSeen(createEmptyCardArchive(), "cards", cardCatalog.map((card) => card.id)).archive, "items", shopCatalog.map((item) => item.id)).archive;
-  assert.deepEqual(getArchiveProgress(tam, "cards"), { seen: 121, total: 121 });
-  assert.deepEqual(getArchiveProgress(tam, "items"), { seen: 125, total: 125 });
+  assert.deepEqual(getArchiveProgress(tam, "cards"), { seen: 137, total: 137 });
+  assert.deepEqual(getArchiveProgress(tam, "items"), { seen: 129, total: 129 });
 });
 
 test("gercek cekilis: sunulan her kart ve esya arsive giriyor, ikinci sunumda yeni degil", () => {
@@ -140,12 +140,12 @@ test("kosudan arsive: yerel yuvanin destesi; yaratici kosu ve takim arkadasi dis
   const run = {
     id: "kosu-9",
     players: [
-      { slot: 0, cards: ["seri-atis"] },
+      { slot: 0, cards: ["genis-ufuk"] },
       { slot: 1, cards: ["kalin-zirh", "kalin-zirh"] }
     ]
   };
   assert.deepEqual(getArchiveRun(run, { slot: 1 }), { id: "kosu-9", cards: ["kalin-zirh", "kalin-zirh"] });
-  assert.deepEqual(getArchiveRun(run, { slot: 0 }), { id: "kosu-9", cards: ["seri-atis"] });
+  assert.deepEqual(getArchiveRun(run, { slot: 0 }), { id: "kosu-9", cards: ["genis-ufuk"] });
   assert.equal(getArchiveRun(run, { slot: 3 }), undefined, "yuvasi olmayan oyuncu baskasinin destesini almiyor");
   assert.equal(getArchiveRun({ ...run, creative: true }, { slot: 0 }), undefined, "rapor yaratici diyorsa sayilmiyor");
   assert.equal(getArchiveRun(run, { slot: 0, creative: true }), undefined, "istemci yaratici diyorsa sayilmiyor");
@@ -158,14 +158,14 @@ test("gercek oda: sunucunun kosu raporu arsive yerel destesiyle giriyor", () => 
   room.broadcast = (type, payload) => yayinlar.push({ type, payload });
   room.clients = [];
   const player = room.state.players.get("p1");
-  Object.assign(player, { slot: 0, connected: true, shopOffers: [], shopRerolls: 0, nexusShieldCharges: 0, ownedCardIds: ["seri-atis", "kalin-zirh", "seri-atis"] });
+  Object.assign(player, { slot: 0, connected: true, shopOffers: [], shopRerolls: 0, nexusShieldCharges: 0, ownedCardIds: ["genis-ufuk", "kalin-zirh", "genis-ufuk"] });
   room.wave = 5;
   room.finishMatch("defeat");
   const run = yayinlar.find((yayin) => yayin.type === "match:defeat").payload.run;
   const kosu = getArchiveRun(run, { slot: 0 });
   assert.equal(kosu.id, run.id);
   const arsiv = recordArchiveRun(createEmptyCardArchive(), kosu).archive;
-  assert.deepEqual(arsiv.picks, { "seri-atis": 1, "kalin-zirh": 1 });
+  assert.deepEqual(arsiv.picks, { "genis-ufuk": 1, "kalin-zirh": 1 });
 });
 
 test("menu gorunumu: gorulmemis satirda ad yok, gruplar nadirlige ve kategoriye gore", () => {
@@ -178,10 +178,10 @@ test("menu gorunumu: gorulmemis satirda ad yok, gruplar nadirlige ve kategoriye 
 
   assert.deepEqual(view.cards.groups.map((group) => group.key), ["common", "uncommon", "rare", "epic", "legendary"]);
   assert.deepEqual(view.cards.groups.map((group) => group.label), ["Yaygın", "Seyrek", "Nadir", "Epik", "Efsanevi"]);
-  assert.deepEqual(view.items.groups.map((group) => group.key), ["power", "class", "utility", "map", "risk"]);
-  assert.equal(view.cards.total, 121);
-  assert.equal(view.items.total, 125);
-  assert.equal(view.cards.groups.reduce((sum, group) => sum + group.total, 0), 121, "her kart tam bir grupta");
+  assert.deepEqual(view.items.groups.map((group) => group.key), ["power", "class", "utility", "map"]);
+  assert.equal(view.cards.total, 137);
+  assert.equal(view.items.total, 129);
+  assert.equal(view.cards.groups.reduce((sum, group) => sum + group.total, 0), 137, "her kart tam bir grupta");
   // Efsanevi grup katalogun efsanevi kartlari kadar ve en sonda: en seyrek.
   assert.equal(view.cards.groups.at(-1).total, cardCatalog.filter((card) => getCardRarity(card) === "legendary").length);
   assert.equal(view.cards.groups.at(-2).total, cardCatalog.filter((card) => getCardRarity(card) === "epic").length);
@@ -257,7 +257,7 @@ test("magaza etiketi: satin alma vitrini daraltiyor ama kalanlarin YENİ etiketi
 });
 
 test("bozuk depo: arsiv bos ya da temiz okunuyor, surum ve tavan tutuluyor", () => {
-  for (const bozuk of [undefined, null, 42, "metin", [], { v: 2, cards: ["seri-atis"] }, { cards: ["seri-atis"] }]) {
+  for (const bozuk of [undefined, null, 42, "metin", [], { v: 2, cards: ["genis-ufuk"] }, { cards: ["genis-ufuk"] }]) {
     assert.deepEqual(sanitizeCardArchive(bozuk), createEmptyCardArchive(), JSON.stringify(bozuk));
   }
   const [a, b] = kartlar(2);

@@ -151,7 +151,7 @@ test("tutamaclar: yalnizca kendi duvarlarin, serbest uclarda, 44 px hedef, 4 sn"
 
 test("baska eylem bekliyorken tutamaclar gizli ve basilamaz", () => {
   const blocked = method("isWallHandleBlocked");
-  for (const flag of ["pendingAction", "isGuidanceDragging", "draggedTowerDefinition", "workerPick", "pendingUltimateColumn", "pendingShopPlacement", "workerBanMode", "performanceSliderDragging", "cardChoiceRoot", "matchResultShown", "creativeMode"]) {
+  for (const flag of ["pendingAction", "isGuidanceDragging", "draggedTowerDefinition", "workerPick", "pendingUltimateColumn", "pendingCardTile", "workerBanMode", "performanceSliderDragging", "cardChoiceRoot", "matchResultShown", "creativeMode"]) {
     assert.match(blocked, new RegExp(`this\\.${flag}\\b`), `${flag} tutamaci engellemiyor`);
   }
   assert.match(method("tryBeginWallHandleDrag"), /this\.isWallHandleBlocked\(\)/);

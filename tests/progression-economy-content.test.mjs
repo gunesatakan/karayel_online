@@ -114,7 +114,6 @@ test("onarim kule basina da alinabiliyor", () => {
   for (const id of ["kaynak-makinesi"]) {
     const item = shopCatalog.find((entry) => entry.id === id);
     assert.ok(item, `${id} katalogda yok`);
-    assert.equal(item.target, "tower");
     assert.ok(item.description.includes("Takıldığı"), `${id} kuleye takildigini soylemiyor`);
   }
 });

@@ -6,16 +6,9 @@ import { getShopItemTowerMismatch, isShopItemUsefulOnTower, type ShopItemNeed } 
 import type { TowerAxis } from "../characters/common/types.js";
 import type { TowerGrant } from "../grants/index.js";
 import type { Modifier, StatConversion } from "../modifiers/index.js";
-import { FINAL_WAVE } from "../balance/index.js";
+import { CRIT_HASTE_MS, HIT_BLAST_RADIUS_CELLS } from "../hit-mechanics/index.js";
 
-export type ShopItemCategory = "power" | "class" | "utility" | "map" | "risk";
-
-/**
- * Esyalar alinirken tek bir kuleye takilir (envanter yok, 2026-12-22). Geriye yalnizca
- * kuleye takilmasi anlamsiz olanlar global kaldi: bunlar isciyi, nexusu, altin
- * ekonomisini veya harita karesini etkiliyor, bir kulenin statini degil.
- */
-export type ShopItemTarget = "tower" | "global";
+export type ShopItemCategory = "power" | "class" | "utility" | "map";
 
 /**
  * Esya nadirligi. Esyalarin cogu nadirliksiz ve vitrine esit agirlikla
@@ -34,48 +27,11 @@ export function getShopItemOfferWeight(item: Pick<ShopItem, "rarity">) {
 }
 
 /**
- * Kuresel ("genel") esyalar: kuleye takilmiyor, alinir alinmaz oyuncuya
- * isliyor. Sahibin istegi (2026-12-11): fiyatlari 4 kat (ornegin Besinci Isci
- * 170 -> 680; tekrar alinanlarin artis carpani ayni, yani her alim 4 kat).
- * Vadeli Mevduat'in geri odemesi de 4 kat (440 -> 1760): yoksa fiyatinin
- * altinda kalir, esya kesin zarar ettirirdi. Riskli Yatirim'in altin bedeli
- * yok (10 nexus cani karsiligi 400 altin), degismedi.
+ * Her esya alinirken tek bir kuleye takilir (envanter yok, 2026-12-22).
+ *
+ * Sahibin kalici kurali (2026-12-25): herkese etki eden sey esya olamaz,
+ * yalnizca kart olur; isci, nexus, altin, ulti ve harita karesi kartlarda.
  */
-export const GLOBAL_SHOP_ITEM_IDS = [
-  "besinci-isci",
-  "ek-yuva-magaza",
-  "nexus-kalkani",
-  "riskli-yatirim",
-  "bariyer",
-  "ziftli-zemin",
-  // Ulti sarji oyuncunun, kulenin degil; bir kuleye takilmasi anlamsiz olurdu.
-  "sarj-kondansatoru",
-  // Asagidakiler de oyuncunun: bir kuleye takildiklarinda hicbir sey
-  // yapmiyorlardi, cunku vaat ettikleri seyi kule katmanindan okuyan kimse
-  // yok. Altin kazanci oyuncunun listesinden hesaplaniyor; isci bonuslari ise
-  // ya oyuncunun kuresel listesinden ya da iscinin hizmet ettigi binadan
-  // okunuyor, ve bu ikisi kaynak binalarina takilamadigi icin hicbir isciye
-  // ulasamiyorlardi.
-  "vardiya-amiri",
-  "seyyar-depo",
-  // Isci cani da oyuncunun: iscinin dayanikliligi hizmet ettigi binaya
-  // degil kendisine ait, o yuzden kuresel listeden okunuyor.
-  "celik-yelek",
-  "sahra-reviri",
-  // Onarim hizi da iscinin kendisine ait, takildigi kuleye degil. Ayni adli
-  // "Kaynak Makinesi" bir **kule** esyasi ve onarim bedelini indiriyor; bu
-  // ikisi ayri seyler, o yuzden yeni esyanin adi Pnomatik Anahtar.
-  "pnomatik-anahtar",
-  "yedek-parca-sandigi",
-  // Altin esyalari: biri dalga primini oyuncunun kesesine yaziyor, oburu
-  // oyuncunun altinini birkac dalga bagliyor. Altini ya da tecrubeyi yuzdeyle
-  // artiran bes esya sahibin istegiyle kalkti (2026-12-22): fazla gucluydu.
-  // Hicbirinin bir kulede okuyucusu yok.
-  "sigorta-policesi",
-  "vadeli-mevduat",
-  // Sampiyon primi oyuncunun: sampiyonu kim oldururse oldursun.
-  "odul-fermani"
-] as const;
 
 /** Sokulemeyen esyalar icin tavan: her takma gercek bir taahhut olsun. */
 export const MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER = 10;
@@ -88,26 +44,16 @@ export type ShopItem = {
   name: string;
   description: string;
   category: ShopItemCategory;
-  /** "tower" esyalari alinirken bir kuleye takilir; "global" olanlar alinir alinmaz isler. */
-  target: ShopItemTarget;
   price: number;
   axes: TowerAxis[];
   scope: CardScope;
   repeatable: boolean;
   maxStacks?: number;
   priceGrowth?: number;
-  unlockWave?: number;
   effects: Modifier[];
   unlocks?: ShopUnlock[];
   /** Kartlarla ayni motor dilbilgisi; takildigi kulenin motoruna eklenir. */
   grants?: TowerGrant;
-  /**
-   * Vadeli altin: satin alinan altin `waves` dalga tamamlaninca `payout`
-   * olarak geri donuyor. Odeme dalga sonu primleriyle ayni anda; son
-   * dalganin sonunda prim yok (mac bitiyor), o yuzden esya geri odemeye
-   * yetismeyecegi dalgadan sonra vitrine cikmiyor (`getShopItemLastOfferWave`).
-   */
-  deposit?: { payout: number; waves: number };
   /** Yalnizca efsanevi esyalarda yazili; bkz. `ShopItemRarity`. */
   rarity?: ShopItemRarity;
   /**
@@ -127,9 +73,6 @@ export type ShopState = {
 
 /** Vitrinde ayni anda en fazla bu kadar esya (sahibin karari, 2026-12-22). */
 export const SHOP_OFFER_COUNT = 3;
-/** Riskli Yatirim: her alimda nexustan giden can ve karsiliginda verilen altin. */
-export const RISKY_INVESTMENT_NEXUS_COST = 10;
-export const RISKY_INVESTMENT_GOLD = 400;
 /**
  * Kan Bankasi: takili her kopya dalga basinda nexustan bu kadar can aliyor.
  * Odeme nexusu oldurecek ya da 1'in altina indirecekse kopya o dalga
@@ -148,14 +91,6 @@ export const DEFAULT_SHOP_PRICE_GROWTH = 1.6;
 export function shopItemAppliesToTower(item: ShopItem, tower: CardTowerProfile) {
   return isShopItemUsefulOnTower(item, tower);
 }
-
-/**
- * `gold:cleanWave` esyadan (Sigorta Policesi) geldiginde odenen altin. Temiz
- * Sicil kartinin primi (`CLEAN_WAVE_GOLD`) ayri: altin esyalari yariya
- * indiginde kart oldugu gibi kaldi. Ikisi birden aliniyorsa kartin primi
- * odeniyor -- ayni kilit iki kez odenmiyor.
- */
-export const INSURANCE_CLEAN_WAVE_GOLD = 180;
 
 /**
  * Esyanin bu kuleye yazdigi modifierlar.
@@ -231,8 +166,7 @@ function getTowerItemPriceCount(item: ShopItem, loadout: ShopItemLoadout) {
 }
 
 /**
- * Esyanin fiyati. Kuresel esyalar oyuncunun toplam alimina gore buyur. Kule
- * esyalari `loadout` ile kule basina sayilir (`getTowerItemPriceCount`);
+ * Esyanin fiyati. `loadout` ile kule basina sayilir (`getTowerItemPriceCount`);
  * `loadout` verilmezse `ownedItemIds` tek bir kulenin yuku gibi okunur.
  */
 // Wave one uses catalogue prices. Round only after stacking and discounts,
@@ -243,7 +177,7 @@ function wavePrice(amount: number, wave: number) {
 }
 
 export function getShopItemPrice(item: ShopItem, ownedItemIds: readonly string[], loadout?: ShopItemLoadout, wave = 1) {
-  const count = item.target === "tower" && loadout
+  const count = loadout
     ? getTowerItemPriceCount(item, loadout)
     : getShopItemCount(ownedItemIds, item.id);
   return wavePrice(item.price * (item.priceGrowth ?? DEFAULT_SHOP_PRICE_GROWTH) ** count, wave);
@@ -255,31 +189,17 @@ export function getShopRerollPrice(rerolls: number, wave = 1, costMultiplier = 1
 }
 
 /**
- * Esyanin vitrine cikabilecegi son dalga; sinirsizsa yok.
- *
- * Hazirlik fazindaki dalga `w` ise vadeli altin `w + waves - 1`. dalganin
- * sonunda oduyor. Son dalganin sonunda dalga primi yok, yani odeme en gec
- * `FINAL_WAVE - 1`. dalganin sonunda gelebilir.
- */
-export function getShopItemLastOfferWave(item: ShopItem) {
-  return item.deposit ? FINAL_WAVE - item.deposit.waves : undefined;
-}
-
-/**
  * Esya vitrine cikabilir mi.
  *
- * Kuresel esyalarin sinirlari oyuncu basina (`ownedItemIds`). Kule
- * esyalarininki kule basina: `loadout` verilirse esya, uyumlu kulelerdeki bos
+ * Sinirlar kule basina: `loadout` verilirse esya, uyumlu kulelerdeki bos
  * hak (tek seferlikse 1, yiginliysa `maxStacks`, 10'lu yuva tavani ve ayni
  * kuledeki karsit esya dahil) varsa sunulur. Uyumlu kule henuz yoksa
  * sunulmaya devam eder, ama satin alinamaz (`buyShopItem`). `loadout`
  * verilmezse `ownedItemIds` tek bir kulenin yuku gibi okunur.
  */
-export function isShopItemAvailable(item: ShopItem, wave: number, ownedItemIds: readonly string[], loadout?: ShopItemLoadout) {
+export function isShopItemAvailable(item: ShopItem, ownedItemIds: readonly string[], loadout?: ShopItemLoadout) {
   if (!hasAvailableDamageType(item.scope)) return false;
-  if (wave < (item.unlockWave ?? 1)) return false;
-  if (wave > (getShopItemLastOfferWave(item) ?? Infinity)) return false;
-  if (item.target === "tower" && loadout) {
+  if (loadout) {
     const compatible = loadout.towers.filter((tower) => shopItemAppliesToTower(item, tower.definition));
     if (compatible.length === 0) return true;
     return compatible.some((tower) => getTowerFreeCopies(item, tower.equippedItemIds) > 0);
@@ -292,13 +212,13 @@ export function isShopItemAvailable(item: ShopItem, wave: number, ownedItemIds: 
   return true;
 }
 
-const effect = (id: string, stat: Modifier["stat"], add: number): Modifier => ({ source: `shop:${id}`, scope: "player", stat, add });
-const defineItem = (id: string, name: string, description: string, category: ShopItemCategory, price: number, options: Partial<Omit<ShopItem, "id" | "name" | "description" | "category" | "price" | "target">> = {}): ShopItem => ({
+const trCells = (value: number) => String(Math.round(value * 100) / 100).replace(".", ",");
+const effect = (id: string, stat: Modifier["stat"], add: number): Modifier => ({ source: `shop:${id}`, scope: "tower", stat, add });
+const defineItem = (id: string, name: string, description: string, category: ShopItemCategory, price: number, options: Partial<Omit<ShopItem, "id" | "name" | "description" | "category" | "price">> = {}): ShopItem => ({
   id,
   name,
   description,
   category,
-  target: (GLOBAL_SHOP_ITEM_IDS as readonly string[]).includes(id) ? "global" : "tower",
   price,
   axes: [],
   scope: { kind: "global" },
@@ -337,17 +257,6 @@ const rawShopCatalog: ShopItem[] = [
   // takilabilir hedef sayilmaz.
   defineItem("madenci-eldiveni", "Madenci Eldiveni", "Takıldığı binanın kaynak çıkarma hızı +%25; bir binaya en fazla 5 kez takılır.", "utility", 28, { repeatable: true, maxStacks: 5, priceGrowth: 1.2, axes: ["economy"], scope: { kind: "tagged", axes: ["economy"] }, effects: [effect("madenci-eldiveni", "workerGatherSpeed", 0.25)] }),
   defineItem("seri-cephane-hatti", "Seri Cephane Hattı", "Takıldığı binanın cephane üretim hızı +%25; bir binaya en fazla 5 kez takılır; yalnızca cephane fabrikalarına takılır.", "utility", 33, { repeatable: true, maxStacks: 5, priceGrowth: 1.2, axes: ["economy"], scope: { kind: "tagged", axes: ["economy"] }, effects: [effect("seri-cephane-hatti", "ammoProduction", 0.25)] }),
-  defineItem("vardiya-amiri", "Vardiya Amiri", "Tüm işçilerin toplama hızı +%25 ve yürüme hızı +%25; en fazla 3 kez alınır.", "utility", 480, { repeatable: true, maxStacks: 3, priceGrowth: 1.35, axes: ["economy"], effects: [effect("vardiya-amiri", "workerGatherSpeed", 0.25), effect("vardiya-amiri", "workerSpeed", 0.25)] }),
-  defineItem("seyyar-depo", "Seyyar Depo", "Tüm işçilerin taşıma kapasitesi +%50; en fazla 2 kez alınır.", "utility", 540, { repeatable: true, maxStacks: 2, priceGrowth: 1.4, axes: ["economy"], effects: [effect("seyyar-depo", "workerCapacity", 0.5)] }),
-  // Can esyalari: biri merdiven, biri tek buyuk adim. Merdiven ucuz basliyor
-  // ve zamla buyuyor; buyuk adim ayni yere bir hamlede goturuyor ama
-  // toplama hizindan odiyor.
-  defineItem("celik-yelek", "Çelik Yelek", "Tüm işçilerin canı +%50; en fazla 4 kez alınır.", "utility", 220, { repeatable: true, maxStacks: 4, priceGrowth: 1.25, axes: ["economy"], effects: [effect("celik-yelek", "workerHealth", 0.5)] }),
-  defineItem("sahra-reviri", "Sahra Revi̇ri", "Tüm işçilerin canı +%100 ama toplama hızı -%10.", "utility", 560, { axes: ["economy"], effects: [effect("sahra-reviri", "workerHealth", 1), effect("sahra-reviri", "workerGatherSpeed", -0.1)] }),
-  // Onarim hizi: biri merdiven, biri tek buyuk adim -- can esyalariyla ayni
-  // sekil, cunku ikisi de ayni soruyu soruyor: bu kule ayakta kalsin mi.
-  defineItem("pnomatik-anahtar", "Pnömatik Anahtar", "Tüm tamircilerin onarım hızı +%50; en fazla 4 kez alınır.", "utility", 192, { repeatable: true, maxStacks: 4, priceGrowth: 1.25, axes: ["economy"], effects: [effect("pnomatik-anahtar", "workerRepairRate", 0.5)] }),
-  defineItem("yedek-parca-sandigi", "Yedek Parça Sandığı", "Tüm tamircilerin onarım hızı +%100 ama taşıma kapasitesi -%25.", "utility", 520, { axes: ["economy"], effects: [effect("yedek-parca-sandigi", "workerRepairRate", 1), effect("yedek-parca-sandigi", "workerCapacity", -0.25)] }),
   defineItem("isci-botlari", "İşçi Botları", "Takıldığı binaya hizmet eden işçilerin hareket hızı +%10; bir binaya en fazla 5 kez takılır.", "utility", 28, { repeatable: true, maxStacks: 5, priceGrowth: 1.2, axes: ["economy"], scope: { kind: "tagged", axes: ["economy"] }, effects: [effect("isci-botlari", "workerSpeed", 0.1)] }),
   defineItem("namlu-yatagi", "Namlu Yatağı", "Takıldığı kulenin dönüş hızı +%50; bir kuleye en fazla 2 kez takılır.", "power", 100, { repeatable: true, maxStacks: 2, effects: [effect("namlu-yatagi", "turnRate", 0.5)] }),
   defineItem("nisangah", "Nişangâh", "Takıldığı kulenin öncül nişanı +%25: atışların %25'i hedefin, mermi ona varana kadar gideceği noktaya ateşlenir; bir kuleye en fazla 2 kez takılır; yalnızca nişan alan mermi ve çarpma kulelerine takılır.", "power", 60, { repeatable: true, maxStacks: 2, scope: { kind: "tagged", alongFacing: true }, effects: [effect("nisangah", "leadTargeting", 0.25)] }),
@@ -387,11 +296,6 @@ const rawShopCatalog: ShopItem[] = [
   defineItem("kristal-rafinerisi", "Kristal Rafinerisi", "Takıldığı kulenin yakıt tüketimi -%50; yalnızca güç çekirdeği kullanan kulelere takılır.", "class", 85, { scope: { kind: "tagged", ammoTypes: ["powerCrystal"] }, effects: [effect("kristal-rafinerisi", "shotFuelCost", -0.5)] }),
   defineItem("dusuk-guc-modu", "Düşük Güç Modülü", "Takıldığı kulenin çalışma enerjisi tüketimi -%25.", "utility", 110, { effects: [effect("dusuk-guc-modu", "operatingEnergyCost", -0.25)] }),
 
-  defineItem("besinci-isci", "Beşinci İşçi", "Kalıcı olarak 1 ek lojistik işçisi sağlar.", "utility", 680),
-  defineItem("ek-yuva-magaza", "Ek Yuva", "Kule kapasitesi +1; 5. dalgadan sonra en fazla 2 kez.", "utility", 840, { repeatable: true, maxStacks: 2, priceGrowth: 1.5, unlockWave: 5, effects: [effect("ek-yuva-magaza", "towerCapacity", 1)] }),
-  defineItem("bariyer", "Bariyer", "Seçilen 1 yol karesini kapatır; en fazla 3 kez.", "map", 720, { repeatable: true, maxStacks: 3 }),
-  defineItem("ziftli-zemin", "Ziftli Zemin", "Seçilen 1 karede düşmanları %25 yavaşlatır; en fazla 4 kez.", "map", 300, { repeatable: true, maxStacks: 4 }),
-  defineItem("nexus-kalkani", "Nexus Kalkanı", "Bu dalgadaki ilk 3 sızıntıyı engelleyen 1 kullanım sağlar; kullanılmayan haklar dalga sonunda silinir.", "utility", 260, { repeatable: true, unlocks: ["nexusShield"] }),
   defineItem("ganimet-avcisi", "Ganimet Avcısı", "Takıldığı kulenin öldürdüğü düşmanlar %20 ihtimalle 4 mühimmat düşürür.", "utility", 90, { scope: { kind: "tagged", combat: true }, unlocks: ["ammoDrop"] }),
 
   // Saldiri sekline gore ayrisan esyalar. Sekil filtresi her kulede dolu oldugu
@@ -446,9 +350,7 @@ const rawShopCatalog: ShopItem[] = [
   defineItem("isi-koprusu", "Isı Köprüsü", "Takıldığı kule ısısını bitişikteki daha soğuk dost kulelere saniyede 6 dereceye kadar aktarır; komşusuz kulede bir şey yapmaz.", "utility", 90, { axes: ["dps"], effects: [effect("isi-koprusu", "heatBleed", 6)] }),
   defineItem("termal-sok-halkasi", "Termal Şok Halkası", "Takıldığı kulenin sıcaklığı 80 dereceyi geçince biriken ısı şok dalgasına dönüşür: kule 10 derece soğur, menzilinin %60'ı içindeki düşmanlar vuruş hasarının 2 katını alır; 12 saniyede bir, ısı kilidinde beklemeden.", "power", 115, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("termal-sok-halkasi", "heatShock", 2)] }),
   defineItem("yeniden-atesleme-bobini", "Yeniden Ateşleme Bobini", "Takıldığı kulenin sıcaklığı 50 derecenin altına inince sonraki 3 atışı ısı üretmez ve %50 hızlı gelir; 8 saniyede bir.", "power", 100, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("yeniden-atesleme-bobini", "restartShots", 3)] }),
-  defineItem("sarj-kondansatoru", "Şarj Kondansatörü", "Ulti şarj hızı +%25.", "utility", 580, { effects: [effect("sarj-kondansatoru", "ultimateCharge", 0.25)] }),
 
-  defineItem("riskli-yatirim", "Riskli Yatırım", "Dalga başına takımda 1 kez alınabilir: 10 nexus canı karşılığı 400 altın verir.", "risk", 0, { repeatable: true, maxStacks: 20 }),
   defineItem("kaynak-makinesi", "Kaynak Makinesi", "Takıldığı yapının onarım bedeli -%50.", "utility", 85, { axes: ["barricade"], effects: [effect("kaynak-makinesi", "repairCost", -0.5)] }),
   defineItem("rezonans-odasi", "Rezonans Odası", "Takıldığı yapının bitişiğindeki her dost kulenin soğuması +%25; ateş etmeyen yapılara da takılır (Saray Arşivi, Abartı, Sunucu, duvar).", "utility", 100, { axes: ["amplify"], effects: [effect("rezonans-odasi", "neighborCooling", 0.25)] }),
   defineItem("atis-denetleyicisi", "Atış Denetleyicisi", "Takıldığı kulenin atış hızı +%25, soğuması +%50; yalnızca dps kulelerine takılır.", "class", 115, { axes: ["dps"], scope: { kind: "tagged", axes: ["dps"] }, effects: [effect("atis-denetleyicisi", "fireRate", 0.25), effect("atis-denetleyicisi", "cooling", 0.5)] }),
@@ -482,21 +384,14 @@ const rawShopCatalog: ShopItem[] = [
   defineItem("sessiz-mevzi", "Sessiz Mevzi", "Takıldığı kule komşusuzken mermi hızı +%100 kazanır; yalnızca mermi atan kulelere takılır.", "class", 70, { scope: { kind: "tagged", projectiles: true }, effects: [effect("sessiz-mevzi", "projectileSpeedIsolated", 1)] }),
   defineItem("gauss-bobini", "Gauss Bobini", "Takıldığı kulenin mermi hızı +%25, menzili +%5; bir kuleye en fazla 3 kez takılır; yalnızca mermi atan kulelere takılır.", "class", 55, { repeatable: true, maxStacks: 3, priceGrowth: 1.3, scope: { kind: "tagged", projectiles: true }, effects: [effect("gauss-bobini", "projectileSpeed", 0.25), effect("gauss-bobini", "range", 0.05)] }),
 
-  // Altin: temiz dalga primi, ekonomi binasinin dalga geliri ve vadeli altin.
-  // Dalga basina altin tavani yok (sahibi kaldirdi). Darphane kuleye takiliyor
-  // ve kule katmanindan okunuyor; obur ikisi oyuncunun.
-  // Prim `INSURANCE_CLEAN_WAVE_GOLD`: Temiz Sicil kartinin primiyle ayni kilit, ayri tutar.
-  defineItem("sigorta-policesi", "Sigorta Poliçesi", `Sızıntısız biten her dalga sonunda +${INSURANCE_CLEAN_WAVE_GOLD} altın.`, "utility", 480, { axes: ["economy"], unlocks: ["gold:cleanWave"] }),
+  // Altin: ekonomi binasinin dalga geliri. Dalga basina altin tavani yok
+  // (sahibi kaldirdi); kule katmanindan okunuyor.
   defineItem("darphane-modulu", "Darphane Modülü", "Takıldığı bina dalga sonunda ayaktaysa +80 altın verir; bir binaya en fazla 3 kez takılır; yalnızca ekonomi binalarına takılır.", "utility", 80, { repeatable: true, maxStacks: 3, priceGrowth: 1.3, axes: ["economy"], scope: { kind: "tagged", axes: ["economy"] }, effects: [effect("darphane-modulu", "waveIncome", 80)] }),
-  defineItem("vadeli-mevduat", "Vadeli Mevduat", "Satın alındıktan sonra 4 dalga tamamlanınca 1760 altın öder; en fazla 2 kez alınır; 16. dalgadan sonra çıkmaz.", "utility", 600, { repeatable: true, maxStacks: 2, priceGrowth: 1, axes: ["economy"], deposit: { payout: 1760, waves: 4 } }),
 
   // Altin primleri: belirli bir olaya baglanan duz altin, hepsi bedelsiz ve
-  // tavansiz. Dalga sonu gelirlerinden (Darphane, Sigorta) ayri kollar:
-  // sampiyon, ucan dusman, kulenin hasari, toplu oldurme ve tasan hasar.
-  // Sampiyon primi oyuncunun (kuresel); otekiler kuleye takiliyor ve
-  // oldurenin ya da hasari verenin kulesinden okunuyor -- hangi kuleye
-  // takilacagi bir karar.
-  defineItem("odul-fermani", "Ödül Fermanı", "Bir şampiyon düşman öldüğünde (kim öldürürse öldürsün) +300 altın.", "utility", 480, { axes: ["economy"], effects: [effect("odul-fermani", "championGold", 300)] }),
+  // tavansiz. Dalga sonu gelirinden (Darphane) ayri kollar: ucan dusman,
+  // kulenin hasari, toplu oldurme ve tasan hasar. Oldurenin ya da hasari
+  // verenin kulesinden okunuyor -- hangi kuleye takilacagi bir karar.
   defineItem("dusurme-primi", "Düşürme Primi", "Takıldığı kulenin öldürdüğü her uçan düşman +32 altın verir.", "utility", 75, { axes: ["economy"], scope: { kind: "tagged", combat: true }, effects: [effect("dusurme-primi", "airKillGold", 32)] }),
   // Tecrube esyalari: biri yuzeysel ve oyuncunun (duz carpan), ikisi derin ve
   // kulenin: verdigi hasarin dalga sonu karsiligi, agir hedefin tecrubesi.
@@ -572,27 +467,39 @@ const rawShopCatalog: ShopItem[] = [
   defineItem("dikenli-zirh", "Dikenli Zırh", "Takıldığı yapının zırhı +2; ona vuran düşman her vuruşunda 4 hasar alır.", "utility", 90, { axes: ["barricade"], effects: [effect("dikenli-zirh", "armorFlat", 2), effect("dikenli-zirh", "thorns", 4)] }),
   defineItem("son-kale", "Son Kale", "Takıldığı yapıyı yıkacak vuruş, dalga başına 1 kez, onu 1 canla bırakır; yapı ardından 3 saniye hasar almaz.", "utility", 120, { axes: ["barricade"], effects: [effect("son-kale", "lastStand", 3)] }),
 
+  // Eskiden tek kuleye baglanan kartlar (2026-12-25): kural geregi esya oldular.
+  defineItem("seri-atis", "Seri Atış", "Takıldığı kulenin atış hızı +%25, yakıt tüketimi +%25; bir kuleye en fazla 3 kez takılır.", "power", 70, { repeatable: true, maxStacks: 3, priceGrowth: 1.3, axes: ["dps"], effects: [effect("seri-atis", "fireRate", 0.25), effect("seri-atis", "shotFuelCost", 0.25)] }),
+  defineItem("zirhli-govde", "Zırhlı Gövde", "Takıldığı kulenin canı +200, atış hızı -%10; bir kuleye en fazla 2 kez takılır.", "utility", 130, { repeatable: true, maxStacks: 2, priceGrowth: 1.3, axes: ["barricade"], effects: [effect("zirhli-govde", "towerHealth", 200), effect("zirhli-govde", "fireRate", -0.1)] }),
+  defineItem("takinti", "Takıntı", "Takıldığı kule hedefini 3 saniye daha uzun korur. Aynı hedefe art arda her atışta atış hızı +%10 ve atış başına ısı -%10 kazanır; en fazla 5 kez.", "power", 125, { axes: ["dps"], effects: [effect("takinti", "targetLockMs", 3000), effect("takinti", "trackRhythm", 0.1)] }),
+  defineItem("atis-kontrol-birimi", "Atış Kontrol Birimi", "Takıldığı kulenin isabeti +%50, atış hızı -%10; yalnızca nişan alan mermi ve çarpma kulelerine takılır.", "class", 90, { axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, effects: [effect("atis-kontrol-birimi", "accuracy", 0.5), effect("atis-kontrol-birimi", "fireRate", -0.1)] }),
+  defineItem("derin-dondurma", "Derin Dondurma", "Takıldığı kulenin menzilinde %60 ya da daha fazla yavaşlayan düşmanlar 3 saniye donar. Kimin yavaşlattığı fark etmez.", "utility", 140, { axes: ["cc"], unlocks: ["control:deepFreeze"] }),
+  defineItem("sogutma-kanali", "Soğutma Kanalı", "Takıldığı kulenin vuruşları, saniyedeki soğumasının %3'ü kadar yavaşlatır. Aura kuleleri her etki aralığında uygular.", "utility", 95, { axes: ["cc"], unlocks: ["status:coolantSlow"] }),
+  defineItem("cifte-namlu", "Çifte Namlu", "Takıldığı kule her atışta 2 mermi çıkarır. Mühimmat ve enerji bedeli 2 katına çıkar, ısısı +%25 olur.", "power", 220, { axes: ["dps"], unlocks: ["attack:doubleShot"] }),
+  defineItem("dehset-zirhi", "Dehşet Zırhı", "Takıldığı kulenin zırhı +3. Kule her saniye zar atar; 6 gelirse sonraki vuruşu değdiği düşmanları zırh puanı başına 0,25 saniye korkutur (yürümez), en fazla 6 saniye.", "utility", 130, { axes: ["barricade", "cc"], effects: [effect("dehset-zirhi", "armorFlat", 3), effect("dehset-zirhi", "armorFear", 0.25)] }),
+
+  // Kritik ve patlama turu (2026-12-25; sabitler `hit-mechanics`te). Kritik
+  // ihtimali yuzde puani, kritik ve patlama hasari duz tam sayi. Yalin iki
+  // merdiven disinda hepsi baska bir karara bagli.
+  defineItem("hassas-tetik", "Hassas Tetik", "Takıldığı kulenin kritik ihtimali +%10; bir kuleye en fazla 3 kez takılır.", "power", 50, { axes: ["dps"], scope: { kind: "tagged", combat: true }, repeatable: true, maxStacks: 3, priceGrowth: 1.25, effects: [effect("hassas-tetik", "critChance", 0.1)] }),
+  defineItem("sans-mercegi", "Şans Merceği", "Takıldığı kulenin kritik ihtimali +%25.", "power", 125, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("sans-mercegi", "critChance", 0.25)] }),
+  defineItem("agir-cekirdek", "Ağır Çekirdek", "Takıldığı kulenin kritik vuruşları +2 hasar verir; bir kuleye en fazla 2 kez takılır.", "power", 80, { axes: ["dps"], scope: { kind: "tagged", combat: true }, repeatable: true, maxStacks: 2, priceGrowth: 1.3, effects: [effect("agir-cekirdek", "critHit", 2)] }),
+  defineItem("infilak-basligi", "İnfilak Başlığı", `Takıldığı kulenin kritik ihtimali +%10. Kritik vuruşları patlar: ${trCells(HIT_BLAST_RADIUS_CELLS)} kare içindeki bütün düşmanlara 3 hasar.`, "power", 150, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("infilak-basligi", "critChance", 0.1), effect("infilak-basligi", "critBlast", 3)] }),
+  defineItem("lazer-telemetre", "Lazer Telemetre", "Takıldığı kulenin menzili +%10; menzilinin dış yarısındaki düşmanlara kritik ihtimali +%25. Menzili haritayı kaplayan kulelere takılmaz.", "class", 110, { axes: ["dps"], scope: { kind: "tagged", combat: true, boundedRange: true }, effects: [effect("lazer-telemetre", "range", 0.1), effect("lazer-telemetre", "farCritChance", 0.25)] }),
+  defineItem("sabir-yayi", "Sabır Yayı", "Takıldığı kulenin kritik olmayan her vuruşu kritik ihtimaline +%5 ekler; kritik vurunca birikim sıfırlanır.", "power", 105, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("sabir-yayi", "critPatience", 0.05)] }),
+  defineItem("savurma-mili", "Savurma Mili", "Takıldığı kulenin dönüş hızı +%50. Dönüş hızı bonusunun her %10'u kritik ihtimaline +%2 ekler; yalnızca nişan alan kulelere takılır.", "class", 110, { axes: ["dps"], scope: { kind: "tagged", aims: true }, effects: [effect("savurma-mili", "turnRate", 0.5)], conversions: [{ from: "turnRate", to: "critChance", ratio: 0.2 }] }),
+  defineItem("avci-dislisi", "Avcı Dişlisi", "Takıldığı kulenin dönüş hızı +%50. Az önce vurduğundan başka bir düşmana vurunca kritik ihtimali +%25; yalnızca nişan alan kulelere takılır.", "class", 105, { axes: ["dps"], scope: { kind: "tagged", aims: true }, effects: [effect("avci-dislisi", "turnRate", 0.5), effect("avci-dislisi", "switchCrit", 0.25)] }),
+  defineItem("kritik-tetik", "Kritik Tetik", `Takıldığı kule kritik vurunca ${trCells(CRIT_HASTE_MS / 1000)} saniye boyunca atış hızı +%100 kazanır.`, "power", 120, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("kritik-tetik", "critHaste", 1)] }),
+  defineItem("tungsten-cekirdek", "Tungsten Çekirdek", "Takıldığı kulenin mermi hızı +%50, kritik vuruşları +1 hasar verir; yalnızca mermi atan kulelere takılır.", "class", 95, { axes: ["dps"], scope: { kind: "tagged", projectiles: true }, effects: [effect("tungsten-cekirdek", "projectileSpeed", 0.5), effect("tungsten-cekirdek", "critHit", 1)] }),
+  defineItem("patlayici-uc", "Patlayıcı Uç", `Takıldığı kulenin her 5. vuruşu patlar: ${trCells(HIT_BLAST_RADIUS_CELLS)} kare içindeki bütün düşmanlara 3 hasar.`, "power", 130, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("patlayici-uc", "fifthHitBlast", 3)] }),
+  defineItem("sarapnel-kilifi", "Şarapnel Kılıfı", `Takıldığı kulenin öldürdüğü düşman patlar: ${trCells(HIT_BLAST_RADIUS_CELLS)} kare içindeki düşmanlara 2 hasar. Kulenin bütün patlamaları +1 hasar verir.`, "power", 125, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("sarapnel-kilifi", "killBlast", 2), effect("sarapnel-kilifi", "blastHit", 1)] }),
+
   // Efsanevi: vurus etkileri (`legendary` modulu). Ayni etkinin kartindan
   // iki kat ihtimal, ama yalnizca takildigi kulede; kartla ayni kulede
   // toplaniyor (tavan `LEGENDARY_CHANCE_CAP`). Vitrinde seyrek ve pahali.
   ...legendaryItems()
 ];
 
-/**
- * Efekt kapsamini hedefe gore sabitler.
- *
- * Bir kuleye takilan esyanin modifieri "tower" kapsaminda olmali, yoksa
- * `getTowerRunModifiers` onu oyuncunun tum kulelerine dagitir ve kule secmenin
- * anlami kalmaz. Tek tek yazmak yerine burada tek yerden normalize ediliyor ki
- * yeni esya eklerken kapsam yanlis yazilamasin.
- */
-export const shopCatalog: ShopItem[] = rawShopCatalog.map((item) => ({
-  ...item,
-  effects: item.effects.map((modifier) => ({
-    ...modifier,
-    scope: item.target === "global" ? "player" as const : "tower" as const
-  }))
-}));
+export const shopCatalog: ShopItem[] = rawShopCatalog;
 
 const shopItemsById = new Map(shopCatalog.map((item) => [item.id, item]));
 
@@ -600,13 +507,8 @@ export function getShopItem(itemId: string) {
   return shopItemsById.get(itemId);
 }
 
-export function isGlobalShopItem(item: ShopItem) {
-  return item.target === "global";
-}
-
 export type EquipShopItemFailure =
   | "notOwned"
-  | "globalItem"
   | "towerFull"
   | "incompatibleTower"
   /** Bu kulede bu esyanin kule basina siniri dolu. */
@@ -626,7 +528,6 @@ export function canEquipShopItem(
   tower: CardTowerProfile,
   equippedItemIds: readonly string[]
 ): { ok: true } | { ok: false; reason: EquipShopItemFailure; need?: ShopItemNeed } {
-  if (item.target === "global") return { ok: false, reason: "globalItem" };
   // Uyumsuzluk tavandan once: dolu bir kulede de asil sebep "bu esya buraya
   // hic uymaz" ise oyuncu onu duymali.
   const need = getShopItemTowerMismatch(item, tower);
@@ -642,23 +543,18 @@ export function canEquipShopItem(
  * Bir kulede kartlarin ve takili esyalarin actigi kilitler.
  *
  * Sunucunun `collectTowerGrants` kuraliyla ayni: genel kart her yapiya,
- * etiketli kart uyan kuleye, hedefli kart yalnizca takildigi kuleye, esya
- * yalnizca takildigi kuleye. Kilitler bir kume oldugu icin ayni kilidi ikinci
+ * etiketli kart uyan kuleye, esya yalnizca takildigi kuleye. Kilitler bir kume oldugu icin ayni kilidi ikinci
  * kez vermek hicbir sey eklemiyor; arayuz ve vitrin bunu buradan okuyor.
  */
 export function getTowerGrantedUnlocks(options: {
   tower: CardTowerProfile;
   ownedCardIds: readonly string[];
-  targetedCardIds?: readonly string[];
   equippedItemIds?: readonly string[];
 }) {
   const unlocks = new Set<Unlock>();
   for (const cardId of options.ownedCardIds) {
     const card = getCardDefinition(cardId);
     if (card && ownedCardAppliesToTower(card, options.tower)) for (const unlock of card.unlocks ?? []) unlocks.add(unlock);
-  }
-  for (const cardId of options.targetedCardIds ?? []) {
-    for (const unlock of getCardDefinition(cardId)?.unlocks ?? []) unlocks.add(unlock);
   }
   for (const itemId of options.equippedItemIds ?? []) {
     for (const unlock of getShopItem(itemId)?.unlocks ?? []) unlocks.add(unlock);
@@ -668,24 +564,16 @@ export function getTowerGrantedUnlocks(options: {
 
 /**
  * Kart cekilisinin "kilidi esyadan zaten geliyor" girdisi
- * (`isCardUnlockAlreadyOwned`): kuresel esyalarin kilitleri ve her kulenin
- * takili esyalariyla hedefli kartlarinin kilitleri. Desteden gelen kartlar
- * burada yok -- sahip olunan kart zaten cekilise girmiyor.
+ * (`isCardUnlockAlreadyOwned`): her kulenin takili esyalarinin kilitleri.
+ * Desteden gelen kartlar burada yok -- sahip olunan kart zaten cekilise girmiyor.
  */
 export function getOwnedItemUnlocks(
-  ownedItemIds: readonly string[],
-  towers: ReadonlyArray<{ definition: CardTowerProfile; equippedShopItemIds?: readonly string[]; targetedCardIds?: readonly string[] }>
+  towers: ReadonlyArray<{ definition: CardTowerProfile; equippedShopItemIds?: readonly string[] }>
 ): CardDrawOwnedUnlocks {
-  const global = new Set<Unlock>();
-  for (const itemId of ownedItemIds) {
-    const item = getShopItem(itemId);
-    if (item?.target === "global") for (const unlock of item.unlocks ?? []) global.add(unlock);
-  }
   return {
-    global,
     towers: towers.map((tower) => ({
       tower: tower.definition,
-      unlocks: getTowerGrantedUnlocks({ tower: tower.definition, ownedCardIds: [], targetedCardIds: tower.targetedCardIds ?? [], equippedItemIds: tower.equippedShopItemIds ?? [] })
+      unlocks: getTowerGrantedUnlocks({ tower: tower.definition, ownedCardIds: [], equippedItemIds: tower.equippedShopItemIds ?? [] })
     }))
   };
 }
@@ -700,14 +588,13 @@ export function isShopItemUnlockRedundant(item: ShopItem, unlocks: ReadonlySet<U
  *
  * Vitrin sorusu: esya takilabilecegi **her** kulede kartlarin zaten actigi
  * kilidi veriyorsa satin almak altini bosa harcamak. Av Refleksi alinmisken
- * Jiroskop, Zafer Sarhoslugu alinmisken Zafer Serisi boyle. Hedefli kartlar
- * burada sayilmiyor: tek kuleye bagli, esya baska kuleye takilabilir.
+ * Jiroskop, Zafer Sarhoslugu alinmisken Zafer Serisi boyle.
  * Takilabilecegi kule yoksa genel kartlara bakiliyor -- sonra kurulacak
  * her kulede de acik olacak olan yalnizca onlar.
  */
 export function isShopItemAlreadyUnlocked(item: ShopItem, ownedCardIds: readonly string[], towers: readonly CardTowerProfile[]) {
   if (!item.unlocks?.length || ownedCardIds.length === 0) return false;
-  const eligible = item.target === "global" ? [] : towers.filter((tower) => shopItemAppliesToTower(item, tower));
+  const eligible = towers.filter((tower) => shopItemAppliesToTower(item, tower));
   if (eligible.length === 0) {
     const globalUnlocks = new Set<Unlock>();
     for (const cardId of ownedCardIds) {
@@ -725,9 +612,7 @@ export function isShopItemAlreadyUnlocked(item: ShopItem, ownedCardIds: readonly
  * (`isShopItemAlreadyUnlocked`).
  */
 /*
- * `excludeItemIds`: bu cekiliste hic sunulmayacak esyalar; sunucu takimda
- * dalga basina bir kez alinabilen Riskli Yatirim'i alindigi dalganin geri
- * kalaninda (yenilemeler dahil, takimin hepsine) buradan disarida tutuyor.
+ * `excludeItemIds`: bu cekiliste hic sunulmayacak esyalar (ogretici).
  * `loadout`: kule esyalarinin kule basina sinirlari icin; bkz. `isShopItemAvailable`.
  */
 /*
@@ -737,13 +622,13 @@ export function isShopItemAlreadyUnlocked(item: ShopItem, ownedCardIds: readonly
  * operatorlerde hicbir kulede is gormeyen esya hic cikmiyor. Suzgec cekilisten
  * once ve katalog sirasini koruyarak isliyor: ayni zar ayni teklifi verir.
  */
-export function drawShopOffers(options: { wave: number; preferredAxes: TowerAxis[]; towers: CardTowerProfile[]; buildableTowers?: readonly CardTowerProfile[]; ownedItemIds: string[]; ownedCardIds?: readonly string[]; marksAvailable?: boolean; excludeItemIds?: readonly string[]; loadout?: ShopItemLoadout; count?: number; random?: () => number }) {
+export function drawShopOffers(options: { preferredAxes: TowerAxis[]; towers: CardTowerProfile[]; buildableTowers?: readonly CardTowerProfile[]; ownedItemIds: string[]; ownedCardIds?: readonly string[]; marksAvailable?: boolean; excludeItemIds?: readonly string[]; loadout?: ShopItemLoadout; count?: number; random?: () => number }) {
   const random = options.random ?? Math.random;
   const excluded = new Set(options.excludeItemIds ?? []);
   const buildable = options.buildableTowers;
   const pool = shopCatalog.filter((item) => !excluded.has(item.id)
-    && isShopItemAvailable(item, options.wave, options.ownedItemIds, options.loadout)
-    && (item.target === "global" || !buildable || buildable.some((tower) => isShopItemUsefulOnTower(item, tower))));
+    && isShopItemAvailable(item, options.ownedItemIds, options.loadout)
+    && (!buildable || buildable.some((tower) => isShopItemUsefulOnTower(item, tower))));
   const result: ShopItem[] = [];
   while (result.length < (options.count ?? SHOP_OFFER_COUNT) && pool.length > 0) {
     const weights = pool.map((item) => {

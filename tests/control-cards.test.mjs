@@ -22,7 +22,7 @@ import {
   cardCatalog,
   isStatusEffectActive
 } from "../packages/shared/dist/index.js";
-import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
 
@@ -75,7 +75,7 @@ function dusmanKoy(room, tower, offset = 8) {
 test("sogutma kanali sogumanin %3'u kadar yavaslatiyor", () => {
   const room = oda();
   const tower = kur(room);
-  kartAl(room, "sogutma-kanali", tower.id);
+  takeTowerItem(room, "sogutma-kanali", tower.id);
   const enemy = dusmanKoy(room, tower);
 
   const now = Date.now();
@@ -90,7 +90,7 @@ test("sogutmayi buyuten esya yavaslatmayi da buyutuyor", () => {
   // Kartin butun anlami bu bag: soguma o ana kadar yalnizca atis hiziydi.
   const room = oda();
   const tower = kur(room);
-  kartAl(room, "sogutma-kanali", tower.id);
+  takeTowerItem(room, "sogutma-kanali", tower.id);
   const enemy = dusmanKoy(room, tower);
   const now = Date.now();
 
@@ -111,7 +111,7 @@ test("sogutma yavaslatmasi kendisiyle yigilmiyor", () => {
   // ve Derin Dondurma diye ayri bir karta gerek kalmazdi.
   const room = oda();
   const tower = kur(room);
-  kartAl(room, "sogutma-kanali", tower.id);
+  takeTowerItem(room, "sogutma-kanali", tower.id);
   const enemy = dusmanKoy(room, tower);
   const now = Date.now();
 
@@ -136,7 +136,7 @@ test("buz kirigi olmadan zar hic atilmiyor", () => {
   // Kontrol: kart alinmadan kritik yavaslatma cikmamali, zar 0 gelse bile.
   const room = oda();
   const tower = kur(room);
-  kartAl(room, "sogutma-kanali", tower.id);
+  takeTowerItem(room, "sogutma-kanali", tower.id);
   room.towerCriticalRandom = () => 0;
   const enemy = dusmanKoy(room, tower);
   room.applyCoolantSlow(tower, enemy, Date.now());
@@ -150,7 +150,7 @@ test("buz kirigi olmadan zar hic atilmiyor", () => {
 test("yeterince yavaslamis dusman menzilde donuyor", () => {
   const room = oda();
   const tower = kur(room);
-  kartAl(room, "derin-dondurma", tower.id);
+  takeTowerItem(room, "derin-dondurma", tower.id);
   const enemy = dusmanKoy(room, tower);
   const now = Date.now();
 
@@ -165,7 +165,7 @@ test("yeterince yavaslamis dusman menzilde donuyor", () => {
 test("yavaslamamis dusman donmuyor", () => {
   const room = oda();
   const tower = kur(room);
-  kartAl(room, "derin-dondurma", tower.id);
+  takeTowerItem(room, "derin-dondurma", tower.id);
   const enemy = dusmanKoy(room, tower);
   const now = Date.now();
 
@@ -176,7 +176,7 @@ test("yavaslamamis dusman donmuyor", () => {
 test("menzil disindaki dusman donmuyor", () => {
   const room = oda();
   const tower = kur(room);
-  kartAl(room, "derin-dondurma", tower.id);
+  takeTowerItem(room, "derin-dondurma", tower.id);
   const enemy = dusmanKoy(room, tower, room.getTowerRange(tower) + 50);
   const now = Date.now();
 
@@ -190,7 +190,7 @@ test("donma kendini beslemiyor", () => {
   // yurumezdi -- kart tek basina oyunu bitirirdi.
   const room = oda();
   const tower = kur(room);
-  kartAl(room, "derin-dondurma", tower.id);
+  takeTowerItem(room, "derin-dondurma", tower.id);
   const enemy = dusmanKoy(room, tower);
   const towers = room.collectDeepFreezeTowers();
   const now = Date.now();
@@ -208,7 +208,7 @@ test("donmus dusmanin hizi sifir", () => {
   // Kuralin sahadaki karsiligi: yavaslatma carpar, donma keser.
   const room = oda();
   const tower = kur(room);
-  kartAl(room, "derin-dondurma", tower.id);
+  takeTowerItem(room, "derin-dondurma", tower.id);
   const enemy = dusmanKoy(room, tower);
   const now = Date.now();
   room.tryDeepFreeze(enemy, 0.1, room.collectDeepFreezeTowers(), now);
@@ -241,7 +241,7 @@ test("cifte namlu tek tetikte iki mermi cikariyor", () => {
 
   const room2 = oda();
   const tower2 = kur(room2);
-  kartAl(room2, "cifte-namlu", tower2.id);
+  takeTowerItem(room2, "cifte-namlu", tower2.id);
   const enemy2 = dusmanKoy(room2, tower2);
   enemy2.x = tower2.x + 20;
   tower2.facing = 0;
@@ -263,7 +263,7 @@ test("cifte namlu tek tetikte iki mermi cikariyor", () => {
 test("sure esyasi yavaslatmayi uzatiyor", () => {
   const room = oda();
   const tower = kur(room);
-  kartAl(room, "sogutma-kanali", tower.id);
+  takeTowerItem(room, "sogutma-kanali", tower.id);
   const now = Date.now();
 
   const enemy = dusmanKoy(room, tower);
@@ -300,7 +300,7 @@ test("sogutma yavaslatmasi baska bir yavaslatmanin uzerine biniyor", () => {
   const yol = (sogutmali) => {
     const room = oda();
     const tower = kur(room);
-    if (sogutmali) kartAl(room, "sogutma-kanali", tower.id);
+    if (sogutmali) takeTowerItem(room, "sogutma-kanali", tower.id);
     // Dusman dogdugu yerde birakiliyor ve hizi sabitleniyor.
     //
     // Elle tasinan bir dusmanin yolu olmuyor ve hic yurumuyor; dusman turu de

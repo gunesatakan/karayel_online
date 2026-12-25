@@ -197,7 +197,7 @@ export type ModifierStat =
    * - `leadTargeting`: namlu hedefin ucus suresi kadar ilerisine doner (0-1).
    * - `damageVsFast`: kosucu ve ucan hedefe hasar (vurus havuzu).
    * - `retargetDamage`: hedef degistikten sonraki ilk mermiye hasar.
-   * - `critSplash`: kritik vurusun bu payi hedefin cevresine patlar.
+   * - `critBlast`: kritik vurus patlar, cevredeki herkese bu kadar duz hasar.
    * - `farCritChance`: menzilin dis yarisindaki hedefe kritik sansi.
    * - `hitSplash`: her vurusun bu payi en yakin komsu dusmana sicrar.
    * Kontrol kulesi:
@@ -229,7 +229,7 @@ export type ModifierStat =
   | "leadTargeting"
   | "damageVsFast"
   | "retargetDamage"
-  | "critSplash"
+  | "critBlast"
   | "farCritChance"
   | "hitSplash"
   | "slowBleed"
@@ -401,7 +401,27 @@ export type ModifierStat =
   | "fullAmmoHeatRelief"
   | "neighborKillVent"
   | "skillVent"
-  | "reserveMagazine";
+  | "reserveMagazine"
+  /**
+   * Kritik ve patlama turu (2026-12-25; sabitler `hit-mechanics`te). Hasarlar
+   * duz tam sayi puan: `critDamage` carpani yerine kritik vurusa puan.
+   *
+   * - `critHit`: kritik vurusa duz hasar puani.
+   * - `critHaste`: kritik vurustan sonra `CRIT_HASTE_MS` boyunca atis hizi.
+   * - `critPatience`: kritik olmayan her vurus kritik ihtimaline bu kadar
+   *   ekliyor; kritik gelince sifirlaniyor.
+   * - `switchCrit`: kulenin son vurdugundan baska bir dusmana vurusta kritik ihtimali.
+   * - `blastHit`: butun patlamalara duz hasar puani.
+   * - `fifthHitBlast`: her besinci vurus patlar, bu kadar duz hasar.
+   * - `killBlast`: oldurulen dusman patlar, bu kadar duz hasar.
+   */
+  | "critHit"
+  | "critHaste"
+  | "critPatience"
+  | "switchCrit"
+  | "blastHit"
+  | "fifthHitBlast"
+  | "killBlast";
 
 export type Modifier = {
   source: string;
@@ -414,7 +434,6 @@ export type RunModifiers = Modifier[];
 export type ModifierCaps = Partial<Record<ModifierStat, number>>;
 export type ModifierBreakdown = { base: number; mods: Modifier[] };
 
-export const MAX_TARGETED_CARDS_PER_TOWER = 3;
 export const DEFAULT_MODIFIER_CAPS: ModifierCaps = { markAmplification: 1 };
 
 /**
@@ -534,8 +553,4 @@ export function resolveStatConversions(conversions: ReadonlyArray<StatConversion
     if (add > 0) resolved.push({ source: conversion.source, scope: "tower", stat: conversion.to, add });
   }
   return resolved;
-}
-
-export function canAcceptTargetedCard(targetedCardIds: readonly string[]) {
-  return targetedCardIds.length < MAX_TARGETED_CARDS_PER_TOWER;
 }

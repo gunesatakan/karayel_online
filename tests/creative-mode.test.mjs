@@ -19,7 +19,6 @@ import {
   PLAYER_TOWER_LIMIT,
   cardCatalog,
   getWaveSpawnCount,
-  isGlobalShopItem,
   shopCatalog
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
@@ -165,17 +164,22 @@ test("yigilabilir kart tavanina kadar eklenir, otesine gecmez", () => {
   assert.equal(player.ownedCardIds.filter((id) => id === kart.id).length, 2);
 });
 
-test("hedefli kart kuleye yazilir ve geri alinir", () => {
+test("yaratici esya kuleye yazilir ve geri alinir; kulesiz esya eklenmez", () => {
   const room = yaraticiOda();
   const tower = kuleKur(room);
-  const kart = cardCatalog.find((card) => card.scope.kind === "targeted");
+  const player = room.state.players.get("p1");
+  const esya = shopCatalog.find((item) => item.id === "seri-atis");
 
-  room.creativeToggleCard(client, { cardId: kart.id, towerId: tower.id, on: true });
-  assert.deepEqual(tower.targetedCardIds, [kart.id]);
+  room.creativeToggleItem(client, { itemId: esya.id, on: true });
+  assert.deepEqual(player.ownedShopItemIds, [], "kulesiz esya eklendi");
+
+  room.creativeToggleItem(client, { itemId: esya.id, towerId: tower.id, on: true });
+  assert.deepEqual(tower.equippedShopItemIds, [esya.id]);
   assert.ok(tower.runModifiers.length > 0);
+  assert.deepEqual(player.runModifiers, [], "esya oyuncu geneline yazildi");
 
-  room.creativeToggleCard(client, { cardId: kart.id, towerId: tower.id, on: false });
-  assert.deepEqual(tower.targetedCardIds, []);
+  room.creativeToggleItem(client, { itemId: esya.id, towerId: tower.id, on: false });
+  assert.deepEqual(tower.equippedShopItemIds, []);
   assert.deepEqual(tower.runModifiers, []);
 });
 
@@ -192,20 +196,16 @@ test("kart cikarilinca actigi kilit de kapanir", () => {
   assert.equal(room.towerHasUnlock(tower, kilit), false, "kilit acik kaldi");
 });
 
-test("kuresel esya eklenip cikarilir", () => {
+test("secildigi an isleyen kart: altin gelir, nexus bedeli odenir, kare hakki dogar", () => {
   const room = yaraticiOda();
   const player = room.state.players.get("p1");
-  // Kuresel olan gerekiyor: kuleye takilanlar ayri yoldan geciyor.
-  const esya = shopCatalog.find((item) => isGlobalShopItem(item) && item.effects.length > 0);
-  assert.ok(esya, "etkisi olan kuresel esya bulunamadi");
-
-  room.creativeToggleItem(client, { itemId: esya.id, on: true });
-  assert.deepEqual(player.ownedShopItemIds, [esya.id]);
-  assert.ok(player.runModifiers.length > 0);
-
-  room.creativeToggleItem(client, { itemId: esya.id, on: false });
-  assert.deepEqual(player.ownedShopItemIds, []);
-  assert.deepEqual(player.runModifiers, []);
+  room.teamHealth = 100;
+  const altin = player.gold;
+  room.creativeToggleCard(client, { cardId: "riskli-yatirim", on: true });
+  assert.equal(player.gold - altin, 800);
+  assert.equal(room.teamHealth, 90);
+  room.creativeToggleCard(client, { cardId: "bariyer", on: true });
+  assert.equal(room.cardTileCharges.get("p1").bariyer, 2);
 });
 
 test("dalga numarasi yazilir ve dusman gucu onunla gelir", () => {

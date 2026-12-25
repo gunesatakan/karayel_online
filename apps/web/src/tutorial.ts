@@ -729,7 +729,7 @@ export function setupTutorial(game: Phaser.Game) {
       top = pickTutorialBoxTop({ viewportHeight: viewport.height, boxHeight, preferred: top, avoid: [avoidRect] });
     }
     // Keep the whole first offer reachable, even on a short phone.
-    if (controls.goldShop || document.querySelector("#card-root.card-draft--visible:not(.card-draft--map-pick)")) {
+    if (controls.goldShop || document.querySelector("#card-root.card-draft--visible")) {
       top = 8;
       document.body.style.setProperty("--tutorial-overlay-top", `${boxHeight + 16}px`);
     } else {

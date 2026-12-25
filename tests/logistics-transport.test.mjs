@@ -65,7 +65,7 @@ function room(...towers) {
 
 test("birleşik toplama ve taşıma işçileri 13,5 kapasiteyle doğar", () => {
   const room = new MatchRoom();
-  room.state = { players: new Map([["p1", { ownedShopItemIds: [] }]]) };
+  room.state = { players: new Map([["p1", { ownedShopItemIds: [], ownedCardIds: [] }]]) };
   room.ensureLogisticsWorkers();
 
   const collector = room.drones.get("logistics-p1-ammoCollector");

@@ -231,13 +231,12 @@ export const SHOP_CATEGORY_LABELS: Record<ShopItemCategory, string> = {
   power: "Güç",
   class: "Sınıf",
   utility: "Yardımcı",
-  map: "Harita",
-  risk: "Risk"
+  map: "Harita"
 };
 
 /** Grup sirasi: en sik gorulenden en seyrege; menu yukaridan asagi dolsun. */
 const ARCHIVE_RARITY_ORDER: readonly CardRarity[] = ["common", "uncommon", "rare", "epic", "legendary"];
-const ARCHIVE_CATEGORY_ORDER: readonly ShopItemCategory[] = ["power", "class", "utility", "map", "risk"];
+const ARCHIVE_CATEGORY_ORDER: readonly ShopItemCategory[] = ["power", "class", "utility", "map"];
 
 /**
  * Menu satiri. Gorulmemis satirda ad ve aciklama bilerek yok: gorunum

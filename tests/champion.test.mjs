@@ -62,8 +62,7 @@ import {
   hasWaveChampion,
   isFlyingWaveSpawn,
   pickWaveEnemyType,
-  sanitizeChampionDownMessage,
-  splitChampionLeakDamage
+  sanitizeChampionDownMessage
 } from "../packages/shared/dist/index.js";
 import { createStaticEnemySnapshot } from "../apps/server/dist/snapshot/static-data.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
@@ -240,16 +239,6 @@ test("butce: dalga toplami sampiyonlu ve sampiyonsuz ayni", () => {
   }
 });
 
-test("sizinti birimleri tam sayi ve toplami sizinti hasari", () => {
-  for (const [damage, units] of [[35, 4], [26, 3], [44, 5], [61, 7], [7, 3]]) {
-    const parts = splitChampionLeakDamage(damage, units);
-    assert.equal(parts.length, units);
-    assert.ok(parts.every(Number.isInteger));
-    assert.equal(parts.reduce((sum, part) => sum + part, 0), damage);
-    assert.ok(Math.max(...parts) - Math.min(...parts) <= 1);
-  }
-});
-
 test("sunucu: dalga planla doguyor, sampiyon ortada ve tek, sayac sampiyonu bir sayiyor", () => {
   for (const wave of [6, 15]) {
     const { room } = oda();
@@ -394,36 +383,15 @@ test("sunucu: sampiyonun sizintisi yerine gectigi dogumlarin hasari; kalkan biri
   const { room: kalkanli, player } = oda();
   kalkanli.wave = 6;
   kalkanli.planWaveSpawns(6);
-  player.nexusShieldCharges = 2;
+  player.nexusShieldCharges = 1;
+  // Kart "ilk dusman hasar vermez" diyor: sampiyon da tek dusman.
   sizdir(kalkanli, plan);
-  const parts = splitChampionLeakDamage(plan.leakDamage, plan.replaced);
-  assert.equal(player.nexusShieldCharges, 0, "iki sarj iki birimi tuttu");
-  assert.equal(kalkanli.teamHealth, 100 - parts.slice(2).reduce((sum, part) => sum + part, 0));
+  assert.equal(player.nexusShieldCharges, 0);
+  assert.equal(kalkanli.teamHealth, 100, "tek sarj sampiyonun tamamini tutmadi");
   const karne = kalkanli.runLedger.closeWave(6, { slots: [0] });
   assert.equal(karne.l, 1, "sampiyon tek sizinti");
-  assert.equal(karne.s ?? 0, 0, "nexus can kaybetti: kalkanda kalmadi");
-  assert.equal(karne.h, 100 - kalkanli.teamHealth);
-
-  // Tek sarj: bir birimi tutuyor, gerisi vuruyor; kalkan tuttu sayilmiyor.
-  const { room: tekSarj, player: tekOyuncu } = oda();
-  tekSarj.wave = 6;
-  tekSarj.planWaveSpawns(6);
-  tekOyuncu.nexusShieldCharges = 1;
-  sizdir(tekSarj, plan);
-  assert.equal(tekOyuncu.nexusShieldCharges, 0);
-  assert.equal(tekSarj.teamHealth, 100 - parts.slice(1).reduce((sum, part) => sum + part, 0));
-  assert.equal(tekSarj.runLedger.closeWave(6, { slots: [0] }).s ?? 0, 0);
-
-  // Butun birimler kalkandaysa kalkan tuttu.
-  const { room: tamKalkan, player: tamOyuncu } = oda();
-  tamKalkan.wave = 6;
-  tamKalkan.planWaveSpawns(6);
-  tamOyuncu.nexusShieldCharges = plan.replaced;
-  sizdir(tamKalkan, plan);
-  assert.equal(tamKalkan.teamHealth, 100);
-  const tamKarne = tamKalkan.runLedger.closeWave(6, { slots: [0] });
-  assert.equal(tamKarne.s, 1);
-  assert.equal(tamKarne.h ?? 0, 0);
+  assert.equal(karne.s, 1, "kalkan tuttu");
+  assert.equal(karne.h ?? 0, 0);
 
   // Normal dusmanin sizintisi degismedi.
   assert.equal(getEnemyLeakDamage("grunt"), 8);

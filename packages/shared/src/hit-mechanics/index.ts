@@ -45,3 +45,10 @@ export function isAmongLastShots(ammoBefore: number, ammoCost: number) {
 export function getKillGrowthSteps(kills: number) {
   return Math.min(KILL_GROWTH_MAX_STEPS, Math.floor(Math.max(0, kills) / KILL_GROWTH_KILLS_PER_STEP));
 }
+
+/** Vurus patlamalarinin (`critBlast`, `fifthHitBlast`, `killBlast`) yaricapi, izgara karesi. */
+export const HIT_BLAST_RADIUS_CELLS = 1.5;
+/** `critHaste` (Kritik Ivme, Kritik Tetik): kritik vurustan sonraki pencere (oyun ms). */
+export const CRIT_HASTE_MS = 2000;
+/** Patlama gorselinin kule basina en sik araligi (oyun ms): hasar her patlamada, cizim seyrek. */
+export const HIT_BLAST_VISUAL_GAP_MS = 300;

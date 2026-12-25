@@ -69,7 +69,6 @@ function addTower(room, palace, definitionId, dx, dy, ownerId = "p1") {
     y: palace.y + dy * grid,
     runModifiers: [],
     equippedShopItemIds: [],
-    targetedCardIds: [],
     temperature: 0,
     auraExpiresAt: 0
   };

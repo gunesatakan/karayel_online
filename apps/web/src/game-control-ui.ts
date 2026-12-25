@@ -4,7 +4,7 @@ import { type AmmoType, ACTIVE_WORKER_ROLES, percentToPerformance } from "@karay
 import type { WavePatternId } from "@karayel/shared";
 import type Phaser from "phaser";
 import { getTowerMaxLevel, towerCatalog, getStage, type EnemyRace, type TowerDefinition } from "@karayel/shared";
-import { CountUpValue, FINAL_WAVE, GOLD_COUNT_UP_MS, GOLD_GAIN_LABEL_MS, HIRABLE_WORKER_ROLES, SHOP_CATEGORY_LABELS, ULTIMATE_READY_PULSE_MS, ULTIMATE_STAMP_MS, WAVE_CLEAR_LINE_STAGGER_MS, WAVE_CLEAR_STAMP_MS, WORKER_DEVELOPMENT_CELLS, WORKER_DEVELOPMENT_XP_COSTS, WORKER_ROLE_LABELS, getWorkerSkill, isWorkerSkillForRole, type HirableWorkerRole, type WorkerSkillChoice, type WorkerSkillId, cardCatalog, getCardDefinition, getCardRarity, getShopItem, isGlobalShopItem, shopCatalog, type CardDefinition, type ShopItemCategory, type ComboHudState, type UltimateStampText, type WaveClearStampText } from "@karayel/shared";
+import { CountUpValue, FINAL_WAVE, GOLD_COUNT_UP_MS, GOLD_GAIN_LABEL_MS, HIRABLE_WORKER_ROLES, SHOP_CATEGORY_LABELS, ULTIMATE_READY_PULSE_MS, ULTIMATE_STAMP_MS, WAVE_CLEAR_LINE_STAGGER_MS, WAVE_CLEAR_STAMP_MS, WORKER_DEVELOPMENT_CELLS, WORKER_DEVELOPMENT_XP_COSTS, WORKER_ROLE_LABELS, getWorkerSkill, isWorkerSkillForRole, type HirableWorkerRole, type WorkerSkillChoice, type WorkerSkillId, cardCatalog, getCardDefinition, getCardRarity, getShopItem, shopCatalog, type CardDefinition, type ShopItemCategory, type ComboHudState, type UltimateStampText, type WaveClearStampText } from "@karayel/shared";
 import { damageTypeCodex, AMMO_TYPE_ORDER, ammoTypeLabels, cardRarityLabels, towerAxisLabels } from "./codex";
 import { describeTowerAmmo, makeAmmoMarker } from "./tower-ammo";
 import { getLocale, numberLocale, onLocaleChange, t, tMaybe, upper, type MessageKey } from "./i18n";
@@ -278,7 +278,7 @@ type ControlState = {
    * ayni kuralla (`cardReachesTower`) suzulmus olanlar: bu kulede bir sey
    * degistirmeyen oyuncu karti (altin, isci, beceri) Kartlar'da kalir.
    */
-  towerCards?: { targetedCardIds: string[]; ownerCardIds: string[] };
+  towerCards?: { ownerCardIds: string[] };
   /** Vitrinden secilen kule esyasi haritada kule bekliyor; henuz satin alinmadi. */
   equipPick?: {
     itemId: string;
@@ -304,7 +304,6 @@ type ControlState = {
     itemIds: string[];
     selectedTowerId?: string;
     selectedTowerLevel?: number;
-    selectedTowerCardIds: string[];
     selectedTowerItemIds: string[];
   };
   /**
@@ -352,14 +351,13 @@ function countIds(ids: readonly string[]) {
 
 /**
  * Kartin eksen ve nadirlik etiketi. Eksenler kart secim ekranindaki gibi,
- * rozet yaratici paneldeki gibi yaziliyor: hedefli kart "kule", digerleri
- * nadirligi. Ikisi de secili dildeki adlarla (`towerAxisLabels`,
+ * rozet nadirligi. Ikisi de secili dildeki adlarla (`towerAxisLabels`,
  * `cardRarityLabels`); ham kimlikler ("ECONOMY", "uncommon") Turkce arayuzde
  * yabanci kaliyordu.
  */
 function formatCardTags(card: CardDefinition) {
   const axes = card.axes.map((axis) => upper(towerAxisLabels[axis])).join(" • ");
-  const badge = card.scope.kind === "targeted" ? t("controls.card.towerBadge") : cardRarityLabels[getCardRarity(card)];
+  const badge = cardRarityLabels[getCardRarity(card)];
   return axes ? `${axes} · ${badge}` : badge;
 }
 
@@ -1554,8 +1552,8 @@ export function setupGameControlUi(game: Phaser.Game) {
   };
 
   /**
-   * "Bu kuleye etki edenler": kuleye bagli hedefli kartlar, sahibinin
-   * destesinden bu kuleye isleyenler ve takili esyalar.
+   * "Bu kuleye etki edenler": sahibinin destesinden bu kuleye isleyen
+   * kartlar ve takili esyalar.
    *
    * Aciklama dokununca aciliyor. Esyalar bir donem yalnizca `title` ile
    * aciklaniyordu ve telefonda o metne ulasmanin yolu yoktu. Kule panelinin
@@ -1563,7 +1561,6 @@ export function setupGameControlUi(game: Phaser.Game) {
    * gosteriyor; kalemler kompakt cipler.
    */
   const buildTowerEffects = (state: ControlState) => {
-    const targetedIds = state.towerCards?.targetedCardIds ?? [];
     const ownerIds = state.towerCards?.ownerCardIds ?? [];
     const items = state.equippedItems ?? [];
     const capacity = state.equippedCapacity ?? 0;
@@ -1572,7 +1569,7 @@ export function setupGameControlUi(game: Phaser.Game) {
       state.selectedTowerId ?? "",
       "cards",
       t("controls.towerEffects.title"),
-      t("controls.towerEffects.summary", { cards: targetedIds.length + ownerIds.length, items: capacity > 0 ? `${items.length}/${capacity}` : items.length })
+      t("controls.towerEffects.summary", { cards: ownerIds.length, items: capacity > 0 ? `${items.length}/${capacity}` : items.length })
     );
     const section = panel.content;
     section.classList.add("tower-effects");
@@ -1622,12 +1619,7 @@ export function setupGameControlUi(game: Phaser.Game) {
       section.append(group);
     };
 
-    if (targetedIds.length === 0 && ownerIds.length === 0) {
-      addGroup(t("controls.towerEffects.cards"), [], t("controls.towerEffects.noCards"));
-    } else {
-      addGroup(t("controls.towerEffects.targeted"), cardEntries("targeted", targetedIds));
-      addGroup(t("controls.towerEffects.general"), cardEntries("card", ownerIds));
-    }
+    addGroup(t("controls.towerEffects.cards"), cardEntries("card", ownerIds), t("controls.towerEffects.noCards"));
     addGroup(
       capacity > 0 ? t("controls.towerEffects.itemsCapacity", { count: items.length, capacity }) : t("controls.towerEffects.items"),
       itemEntries,
@@ -1895,36 +1887,25 @@ export function setupGameControlUi(game: Phaser.Game) {
       const owned = new Map<string, number>();
       for (const id of creative.cardIds) owned.set(id, (owned.get(id) ?? 0) + 1);
       for (const card of cardCatalog) {
-        const targeted = card.scope.kind === "targeted";
-        const count = targeted
-          ? creative.selectedTowerCardIds.filter((id) => id === card.id).length
-          : owned.get(card.id) ?? 0;
-        const needsTower = targeted && !creative.selectedTowerId;
         list.append(makeCreativeRow({
           name: card.name,
           detail: card.description,
-          badge: targeted ? t("controls.card.towerBadge") : cardRarityLabels[getCardRarity(card)],
-          count,
-          disabled: needsTower,
-          disabledHint: t("controls.creative.needsTower"),
+          badge: cardRarityLabels[getCardRarity(card)],
+          count: owned.get(card.id) ?? 0,
+          disabled: false,
+          disabledHint: "",
           onToggle: (on) => dispatch({ action: "creativeCard", cardId: card.id, on })
         }));
       }
     } else if (creativeTab === "items") {
-      const owned = new Map<string, number>();
-      for (const id of creative.itemIds) owned.set(id, (owned.get(id) ?? 0) + 1);
       for (const item of shopCatalog) {
-        const global = isGlobalShopItem(item);
-        const count = global
-          ? owned.get(item.id) ?? 0
-          : creative.selectedTowerItemIds.filter((id) => id === item.id).length;
-        const needsTower = !global && !creative.selectedTowerId;
+        const count = creative.selectedTowerItemIds.filter((id) => id === item.id).length;
         list.append(makeCreativeRow({
           name: item.name,
           detail: item.description,
-          badge: `${global ? t("controls.card.globalBadge") : t("controls.card.towerBadge")}${item.rarity === "legendary" ? ` · ${cardRarityLabels.legendary}` : ""}`,
+          badge: item.rarity === "legendary" ? cardRarityLabels.legendary : t("controls.card.towerBadge"),
           count,
-          disabled: needsTower,
+          disabled: !creative.selectedTowerId,
           disabledHint: t("controls.creative.needsTower"),
           onToggle: (on) => dispatch({ action: "creativeItem", itemId: item.id, on })
         }));

@@ -93,7 +93,6 @@ export const trControls = {
   "controls.ownedCards.header": "Kartlar {count}",
   "controls.ownedCards.empty": "Henüz kart seçmedin. Dalga sonunda seçtiğin kartlar burada listelenir.",
   "controls.card.towerBadge": "kule",
-  "controls.card.globalBadge": "genel",
   "controls.alreadyUnlocked": "zaten açık",
 
   // ------------------------------------------------------------ Kule paneli: kartlar, esyalar, ayarlar
@@ -101,8 +100,6 @@ export const trControls = {
   "controls.towerEffects.summary": "{cards} kart · eşya {items}",
   "controls.towerEffects.cards": "Kartlar",
   "controls.towerEffects.noCards": "Bu kuleye işleyen kart yok",
-  "controls.towerEffects.targeted": "Hedefli kartlar",
-  "controls.towerEffects.general": "Genel kartlar",
   "controls.towerEffects.items": "Eşyalar",
   "controls.towerEffects.itemsCapacity": "Eşyalar {count}/{capacity}",
   "controls.towerEffects.noItems": "Takılı eşya yok",
@@ -147,7 +144,7 @@ export const trControls = {
 
   // ------------------------------------------------------------ Yaratici mod
   "controls.creative.selected": "Seçili kule: {id} · seviye {level}",
-  "controls.creative.noTower": "Kule seçili değil — hedefli kartlar ve kuleye takılan eşyalar kapalı",
+  "controls.creative.noTower": "Kule seçili değil — eşyalar kapalı",
   "controls.creative.tabCards": "Kart",
   "controls.creative.tabItems": "Eşya",
   "controls.creative.tabWave": "Dalga",
@@ -368,7 +365,6 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   "controls.ownedCards.header": "Cards {count}",
   "controls.ownedCards.empty": "No cards picked yet. Cards you pick at the end of a wave are listed here.",
   "controls.card.towerBadge": "tower",
-  "controls.card.globalBadge": "general",
   "controls.alreadyUnlocked": "already unlocked",
 
   // ------------------------------------------------------------ Tower panel: cards, items, settings
@@ -376,8 +372,6 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   "controls.towerEffects.summary": "{cards} cards · items {items}",
   "controls.towerEffects.cards": "Cards",
   "controls.towerEffects.noCards": "No cards affect this tower",
-  "controls.towerEffects.targeted": "Targeted cards",
-  "controls.towerEffects.general": "General cards",
   "controls.towerEffects.items": "Items",
   "controls.towerEffects.itemsCapacity": "Items {count}/{capacity}",
   "controls.towerEffects.noItems": "No items equipped",
@@ -420,7 +414,7 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
 
   // ------------------------------------------------------------ Creative mode
   "controls.creative.selected": "Selected tower: {id} · level {level}",
-  "controls.creative.noTower": "No tower selected — targeted cards and tower items are off",
+  "controls.creative.noTower": "No tower selected — items are off",
   "controls.creative.tabCards": "Card",
   "controls.creative.tabItems": "Item",
   "controls.creative.tabWave": "Wave",

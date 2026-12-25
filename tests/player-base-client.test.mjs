@@ -326,7 +326,7 @@ test("sahne: katilim secenegi, kurma kipi, dokunus yolu, mesajlar ve kule onizle
   const sync = method("syncPlayerBases");
   assert.match(sync, /this\.baseServer = Array\.isArray\(snapshot\.team\.edges\) \|\| Array\.isArray\(bases\);/);
   assert.match(sync, /this\.localBaseMissing = live && localPresent && !local && this\.baseServer;/);
-  assert.match(sync, /this\.localBaseMissing && !this\.basePick && !this\.cardChoiceRoot && !this\.cardTargetPick\) \{\n\s+this\.startBasePick\("place"\);/);
+  assert.match(sync, /this\.localBaseMissing && !this\.basePick && !this\.cardChoiceRoot\) \{\n\s+this\.startBasePick\("place"\);/);
   // Dokunus: kurma kipi butun dallardan once, jestler bittikten sonra.
   const pointer = method("handleMapPointer");
   const pick = pointer.indexOf("if (this.basePick) {");

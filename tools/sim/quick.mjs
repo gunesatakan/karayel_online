@@ -32,7 +32,6 @@ import {
   cardCatalog,
   drawCards,
   drawShopOffers,
-  isGlobalShopItem,
   shopCatalog,
   SHOP_OFFER_COUNT,
   shopItemAppliesToTower,
@@ -209,7 +208,7 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
     // listesi tukenene veya altin bitene kadar satin alinir.
     // Kule esyalarinin sinirlari ve fiyati kule basina; bot aldigini hemen takiyor, envanteri bos.
     const shopLoadout = () => ({ towers: towers.map((tower) => ({ definition: tower.definition, equippedItemIds: tower.equippedShopItemIds })) });
-    const shopOffers = drawShopOffers({ wave, preferredAxes: config.axes, towers: definitions, ownedItemIds: ownedShopItemIds, ownedCardIds, loadout: shopLoadout(), random });
+    const shopOffers = drawShopOffers({ preferredAxes: config.axes, towers: definitions, ownedItemIds: ownedShopItemIds, ownedCardIds, loadout: shopLoadout(), random });
     const remainingOffers = [...shopOffers];
     let shopSafety = SHOP_OFFER_COUNT;
     while (shopSafety-- > 0) {
@@ -219,12 +218,10 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
         .sort((a, b) => b.score / Math.max(1, b.price) - a.score / Math.max(1, a.price))[0];
       if (!purchase) break;
 
-      const target = isGlobalShopItem(purchase.item)
-        ? undefined
-        : towers
-          .filter((tower) => canEquipShopItem(purchase.item, tower.definition, tower.equippedShopItemIds).ok)
-          .sort((a, b) => getTowerDps(b, playerModifiers, ownedCardIds) - getTowerDps(a, playerModifiers, ownedCardIds))[0];
-      if (!isGlobalShopItem(purchase.item) && !target) {
+      const target = towers
+        .filter((tower) => canEquipShopItem(purchase.item, tower.definition, tower.equippedShopItemIds).ok)
+        .sort((a, b) => getTowerDps(b, playerModifiers, ownedCardIds) - getTowerDps(a, playerModifiers, ownedCardIds))[0];
+      if (!target) {
         // Takilacak uygun kule yoksa bu esya su an ise yaramaz, atla.
         remainingOffers.splice(remainingOffers.indexOf(purchase.item), 1);
         continue;
@@ -233,13 +230,8 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
       gold -= purchase.price;
       ownedShopItemIds.push(purchase.item.id);
       remainingOffers.splice(remainingOffers.indexOf(purchase.item), 1);
-      if (purchase.item.deposit) deposits.push({ dueWave: wave + purchase.item.deposit.waves - 1, amount: purchase.item.deposit.payout });
-      if (target) {
-        target.equippedShopItemIds.push(purchase.item.id);
-        target.modifiers.push(...purchase.item.effects);
-      } else {
-        playerModifiers.push(...purchase.item.effects);
-      }
+      target.equippedShopItemIds.push(purchase.item.id);
+      target.modifiers.push(...purchase.item.effects);
     }
     const wallState = maintainWalls({
       wave,
@@ -330,14 +322,15 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
     }
     experience += totalExperience;
     if (wave < FINAL_WAVE) {
-      const choices = drawCards({ preferredAxes: config.axes, towers: definitions, ownedCardIds, random });
+      const choices = drawCards({ wave, nexusHp: nexusHealth, preferredAxes: config.axes, towers: definitions, ownedCardIds, random });
       const card = chooseCard(choices, config.axes, towers);
       if (card) {
         ownedCardIds.push(card.id);
         cardHistory.push({ wave, id: card.id, name: card.name });
-        const target = card.scope.kind === "targeted" ? [...towers].filter((tower) => tower.targetedCardIds.length < 3).sort((a, b) => getTowerDps(b, playerModifiers, ownedCardIds) - getTowerDps(a, playerModifiers, ownedCardIds))[0] : undefined;
-        if (target) target.targetedCardIds.push(card.id);
-        (target?.modifiers ?? playerModifiers).push(...card.effects);
+        playerModifiers.push(...card.effects);
+        if (card.onPick?.gold) gold += card.onPick.gold;
+        if (card.onPick?.nexusCost) nexusHealth -= card.onPick.nexusCost;
+        if (card.onPick?.deposit) deposits.push({ dueWave: wave + card.onPick.deposit.waves, amount: card.onPick.deposit.payout });
       }
     }
   }
@@ -357,7 +350,7 @@ function spendGold({ towers, definitions, playerModifiers, config, goldRef }) {
   while (safety-- > 0) {
     const build = definitions.map((definition) => ({ definition, cost: getTowerBuildCost(definition.cost), score: definition.damage / Math.max(1, definition.fireIntervalMs) / getTowerBuildCost(definition.cost) * config.buildBias })).filter(({ cost }) => cost <= goldRef.value && towers.length < capacity).sort((a, b) => b.score - a.score)[0];
     if (!build) break;
-    towers.push({ id: `t${towers.length + 1}`, definition: build.definition, level: 1, modifiers: [], targetedCardIds: [], equippedShopItemIds: [], damageDealt: 0 });
+    towers.push({ id: `t${towers.length + 1}`, definition: build.definition, level: 1, modifiers: [], equippedShopItemIds: [], damageDealt: 0 });
     goldRef.value -= build.cost;
   }
 }
@@ -539,7 +532,7 @@ function conversionAddsForTower(tower, modifiers, ownedCardIds) {
   const adds = { damage: 0, fireRate: 0 };
   for (const cardId of new Set(ownedCardIds)) {
     const card = cardCatalog.find((candidate) => candidate.id === cardId);
-    if (!card?.conversions || card.scope.kind === "targeted") continue;
+    if (!card?.conversions) continue;
     if (card.scope.kind !== "global" && !cardAppliesToTower(card, tower.definition)) continue;
     for (const conversion of card.conversions) {
       if (conversion.to in adds) adds[conversion.to] += getStatConversionAdd(conversion, getModifierAdd(modifiers, conversion.from));
@@ -591,12 +584,8 @@ function behaviourDamageAddForTower(tower, ownedCardIds) {
   }
   for (const cardId of ownedCardIds) {
     const card = cardCatalog.find((candidate) => candidate.id === cardId);
-    if (!card || card.scope.kind === "targeted") continue;
+    if (!card) continue;
     if (card.scope.kind === "global" || cardAppliesToTower(card, tower.definition)) add += behaviourDamageAdd(card);
-  }
-  for (const cardId of tower.targetedCardIds) {
-    const card = cardCatalog.find((candidate) => candidate.id === cardId);
-    if (card) add += behaviourDamageAdd(card);
   }
   return add;
 }
@@ -633,14 +622,13 @@ function getTowerDps(tower, playerModifiers, ownedCardIds = []) {
 function shopItemScore(item) {
   const effectScore = item.effects.reduce((sum, modifier) => sum + (STAT_SCORE[modifier.stat] ?? 0.3) * modifier.add, 0);
   // Vadeli altin: getirisi (150 -> 440, %193) kabaca iki hasar esyasi kadar puanlaniyor.
-  const depositScore = item.deposit ? 1 : 0;
   // Cevrim esyalari: hedef statin tavaninin yarisi kadar (kartlardaki gibi kaba).
   const conversionScore = (item.conversions ?? []).reduce((sum, conversion) => sum + (conversion.cap ?? conversion.ratio) * 0.5 * (STAT_SCORE[conversion.to] ?? 0.3), 0);
-  return effectScore + depositScore + (behaviourDamageAdd(item) + goldUnlockScore(item)) * STAT_SCORE.damage + conversionScore;
+  return effectScore + (behaviourDamageAdd(item) + goldUnlockScore(item)) * STAT_SCORE.damage + conversionScore;
 }
 
 function chooseCard(cards, preferredAxes, towers) {
-  return cards.filter((card) => card.scope.kind !== "targeted" || towers.some((tower) => tower.targetedCardIds.length < 3))
+  return [...cards]
     .sort((a, b) => cardScore(b, preferredAxes, towers) - cardScore(a, preferredAxes, towers))[0];
 }
 
@@ -702,7 +690,11 @@ const STAT_SCORE = {
   fullHealthHit: 0.25, lowHealthHit: 0.35, farHit: 0.4, neighborHit: 0.8, hotHit: 0.3, coldHit: 0.25,
   soloHit: 0.35, killGrowthHit: 0.9, fifthShotHit: 0.14, overkillCarry: 0.5, thorns: 0.12,
   fullAmmoHeatRelief: 1.2, neighborKillVent: 0.08, skillVent: 0.02, reserveMagazine: 0.4,
-  coldSalvo: 0.08, restartShots: 0.12
+  coldSalvo: 0.08, restartShots: 0.12,
+  // Kritik ve patlama turu: kritik puani tuttugu oranda (~%15-25), patlama
+  // kalabalikta ~2 dusman; besinci vurusunki beste bir.
+  critHit: 0.13, critHaste: 0.8, critPatience: 15, switchCrit: 1.2, farCritChance: 1.5,
+  critBlast: 0.25, fifthHitBlast: 0.28, killBlast: 0.4, blastHit: 0.15
 };
 
 /**
@@ -717,17 +709,14 @@ function cardScore(card, axes, towers) {
   // eklentilerinden gelir ve hasar carpani olcegine tasinir. Cevrim karti
   // secilirken kaynagin ne kadar yigilacagi belli degil: tavanin yarisi.
   // Kulenin gercek katkisi `getTowerDps` icinde, kaynagin kendisinden.
-  const conversionScore = (card.conversions ?? []).reduce((sum, conversion) => sum + (conversion.cap ?? conversion.ratio) * 0.5, 0) * STAT_SCORE.damage;
+  const conversionScore = (card.conversions ?? []).reduce((sum, conversion) => sum + (conversion.cap ?? conversion.ratio) * 0.5 * (conversion.to.startsWith("crit") ? STAT_SCORE[conversion.to] : STAT_SCORE.damage), 0);
   const behaviourScore = (behaviourDamageAdd(card) + goldUnlockScore(card)) * STAT_SCORE.damage + conversionScore;
   const total = effectScore + behaviourScore;
   const axisBonus = card.axes.some((axis) => axes.includes(axis)) ? 0.5 : 0;
   if (towers.length === 0) return total + axisBonus;
 
   const matching = towers.filter((tower) => cardAppliesToTower(card, tower.definition)).length;
-  // Hedefli kart tek kuleye gider; kapsam orani yerine tek kule payi kullanilir.
-  const reach = card.scope.kind === "targeted"
-    ? (matching > 0 ? 1 / towers.length : 0)
-    : matching / towers.length;
+  const reach = matching / towers.length;
   return total * reach + axisBonus * (reach > 0 ? 1 : 0);
 }
 

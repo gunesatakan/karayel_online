@@ -1,5 +1,5 @@
 import type { CardTowerProfile } from "../cards/index.js";
-import { canTowerHoldTargetedCard, cardAppliesToTower, towerDealsDamage, towerHasBoundedRange } from "../cards/index.js";
+import { isAttackingTower, cardAppliesToTower, towerDealsDamage, towerHasBoundedRange } from "../cards/index.js";
 import { towerAims, towerFiresAlongFacing } from "../aiming/index.js";
 import { towerFiresProjectiles, towerNeverAttacks } from "../ballistics/index.js";
 import { TOWER_HEAT_BY_HIT_TYPE } from "../tower-rules.js";
@@ -56,7 +56,11 @@ export type ShopItemCapabilityNeed =
   /** Atis ya da etki tikinda yakit (muhimmat/enerji) harcayan yapi. */
   | "shotFuel"
   /** Cephane fabrikasi: uretim statlari yalnizca orada okunuyor. */
-  | "ammoFactory";
+  | "ammoFactory"
+  /** Atis hizinin bir sey degistirdigi kule: sabit aralik ve etki araligi (isin, aura) degil. */
+  | "fireRate"
+  /** Ikinci namlunun ikinci atis cikardigi kule (`getTowerShotsPerTrigger`): yorunge, aura ve lanet degil. */
+  | "doubleShot";
 
 /** Kapsamdan (`scope`) gelen ihtiyaclar; kule yetenegi degil, esyanin etiketi. */
 export type ShopItemScopeNeed =
@@ -69,7 +73,7 @@ export type ShopItemNeed = ShopItemCapabilityNeed | ShopItemScopeNeed;
 
 export const SHOP_ITEM_NEEDS: readonly ShopItemNeed[] = [
   "attacks", "damage", "targeting", "aims", "alongFacing", "projectiles", "pierce",
-  "heat", "ammo", "energy", "operatingEnergy", "shotFuel", "ammoFactory",
+  "heat", "ammo", "energy", "operatingEnergy", "shotFuel", "ammoFactory", "fireRate", "doubleShot",
   "economyBuilding", "boundedRange", "combatStructure", "class"
 ];
 
@@ -102,7 +106,7 @@ function towerResourceKind(tower: CardTowerProfile): TowerResourceKind | undefin
 /**
  * Kulenin esyalar icin yetenekleri, tanimdan ve motordan.
  *
- * - Saldiri: hedefli kart tasiyabilen (vurusu olan, kaynak binasi olmayan),
+ * - Saldiri: vurusu olan (`isAttackingTower`, kaynak binasi olmayan),
  *   hic saldirmayan Sunucu disinda; hasar veriyorsa ya da dusmana bir durum
  *   (vurus yavaslatmasi, dusman aurasi, isaret) yaziyorsa. Yalnizca kulelere
  *   aura veren yapilar (Saray Arsivi, Abarti) saldirmiyor.
@@ -114,7 +118,7 @@ function towerResourceKind(tower: CardTowerProfile): TowerResourceKind | undefin
  */
 export function getTowerItemCapabilities(tower: CardTowerProfile): TowerItemCapabilities {
   const engine = tower.engine;
-  const holdsCombat = canTowerHoldTargetedCard(tower) && !towerNeverAttacks(tower);
+  const holdsCombat = isAttackingTower(tower) && !towerNeverAttacks(tower);
   // Kin Kulesi'nin dalgasi yalnizca yavaslatiyor: vurusa bakan esya orada olu.
   const damage = holdsCombat && towerDealsDamage(tower) && !(engine?.attack.executor === "kin-wave" && !((tower.damage ?? 0) > 0));
   const appliesStatus = (engine?.statusEffects?.length ?? 0) > 0
@@ -128,6 +132,7 @@ export function getTowerItemCapabilities(tower: CardTowerProfile): TowerItemCapa
   const shotFuel = engine?.resources.shotFuel;
   const operatingEnergyPerSecond = engine?.resources.operatingEnergyPerSecond ?? 0;
   const resource = towerResourceKind(tower);
+  const hasAura = (engine?.auras?.length ?? 0) > 0;
   return {
     attacks,
     damage,
@@ -139,9 +144,11 @@ export function getTowerItemCapabilities(tower: CardTowerProfile): TowerItemCapa
     heat: attacks && heatPerShot > 0,
     ammo: attacks && shotFuel === "ammo",
     energy: attacks && (shotFuel === "energy" || operatingEnergyPerSecond > 0),
-    operatingEnergy: canTowerHoldTargetedCard(tower) && operatingEnergyPerSecond > 0,
+    operatingEnergy: isAttackingTower(tower) && operatingEnergyPerSecond > 0,
     shotFuel: holdsCombat,
     ammoFactory: resource === "ammunition",
+    fireRate: attacks && !engine?.fixedFireInterval && !hasAura && tower.hitType !== "focus",
+    doubleShot: attacks && !hasAura && executor !== "orbit" && tower.id !== "archer-4",
     hitsAir: !!engine?.canHitAir,
     beam: executor === "debug-laser" || executor === "showcase-beam" || shape === "beam" || hitType === "focus",
     support: holdsCombat && !attacks,
@@ -181,7 +188,7 @@ const STAT_NEEDS: Readonly<Record<string, readonly ShopItemCapabilityNeed[]>> = 
   resourceProduction: ["ammoFactory"], ammoProduction: ["ammoFactory"],
   // Isi, atis hizi ve nisan, ikinci tur (`heat-mechanics`).
   leadTargeting: ["alongFacing"],
-  damageVsFast: ["damage"], retargetDamage: ["damage"], critSplash: ["damage"], farCritChance: ["damage"], hitSplash: ["damage"],
+  damageVsFast: ["damage"], retargetDamage: ["damage"], critBlast: ["damage"], farCritChance: ["damage"], hitSplash: ["damage"],
   slowBleed: ["attacks"], slowVulnerability: ["attacks"],
   coolingFlat: ["heat"], brakeCooling: ["heat"], ventHeat: ["heat"], heatBleed: ["heat"], fireRateHeatRelief: ["heat"],
   killCooling: ["heat", "damage"],
@@ -209,7 +216,10 @@ const STAT_NEEDS: Readonly<Record<string, readonly ShopItemCapabilityNeed[]>> = 
   fullHealthHit: ["damage"], lowHealthHit: ["damage"], farHit: ["damage"], neighborHit: ["damage"], soloHit: ["damage"],
   killGrowthHit: ["damage"], fifthShotHit: ["damage"], overkillCarry: ["damage"],
   hotHit: ["damage", "heat"], coldHit: ["damage", "heat"], neighborKillVent: ["damage"],
-  fullAmmoHeatRelief: ["heat", "ammo"], reserveMagazine: ["ammo"]
+  fullAmmoHeatRelief: ["heat", "ammo"], reserveMagazine: ["ammo"],
+  // Kritik ve patlama turu; korkutma (Dehset Zirhi) dogrudan vurusla geliyor.
+  critHit: ["damage"], critHaste: ["damage"], critPatience: ["damage"], switchCrit: ["damage"],
+  blastHit: ["damage"], fifthHitBlast: ["damage"], killBlast: ["damage"], armorFear: ["damage"]
   // Dayaniklilik ve zirh turu (`damageShare`, `idleRegen`, `armorFlat`,
   // `woundedArmor`) bilerek yazilmadi: can gibi her yapida is goruyor, ates
   // etmeyen duvarda da. Kaynak binasini kapsam disarida birakiyor (`combatStructure`).
@@ -229,16 +239,33 @@ const UNLOCK_NEEDS: Readonly<Record<string, readonly ShopItemCapabilityNeed[]>> 
   "energy:backupLine": ["energy"], "ammo:emptyBleed": ["ammo", "damage"],
   "status:coolantSlow": ["attacks", "heat"], "status:slowCrit": ["attacks"], "control:deepFreeze": ["attacks"],
   "crit:vsFrozen": ["damage"], "crit:vsMarked": ["damage"], "crit:fromAccuracy": ["damage"], "crit:isolated": ["damage"],
-  "attack:doubleShot": ["attacks"], "performance:idleEdge": ["attacks"],
+  "attack:doubleShot": ["doubleShot"], "performance:idleEdge": ["attacks"],
   "aim:killSnap": ["aims"], "aim:fastTargets": ["aims"], "aim:coldAccuracy": ["alongFacing", "heat"],
   "gold:critKill": ["damage"]
 };
+
+/** Yalnizca atis araligini kisaltan statlar; araligi sabit kulede hicbir sey yapmiyorlar. */
+const FIRE_RATE_ONLY_STATS: ReadonlySet<string> = new Set(["fireRate", "coldFireRate", "woundedFireRate", "crowdFireRate", "critHaste"]);
+/** Artisi fayda degil bedel olan statlar. */
+const COST_STATS: ReadonlySet<string> = new Set(["heat", "ammoCost", "energyCost", "shotFuelCost", "operatingEnergyCost", "performanceCost", "repairCost"]);
+
+/**
+ * Tek faydasi atis hizi olan esya (Seri Atis, Kritik Tetik) sabit aralikli
+ * kuleye takilmiyor. Yaninda soguma gibi baska bir sey de veren esya orada
+ * yine is goruyor; kapisi acik kaliyor.
+ */
+function onlySpeedsUpFire(item: ShopItem) {
+  if (item.unlocks?.length || item.grants || item.conversions?.length) return false;
+  const benefits = item.effects.filter(({ stat, add }) => (COST_STATS.has(stat) ? add < 0 : add > 0));
+  return benefits.length > 0 && benefits.every(({ stat }) => FIRE_RATE_ONLY_STATS.has(stat));
+}
 
 /** Esyanin kule yetenegi ihtiyaclari: statlarindan, kilitlerinden ve motor eklerinden. */
 export function getShopItemNeeds(item: ShopItem): ShopItemCapabilityNeed[] {
   const needs = new Set<ShopItemCapabilityNeed>();
   const add = (list: readonly ShopItemCapabilityNeed[] | undefined) => list?.forEach((need) => needs.add(need));
   for (const effect of item.effects) add(STAT_NEEDS[effect.stat]);
+  if (onlySpeedsUpFire(item)) needs.add("fireRate");
   // Cevrim esyasi iki uca da bakiyor: kaynak kulede okunmali, hedef kulede
   // bir sey degistirmeli (Tork Radyatoru: donus hizi ve isi).
   for (const conversion of item.conversions ?? []) {
@@ -312,6 +339,8 @@ const NEED_TEXT: Record<ShopItemNeed, [tr: string, en: string]> = {
   operatingEnergy: ["yalnızca çalışma enerjisi tüketen yapılara takılır", "only fits structures with an energy upkeep"],
   shotFuel: ["yalnızca yakıt harcayan kulelere takılır", "only fits towers that spend fuel"],
   ammoFactory: ["yalnızca cephane fabrikalarına takılır", "only fits ammo factories"],
+  fireRate: ["atış hızı sabit olan ışın ve aura kulelerine takılmaz", "does not fit beam and aura towers with a fixed rate"],
+  doubleShot: ["yörünge, aura ve lanet kulelerine takılmaz", "does not fit orbit, aura and curse towers"],
   economyBuilding: ["yalnızca ekonomi binalarına takılır", "only fits economy buildings"],
   boundedRange: ["menzili haritayı kaplayan kulelere takılmaz", "does not fit map-wide towers"],
   combatStructure: ["kaynak binalarına takılmaz", "does not fit resource buildings"],

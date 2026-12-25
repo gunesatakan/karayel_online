@@ -155,7 +155,7 @@ test("katalog: her kart, esya, kule, operator, beceri, asama, isci, nisan ve unv
 });
 
 test("katalog: ayni nesne dile gore okunuyor; Turkce kaynak bozulmuyor", () => {
-  const card = i18n.getCardDefinition("derin-dondurma");
+  const card = i18n.getShopItem("derin-dondurma");
   setLocaleForTest("tr");
   assert.equal(card.name, "Derin Dondurma");
   setLocaleForTest("en");
@@ -183,9 +183,9 @@ test("katalog: kurulum ikinci kez cagrilirsa okuyucular ust uste binmiyor", () =
   i18n.installCatalogLocale();
   setLocaleForTest("en");
   try {
-    assert.equal(i18n.getCardDefinition("derin-dondurma").name, "Deep Freeze");
+    assert.equal(i18n.getShopItem("derin-dondurma").name, "Deep Freeze");
   } finally {
     setLocaleForTest("tr");
   }
-  assert.equal(i18n.getCardDefinition("derin-dondurma").name, "Derin Dondurma");
+  assert.equal(i18n.getShopItem("derin-dondurma").name, "Derin Dondurma");
 });

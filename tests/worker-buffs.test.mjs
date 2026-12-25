@@ -44,12 +44,6 @@ test("isci kartlari katalogda ve isci statlarini tasiyor", () => {
   }
 });
 
-test("isci esyalari katalogda", () => {
-  const stats = new Set(["workerGatherSpeed", "workerSpeed", "workerCapacity"]);
-  const workerItems = shopCatalog.filter((entry) => entry.effects.some((effect) => stats.has(effect.stat)));
-  assert.ok(workerItems.length >= 4, `isci esyasi sayisi az: ${workerItems.length}`);
-});
-
 test("buff yokken carpanlar notr", () => {
   const room = createRoom("warrior");
   const worker = loneWorker();

@@ -380,6 +380,8 @@ function conditionLabel(condition: string) {
   if (condition === "marked") return t("sheet.cond.marked");
   if (condition === "air") return t("sheet.cond.air");
   if (condition === "far") return t("sheet.cond.far");
+  if (condition === "switch") return t("sheet.cond.switch");
+  if (condition === "patience") return t("sheet.cond.patience");
   if (condition.startsWith("st:")) return t("sheet.cond.status", { status: statusLabel(condition.slice(3)) });
   return condition;
 }
@@ -533,9 +535,20 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
       label: t("sheet.critDamage"),
       value: stats?.cm ? multiplier(stats.cm.v) : PENDING,
       ...absoluteBonus(stats?.cm),
+      sub: stats?.cf ? t("sheet.critFlat", { d: formatSmart(stats.cf) }) : undefined,
       detail: breakdownLines(stats?.cm, multiplier, "absolute"),
       expandable: true
     });
+    // Vurus patlamalari: kritikte, besinci vurusta, oldurunce.
+    if (stats?.xb?.length) {
+      rows.push({
+        key: "xb",
+        label: t("sheet.blasts"),
+        value: formatSmart(Math.max(...stats.xb.map(([, amount]) => amount))),
+        sub: stats.xb.map(([kind, amount]) => `${tMaybe(`sheet.blast.${kind}`) ?? kind} ${formatSmart(amount)}`).join(" · "),
+        detail: []
+      });
+    }
     // Hedefe bagli hasar paylari (hava, kalkan, tur, yavaslamis, isaretli):
     // hedef olmadan tek sayi degil; Hasar'in altinda kosul listesi.
     if (stats?.dx?.length) {

@@ -1,5 +1,7 @@
 # Eşya güç sınıflandırması
 
+> **Güncelleme 2026-12-25:** mağazada küresel eşya kalmadı (kalıcı kural: herkese etki eden kart, tek kuleye etki eden eşya). Aşağıda geçen küresel eşyalar artık kart ya da kaldırıldı; tek kulelik kartlar eşya oldu. Kritik ihtimali yüzde puanı, kritik ve patlama hasarı düz puan olarak geri geldi (`docs/kart-sistemi.md`).
+
 > **Güncelleme 2026-12-24:** hasar ya da kritik yüzdesi veren 45 eşya (ve 57 kart) kaldırıldı (sahibin isteği: tek haneli can ve hasar). Aşağıda bu eşyaların geçtiği satırlar ve 3.1 ile 3.2 tarihseldir.
 
 > **Güncelleme 2026-12-22:** altını ya da tecrübeyi yüzdeyle artıran beş eşya kaldırıldı (sahibin isteği, fazla güçlüydüler): Ganimet Kesesi, Altın Elek, Eğitim Kılavuzu, Eğitim Sahası, Zor Ders. Aynı gün Faiz Hesabı da kalktı. Aşağıda geçen satırları tarihseldir. Kartlar aynı kaldı.

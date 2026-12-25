@@ -27,7 +27,7 @@ import {
   towerCatalog,
   wallTower
 } from "../packages/shared/dist/index.js";
-import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
 
 function kart(id) {
   const card = cardCatalog.find((entry) => entry.id === id);
@@ -57,7 +57,7 @@ test("kuleye dokunmayan genel kart hicbir kuleyi saymiyor", () => {
   // Altin, isci, beceri ve magaza kartlari kuleye degil oyuncuya isliyor.
   // Onarim bedeli kule basina cozuluyor ama kulenin yaptigi bir seyi
   // degistirmiyor, o da burada.
-  for (const id of ["muharebe-odenegi", "zirhli-tulum", "genis-arama", "nexus-tamiri", "tamir-takimi", "sarj-devresi", "ek-yuva-plani"]) {
+  for (const id of ["muharebe-odenegi", "zirhli-tulum", "genis-arama", "nexus-tamiri", "tamir-takimi", "sarj-devresi", "ek-yuva-plani", "bariyer", "ziftli-zemin", "nexus-kalkani", "riskli-yatirim", "vadeli-mevduat", "besinci-isci"]) {
     const card = kart(id);
     assert.equal(getCardTowerReach(card), "none", `${id} kuleye dokunuyor sayildi`);
     for (const tower of benzersizKuleler()) {
@@ -114,15 +114,12 @@ test("erisim sunucunun kart dagitma kuralinin disina cikmiyor", () => {
   }
 });
 
-test("hedefli ve etiketli kartlarin hepsi kuleye dokunuyor", () => {
+test("etiketli kartlarin hepsi kuleye dokunuyor", () => {
   // Kuleleri suzen ama hicbir kulede bir sey degistirmeyen kart bir celiski;
   // cikarsa ya stat tablosu ya da kart yanlistir.
   for (const card of cardCatalog.filter((entry) => entry.scope.kind !== "global")) {
     assert.notEqual(getCardTowerReach(card), "none", `${card.id} kuleye dokunmuyor sayildi`);
   }
-  // Hedefli kart desteden sayilmiyor: kuleyi oyuncu seciyor.
-  const hedefli = kart("seri-atis");
-  for (const tower of benzersizKuleler()) assert.equal(cardReachesTower(hedefli, tower), false);
 });
 
 test("kart secimi etkilenen kuleleri istemciye bildiriyor", () => {
@@ -138,10 +135,10 @@ test("kart secimi etkilenen kuleleri istemciye bildiriyor", () => {
     ids[definitionId] = [...room.towers.values()].at(-1).id;
   }
 
-  const sec = (cardId, towerId) => {
+  const sec = (cardId) => {
     sent.length = 0;
     room.pendingCardChoices.set("p1", [kart(cardId)]);
-    room.chooseCard(client, towerId ? { cardId, towerId } : { cardId });
+    room.chooseCard(client, { cardId });
     const applied = sent.find((entry) => entry.type === "card:applied");
     assert.ok(applied, `${cardId} icin card:applied gelmedi`);
     assert.equal(applied.message.cardId, cardId);
@@ -151,8 +148,6 @@ test("kart secimi etkilenen kuleleri istemciye bildiriyor", () => {
   assert.deepEqual(sec("genis-ufuk"), [ids["warrior-1"]]);
   assert.deepEqual(sec("kalin-zirh"), [ids["warrior-1"], ids["warrior-7"], ids[REPAIR_DEPOT_TOWER_ID]].sort());
   assert.deepEqual(sec("muharebe-odenegi"), []);
-  // Hedefli kartta liste yalnizca secilen kule.
-  assert.deepEqual(sec("seri-atis", ids["warrior-1"]), [ids["warrior-1"]]);
 });
 
 /** Kuleleri kurulmus oda ve kart secen yardimci; `card:applied` listesini dondurur. */
@@ -167,10 +162,10 @@ function canOdasi(definitionIds) {
     room.placeTower(client, { ...spot, definitionId }, { free: true, ignoreLimit: true });
     return [...room.towers.values()].at(-1);
   });
-  const sec = (cardId, towerId) => {
+  const sec = (cardId) => {
     sent.length = 0;
     room.pendingCardChoices.set("p1", [kart(cardId)]);
-    room.chooseCard(client, towerId ? { cardId, towerId } : { cardId });
+    room.chooseCard(client, { cardId });
     const applied = sent.find((entry) => entry.type === "card:applied");
     assert.ok(applied, `${cardId} icin card:applied gelmedi`);
     return applied.message.towerIds;
@@ -178,7 +173,7 @@ function canOdasi(definitionIds) {
   return { room, towers, sec, client };
 }
 
-test("can kartlarinin sonucu secim sirasina bagli degil ve yeniden kurulumla ayni", () => {
+test("can karti ve esyasinin sonucu alim sirasina bagli degil ve yeniden kurulumla ayni", () => {
   // Zirhli Govde +200 kulede, Kalin Zirh +80 oyuncuda: 100 canli kulede x3.8. Genel
   // kart bir donem oyuncu carpaninin oranini kulenin tamamina uyguluyordu ve
   // Zirhli Govde'den sonra alinan Kalin Zirh x5.04 veriyordu.
@@ -187,7 +182,7 @@ test("can kartlarinin sonucu secim sirasina bagli degil ve yeniden kurulumla ayn
     const { room, towers: [tower], sec } = canOdasi(["warrior-1"]);
     const taban = tower.maxHp;
     tower.hp = taban / 2;
-    for (const cardId of sira) sec(cardId, kart(cardId).scope.kind === "targeted" ? tower.id : undefined);
+    for (const id of sira) id === "zirhli-govde" ? takeTowerItem(room, id, tower.id) : sec(id);
     assert.ok(Math.abs(tower.maxHp / taban - 3.8) < 1e-9, `${sira.join(" > ")}: x${(tower.maxHp / taban).toFixed(3)}, beklenen x3.8`);
     assert.ok(Math.abs(tower.hp / tower.maxHp - 0.5) < 1e-9, "hasar orani korunmadi");
     const secilen = tower.maxHp;
@@ -200,7 +195,7 @@ test("can kartlarinin sonucu secim sirasina bagli degil ve yeniden kurulumla ayn
   // Yigilan genel kart da toplaniyor: Zirhli Govde + 3 Kalin Zirh = x5.4.
   const { room, towers: [tower], sec } = canOdasi(["warrior-1"]);
   const taban = tower.maxHp;
-  sec("zirhli-govde", tower.id);
+  takeTowerItem(room, "zirhli-govde", tower.id);
   for (let index = 0; index < 3; index += 1) sec("kalin-zirh");
   assert.ok(Math.abs(tower.maxHp / taban - 5.4) < 1e-9, `x${(tower.maxHp / taban).toFixed(3)}, beklenen x5.4`);
   room.rebuildCreativeLoadout("p1");

@@ -135,7 +135,6 @@ test("katalog: uc kart ve uc esya, normal nadirlik ve fiyat araliginda, ikisi de
     const entry = item(id);
     assert.ok(entry, `${id} yok`);
     assert.equal(entry.rarity, undefined, `${id} nadirliksiz olmali`);
-    assert.equal(entry.target, "tower");
     assert.ok(entry.price >= 60 && entry.price <= 200, `${id} fiyati ${entry.price}`);
     assert.ok(enShopItems[id]?.name && /\d/.test(enShopItems[id].description), `${id} Ingilizcesi yok`);
   }

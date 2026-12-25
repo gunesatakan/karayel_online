@@ -324,7 +324,7 @@
   margin-top: 6px;
   background: var(--panel-bg);
 }
-.card-draft__reroll, .card-draft__back { border-radius: 8px; min-height: 44px; font-size: 13px; }
+.card-draft__reroll { border-radius: 8px; min-height: 44px; font-size: 13px; }
 .wave-report { border-radius: 8px; font-size: 14px; }
 .wave-report__more, .wave-report__highlight { font-size: 13px; }
 .run-report__fact, .run-report__player, .run-report__mastery { border-radius: 8px; }

@@ -199,17 +199,10 @@ const canKarti = (id) => {
   return kart;
 };
 
-test("işçi canı kartları ve eşyaları katalogda", () => {
-  for (const id of ["zirhli-tulum", "agir-vardiya"]) {
+test("işçi canı kartları katalogda", () => {
+  for (const id of ["zirhli-tulum", "agir-vardiya", "celik-yelek", "sahra-reviri"]) {
     const kart = canKarti(id);
     assert.ok(kart.effects.some((m) => m.stat === "workerHealth" && m.add > 0), `${id}: can vermiyor`);
-  }
-  for (const id of ["celik-yelek", "sahra-reviri"]) {
-    const esya = getShopItem(id);
-    assert.ok(esya, `${id} katalogda yok`);
-    assert.ok(esya.effects.some((m) => m.stat === "workerHealth" && m.add > 0), `${id}: can vermiyor`);
-    // Isci esyasi kuresel olmali: iscinin dayanikliligi bir binaya takilmaz.
-    assert.equal(esya.target, "global", `${id} kuleye takiliyor`);
   }
 });
 

@@ -271,8 +271,7 @@ export const enShopCategoryLabels: Readonly<Record<ShopItemCategory, string>> = 
   power: "Power",
   class: "Class",
   utility: "Utility",
-  map: "Map",
-  risk: "Risk"
+  map: "Map"
 };
 
 export const enRoleTitleLabels: Readonly<Record<RoleTitleKind, string>> = {

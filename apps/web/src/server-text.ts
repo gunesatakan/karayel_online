@@ -128,7 +128,7 @@ export function localizeTowerPreview(preview: TowerPreview): LocalizedTowerPrevi
     }
     return { title, error: localizeServerText(error, preview.errorKey, preview.errorParams) ?? error };
   }
-  const change = preview.cardId ? getCardDefinition(preview.cardId) : preview.itemId ? getShopItem(preview.itemId) : undefined;
+  const change = preview.itemId ? getShopItem(preview.itemId) : undefined;
   const towerName = preview.definitionId ? enTowers[preview.definitionId]?.name : undefined;
   const localizedTitle = change && towerName ? t("server.preview.title", { change: change.name, tower: towerName }) : undefined;
   const localizedDescription = change ? `${change.description} ${t("server.preview.disclaimer")}` : undefined;
@@ -138,7 +138,7 @@ export function localizeTowerPreview(preview: TowerPreview): LocalizedTowerPrevi
       const label = tMaybe(`server.${keys[index]}`);
       const colon = line.indexOf(":");
       // Sunucu yuzdeyi Turkce yaziyor ("%35"); Ingilizcede "35%".
-      const value = keys[index] === "preview.stat.legendary" ? line.slice(colon).replace(/%(\d+)/g, "$1%") : line.slice(colon);
+      const value = keys[index] === "preview.stat.legendary" || keys[index] === "preview.stat.critChance" ? line.slice(colon).replace(/%(\d+)/g, "$1%") : line.slice(colon);
       return label !== undefined && colon >= 0 ? `${label}${value}` : line;
     })
     : lines;
