@@ -70,7 +70,7 @@ test("govdeden kopuk lekenin cevresine cizgi cekilmiyor, gercek parca kaliyor", 
   assert.equal(alpha(82, 42), 255, "boynuz silindi");
 });
 
-test("mermi isimasi eskisinden biraz guclu (2026-12-13)", () => {
+test("mermi halesi eskisinden biraz guclu, dar isik neon icin daha da guclu", () => {
   // Once: hale 4.6/0.3, 6/0.42, 7.6/0.55; cekirdek 2.4/0.3, 2.8/0.45.
   const before = [
     { halo: { size: 4.6, alpha: 0.3 } },
@@ -81,7 +81,8 @@ test("mermi isimasi eskisinden biraz guclu (2026-12-13)", () => {
     for (const layer of ["halo", "bloom"]) {
       if (!before[index][layer]) continue;
       const ratio = tier[layer].alpha / before[index][layer].alpha;
-      assert.ok(ratio > 1.1 && ratio < 1.5, `seviye ${index + 1} ${layer}: isik x${ratio.toFixed(2)}`);
+      // Dar isik 2026-12-25'te (neon mermi) bir kez daha guclendi; genis hale yayilmasin diye ayni.
+      assert.ok(ratio > 1.1 && ratio < (layer === "halo" ? 1.5 : 2.1), `seviye ${index + 1} ${layer}: isik x${ratio.toFixed(2)}`);
       assert.ok(tier[layer].size > before[index][layer].size, `seviye ${index + 1} ${layer} buyumedi`);
     }
   });

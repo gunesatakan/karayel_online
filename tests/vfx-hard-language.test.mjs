@@ -122,17 +122,16 @@ test("rampa eski pembe → altın → beyaz altın rütbe rampası değil: ton a
   }
 });
 
-test("mermi ve çarpmanın çizdiği her renk yere indirilmiş: sınırlı ton, beyaz-sıcak çekirdek ya da koyu düşüm", () => {
+test("namlu ve çarpmanın çizdiği her renk yere indirilmiş: sınırlı ton, beyaz-sıcak çekirdek ya da koyu düşüm", () => {
   const lod = lodAt(0);
   for (const tower of attacking) {
     if (tower.id === "warrior-5") continue; // Debug Lazer'in kendi cizimi (dokunulmadi).
     for (const tier of [1, 2, 3]) {
-      const body = createRecorder();
-      const glow = createRecorder();
+      // Ucan mermi (body, glow) bilerek neon: sahibin istegi, projectile-phosphor testi.
       const events = createRecorder();
       const ground = createRecorder();
       const flashes = [];
-      const vfx = new AttackVfx(body, glow, events, { flash: (spec) => flashes.push(spec) }, { lod, ground });
+      const vfx = new AttackVfx(createRecorder(), createRecorder(), events, { flash: (spec) => flashes.push(spec) }, { lod, ground });
       for (let frame = 0; frame < 6; frame += 1) {
         vfx.renderProjectiles([{ id: "p1", kind: "tower", source: "tower", definitionId: tower.id, x: 100 + frame * 4, y: 200, vx: 240, vy: 0, tier: tier === 1 ? undefined : tier }], 1000 + frame * 16, 1);
       }
@@ -140,7 +139,7 @@ test("mermi ve çarpmanın çizdiği her renk yere indirilmiş: sınırlı ton, 
       vfx.emitMuzzle({ x: 0, y: 0, angle: 0, definitionId: tower.id, tier, bornAt: 2000 });
       vfx.emitImpact({ x: 50, y: 50, angle: 0.3, definitionId: tower.id, tier, bornAt: 2000, key: "c1", radius: 30 });
       for (const at of [2010, 2040, 2090, 2160, 2300, 2600]) vfx.render(at, 1);
-      for (const color of [...colorsOf(body, glow, events, ground), ...flashes.filter((spec) => spec.tint !== 0xffffff).map((spec) => spec.tint)]) {
+      for (const color of [...colorsOf(events, ground), ...flashes.filter((spec) => spec.tint !== 0xffffff).map((spec) => spec.tint)]) {
         assert.ok(grounded(color), `${tower.id} kademe ${tier}: sekerleme renk ${color.toString(16).padStart(6, "0")} (s ${hsl(color).s.toFixed(2)}, l ${hsl(color).l.toFixed(2)})`);
         assert.ok(!OLD_RANK_COLORS.includes(color), `${tower.id} kademe ${tier}: altin ya da terminal yesili`);
       }

@@ -7,7 +7,9 @@
  * artsin. Ayrica iscilerin parlakligini %25 azalt." Kilitlenen:
  * - cizilen her kule mermisi her kademede isiyor (ADD damga);
  * - isigin miktari ve halenin capi seviye 1 < 5 < 10;
- * - isik merminin tonunda ve yere indirilmis (seker renk yok);
+ * - isik ve govde merminin neon tonunda (2026-12-25: "Neon renklerde
+ *   olurlarsa odaklanmadan bile fark edilebilir"), dusman kizilina girmiyor;
+ * - kalabalikta yalnizca genis hale soluyor;
  * - takim arkadasinin mermisi %70 isiyor, gomulen mermi sonuyor;
  * - lojistik isci %25 sonuk: ADD dokuda alfa, gelismis govde
  *   ayni oranda; rol renkleri (liste, agac) degismedi.
@@ -23,6 +25,9 @@ const { AttackVfx } = await importWebModule("apps/web/src/vfx/attack-vfx.ts");
 const { VfxLod } = await importWebModule("apps/web/src/vfx/lod.ts");
 const kit = await importWebModule("apps/web/src/vfx/kit.ts");
 const phosphor = await importWebModule("apps/web/src/vfx/phosphor.ts");
+const { transferColors } = await importWebModule("apps/web/src/vfx/transfers.ts");
+const neon = await importWebModule("apps/web/src/vfx/neon-shots.ts");
+const { ENEMY_PHOSPHOR_TONE } = await importWebModule("apps/web/src/vfx/enemy-phosphor.ts");
 const workerLook = await importWebModule("apps/web/src/worker-look.ts");
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -38,7 +43,7 @@ const lodAt0 = () => {
 };
 
 /** Tek karede tek merminin isik damgalari. */
-function stampsOf(definitionId, tier, { own = true, sink } = {}) {
+function stampsOf(definitionId, tier, { own = true, sink, halo } = {}) {
   const stamps = [];
   const pool = {
     beginFrame() {
@@ -49,7 +54,7 @@ function stampsOf(definitionId, tier, { own = true, sink } = {}) {
     },
     endFrame() {}
   };
-  const vfx = new AttackVfx(createRecorder(), createRecorder(), createRecorder(), undefined, { lod: lodAt0(), stamps: pool });
+  const vfx = new AttackVfx(createRecorder(), createRecorder(), createRecorder(), undefined, { lod: lodAt0(), stamps: pool, ...(halo === undefined ? {} : { halo: () => halo }) });
   const projectile = { id: "p1", kind: "tower", source: "tower", definitionId, x: 100, y: 200, vx: 240, vy: 0, tier: tier === 1 ? undefined : tier };
   if (sink !== undefined) projectile.sink = sink;
   vfx.renderProjectiles([projectile], 1000, 1, () => own);
@@ -75,23 +80,42 @@ test("her kule mermisi her kademede ışıyor; ışık ve hale seviye 1 < 5 < 10
   }
 });
 
-test("ışık merminin tonunda ve yere indirilmiş: şeker renk yok", () => {
-  for (const tower of drawn) {
-    for (const tier of [1, 2, 3]) {
-      for (const stamp of stampsOf(tower.id, tier)) {
-        const { s, l } = kit.toHsl(stamp.tint);
-        assert.ok(s <= kit.GROUNDED_MAX_SATURATION + 1e-9, `${tower.id} kademe ${tier}: doygun isik ${stamp.tint.toString(16)} (s ${s.toFixed(2)})`);
-        assert.ok(l <= 0.7, `${tower.id} kademe ${tier}: pastel isik ${stamp.tint.toString(16)} (l ${l.toFixed(2)})`);
-      }
+/** Dusman konturundan en az bu kadar uzak (derece). */
+const ENEMY_HUE_GAP = 35;
+
+test("mermi neon: tam doygun, parlak ve düşman kızılından uzak", () => {
+  const tones = new Map(drawn.flatMap((tower) => [1, 2, 3].map((tier) => [`${tower.id} kademe ${tier}`, stampsOf(tower.id, tier).map((stamp) => stamp.tint)])));
+  tones.set("Kin mizragi", stampsOf("zeynep-3-kin-projectile", 2).map((stamp) => stamp.tint));
+  for (const [name, tints] of tones) {
+    for (const tint of tints) {
+      const { s, l } = kit.toHsl(tint);
+      assert.ok(s >= 0.95, `${name}: soluk ${tint.toString(16)} (s ${s.toFixed(2)})`);
+      assert.ok(l >= 0.5 && l <= 0.72, `${name}: karanlik ya da pastel ${tint.toString(16)} (l ${l.toFixed(2)})`);
+      assert.ok(profiles.hueDistance(tint, ENEMY_PHOSPHOR_TONE) >= ENEMY_HUE_GAP, `${name}: dusman kizilina yakin ${tint.toString(16)}`);
     }
   }
-  // Ton ayni, yalnizca acik: kulenin rengi isikta da okunuyor.
-  for (const tower of drawn) {
-    const { hue } = profiles.getVfxProfile(tower.id);
-    const tone = phosphor.getPhosphorTone(hue);
-    assert.ok(profiles.hueDistance(tone, hue) <= 3, `${tower.id} isigin tonu kayiyor`);
-    assert.ok(kit.toHsl(tone).l >= phosphor.PHOSPHOR_LIGHTNESS - 0.01, `${tower.id} isik tonun kendisinden sonuk`);
+  // Aktarim mermileri de ayni kuralda (kehribar en yakini).
+  for (const [kind, color] of Object.entries(transferColors)) {
+    assert.ok(profiles.hueDistance(color, ENEMY_PHOSPHOR_TONE) >= ENEMY_HUE_GAP, `${kind} dusman kizilina yakin`);
   }
+  // Kizil bolgenin disindaki ton kaymiyor: kulenin rengi mermide de okunuyor.
+  for (const color of [0x4dffbd, 0x58d9ff, 0xadf765, 0x8b5cf6]) {
+    assert.ok(profiles.hueDistance(neon.getNeonShotColor(color), color) <= 3, `${color.toString(16)} tonu kayiyor`);
+  }
+});
+
+test("kalabalıkta yalnızca geniş hale soluyor; dar ışık ve renk aynı", () => {
+  for (const definitionId of ["warrior-1", "warrior-6", "zeynep-1"]) {
+    const calm = stampsOf(definitionId, 1);
+    const crowd = stampsOf(definitionId, 1, { halo: 0.25 });
+    assert.equal(calm.length, 2);
+    assert.ok(Math.abs(crowd[0].alpha - calm[0].alpha * 0.25) < 1e-9);
+    assert.deepEqual(crowd[1], calm[1]);
+    assert.equal(crowd[0].tint, calm[0].tint);
+  }
+  const scene = read("apps/web/src/scenes/GameScene.ts");
+  assert.match(scene, /halo: \(\) => this\.clarity\.glow,/);
+  assert.doesNotMatch(scene, /projectileTrailGraphics\?\.setAlpha|glowStamps\.dim =/);
 });
 
 test("takım arkadaşının mermisi %70 ışıyor, gömülen mermi sönüyor", () => {

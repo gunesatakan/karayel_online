@@ -2255,7 +2255,7 @@ export class GameScene extends Phaser.Scene {
       transfers: this.transferVfx,
       lod: this.vfxLod,
       stamps: this.glowStamps,
-      tone: () => this.clarity.tone,
+      halo: () => this.clarity.glow,
       reducedMotion: () => this.feedback?.reducedMotion ?? false,
       // Kendi agir vurusun (Sunucu, Obsesyon, Kin; silahin hissi): yonetmenin
       // mikro sarsintisi. Aralik, ust sinir ve hareket azaltma orada.
@@ -2625,12 +2625,10 @@ export class GameScene extends Phaser.Scene {
     clarity.note(this.enemies.size, this.activeProjectileIds.size, now);
     this.beamGraphics?.setAlpha(clarity.shot);
     this.beamGlowGraphics?.setAlpha(clarity.glow);
-    this.projectileTrailGraphics?.setAlpha(clarity.shot);
     this.attackEventGraphics?.setAlpha(clarity.impact);
     this.combatVfxGraphics?.setAlpha(clarity.impact);
-    if (this.glowStamps) this.glowStamps.dim = clarity.glow;
     if (this.flashPool) this.flashPool.dim = clarity.glow;
-    this.transferVfx?.setCrowd(clarity.level, clarity.tone);
+    this.transferVfx?.setCrowd(clarity.level);
     this.reactionVfx?.setCrowd(clarity.reaction, clarity.tone, clarity.busy);
     if (this.attackEventGraphics) setDepthIfChanged(this.attackEventGraphics, clarity.busy ? CROWD_IMPACT_DEPTH : ATTACK_EVENT_DEPTH);
     this.flashPool?.setDepth(clarity.busy ? CROWD_IMPACT_DEPTH + 0.01 : FLASH_DEPTH);

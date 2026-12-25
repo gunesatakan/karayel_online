@@ -10,7 +10,9 @@ import { clamp01 } from "./kit";
  *
  * Kural: dusman her zaman mermilerin, isinlarin ve izlerin ustunde. Kalabalik
  * arttikca isik ve patlama soluyor, renkleri tek soguk tona yaklasiyor;
- * sicak kizil kontur yalnizca dusmanda kaliyor.
+ * sicak kizil kontur yalnizca dusmanda kaliyor. Ucan mermi haric (sahibin
+ * istegi, 2026-12-25): govdesi, izi ve dar isigi neon kaliyor (`neon-shots`),
+ * kalabalikta yalnizca genis halesi soluyor.
  */
 
 /** Bu yuke kadar sahne sakin; `CROWD_FULL`da en okunur hal. */
@@ -24,7 +26,7 @@ const SMOOTH_MS = 600;
 const BUSY_ON = 0.55;
 const BUSY_OFF = 0.35;
 
-/** Kalabalikta atislarin yaklastigi soguk ton ve en cok ne kadar yaklastigi. */
+/** Kalabalikta tepkimelerin yaklastigi soguk ton ve en cok ne kadar yaklastigi. */
 export const CROWD_SHOT_TONE = 0xa9c4dc;
 export const CROWD_TONE_MIX = 0.7;
 
@@ -65,7 +67,7 @@ export class CombatClarity {
     this.forced = level === undefined ? undefined : clamp01(level);
   }
 
-  /** Mermi govdesi ve isin: atis yonu hep okunuyor. */
+  /** Isin: atis yonu hep okunuyor. */
   get shot() { return 1 - 0.3 * this.level; }
   /** ADD isik (hale, parlama): kalabaligi beyaza yakan asil katman. */
   get glow() { return 1 - 0.75 * this.level; }

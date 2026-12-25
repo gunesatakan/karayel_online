@@ -22,7 +22,6 @@
  */
 import { BALL_BODY, CELL_BODY, COMBAT_BODY, DART_BODY, ORB_BODY, PACKET_BODY, RING_BODY, getProjectileDiscSides, type ProjectileSnapshot } from "@karayel/shared";
 import { drawObsessionShot, drawUcubeShot, getAtakanShotGlowBase, getAtakanShotHue, type AtakanShotInput } from "./atakan-shots";
-import { CROWD_SHOT_TONE } from "./clarity";
 import { drawCombatProjectile } from "./combat-vfx";
 import {
   SCORCH,
@@ -42,6 +41,7 @@ import {
   fnvHash,
   hashNoise,
   liftToWhite,
+  shotCore,
   whiteHot,
   strokeHex,
   strokeRing,
@@ -57,12 +57,12 @@ import {
 } from "./kit";
 import type { FlashSink, GlowStampSink } from "./flash-pool";
 import { VfxLod } from "./lod";
-import { getPhosphorGlow, getPhosphorTone } from "./phosphor";
+import { getShotColor } from "./neon-shots";
+import { getPhosphorGlow } from "./phosphor";
 import { getVfxProfile, getVfxTier, type VfxProfile, type VfxTierRecipe } from "./vfx-profiles";
 import { getFeelTierIndex, getWeaponFeel, type DeathStyle } from "./weapon-feel";
 import { HIT_SIGNATURE_MS, drawHitSignature, getHitSignature, type HitSignature, type HitSignatureGates, type HitSignatureInput } from "./hit-signatures";
 import { COURT_FLASH_GAP_MS, LANCE_OPTIONS, drawDecreeTick, drawZeynepLance, getLanceMode, getZeynepBodyColor } from "./zeynep-signatures";
-import { TAHT_DUAL_LANCE_GOLD } from "./taht-tiers";
 import type { TransferVfx } from "./transfers";
 import { PROJECTILE_VISUAL_SCALE } from "../visual-scale";
 
@@ -165,8 +165,8 @@ export type AttackVfxOptions = {
    * `glow` Graphics'ine tek daireyle ciziliyor (testler ve yedek).
    */
   stamps?: GlowStampSink;
-  /** Kalabalikta mermi renginin soguk tona karisma orani (`clarity`). */
-  tone?: () => number;
+  /** Kalabalikta genis halenin alfa carpani (`clarity`); govde ve dar isik kisilmiyor. */
+  halo?: () => number;
   /** Yanik izlerinin yuzeyi (dusmanlarin altinda); yoksa iz cizilmiyor. */
   ground?: VfxGraphics & { clear(): unknown };
 };
@@ -307,7 +307,7 @@ export class AttackVfx {
     const lod = this.options.lod;
     const still = this.still;
     const transfers = this.options.transfers;
-    const crowdTone = this.options.tone?.() ?? 0;
+    const haloAlpha = this.options.halo?.() ?? 1;
     transfers?.beginFrame(now, sceneScale, still, lod.level >= 2, projectiles);
     for (const projectile of projectiles) {
       if (projectile.source !== "tower") continue;
@@ -324,28 +324,22 @@ export class AttackVfx {
       const vy = projectile.vy ?? 0;
       const moving = Math.abs(vx) + Math.abs(vy) > 0.01;
       const angle = moving ? Math.atan2(vy, vx) : 0;
-      // Zeynep: govde ve iz mizragin kipinin tonunda.
-      // Obsesyon ve Ucube: kademe boyu degil tonu degistiriyor (atakan-shots).
+      // Govde, iz ve hale merminin neon renginde (`neon-shots`); kalabalikta da ayni.
       const bodyRadius = (recipe.silhouette / 2) * scale;
       const transfer = transfers?.drawShot(projectile, bodyRadius, sink, moving ? angle : undefined, own);
-      const base = transfer?.tint ?? (profile.court
-        ? getZeynepBodyColor(projectile.definitionId, recipe.color, tier)
-        : profile.silhouette === "gaze" || profile.silhouette === "arc"
-          ? getAtakanShotHue(profile.silhouette, tier, recipe.color)
-          : recipe.color);
-      const hue = crowdTone > 0 && !transfer ? mixColor(base, CROWD_SHOT_TONE, crowdTone) : base;
+      const hue = transfer?.tint ?? getShotColor(projectile.definitionId, profile.silhouette, tier, recipe.color);
 
       // Iz: kisa ve sert; LOD'da en son kisalan (en az iki nokta). Obsesyon ve
       // Ucube kendi izlerini ciziyor (bakis kamasi, simsek); kayit yine tutuluyor.
       const entry = transfer === undefined ? this.trails.record(projectile.id, projectile.x, projectile.y) : undefined;
       if (entry && moving && profile.silhouette !== "sprite" && profile.silhouette !== "gaze" && profile.silhouette !== "arc") {
-        // Cift Hiza mizragi: iz kademeyle uzuyor (5'te 1,5, 10'da 2 kat), 10'da altin.
+        // Cift Hiza mizragi: iz kademeyle uzuyor (5'te 1,5, 10'da 2 kat).
         const dualTrail = projectile.definitionId === "zeynep-3" ? (tier >= 3 ? 2 : tier >= 2 ? 1.5 : 1) : 1;
-        RIBBON.color = dualTrail > 1 && tier >= 3 ? darken(TAHT_DUAL_LANCE_GOLD, 0.25) : darken(hue, 0.2);
+        RIBBON.color = hue;
         RIBBON.width = recipe.trail.width * scale;
-        RIBBON.alpha = 0.5;
+        RIBBON.alpha = 0.7;
         RIBBON.maxPoints = Math.max(2, Math.round(recipe.trail.points * dualTrail * lod.trailScale));
-        RIBBON_CORE.color = whiteHot(hue, recipe.heat);
+        RIBBON_CORE.color = shotCore(hue, recipe.heat);
         RIBBON.core = RIBBON_CORE;
         drawTaperedRibbon(this.body, entry, this.trails.bufferCapacity, projectile.x, projectile.y, RIBBON);
       }
@@ -354,6 +348,7 @@ export class AttackVfx {
       if (profile.silhouette === "lance") {
         // Mizrak (zeynep-signatures): kipin tonu, Taht'ta dizilim kertikleri.
         LANCE_OPTIONS.mode = getLanceMode(projectile.definitionId);
+        LANCE_OPTIONS.color = hue;
         LANCE_OPTIONS.tier = tier;
         LANCE_OPTIONS.heat = recipe.heat;
         LANCE_OPTIONS.weight = recipe.weight;
@@ -396,10 +391,9 @@ export class AttackVfx {
       const span = profile.silhouette === "gaze" || profile.silhouette === "arc"
         ? getAtakanShotGlowBase(profile.silhouette, radius, recipe.thickness)
         : radius * Math.sqrt(recipe.thickness);
-      const tone = getPhosphorTone(hue);
       const fade = (transfer?.glowAlpha ?? extra) * sink;
-      this.stampGlow(projectile.x, projectile.y, tone, span * phosphor.halo.size, phosphor.halo.alpha * fade);
-      if (phosphor.bloom) this.stampGlow(projectile.x, projectile.y, tone, span * phosphor.bloom.size, phosphor.bloom.alpha * fade);
+      this.stampGlow(projectile.x, projectile.y, hue, span * phosphor.halo.size, phosphor.halo.alpha * fade * haloAlpha);
+      this.stampGlow(projectile.x, projectile.y, hue, span * phosphor.bloom.size, phosphor.bloom.alpha * fade);
     }
     this.trails.endFrame();
     stamps?.endFrame();
@@ -428,7 +422,7 @@ export class AttackVfx {
     const ny = ux;
     // Kalinlik yalnizca cizgi ve cekirdek genisligine; boy `radius`ta kaliyor.
     const weight = recipe.weight * recipe.thickness;
-    const core = whiteHot(hue, recipe.heat);
+    const core = shotCore(hue, recipe.heat);
     switch (profile.silhouette) {
       case "packet": {
         // Sunucu: agir koseli govde (elmas), icinde beyaz-sicak kare cekirdek.

@@ -732,6 +732,14 @@ export function whiteHot(hue: number, heat = 0.5) {
 }
 
 /**
+ * Ucan merminin cekirdegi: neon tonun acigi. `whiteHot` haritada mermiyi
+ * renksiz beyaz bir nokta yapiyordu; burada ton cekirdekte de okunuyor.
+ */
+export function shotCore(hue: number, heat = 0.5) {
+  return liftToWhite(hue, 0.4 + 0.35 * clamp01(heat));
+}
+
+/**
  * Soguma rengi: beyaz-sicak -> ton -> koyu.
  *
  * Kivilcim ve kor buyle yasliyor: dogarken beyaza yakin, ortasinda kulenin
@@ -998,10 +1006,10 @@ export function drawSlug(g: VfxGraphics, x: number, y: number, ux: number, uy: n
   // mermilerin isabet sekli bu govdeden.
   g.lineStyle(Math.max(PROJECTILE_SLUG.minWidth, width), hue, clamp01(0.95 * alpha));
   g.lineBetween(tailX, tailY, x, y);
-  g.lineStyle(Math.max(PROJECTILE_SLUG.minCoreWidth, width * PROJECTILE_SLUG.coreRatio), whiteHot(hue, heat), clamp01(alpha));
+  g.lineStyle(Math.max(PROJECTILE_SLUG.minCoreWidth, width * PROJECTILE_SLUG.coreRatio), shotCore(hue, heat), clamp01(alpha));
   g.lineBetween(tailX + ux * length * 0.3, tailY + uy * length * 0.3, x, y);
   const head = Math.max(PROJECTILE_SLUG.minHead, width * PROJECTILE_SLUG.headRatio);
-  g.fillStyle(whiteHot(hue, Math.min(1, heat + 0.1)), clamp01(alpha));
+  g.fillStyle(shotCore(hue, Math.min(1, heat + 0.1)), clamp01(alpha));
   // Kare bas ucusla birlikte donuk (iki ucgen, ayni boy): cizilen bas her
   // acida isabet seklinin basiyla ayni. Eksene hizali kare capraz ucusta
   // kosesiyle 0,99'a uzaniyor, modelin 0,70'lik ucunu ve 0,78'lik enini
