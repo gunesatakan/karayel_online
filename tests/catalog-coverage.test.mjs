@@ -57,7 +57,9 @@ const ALL_STATS = [
   "focusRange", "heatRange", "wallRange", "rangeFlat", "killRange", "neighborRange",
   "killRangeLong", "ambushRange",
   "veteranHealth", "woundedDamageReduction", "lastStand", "damageShare", "idleRegen", "armorFlat",
-  "highHealthArmor", "veteranArmor", "woundedArmor", "armorFear", "healthRange"
+  "highHealthArmor", "veteranArmor", "woundedArmor", "armorFear", "healthRange",
+  "fullHealthHit", "lowHealthHit", "farHit", "neighborHit", "hotHit", "coldHit", "soloHit", "killGrowthHit", "fifthShotHit",
+  "overkillCarry", "thorns", "fullAmmoHeatRelief", "neighborKillVent", "skillVent", "reserveMagazine"
 ];
 
 /**
@@ -107,7 +109,9 @@ const ITEM_ONLY_STATS = ["accuracyVsAir", "projectileSpeedIsolated", "damageExpe
   "damageShare", "idleRegen",
   // Zirh turu: yarali yapinin zirhi ve azami candan menzil tek yapiya baglanan
   // esya mekanikleri. Kart tarafinda karsiliklari ayri (Tam Govde, Katmanli Zirh).
-  "woundedArmor", "healthRange"];
+  "woundedArmor", "healthRange",
+  // Vurus turu: tek kulenin hedefine, isisina, yuvalarina ve oldurmelerine bakan esyalar.
+  "lowHealthHit", "coldHit", "soloHit", "killGrowthHit", "overkillCarry", "reserveMagazine"];
 
 const allTowers = Object.values(towerCatalog).flat();
 const statsUsedBy = (entries) => new Set(entries.flatMap((entry) => (entry.effects ?? []).map((modifier) => modifier.stat)));

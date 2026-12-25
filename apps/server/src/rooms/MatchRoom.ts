@@ -602,6 +602,19 @@ import {
   HEAT_SHOCK_RANGE_FRACTION,
   HEAT_SHOCK_TEMPERATURE,
   HEAT_SHOCK_VENT,
+  BARREL_REST_AMMO,
+  BARREL_REST_MS,
+  COLD_HIT_TEMPERATURE,
+  EMPTY_BLEED_REPEAT_MS,
+  FAR_HIT_RANGE_RATIO,
+  FULL_AMMO_RATIO,
+  HOT_HIT_TEMPERATURE,
+  LOW_HEALTH_HIT_RATIO,
+  NEIGHBOR_HIT_MAX_TOWERS,
+  OVERKILL_CARRY_RADIUS_CELLS,
+  POWER_SHOT_INTERVAL,
+  getKillGrowthSteps,
+  isAmongLastShots,
   VENT_TRIGGER_TEMPERATURE,
   RESTART_COOLDOWN_MS,
   RESTART_FIRE_RATE,
@@ -1231,9 +1244,10 @@ const PROJECTILE_GUIDANCE_DAMAGE_BONUS = 2;
 /**
  * Kulenin vurusu degil, biraktigi ya da kurdugu seyin tikleri: Taht Muhru'nun
  * yanan hatti ve Oluler Bagi. Duz hasar puani her tike eklenseydi "+1 hasar"
- * saniyede birkac kez islerdi.
+ * saniyede birkac kez islerdi. Asiri isinma patlamasi ve Termal Sok da
+ * kendi sayilarini soyluyor.
  */
-const FLAT_DAMAGE_EXEMPT_SOURCES: ReadonlySet<string> = new Set(["zeynep-3-burn", "archer-4-underworld-link"]);
+const FLAT_DAMAGE_EXEMPT_SOURCES: ReadonlySet<string> = new Set(["zeynep-3-burn", "archer-4-underworld-link", "unlock:overheat-burst", "item:termal-sok"]);
 /** Siper Ustasi: tamir suren kulenin her vurustan dustugu hasar. */
 const REPAIR_BULWARK_DAMAGE_REDUCTION = 4;
 /** Ozel Mühimmat atislarinin duz hasar eki. */
@@ -1280,7 +1294,7 @@ function getShotHeatModifierMultiplier(modifiers: readonly Modifier[]) {
   return Math.max(SHOT_HEAT_MIN_MULTIPLIER, getModifierMultiplier(modifiers, "heat"));
 }
 /** `ammo:emptyBleed` kilidinin uyguladigi kanama. */
-const AMMO_EMPTY_BLEED: TowerStatusEffectDefinition = { type: "bleed", magnitude: 0.012, durationMs: 5000, stacking: "refresh" };
+const AMMO_EMPTY_BLEED: TowerStatusEffectDefinition = { type: "bleed", magnitude: 0.03, durationMs: 5000, stacking: "refresh" };
 const KIN_SLOW_NEAR_MULTIPLIER = 1;
 const KIN_SLOW_FAR_MULTIPLIER = 1 - KIN_SLOW_FAR_FRACTION;
 const KIN_SYNTHESIS_PUSHBACK_DISTANCE = 12;
@@ -2513,11 +2527,21 @@ type TowerModel = EconomyStock & {
   /** Kritik Tahliye (`critVent`): son atisin isisi zaten geri atildi mi (atis basina bir kez). */
   lastShotVented?: boolean;
   /**
-   * Son Atis (`ammoEmptyDamage`): su an cikan mermi depoyu bitiren atis mi.
+   * Son Atis (`ammoEmptyDamage`): su an cikan mermi sarjorun son
+   * `LAST_SHOTS_AMMO` muhimmatiyla mi.
    * Yalnizca mermi kurulurken acik; acik kalsaydi bos kulenin paneli ve onu
    * kopyalayan Taht Muhru de 3x okurdu.
    */
   firingLastShot?: boolean;
+  /** Besinci Mermi (`fifthShotHit`): kart varken atilan mermi ve su an cikanin guclu olup olmadigi. */
+  powerShotCount?: number;
+  firingPowerShot?: boolean;
+  /** Namlu Molasi: bos kulenin kendini dolduracagi an (duvar saati); kule bos degilken yok. */
+  barrelRestUntil?: number;
+  /** Bosalan Sarjor: bos kulenin kanamayi yeniden tazeleyecegi an (duvar saati). */
+  emptyBleedAt?: number;
+  /** Yedek Sarjor (`reserveMagazine`): hakkin kullanildigi dalga. */
+  reserveMagazineWave?: number;
   /** Son dogrudan vurus (duvar saati); Rolanti Sogutmasi (`idleCooling`) okuyor. */
   lastHitAt?: number;
   /**
@@ -3675,6 +3699,8 @@ export class MatchRoom extends Room<MatchState> {
   private readonly neighborRangeReceivers = new Map<string, TowerModel[]>();
   /** Sicrama vurusu suruyor (`applyTowerHitSplashes`): yeniden sicrama ve kritik yok. */
   private hitSplashActive = false;
+  /** Miktari kesin vurus (dikenler, tasan hasar): yuzde ekleri ve isaret yeniden islemiyor. */
+  private fixedDamageActive = false;
   /** Ayni vurusun ikinci hasar parcasi (Kirik Ayna'nin gercek hasari): duz puan ilk parcada eklendi. */
   private hitFlatSpent = false;
   /**
@@ -8190,6 +8216,7 @@ export class MatchRoom extends Room<MatchState> {
 
   /** Muhimmati biten kulenin menzilindeki dusmanlari kanatmasi. */
   private applyAmmoEmptyBleed(tower: TowerModel, now: number) {
+    tower.emptyBleedAt = now + scaleGameDuration(EMPTY_BLEED_REPEAT_MS);
     const radius = this.getTowerRange(tower);
     for (const enemy of this.getEnemiesNear(tower.x, tower.y, radius)) {
       this.applyEnemyStatusEffect(enemy, AMMO_EMPTY_BLEED, now, { sourceTowerId: tower.id, sourceOwnerId: tower.ownerId });
@@ -8216,10 +8243,11 @@ export class MatchRoom extends Room<MatchState> {
     return tower.ammo <= 0 || tower.ammo < this.getTowerAmmoCost(tower);
   }
 
-  /** `secondBarrel`: Cifte Namlu'nun ayni tetikteki ikinci mermisi; isinin yalnizca bir payini uretiyor. Donen deger: depoyu bu atis mi bitirdi. */
+  /** `secondBarrel`: Cifte Namlu'nun ayni tetikteki ikinci mermisi; isinin yalnizca bir payini uretiyor. Donen deger: bu atis sarjorun son atislarindan mi (Son Atis). */
   private consumeTowerResources(tower: TowerModel, secondBarrel = false) {
     const now = this.runtime.now();
     const hadAmmo = !this.isTowerOutOfAmmo(tower);
+    const lastShots = hadAmmo && isAmongLastShots(tower.ammo, this.isTowerOnBackupLine(tower, now) ? BACKUP_LINE_AMMO_PER_SHOT : this.getTowerAmmoCost(tower));
     const wasHeatLocked = tower.heatLocked;
     const onBackupLine = this.isTowerOnBackupLine(tower, now);
     const bridge = tower.energyBridgeUntil && tower.energyBridgeUntil > now && tower.energy <= 0;
@@ -8245,6 +8273,9 @@ export class MatchRoom extends Room<MatchState> {
     } else if ((tower.restartShots ?? 0) > 0) {
       tower.restartShots = (tower.restartShots ?? 0) - 1;
       heat = 0;
+    } else if (lastShots && getModifierAdd(this.getTowerRunModifiers(tower), "ammoEmptyDamage") > 0) {
+      // Son Atis: deponun dibindeki atislar isisiz.
+      heat = 0;
     }
     // Ikinci mermi tetigin isi kaydini ezmiyor: ona bakan etkiler (`heatToDamage`,
     // `critVent`) tetigin asil atisini okumaya devam ediyor.
@@ -8256,13 +8287,76 @@ export class MatchRoom extends Room<MatchState> {
     if (tower.temperature >= this.getTowerHeatLockThreshold(tower)) {
       tower.heatLocked = true;
     }
-    const emptied = hadAmmo && this.isTowerOutOfAmmo(tower);
-    if (emptied) {
-      this.runTowerTriggers(tower, "ammoEmpty");
-      if (this.towerHasUnlock(tower, "ammo:emptyBleed")) this.applyAmmoEmptyBleed(tower, now);
-    }
+    if (hadAmmo && this.isTowerOutOfAmmo(tower)) this.onTowerAmmoEmptied(tower, now);
     if (!wasHeatLocked && tower.heatLocked) this.onTowerHeatLocked(tower, now);
-    return emptied;
+    // Besinci Mermi: isaret en sonda, mermi kurulana kadar acik (`endTowerShot`).
+    if (getModifierAdd(this.getTowerRunModifiers(tower), "fifthShotHit") > 0) {
+      tower.powerShotCount = (tower.powerShotCount ?? 0) + 1;
+      tower.firingPowerShot = tower.powerShotCount % POWER_SHOT_INTERVAL === 0;
+    }
+    return lastShots;
+  }
+
+  /** Besinci Mermi'nin su an kurulan atisa verdigi puan; baska kulenin hasarini kopyalayan ya da payini alan atis ayrica ekliyor. */
+  private getPowerShotFlat(tower: TowerModel) {
+    return tower.firingPowerShot ? getModifierAdd(this.getTowerRunModifiers(tower), "fifthShotHit") : 0;
+  }
+
+  /** Kulenin atisi kuruldu: yalnizca o atisa ait hasar isaretleri kapaniyor. */
+  private endTowerShot(tower: TowerModel) {
+    tower.firingLastShot = false;
+    tower.firingPowerShot = false;
+  }
+
+  /** Atis depoyu bitirdi: tetikler, Bosalan Sarjor, Namlu Molasi ve en sonda Yedek Sarjor'un dolumu. */
+  private onTowerAmmoEmptied(tower: TowerModel, now: number) {
+    this.runTowerTriggers(tower, "ammoEmpty");
+    if (this.towerHasUnlock(tower, "ammo:emptyBleed")) this.applyAmmoEmptyBleed(tower, now);
+    this.useReserveMagazine(tower);
+  }
+
+  /** Yedek Sarjor: bos kuleyi dalga basina bir kez dolduruyor. */
+  private useReserveMagazine(tower: TowerModel) {
+    if (tower.reserveMagazineWave === this.wave || getModifierAdd(this.getTowerRunModifiers(tower), "reserveMagazine") <= 0) return;
+    tower.reserveMagazineWave = this.wave;
+    tower.ammo = tower.maxAmmo;
+  }
+
+  /** Bos kule: Bosalan Sarjor kanamayi tazeliyor, Namlu Molasi mola bitince depoya biraz muhimmat koyuyor. */
+  private updateTowerEmptyMagazine(tower: TowerModel, now: number) {
+    const bleeds = this.towerHasUnlock(tower, "ammo:emptyBleed");
+    const rests = this.towerHasUnlock(tower, "heat:emptyVent");
+    const reserve = tower.equippedShopItemIds.length > 0 && tower.reserveMagazineWave !== this.wave
+      && getModifierAdd(this.getTowerRunModifiers(tower), "reserveMagazine") > 0;
+    if (!bleeds && !rests && !reserve) return;
+    // Hic ates etmeyen yapinin (Sunucu, kaynak binasi) deposu yok; bos sayilmiyor.
+    if (this.setupPhase || tower.maxAmmo <= 0 || tower.definition.resourceProvider || !this.isTowerOutOfAmmo(tower)) {
+      tower.barrelRestUntil = undefined;
+      return;
+    }
+    if (bleeds && (tower.emptyBleedAt ?? 0) <= now) this.applyAmmoEmptyBleed(tower, now);
+    // Dalgaya bos giren ya da bosken takilan kule: bosaltan atisi beklemiyor.
+    if (reserve) {
+      this.useReserveMagazine(tower);
+      return;
+    }
+    if (!rests) return;
+    tower.barrelRestUntil ??= now + scaleGameDuration(BARREL_REST_MS);
+    if (tower.barrelRestUntil <= now) {
+      tower.barrelRestUntil = undefined;
+      tower.ammo = Math.min(tower.maxAmmo, tower.ammo + BARREL_REST_AMMO);
+    }
+  }
+
+  /** Kuleden duz derece atar; kilit esigin altina inince aciliyor. */
+  private ventTowerHeat(tower: TowerModel, degrees: number) {
+    if (!(degrees > 0) || tower.temperature <= 0) return;
+    tower.temperature = Math.max(0, tower.temperature - degrees);
+    if (tower.heatLocked && tower.temperature <= this.getTowerHeatReleaseThreshold(tower)) {
+      tower.heatLocked = false;
+      // Kilide sokan atisin frenli araligi surmesin (soguma dongusundeki kural).
+      tower.cooldownMs = Math.min(tower.cooldownMs, this.getTowerFireInterval(tower));
+    }
   }
 
   /**
@@ -8362,7 +8456,15 @@ export class MatchRoom extends Room<MatchState> {
       this.getEffectivePerformance(tower),
       this.getTowerSpecialHeatMultiplier(tower),
       this.getTowerPerformanceCostMultiplier(tower)
-    ) * getShotHeatModifierMultiplier(modifiers) * Math.max(0, 1 - relief) * Math.max(0, 1 - rhythm) * (1 - chilled);
+    ) * getShotHeatModifierMultiplier(modifiers) * Math.max(0, 1 - relief) * Math.max(0, 1 - rhythm) * (1 - chilled)
+      * (1 - this.getFullAmmoHeatRelief(tower, modifiers));
+  }
+
+  /** Dolu Sarjor (`fullAmmoHeatRelief`): deposu dolu kulenin isi indirimi. Muhimmat yakmayan kulede yok: deposu hic inmez. */
+  private getFullAmmoHeatRelief(tower: TowerModel, modifiers: readonly Modifier[]) {
+    const relief = getModifierAdd(modifiers, "fullAmmoHeatRelief");
+    if (!(relief > 0) || tower.maxAmmo <= 0 || tower.ammo < tower.maxAmmo * FULL_AMMO_RATIO) return 0;
+    return this.getTowerAmmoCost(tower) > 0 ? Math.min(1, relief) : 0;
   }
 
   /** Kulenin su anki hedefi yavaslamis ya da donmus mu (Kriyo Kovan). */
@@ -8370,7 +8472,8 @@ export class MatchRoom extends Room<MatchState> {
     const target = this.getTowerCurrentTarget(tower);
     if (!target) return false;
     const now = this.runtime.now();
-    return target.slowUntil > now || getTowerStatusOutcomes(target.statusEffects, now).frozen;
+    // Aura yavaslatmasi (Izolasyon Kulesi) `slowUntil` yazmiyor; ortak olcu onu da goruyor.
+    return target.slowUntil > now || this.isEnemySlowed(target, now) || getTowerStatusOutcomes(target.statusEffects, now).frozen;
   }
 
   private getTowerSpecialHeatMultiplier(tower: TowerModel) {
@@ -8600,6 +8703,7 @@ export class MatchRoom extends Room<MatchState> {
    * Atesleme Bobini'nin haklari. Sogumadan hemen sonra calisiyor.
    */
   private updateTowerHeatItems(tower: TowerModel, now: number) {
+    this.updateTowerEmptyMagazine(tower, now);
     const modifiers = this.getTowerRunModifiers(tower);
     const salvo = getModifierAdd(modifiers, "coldSalvo");
     if (salvo > 0) {
@@ -8656,7 +8760,8 @@ export class MatchRoom extends Room<MatchState> {
   private hasSlowedEnemyInRange(tower: TowerModel) {
     const now = this.runtime.now();
     for (const enemy of this.enemySpatialGrid.queryCircle(tower.x, tower.y, this.getTowerRange(tower))) {
-      if (enemy.slowUntil > now) return true;
+      // Sicak yol: aura dahil butun yavaslatmalar son hareket tikinin carpaninda.
+      if (enemy.slowUntil > now || (enemy.movementSlowMultiplier ?? 1) < 1) return true;
     }
     return false;
   }
@@ -8868,6 +8973,7 @@ export class MatchRoom extends Room<MatchState> {
             continue;
           }
           this.consumeTowerResources(tower);
+          this.endTowerShot(tower);
           tower.cooldownMs = this.getTowerFireInterval(tower);
         }
         this.updateMelisUnderworldLink(tower, now, deltaTime / 1000);
@@ -8879,6 +8985,7 @@ export class MatchRoom extends Room<MatchState> {
         const isAimedAtMirrorTarget = this.aimTowerAt(tower, mirrorTarget, deltaTime / 1000, false);
         if (mirrorTarget && isAimedAtMirrorTarget && this.canTowerFire(tower) && this.fireMelisBrokenMirrorExplosion(tower, mirrorTarget)) {
           this.consumeTowerResources(tower);
+          this.endTowerShot(tower);
           tower.cooldownMs = this.getTowerFireInterval(tower);
         }
         continue;
@@ -8921,7 +9028,7 @@ export class MatchRoom extends Room<MatchState> {
           firesThisTick = true;
         }
         this.updateDebugLaserSweep(tower, firesThisTick);
-        tower.firingLastShot = false;
+        this.endTowerShot(tower);
         continue;
       }
 
@@ -8957,6 +9064,7 @@ export class MatchRoom extends Room<MatchState> {
       if (activeAuras.length > 0) {
         if (!this.setupPhase && tower.cooldownMs <= 0 && this.canTowerFire(tower)) {
           this.consumeTowerResources(tower);
+          this.endTowerShot(tower);
           const interval = this.getTowerAuraTickInterval(tower, activeAuras);
           const refreshMultiplier = Math.max(...activeAuras.map((aura) => aura.refreshDurationMultiplier ?? AURA_REFRESH_DURATION_MULTIPLIER));
           tower.cooldownMs = interval;
@@ -9023,7 +9131,7 @@ export class MatchRoom extends Room<MatchState> {
         tower.firingLastShot = this.consumeTowerResources(tower, true);
         this.spawnTowerProjectile(tower, target, relay);
       }
-      tower.firingLastShot = false;
+      this.endTowerShot(tower);
       if (relay && tower.serverRelayLock) tower.serverRelayLock.fired = true;
       if (tower.aimTargetId === target.id) {
         tower.aimTargetHasFired = true;
@@ -9893,7 +10001,7 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     if (composition.mode === "copy-showcase" && composition.copySourceTower) {
-      this.fireZeynepShowcaseBeam(tower, this.getTowerDamage(composition.copySourceTower), "zeynep-2", "light");
+      this.fireZeynepShowcaseBeam(tower, this.getTowerDamage(composition.copySourceTower) + this.getPowerShotFlat(tower), "zeynep-2", "light");
       return;
     }
 
@@ -10564,7 +10672,8 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private fireZeynepSynthesisKinProjectile(tower: TowerModel, target: EnemyModel) {
-    const damage = wholeDamage(this.getTowerDamage(tower) * 0.72);
+    const power = this.getPowerShotFlat(tower);
+    const damage = wholeDamage((this.getTowerDamage(tower) - power) * 0.72) + power;
     const speed = Math.max(1, tower.definition.projectileSpeed + tower.level * 22);
     this.spawnZeynepSynthesisProjectile(tower, target, damage, speed, "physical", 2, "zeynep-3-kin-projectile");
   }
@@ -10649,7 +10758,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private fireZeynepSynthesisCopiedProjectile(tower: TowerModel, target: EnemyModel, copySourceTower: TowerModel) {
-    const damage = this.getTowerDamage(copySourceTower);
+    const damage = this.getTowerDamage(copySourceTower) + this.getPowerShotFlat(tower);
     const speed = copySourceTower.definition.projectileSpeed + copySourceTower.level * 22;
     this.spawnZeynepSynthesisProjectile(tower, target, damage, speed, "physical", 2, "zeynep-1");
   }
@@ -10680,7 +10789,7 @@ export class MatchRoom extends Room<MatchState> {
     for (const enemy of targets) {
       this.damageEnemyFromTowerAs(tower, enemy, damage, 0, getTowerModeDamageType(tower.definition, "burn-impact"));
     }
-    this.addZeynepBurnLine(tower, tower.x, tower.y, endX, endY, wholeDamage(damage * 0.42), burnDurationMs);
+    this.addZeynepBurnLine(tower, tower.x, tower.y, endX, endY, wholeDamage((damage - this.getPowerShotFlat(tower)) * 0.42), burnDurationMs);
 
     const trailId = `zeynep-burn-trail-${tower.id}-${this.nextBeamId++}`;
     this.beams.set(trailId, {
@@ -12156,8 +12265,20 @@ export class MatchRoom extends Room<MatchState> {
     if (enemy.attackRange > 0) {
       this.spawnEnemyShotBeam(enemy, tower);
     }
+    // Dikenler vurustan once okunuyor (yapi bu vurusta yikilabilir), en sonda
+    // isliyor: dusmani oldurebilir. "status:" kaynagi: kulenin vurusu degil,
+    // vurus puani, sicrama ve iz almiyor.
+    const thorns = getModifierAdd(this.getTowerRunModifiers(tower), "thorns");
     this.damageTower(tower, structureDamage);
     enemy.towerAttackCooldownMs = hunter ? TOWER_HUNTER_ATTACK_INTERVAL_MS : ENEMY_TOWER_ATTACK_INTERVAL_MS;
+    if (thorns > 0) {
+      this.fixedDamageActive = true;
+      try {
+        this.damageEnemy(enemy, thorns, 0, "status:thorns", tower.ownerId, "true", 0, 1, tower.id);
+      } finally {
+        this.fixedDamageActive = false;
+      }
+    }
   }
 
   /**
@@ -20088,7 +20209,7 @@ export class MatchRoom extends Room<MatchState> {
       const didUseSkill = this.useAtakanSkill(client, slot, message);
       if (!didUseSkill) {
         this.setSkillCooldown(player, slot, 0);
-      }
+      } else this.applySkillVent(player, client.sessionId);
       return;
     }
 
@@ -20096,7 +20217,7 @@ export class MatchRoom extends Room<MatchState> {
       const didUseCommand = this.useZeynepCommand(player, slot, message, client.sessionId);
       if (!didUseCommand) {
         this.setSkillCooldown(player, slot, 0);
-      }
+      } else this.applySkillVent(player, client.sessionId);
       return;
     }
 
@@ -20104,7 +20225,7 @@ export class MatchRoom extends Room<MatchState> {
       const didUseMelisSkill = this.useMelisSkill(client, player, slot, message);
       if (!didUseMelisSkill) {
         this.setSkillCooldown(player, slot, 0);
-      }
+      } else this.applySkillVent(player, client.sessionId);
       return;
     }
 
@@ -20119,6 +20240,13 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     this.useThirdSkill(player.characterId, client.sessionId);
+  }
+
+  /** Savas Cagrisi (`skillVent`): tutan beceri oyuncunun kulelerini sogutuyor. */
+  private applySkillVent(player: Player, ownerId: string) {
+    const degrees = getModifierAdd(player.runModifiers, "skillVent");
+    if (!(degrees > 0)) return;
+    for (const tower of this.towers.values()) if (tower.ownerId === ownerId) this.ventTowerHeat(tower, degrees);
   }
 
   private useSecondSkill(characterId: CharacterId, ownerId: string) {
@@ -21562,7 +21690,37 @@ export class MatchRoom extends Room<MatchState> {
   /** Vurus basina eklenen, dusmana bakmayan duz hasar puanlari: isci etkileri ve Ozel Mühimmat. */
   private getTowerHitFlatDamage(tower: TowerModel, now = this.runtime.now()) {
     const payload = (tower.ammoPayloadShots ?? 0) > 0 && (tower.ammoPayloadUntil ?? 0) > now ? AMMO_PAYLOAD_DAMAGE_BONUS : 0;
-    return payload + this.getWorkerBoostFlatDamage(tower, now);
+    return payload + this.getWorkerBoostFlatDamage(tower, now) + this.getTowerConditionalHitFlat(tower);
+  }
+
+  /** Vurus turunun kuleye bakan duz puanlari: komsu, sicaklik, tek esya, oldurme sayisi. */
+  private getTowerConditionalHitFlat(tower: TowerModel) {
+    const modifiers = this.getTowerRunModifiers(tower);
+    let add = 0;
+    const neighbor = getModifierAdd(modifiers, "neighborHit");
+    if (neighbor > 0) add += neighbor * Math.min(NEIGHBOR_HIT_MAX_TOWERS, this.countAdjacentFriendlyTowers(tower));
+    if (tower.temperature >= HOT_HIT_TEMPERATURE) add += getModifierAdd(modifiers, "hotHit");
+    if (tower.temperature < COLD_HIT_TEMPERATURE) add += getModifierAdd(modifiers, "coldHit");
+    if (tower.equippedShopItemIds.length === 1) add += getModifierAdd(modifiers, "soloHit");
+    const growth = getModifierAdd(modifiers, "killGrowthHit");
+    if (growth > 0) add += growth * getKillGrowthSteps(tower.killCount ?? 0);
+    return add;
+  }
+
+  /** Vurus turunun dusmana bakan duz puanlari: hedefin cani ve uzakligi. Vurustan onceki cana bakiyor. */
+  private getTowerTargetHitFlat(tower: TowerModel, enemy: EnemyModel, modifiers: readonly Modifier[]) {
+    let add = 0;
+    // Kalkan inerken can tam kaliyor: "ilk vurus" kalkani da dolu dusmana.
+    if (enemy.hp >= enemy.maxHp && enemy.shield >= enemy.maxShield) add += getModifierAdd(modifiers, "fullHealthHit");
+    if (enemy.hp <= enemy.maxHp * LOW_HEALTH_HIT_RATIO) add += getModifierAdd(modifiers, "lowHealthHit");
+    const far = getModifierAdd(modifiers, "farHit");
+    if (far > 0) {
+      // Aktarilan vurus ortagin yerinden olculuyor (`farCritChance` ile ayni).
+      const relay = this.getActiveRelayOrigin(tower);
+      const inner = (relay ? relay.range : this.getTowerRange(tower)) * FAR_HIT_RANGE_RATIO;
+      if (distanceSq(relay?.x ?? tower.x, relay?.y ?? tower.y, enemy.x, enemy.y) > inner * inner) add += far;
+    }
+    return add;
   }
 
   /**
@@ -21925,10 +22083,10 @@ export class MatchRoom extends Room<MatchState> {
     const markedMultiplier = vulnerability * markMultiplier;
     // Duz puanlar (isci etkileri, Yonlendirme) yuzdelerden sonra, isaretten once.
     const flatDamage = directHit && !this.hitFlatSpent && !FLAT_DAMAGE_EXEMPT_SOURCES.has(sourceDefinitionId)
-      ? this.getTowerHitFlatDamage(damageSourceTower!, now) + (guided ? PROJECTILE_GUIDANCE_DAMAGE_BONUS : 0)
+      ? this.getTowerHitFlatDamage(damageSourceTower!, now) + this.getTowerTargetHitFlat(damageSourceTower!, enemy, damageModifiers) + (guided ? PROJECTILE_GUIDANCE_DAMAGE_BONUS : 0)
       : 0;
     const whole = takeWholeDamage(
-      damage * Math.max(0, 1 + shopDamageAdd + critAdd) * (directHit ? 1 : markedMultiplier) + flatDamage,
+      damage * (this.fixedDamageActive ? 1 : Math.max(0, 1 + shopDamageAdd + critAdd) * (directHit ? 1 : markedMultiplier)) + flatDamage,
       carrier.damageCarry ?? (directHit ? 0 : 0.5)
     );
     carrier.damageCarry = whole.carry;
@@ -21974,9 +22132,8 @@ export class MatchRoom extends Room<MatchState> {
       enemy.reactions.trace = prevTrace;
       enemy.reactions.readyAt = prevReadyAt;
     }
-    const overkill = isSyntheticKillSource(sourceDefinitionId)
-      ? 0
-      : Math.min(enemy.maxHp, Math.max(0, hpDamage - Math.max(0, enemy.hp)));
+    const excessDamage = isSyntheticKillSource(sourceDefinitionId) ? 0 : Math.max(0, hpDamage - Math.max(0, enemy.hp));
+    const overkill = Math.min(enemy.maxHp, excessDamage);
     enemy.hp -= hpDamage;
     // Taslasma: dogrudan vuruslar birikip golemin zirhini artiriyor (kalici,
     // tavanli). Bu vurus eski zirhla hesaplandi; artis bir sonrakine. Durum
@@ -22134,6 +22291,8 @@ export class MatchRoom extends Room<MatchState> {
     // Oldurucu vurus da temas: araligindaki zar tutmussa hedefin yerinden
     // zincir ve patlama cikabiliyor (canli hedef isteyenler bekliyor).
     if (legendaryHit) this.resolveLegendaryHit(damageSourceTower!, enemy, true, now, sourceOwnerId, damageType, hitType);
+    // Tasan Guc'te tavan yok: yazi "artan hasar" diyor.
+    if (directHit && excessDamage > 0) this.carryOverkill(damageSourceTower!, enemy, excessDamage, damageModifiers, { sourceDefinitionId, sourceOwnerId, damageType, sourceTowerLevel, hitType });
     return true;
   }
 
@@ -22234,6 +22393,9 @@ export class MatchRoom extends Room<MatchState> {
           sourceTower.heatLocked = false;
         }
       }
+      // Zincirleme Tahliye: oldurme bitisik dost kuleleri sogutuyor.
+      const neighborVent = getModifierAdd(this.getTowerRunModifiers(sourceTower), "neighborKillVent");
+      if (neighborVent > 0) for (const neighbour of this.getAdjacentFriendlyTowers(sourceTower)) this.ventTowerHeat(neighbour, neighborVent);
       // Kriyo Sok Kartusu: oldurme kisa bir soguma penceresi aciyor.
       if (getModifierAdd(this.getTowerRunModifiers(sourceTower), "killCooling") > 0) {
         sourceTower.killCoolingUntil = now + scaleGameDuration(KILL_COOLING_DURATION_MS);
@@ -24700,6 +24862,8 @@ export class MatchRoom extends Room<MatchState> {
       stacks += getTowerStackFlatDamage(tower.stackStates[definition.id], definition, tower.level, now);
     }
     if (stacks > 0) points.push([tower.definition.id === "warrior-4" ? "tower:warrior-4:obsession" : "engine:stack", stacks]);
+    // Besinci Mermi: yalnizca su an kurulan guclu mermide.
+    if (tower.firingPowerShot) points.push(["card:besinci-mermi", this.getPowerShotFlat(tower)]);
     if (hasUcubePerk(tower, "damage-step")) points.push(["tower:warrior-6:damage-step", UCUBE_DAMAGE_STEP_BONUS]);
     return points;
   }
@@ -25699,12 +25863,15 @@ export class MatchRoom extends Room<MatchState> {
    * bedavaya verirdi.
    */
   private getAdjacentFriendlyTowers(tower: TowerModel) {
-    const towerCell = worldToGrid(tower.x, tower.y, this.activeMap);
+    // Merkez farki, iki yapinin yari boylari kadar: 2x2 Ucube'nin merkezi
+    // karenin kosesinde, kare farkina bakinca bir yanindaki komsu kaciyordu.
+    const grid = getMapGridSize(this.activeMap);
+    const span = this.getTowerPlacementSpan(tower.definition.id);
     const neighbours: TowerModel[] = [];
     for (const other of this.towers.values()) {
       if (other.id === tower.id || other.ownerId !== tower.ownerId || !countsAsTower(other.definition)) continue;
-      const otherCell = worldToGrid(other.x, other.y, this.activeMap);
-      if (Math.abs(otherCell.col - towerCell.col) <= 1 && Math.abs(otherCell.row - towerCell.row) <= 1) neighbours.push(other);
+      const reach = grid * ((span + this.getTowerPlacementSpan(other.definition.id)) / 2 + 0.05);
+      if (Math.abs(other.x - tower.x) <= reach && Math.abs(other.y - tower.y) <= reach) neighbours.push(other);
     }
     return neighbours;
   }
@@ -25870,6 +26037,28 @@ export class MatchRoom extends Room<MatchState> {
       }
     }
     return chance;
+  }
+
+  /** Tasan Guc (`overkillCarry`): artan hasar en yakin dusmana. Sicrama sayiliyor: kritik, duz puan ve yeni tasma yok. */
+  private carryOverkill(tower: TowerModel, enemy: EnemyModel, overkill: number, modifiers: readonly Modifier[], hit: { sourceDefinitionId: string; sourceOwnerId: string; damageType: DamageType; sourceTowerLevel: number; hitType?: HitType }) {
+    const amount = wholeDamage(overkill * getModifierAdd(modifiers, "overkillCarry"));
+    if (!(amount > 0)) return;
+    let nearest: EnemyModel | undefined;
+    let best = Number.POSITIVE_INFINITY;
+    for (const other of this.getEnemiesTouchingRing(enemy.x, enemy.y, getMapGridSize(this.activeMap) * OVERKILL_CARRY_RADIUS_CELLS)) {
+      if (other === enemy || other.hp <= 0 || other.untargetable || !this.enemies.has(other.id)) continue;
+      const distance = distanceSq(enemy.x, enemy.y, other.x, other.y);
+      if (distance < best) { best = distance; nearest = other; }
+    }
+    if (!nearest) return;
+    this.hitSplashActive = true;
+    this.fixedDamageActive = true;
+    try {
+      this.damageEnemy(nearest, amount, 0, hit.sourceDefinitionId, hit.sourceOwnerId, hit.damageType, 0, hit.sourceTowerLevel, tower.id, hit.hitType);
+    } finally {
+      this.hitSplashActive = false;
+      this.fixedDamageActive = false;
+    }
   }
 
   /**

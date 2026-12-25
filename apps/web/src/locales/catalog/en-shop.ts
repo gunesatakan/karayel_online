@@ -111,6 +111,18 @@ export const enShopItems: Readonly<Record<string, { name: string; description: s
   "kompozit-govde": { name: "Composite Hull", description: "Equipped structure's HP +50 and armor +2." },
   "reaktif-zirh": { name: "Reactive Armor", description: "While the equipped structure is below 50% HP, its armor rises by 100% (doubles)." },
   "kutle-telemetresi": { name: "Mass Telemetry", description: "Equipped tower's HP +40; every 100 HP added to its max HP gives +10% range (+20% range at +200 HP). Does not fit towers whose range covers the map." },
+  "bitirici-uc": { name: "Finisher Tip", description: "Equipped tower's hits deal +2 damage to enemies at 50% HP or less." },
+  "av-hatirasi": { name: "Hunting Trophy", description: "Equipped tower permanently gains +1 damage for every 10 kills, up to +3. The tower's earlier kills count too." },
+  "yalniz-yuva": { name: "Lone Slot", description: "If this is the equipped tower's only item, its hits deal +3 damage; the effect stops once a second item is equipped." },
+  "buz-ignesi": { name: "Ice Needle", description: "Equipped tower's hits deal +2 damage while it is below 30 degrees." },
+  "tasan-guc": { name: "Overflowing Power", description: "Excess damage from the equipped tower's killing hit passes to the nearest enemy within 2 cells." },
+  "koc-basi": { name: "Battering Ram", description: "Equipped tower's projectiles reduce the enemy's armor by 1 on every hit." },
+  "yedek-sarjor": { name: "Reserve Magazine", description: "When the equipped tower runs out of ammo, its magazine refills instantly, 1 time per wave." },
+  "soguk-hazne": { name: "Cold Chamber", description: "When the equipped tower cools down to 0 degrees, its next 5 shots generate no heat and fire twice as fast." },
+  "rolanti-fani": { name: "Idle Fan", description: "Equipped tower cools +100% faster if it has not hit anything for 1 second." },
+  "kilit-mercegi": { name: "Lock-On Lens", description: "Equipped tower gains +10% range for each second it fires at the same target; up to +50%. Resets when the target changes." },
+  "dikenli-zirh": { name: "Spiked Armor", description: "Equipped structure's armor +2; enemies take 4 damage each time they hit it." },
+  "son-kale": { name: "Last Stronghold", description: "1 time per wave, a hit that would destroy the equipped structure leaves it at 1 HP instead; it then takes no damage for 3 seconds." },
   ...enLegendaryItems
 };
 

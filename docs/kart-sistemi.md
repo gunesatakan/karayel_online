@@ -348,6 +348,33 @@ testler `tests/armor-round.test.mjs`.
 Kataloğun yaklaşık yarısı düz stat, yarısı davranış olmalı. Düz stat tarafı
 şişerse oyuncu üç seçenek görürken kuruluşunu taşıyan kartı hiç göremez.
 
+### Vuruş turu
+
+Sahibin isteği (2026-12-25): eksik statlara öncelik veren, yalnızca düz "+stat"
+olmayan yeni kart ve eşyalar; üç zayıf cephane kartı güçlensin. 13 kart, 12
+eşya. Sabitler `packages/shared/src/hit-mechanics`, testler
+`tests/hit-round.test.mjs`.
+
+Tek haneli dengede yüzdeli hasar yok: hasar **düz tam sayı** ve bir koşula
+bağlı. Kulenin durumuna bakan puanlar `getTowerConditionalHitFlat`ta (kule
+panelinde görünür), hedefe bakanlar `getTowerTargetHitFlat`ta (vuruş anında);
+ikisi de bütün çarpanlardan sonra, yalnızca doğrudan vuruşa eklenir. Beşinci
+Mermi puanı mermi kurulurken `getTowerFlatDamage`a girer.
+
+- Kart: İlk Temas (`fullHealthHit`), Omuz Omuza (`neighborHit`), Kor Namlu
+  (`hotHit`), Beşinci Mermi (`fifthShotHit`), Uzak Atış (`farHit`), Dolu Şarjör
+  (`fullAmmoHeatRelief`), Zincirleme Tahliye (`neighborKillVent`), Savaş Çağrısı
+  (`skillVent`, oyuncudan okunur), Dikenli Siper (`thorns`). Önce yalnızca
+  eşyada olan statların kartı: Kendini Onaran Gövde, Ayaz Namlu, İkinci Rüzgâr,
+  Yüksek Kaide.
+- Eşya: Bitirici Uç (`lowHealthHit`), Av Hatırası (`killGrowthHit`), Yalnız Yuva
+  (`soloHit`), Buz İğnesi (`coldHit`), Taşan Güç (`overkillCarry`), Yedek Şarjör
+  (`reserveMagazine`), Dikenli Zırh (`thorns`). Önce yalnızca kartta olan
+  statların eşyası: Koç Başı, Soğuk Hazne, Rölanti Fanı, Kilit Merceği, Son Kale.
+- Cephane kartları: Son Atış deponun son 8 mühimmatıyla atılanı (bütün kulelerde) 2 katına çıkarır ve ısısız yapar; Boşalan
+  Şarjör kule boş kaldıkça kanamayı saniyede bir tazeler; Namlu Molası 6
+  saniye boş kalan kuleye 10 mühimmat koyar.
+
 ## Denge
 
 Yeni içerik eklemek oyunu kolaylaştırır. `tools/simulate.mjs` bot zafer oranını

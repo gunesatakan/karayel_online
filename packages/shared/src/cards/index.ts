@@ -489,7 +489,7 @@ export const cardCatalog: CardDefinition[] = [
   { id: "yanki", name: "Yankı", description: "Kontrol kulelerinde yavaşlatma süresi +%50, gücü -%25.", axes: ["cc"], scope: { kind: "tagged", axes: ["cc"] }, stackable: false, effects: [effect("yanki", "statusDuration", 0.5), effect("yanki", "statusMagnitude", -0.25)] },
   { id: "zirh-kirma", name: "Zırh Kırma", description: "Büyütme kuleleri vuruşta 1 zırh azaltır.", axes: ["amplify"], scope: { kind: "tagged", axes: ["amplify"] }, stackable: false, effects: [effect("zirh-kirma", "armorBreak", 1)] },
   { id: "takinti", name: "Takıntı", description: "Bir kule hedefini 3 saniye daha uzun korur. Aynı hedefe art arda her atışta atış hızı +%10 ve atış başına ısı -%10 kazanır; en fazla 5 kez.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, effects: [effect("takinti", "targetLockMs", 3000, "tower"), effect("takinti", "trackRhythm", 0.1, "tower")] },
-  { id: "son-atis", name: "Son Atış", description: "Mühimmatı biten kulenin son atışı 3x hasar verir.", axes: ["dps"], scope: { kind: "targeted" }, stackable: false, rarity: "rare", effects: [effect("son-atis", "ammoEmptyDamage", 2, "tower")] },
+  { id: "son-atis", name: "Son Atış", description: "Kulelerin depolarındaki son 8 mühimmatla attığı mermiler 2x hasar verir ve ısı üretmez.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("son-atis", "ammoEmptyDamage", 1)] },
   { id: "ek-yuva-plani", name: "Ek Yuva Planı", description: "Kule kapasitesi +1.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("ek-yuva-plani", "towerCapacity", 1)] },
 
   // --- Kimlik kartlari ---
@@ -580,7 +580,7 @@ export const cardCatalog: CardDefinition[] = [
   { id: "termal-kutle", name: "Termal Kütle", description: "Isı atış hızını düşürmez ve atış başına ısı -%25.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("termal-kutle", "heat", -0.25)], unlocks: ["heat:thermalMass"] },
   { id: "asiri-isinma-patlamasi", name: "Aşırı Isınma Patlaması", description: "Kilitlenen kule çevresindeki düşmanlara 2 hasar verir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["heat:overheatBurst"] },
   { id: "yedek-hat", name: "Yedek Hat", description: "Enerjisi biten kule 4 saniye boyunca mühimmatla ateş etmeyi sürdürür.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["energy:backupLine"] },
-  { id: "bosalan-sarjor", name: "Boşalan Şarjör", description: "Mühimmatı biten kule menzilindeki düşmanları 5 saniye kanatır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["ammo:emptyBleed"] },
+  { id: "bosalan-sarjor", name: "Boşalan Şarjör", description: "Mühimmatı biten kule, ikmal gelene kadar menzilindeki düşmanları kanatır; kanama 5 saniye sürer.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["ammo:emptyBleed"] },
 
   // --- Sogutma kolu ---
   // Isi egrisinin obur ucu. Yukaridaki kartlar isinin ne zaman ureticegini
@@ -597,7 +597,7 @@ export const cardCatalog: CardDefinition[] = [
   { id: "soguk-zincir", name: "Soğuk Zincir", description: "Menzilinde yavaşlatılmış düşman varken kule +%50 hızlı soğur.", axes: ["dps", "cc"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["heat:chillVent"] },
   { id: "isi-degisimi", name: "Isı Değişimi", description: "Bitişik kuleler ısılarını paylaşır: saniyede 8 dereceye kadar sıcak olandan soğuk olana akar.", axes: ["amplify"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["heat:exchange"] },
   { id: "buz-akusu", name: "Buz Aküsü", description: "Enerjisi %70'in üzerinde olan kule +%50 hızlı soğur.", axes: ["dps", "economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["heat:chargedCooling"] },
-  { id: "namlu-molasi", name: "Namlu Molası", description: "Mühimmatı biten kule 3 kat hızlı soğur.", axes: ["dps", "economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["heat:emptyVent"] },
+  { id: "namlu-molasi", name: "Namlu Molası", description: "Mühimmatı biten kule 3 kat hızlı soğur ve 6 saniye sonra kendine 10 mühimmat doldurur.", axes: ["dps", "economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["heat:emptyVent"] },
   // --- Isi ve atis hizi, ikinci tur ---
   // Olcum: kuleler isiyla sinirli, surekli atis `soguma / atis isisi`. Bu
   // kartlar isiyi bir kaynak olarak okuyor: freni hizlanmaya ceviriyor (Asiri
@@ -635,6 +635,23 @@ export const cardCatalog: CardDefinition[] = [
   { id: "tam-govde", name: "Tam Gövde", description: "Canı %75 ve üstündeki yapıların zırhı +4; can eşiğin altına inince zırh payı kalkar, onarılınca geri gelir.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("tam-govde", "highHealthArmor", 4)] },
   { id: "katmanli-zirh", name: "Katmanlı Zırh", description: "Dalga sonunda ayakta kalan her yapının zırhı +1 artar; en fazla 5 dalga (+5). Sayaç yapıya ait ve kart alındıktan sonra işler.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("katmanli-zirh", "veteranArmor", 1)] },
   { id: "dehset-zirhi", name: "Dehşet Zırhı", description: "Bir kulenin zırhı +3. Kule her saniye zar atar; 6 gelirse sonraki vuruşu değdiği düşmanları zırh puanı başına 0,25 saniye korkutur (yürümez), en fazla 6 saniye.", axes: ["barricade", "cc"], scope: { kind: "targeted" }, stackable: false, rarity: "rare", effects: [effect("dehset-zirhi", "armorFlat", 3, "tower"), effect("dehset-zirhi", "armorFear", 0.25, "tower")] },
+
+  // Vurus turu (`hit-mechanics`): hasar yuzdeyle degil, bir kosula bagli duz
+  // puanla. Yaninda cephaneyi, sogumayi, savunmayi ve becerileri baglayanlar;
+  // son dordu once yalnizca esyada olan statlarin karti.
+  { id: "ilk-temas", name: "İlk Temas", description: "Kulelerin canı tam olan düşmana ilk vuruşu +2 hasar verir.", axes: ["dps"], scope: { kind: "tagged", combat: true }, stackable: false, rarity: "common", effects: [effect("ilk-temas", "fullHealthHit", 2)] },
+  { id: "omuz-omuza", name: "Omuz Omuza", description: "Kulelerin vuruşları, bitişiğindeki her dost yapı için +1 hasar verir; en fazla +2. Duvar sayılmaz.", axes: ["dps", "amplify"], scope: { kind: "tagged", combat: true }, stackable: false, rarity: "rare", effects: [effect("omuz-omuza", "neighborHit", 1)] },
+  { id: "kor-namlu", name: "Kor Namlu", description: "Sıcaklığı 70 derece ve üstündeki kulelerin vuruşları +2 hasar verir.", axes: ["dps"], scope: { kind: "tagged", combat: true }, stackable: false, rarity: "uncommon", effects: [effect("kor-namlu", "hotHit", 2)] },
+  { id: "besinci-mermi", name: "Beşinci Mermi", description: "Her kulenin her 5. atışı +4 hasar verir.", axes: ["dps"], scope: { kind: "tagged", combat: true }, stackable: false, rarity: "uncommon", effects: [effect("besinci-mermi", "fifthShotHit", 4)] },
+  { id: "uzak-atis", name: "Uzak Atış", description: "Menzilinin dış yarısındaki düşmana vuran kuleler +1 hasar verir.", axes: ["dps"], scope: { kind: "tagged", combat: true, boundedRange: true }, stackable: false, rarity: "uncommon", effects: [effect("uzak-atis", "farHit", 1)] },
+  { id: "dolu-sarjor", name: "Dolu Şarjör", description: "Mühimmatı %75 ve üstünde olan kulelerin atışları %25 daha az ısıtır.", axes: ["dps", "economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("dolu-sarjor", "fullAmmoHeatRelief", 0.25)] },
+  { id: "zincirleme-tahliye", name: "Zincirleme Tahliye", description: "Bir kule düşman öldürünce bitişiğindeki dost kuleler 4 derece soğur.", axes: ["amplify", "dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("zincirleme-tahliye", "neighborKillVent", 4)] },
+  { id: "savas-cagrisi", name: "Savaş Çağrısı", description: "Beceri kullandığında tüm kulelerin anında 15 derece soğur.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("savas-cagrisi", "skillVent", 15)] },
+  { id: "dikenli-siper", name: "Dikenli Siper", description: "Yapılarına vuran düşman her vuruşunda 2 hasar alır. Duvarlar da sayılır.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("dikenli-siper", "thorns", 2)] },
+  { id: "kendini-onaran-govde", name: "Kendini Onaran Gövde", description: "4 saniye hasar almayan her yapı saniyede 2 can yeniler; yalnızca dalga sırasında.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("kendini-onaran-govde", "idleRegen", 2)] },
+  { id: "ayaz-namlu", name: "Ayaz Namlu", description: "Yavaşlamış ya da donmuş hedefe ateş eden kulelerin atışları %25 daha az ısıtır.", axes: ["cc", "dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("ayaz-namlu", "chilledHeatRelief", 0.25)] },
+  { id: "ikinci-ruzgar", name: "İkinci Rüzgâr", description: "50 derecenin üstünden altına soğuyan kulenin sonraki 2 atışı ısı üretmez ve %50 hızlı gelir; en fazla 8 saniyede bir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("ikinci-ruzgar", "restartShots", 2)] },
+  { id: "yuksek-kaide", name: "Yüksek Kaide", description: "Tüm kulelerin menzili 0,5 kare artar; kısa menzilli kule daha çok kazanır.", axes: ["dps"], scope: { kind: "tagged", boundedRange: true }, stackable: false, rarity: "uncommon", effects: [effect("yuksek-kaide", "rangeFlat", 0.5)] },
 
   // --- Motor kartlari ---
   // Kulenin motoruna dogrudan stack, durum etkisi, trigger veya saldiri
@@ -931,7 +948,12 @@ const MODIFIER_STAT_REACH: Record<ModifierStat, CardTowerReach> = {
   // Zirh turu: zirh her yapida (duvar ve kaynak binasi dahil); korkutma
   // kulenin vurusuyla, menzil payi kulenin menziliyle geliyor.
   highHealthArmor: "structure", veteranArmor: "structure", woundedArmor: "structure",
-  armorFear: "combat", healthRange: "combat"
+  armorFear: "combat", healthRange: "combat",
+  // Vurus turu. Dikenler her yapida (duvar dahil); beceri tahliyesi oyuncudan
+  // okunuyor ama etkisi kulelerin isisinda.
+  fullHealthHit: "combat", lowHealthHit: "combat", farHit: "combat", neighborHit: "combat", hotHit: "combat", coldHit: "combat",
+  soloHit: "combat", killGrowthHit: "combat", fifthShotHit: "combat", overkillCarry: "combat", thorns: "structure",
+  fullAmmoHeatRelief: "combat", neighborKillVent: "combat", skillVent: "combat", reserveMagazine: "combat"
 };
 
 /**

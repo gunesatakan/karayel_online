@@ -160,7 +160,10 @@ const KULE_KATMANINDAN_OKUNANLAR = new Set([
   "damageShare", "idleRegen", "armorFlat",
   // Zirh turu: `getTowerArmor` ve `getTowerOwnRange` kulenin listesinden;
   // davranislari tests/armor-round.test.mjs'te gercek odada.
-  "woundedArmor", "healthRange"
+  "woundedArmor", "healthRange",
+  // Vurus turu: davranislari tests/hit-round.test.mjs'te gercek odada.
+  "lowHealthHit", "coldHit", "soloHit", "killGrowthHit", "overkillCarry", "reserveMagazine", "thorns",
+  "idleCooling", "coldSalvo", "focusRange", "lastStand"
 ]);
 
 test("kuleye takılan eşyanın her statı kule katmanından okunuyor", () => {

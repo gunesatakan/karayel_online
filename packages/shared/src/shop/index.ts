@@ -557,6 +557,21 @@ const rawShopCatalog: ShopItem[] = [
   defineItem("reaktif-zirh", "Reaktif Zırh", "Takıldığı yapının canı %50'nin altındayken zırhı %100 artar (iki katı).", "utility", 90, { axes: ["barricade"], effects: [effect("reaktif-zirh", "woundedArmor", 1)] }),
   defineItem("kutle-telemetresi", "Kütle Telemetresi", "Takıldığı kulenin canı +40; azami canına eklenen her 100 can menzilini +%10 artırır (+200 can ise menzil +%20). Menzili haritayı kaplayan kulelere takılmaz.", "power", 115, { axes: ["barricade", "dps"], scope: { kind: "tagged", boundedRange: true }, effects: [effect("kutle-telemetresi", "towerHealth", 40), effect("kutle-telemetresi", "healthRange", 0.1)] }),
 
+  // Vurus turu (`hit-mechanics`): kosullu duz hasar puani, cephane ve savunma;
+  // sonraki altisi once yalnizca kartta olan statlarin tek kulelik esyasi.
+  defineItem("bitirici-uc", "Bitirici Uç", "Takıldığı kulenin, canı %50 ve altına inmiş düşmana vuruşları +2 hasar verir.", "power", 120, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("bitirici-uc", "lowHealthHit", 2)] }),
+  defineItem("av-hatirasi", "Av Hatırası", "Takıldığı kule her 10 öldürmede kalıcı +1 hasar kazanır; en fazla +3. Kulenin önceki öldürmeleri de sayılır.", "power", 140, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("av-hatirasi", "killGrowthHit", 1)] }),
+  defineItem("yalniz-yuva", "Yalnız Yuva", "Takıldığı kulenin tek eşyası buysa vuruşları +3 hasar verir; ikinci eşya takılınca etkisi durur.", "power", 110, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("yalniz-yuva", "soloHit", 3)] }),
+  defineItem("buz-ignesi", "Buz İğnesi", "Takıldığı kulenin sıcaklığı 30 derecenin altındayken vuruşları +2 hasar verir.", "power", 90, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("buz-ignesi", "coldHit", 2)] }),
+  defineItem("tasan-guc", "Taşan Güç", "Takıldığı kulenin öldürücü vuruşunda artan hasar 2 kare içindeki en yakın düşmana geçer.", "power", 130, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("tasan-guc", "overkillCarry", 1)] }),
+  defineItem("koc-basi", "Koç Başı", "Takıldığı kulenin mermileri her vuruşta düşmanın zırhını 1 azaltır.", "class", 110, { axes: ["amplify"], scope: { kind: "tagged", projectiles: true }, effects: [effect("koc-basi", "armorBreak", 1)] }),
+  defineItem("yedek-sarjor", "Yedek Şarjör", "Takıldığı kulenin mühimmatı bitince dalga başına 1 kez şarjörü anında dolar.", "utility", 95, { effects: [effect("yedek-sarjor", "reserveMagazine", 1)] }),
+  defineItem("soguk-hazne", "Soğuk Hazne", "Takıldığı kule 0 dereceye kadar soğuyunca sonraki 5 atışı ısı üretmez ve iki kat hızlı gelir.", "utility", 85, { effects: [effect("soguk-hazne", "coldSalvo", 5)] }),
+  defineItem("rolanti-fani", "Rölanti Fanı", "Takıldığı kule 1 saniyedir vuruş yapmıyorsa soğuması +%100 olur.", "utility", 60, { effects: [effect("rolanti-fani", "idleCooling", 1)] }),
+  defineItem("kilit-mercegi", "Kilit Merceği", "Takıldığı kule aynı hedefe ateş ettiği her saniye +%10 menzil kazanır; en fazla +%50. Hedef değişince sıfırlanır.", "class", 85, { axes: ["dps"], scope: { kind: "tagged", combat: true, boundedRange: true }, effects: [effect("kilit-mercegi", "focusRange", 0.1)] }),
+  defineItem("dikenli-zirh", "Dikenli Zırh", "Takıldığı yapının zırhı +2; ona vuran düşman her vuruşunda 4 hasar alır.", "utility", 90, { axes: ["barricade"], effects: [effect("dikenli-zirh", "armorFlat", 2), effect("dikenli-zirh", "thorns", 4)] }),
+  defineItem("son-kale", "Son Kale", "Takıldığı yapıyı yıkacak vuruş, dalga başına 1 kez, onu 1 canla bırakır; yapı ardından 3 saniye hasar almaz.", "utility", 120, { axes: ["barricade"], effects: [effect("son-kale", "lastStand", 3)] }),
+
   // Efsanevi: vurus etkileri (`legendary` modulu). Ayni etkinin kartindan
   // iki kat ihtimal, ama yalnizca takildigi kulede; kartla ayni kulede
   // toplaniyor (tavan `LEGENDARY_CHANCE_CAP`). Vitrinde seyrek ve pahali.

@@ -9,7 +9,7 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardCatalog } from "../packages/shared/dist/index.js";
+import { GAME_SPEED_MULTIPLIER, cardCatalog } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
@@ -55,19 +55,35 @@ function atesEt(room, tower) {
   return hasarlar;
 }
 
-test("Son Atış: depoyu bitiren atis 3x, ondan onceki ve sonraki 1x", () => {
+test("Son Atış: son 8 muhimmatla atilanlar 2x, oncesi ve bos kule 1x", () => {
   const { room, tower } = kuleliOda("son-atis");
   dusman(room, tower);
   const sade = room.getTowerDamage(tower);
-  tower.ammo = room.getTowerAmmoCost(tower) * 2.6;
+  const bedel = room.getTowerAmmoCost(tower);
+  tower.ammo = 8 + bedel * 0.6;
   assert.deepEqual(atesEt(room, tower), [sade], "erken tetiklendi");
-  const [son] = atesEt(room, tower);
+  const adet = Math.floor(tower.ammo / bedel);
+  assert.ok(adet >= 7);
+  const sonlar = Array.from({ length: adet }, () => atesEt(room, tower)[0]);
+  const son = sonlar[0];
+  assert.deepEqual(sonlar, Array(adet).fill(son), "son atislar ayni degil");
   assert.ok(tower.ammo > 0, "olcum bos: depo tam sifira indi");
   assert.equal(room.canTowerFire(tower), false);
-  // Kesirli taban sonuc yuvarlaniyor: 3x, goruneni degil tabani buyutuyor.
-  assert.ok(Math.abs(son - sade * 3) <= 1.5, `${sade} -> ${son}`);
+  // Kesirli taban sonuc yuvarlaniyor: 2x, goruneni degil tabani buyutuyor.
+  assert.ok(Math.abs(son - sade * 2) <= 1, `${sade} -> ${son}`);
   // Bos bekleyen kulenin paneli ve onu kopyalayan Taht Muhru 1x okuyor.
-  assert.equal(room.getTowerDamage(tower), sade, "bos kule 3x tasiyor");
+  assert.equal(room.getTowerDamage(tower), sade, "bos kule 2x tasiyor");
+});
+
+test("Son Atış: son 8 muhimmatla atilan mermi isi uretmiyor, oncesi uretiyor", () => {
+  const { room, tower } = kuleliOda("son-atis");
+  tower.temperature = 0;
+  tower.ammo = 8.5;
+  room.consumeTowerResources(tower);
+  const isi = tower.temperature;
+  assert.ok(isi > 0);
+  room.consumeTowerResources(tower);
+  assert.equal(tower.temperature, isi);
 });
 
 test("Yedek Hat surerken depo bitmis sayilmiyor, son atisinda sayiliyor", () => {
@@ -76,9 +92,13 @@ test("Yedek Hat surerken depo bitmis sayilmiyor, son atisinda sayiliyor", () => 
   tower.energy = 0;
   tower.energyDepletedAt = room.runtime.now();
   tower.ammo = 5.5;
-  assert.equal(room.consumeTowerResources(tower), false);
+  let bosaldi = 0;
+  room.onTowerAmmoEmptied = () => { bosaldi += 1; };
+  room.consumeTowerResources(tower);
   assert.equal(room.isTowerOutOfAmmo(tower), false, "3,5 muhimmat hala atiyor");
-  assert.equal(room.consumeTowerResources(tower), true);
+  assert.equal(bosaldi, 0);
+  room.consumeTowerResources(tower);
+  assert.equal(bosaldi, 1);
   assert.equal(room.canTowerFire(tower), false);
 });
 
@@ -122,6 +142,54 @@ test("Namlu Molası: depo bedelin altinda kalinca da uc kat soguyor", () => {
   const dolu = room.getTowerCoolingPerSecond(tower);
   tower.ammo = room.getTowerAmmoCost(tower) * 0.6;
   assert.ok(Math.abs(room.getTowerCoolingPerSecond(tower) / dolu - 3) < 1e-9);
+});
+
+test("Boşalan Şarjör: bos kule kanamayi saniyede bir tazeliyor, ikmalle duruyor", (t) => {
+  const real = Date.now;
+  let clock = 1_900_000_000_000;
+  Date.now = () => clock;
+  t.after(() => { Date.now = real; });
+  const { room, tower } = kuleliOda("bosalan-sarjor");
+  let kanama = 0;
+  room.applyEnemyStatusEffect = (enemy, effect) => { if (effect.type === "bleed") kanama += 1; };
+  dusman(room, tower);
+  room.setupPhase = false;
+  tower.ammo = 0;
+  room.updateTowerHeatItems(tower, clock);
+  room.updateTowerHeatItems(tower, clock);
+  assert.equal(kanama, 1);
+  clock += 2000;
+  room.updateTowerHeatItems(tower, clock);
+  assert.equal(kanama, 2);
+  clock += 2000;
+  tower.ammo = tower.maxAmmo;
+  room.updateTowerHeatItems(tower, clock);
+  assert.equal(kanama, 2, "dolu kule kanatiyor");
+});
+
+test("Namlu Molası: 6 oyun saniyesi bos kalan kule 10 muhimmat dolduruyor; ikmal gelirse sayac sifirdan", (t) => {
+  const real = Date.now;
+  let clock = 1_900_000_000_000;
+  Date.now = () => clock;
+  t.after(() => { Date.now = real; });
+  const { room, tower } = kuleliOda("namlu-molasi");
+  room.setupPhase = false;
+  const ilerle = (gameMs) => { clock += gameMs / GAME_SPEED_MULTIPLIER; room.updateTowerHeatItems(tower, clock); };
+  tower.ammo = 0;
+  ilerle(0);
+  ilerle(5900);
+  assert.equal(tower.ammo, 0);
+  // Ikmal geldi, sonra yeniden bitti: mola bastan.
+  tower.ammo = 5;
+  ilerle(50);
+  tower.ammo = 0;
+  ilerle(50);
+  ilerle(5900);
+  assert.equal(tower.ammo, 0);
+  ilerle(200);
+  assert.equal(tower.ammo, 10);
+  ilerle(7000);
+  assert.equal(tower.ammo, 10, "dolu kule de doluyor");
 });
 
 test("Çifte Namlu: ikinci mermi muhimmati tam, isinin ceyregini oduyor", () => {

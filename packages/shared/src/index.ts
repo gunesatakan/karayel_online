@@ -1931,6 +1931,7 @@ export {
 export * from "./heat-mechanics/index.js";
 export * from "./range-mechanics/index.js";
 export * from "./durability-mechanics/index.js";
+export * from "./hit-mechanics/index.js";
 export { LINEAR_BALLISTIC_HIT_TYPES, LINEAR_BALLISTIC_SPEED_MULTIPLIER, getBallisticMovementSpeed, usesLinearBallistics, getProjectileBodyContact, writeProjectileBodyContactPoint, towerFiresProjectiles, towerNeverAttacks } from "./ballistics/index.js";
 export {
   RESOURCE_EXTRACTION_DURATION_MS,

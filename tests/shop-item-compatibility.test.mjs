@@ -172,7 +172,8 @@ test("kule yetenekleri tanimdan ve motordan turetiliyor", () => {
  * yapilar) icin esyanin takilabildigi kuleler. Belgedeki ornekler burada.
  */
 const AIMING = ["warrior-1", "warrior-4", "warrior-5", "warrior-6", "zeynep-1", "zeynep-2", "zeynep-3", "zeynep-6"];
-const DAMAGE = AIMING;
+// Kin Kulesi yalnizca yavaslatiyor: vurusa ve oldurmeye bakan esya orada olu.
+const DAMAGE = AIMING.filter((id) => id !== "zeynep-6");
 const HEAT = ["warrior-1", "warrior-3", "warrior-4", "warrior-5", "warrior-6", "zeynep-1", "zeynep-2", "zeynep-3", "zeynep-6"];
 const ATTACKS = HEAT;
 const PROJECTILES = ["warrior-1", "warrior-4", "warrior-6", "zeynep-1", "zeynep-3", "zeynep-6"];

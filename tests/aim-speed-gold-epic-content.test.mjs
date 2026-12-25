@@ -433,9 +433,9 @@ test("hasar veren kule: duvar, onarim ussu, hasarsiz auralar ve Sunucu disarida;
   assert.ok(combatItems.length >= 20, `yalnizca ${combatItems.length}`);
   // Kapsamin ustune esyanin kendi istedigi kule yetenekleri de bakiliyor
   // (Fren Sogutucusu isinan kule istiyor): hasar kurali gerekli, yeterli
-  // olmayabilir.
+  // olmayabilir. Kin Kulesi yalnizca yavaslatiyor, hasar esyasi almiyor.
   for (const entry of combatItems) {
-    const extra = getShopItemNeeds(entry).filter((need) => need !== "damage");
+    const extra = getShopItemNeeds(entry);
     for (const tower of allTowers) {
       const caps = getTowerItemCapabilities(tower);
       const want = towerDealsDamage(tower) && (!entry.scope.boundedRange || towerHasBoundedRange(tower)) && extra.every((need) => caps[need]);
@@ -1486,7 +1486,7 @@ test("altin primleri: metin = etki, tavan yok, bedelsiz, kapsam", () => {
   assert.ok(GLOBAL_SHOP_ITEM_IDS.includes("odul-fermani"));
   for (const id of BOUNTY_ITEMS.slice(1)) {
     assert.equal(item(id).target, "tower", id);
-    for (const tower of allTowers) assert.equal(canEquipShopItem(item(id), tower, []).ok, towerDealsDamage(tower), `${id} / ${tower.id}`);
+    for (const tower of allTowers) assert.equal(canEquipShopItem(item(id), tower, []).ok, getTowerItemCapabilities(tower).damage, `${id} / ${tower.id}`);
   }
   const names = shopCatalog.map((entry) => entry.name);
   for (const id of BOUNTY_ITEMS) assert.equal(names.filter((name) => name === item(id).name).length, 1, id);
@@ -1762,7 +1762,7 @@ test("ikinci tur altin primleri: metin = etki, tavan yok, bedelsiz, kapsam", () 
     assert.equal(entry.category, "utility", id);
     assert.equal(entry.repeatable, false, id);
     assert.ok(entry.effects.length === 1 && entry.effects[0].add > 0, id);
-    const fits = (tower) => towerDealsDamage(tower) && (id !== "uzak-menzil-primi" || towerHasBoundedRange(tower));
+    const fits = (tower) => towerDealsDamage(tower) && (!getShopItemNeeds(entry).includes("damage") || getTowerItemCapabilities(tower).damage) && (id !== "uzak-menzil-primi" || towerHasBoundedRange(tower));
     for (const tower of allTowers) assert.equal(canEquipShopItem(entry, tower, []).ok, fits(tower), `${id} / ${tower.id}`);
   }
   // Menzili haritayi kaplayan Sunucu'ya Uzak Menzil takilmiyor; Debug Lazer'e takiliyor (asiri yukleme calisirken ayiklaniyor).
