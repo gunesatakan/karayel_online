@@ -5615,6 +5615,13 @@ export class GameScene extends Phaser.Scene {
     if (slot >= 0 && slot < this.skillEchoUntil.length) {
       this.skillEchoUntil[slot] = 0;
     }
+    if (message.reason === "paused") {
+      this.shieldEcho = undefined;
+      this.drawShieldPreview();
+      this.showNotice(t("scene.skill.startFirst"));
+      this.emitControlState();
+      return;
+    }
     if (this.selectedCharacterId === "warrior" && slot === ATAKAN_EXECUTE_SLOT) {
       this.showNotice(getExecuteRejectText(message.reason === "immune" ? "immune" : "invalid"));
     }

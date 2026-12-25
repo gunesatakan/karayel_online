@@ -68,6 +68,166 @@ test("kayittan donen macta ilk hazirligin kulesi tam iadeyle satilamiyor; hazirl
   assert.ok(refund > 0 && refund < cost, `iade ${refund}, bedel ${cost}`);
 });
 
+function useStore(t) {
+  const dir = mkdtempSync(join(tmpdir(), "nexhold-flow-"));
+  MatchRoom.checkpoints = new CheckpointStore(dir);
+  t.after(() => { MatchRoom.checkpoints = undefined; rmSync(dir, { recursive: true, force: true }); });
+}
+
+/** Sahte saat: irk zamanlayicilari ve yavaslatmalar duvar saatiyle. */
+function fakeClock(t) {
+  const real = Date.now;
+  const clock = { now: real() };
+  Date.now = () => clock.now;
+  t.after(() => { Date.now = real; });
+  clock.run = (room, ms) => { for (let at = 0; at < ms; at += 50) { clock.now += 50; room.update(50); } };
+  return clock;
+}
+
+const view = (enemies) => [...enemies].map(({ id, type, race, x, y, hp, maxHp, shield, champion, special, raceTrait }) => ({
+  id, type, race, x, y, hp, maxHp, shield, champion: Boolean(champion), special: special?.kind, cargo: special?.harvest?.total,
+  trait: raceTrait?.trait, stacks: raceTrait?.stacks
+}));
+
+for (const stage of [1, 2, 3, 4, 5]) {
+  test(`kayittan donen macta sahadaki dusmanlar yerinde ve canlariyla donuyor (asama ${stage})`, async (t) => {
+    useStore(t);
+    const clock = fakeClock(t);
+    const { room, client } = await create(t, "ilk", { stage });
+    room.bases.get("team").maxHp = room.bases.get("team").hp = 1e6;
+    start(room, client);
+    room.wave = 11;
+    room.planWaveSpawns(11);
+    for (let guard = 0; room.wave === 11 && guard < 400; guard += 1) {
+      clock.run(room, 500);
+      for (const enemy of room.enemies.values()) if (enemy.hp > 3) enemy.hp -= 1;
+    }
+    assert.equal(room.wave, 12);
+    // Ayni sahayi gecisten hemen sonra, uzerinde etkiler varken kaydet.
+    const [slowed] = room.enemies.values();
+    slowed.slowUntil = clock.now + 60_000;
+    slowed.dominatedUntil = clock.now + 60_000;
+    slowed.dominatedOwnerId = "ilk";
+    room.saveCheckpoint(true);
+    const before = view(room.enemies.values());
+    assert.ok(before.length > 5, `${before.length} dusman`);
+    room.onDispose();
+    clock.now += 3_600_000;
+
+    const back = await create(t, "ikinci", { stage, resumeCheckpoint: true });
+    assert.equal(back.room.setupPhase, true);
+    assert.deepEqual(view(back.room.pausedField.enemies), before);
+    assert.equal(back.room.enemies.size, 0, "bekleyen saha hedef olmuyor");
+    const wire = back.room.getSnapshot();
+    assert.deepEqual(wire.enemies.map(({ id }) => id), before.map(({ id }) => id));
+    assert.ok(wire.team.enemiesLeft >= before.length);
+    back.room.onMessageHandlers["snapshot:requestFull"].callback(back.client, {});
+    const full = back.sent.findLast(({ type }) => type === "snapshot:full").payload;
+    assert.deepEqual(full.enemies.map(({ id, type, race }) => ({ id, type, race })), before.map(({ id, type, race }) => ({ id, type, race })));
+
+    // Bekleme mola degil: saha donuk, sogutma ve beceri sayaci duruyor.
+    back.player.skill1CooldownMs = 5000;
+    back.player.ultimateCharge = 10;
+    clock.run(back.room, 5000);
+    assert.deepEqual(view(back.room.pausedField.enemies), before);
+    assert.equal(back.player.skill1CooldownMs, 5000);
+    assert.equal(back.player.ultimateCharge, 10);
+
+    // Hazirlikta yeniden cikmak sahayi silmiyor.
+    back.room.saveCheckpoint();
+    back.room.onDispose();
+    clock.now += 60_000;
+    const again = await create(t, "ucuncu", { stage, resumeCheckpoint: true });
+    assert.deepEqual(view(again.room.pausedField.enemies), before);
+    start(again.room, again.client);
+    assert.equal(again.room.pausedField, undefined);
+    assert.deepEqual(view(again.room.enemies.values()), before);
+    const freed = again.room.enemies.get(slowed.id);
+    assert.equal(freed.dominatedUntil, 0);
+    assert.equal(freed.slowUntil, 0);
+    for (const { raceTrait } of again.room.enemies.values()) {
+      if (raceTrait) assert.ok(raceTrait.phaseAt > clock.now - 60_000, "irk saati kaydirilmadi");
+    }
+    again.room.bases.get("team").hp = 1e6;
+    clock.run(again.room, 20_000);
+    const moved = before.filter(({ id, x, y }) => { const enemy = again.room.enemies.get(id); return !enemy || enemy.x !== x || enemy.y !== y; });
+    assert.ok(moved.length > before.length / 2, `${moved.length}/${before.length} yurudu`);
+  });
+}
+
+test("kayittan donen macta kule sogumuyor; mac basi hazirliginda soguyor", async (t) => {
+  useStore(t);
+  const clock = fakeClock(t);
+  const { room, client, player } = await create(t, "ilk");
+  player.gold = 5000;
+  room.placeTower(client, { ...findBuildableSpot(room, "warrior-1"), definitionId: "warrior-1" });
+  const tower = [...room.towers.values()][0];
+  tower.temperature = 80;
+  clock.run(room, 2000);
+  assert.ok(tower.temperature < 80);
+  start(room, client);
+  tower.temperature = 80;
+  finishWave(room);
+  room.onDispose();
+  const back = await create(t, "ikinci", { resumeCheckpoint: true });
+  clock.run(back.room, 5000);
+  assert.equal(back.room.towers.get(tower.id).temperature, 80);
+  start(back.room, back.client);
+  clock.run(back.room, 1000);
+  assert.ok(back.room.towers.get(tower.id).temperature < 80);
+});
+
+test("kayittan donen saha beklerken bedava kazanc yok: operator, isci, isi, beceri ve dolu kare", async (t) => {
+  useStore(t);
+  const clock = fakeClock(t);
+  const { room, client, player } = await create(t, "ilk");
+  start(room, client);
+  room.bases.get("team").maxHp = room.bases.get("team").hp = 1e6;
+  clock.run(room, 12_000);
+  finishWave(room, { keepFirst: true });
+  assert.ok(room.enemies.size > 0);
+  const [body] = room.operatorBodies.values();
+  body.hp = 72;
+  body.lastDamageAt = clock.now;
+  const [worker] = [...room.drones.values()].filter(({ maxHp }) => maxHp !== undefined);
+  room.drones.delete(worker.id);
+  room.workerRespawnAt.set(worker.id, clock.now + 20_000);
+  player.ultimateCharge = 100;
+  room.saveCheckpoint(true);
+  room.onDispose();
+  clock.now += 3_600_000;
+
+  const back = await create(t, "ikinci", { resumeCheckpoint: true });
+  const workers = () => [...back.room.drones.values()].filter(({ maxHp }) => maxHp !== undefined).length;
+  const [again] = back.room.operatorBodies.values();
+  const count = workers();
+  clock.run(back.room, 60_000);
+  assert.equal(again.hp, 72, "operator beklerken iyilesti");
+  assert.equal(workers(), count, "olen isci beklerken dondu");
+
+  const exchanged = [];
+  back.room.updateHeatExchange = () => exchanged.push("degisim");
+  back.room.updateHeatBleed = () => exchanged.push("kopru");
+  clock.run(back.room, 200);
+  assert.deepEqual(exchanged, []);
+
+  back.room.useUltimate(back.client, {});
+  back.room.useSkill(back.client, { slot: 0 });
+  assert.equal(back.player.ultimateCharge, 100);
+  assert.equal(back.player.skill1CooldownMs, 0);
+  assert.deepEqual(back.sent.filter(({ type }) => type === "skill:rejected").map(({ payload }) => payload), [{ slot: -1, reason: "paused" }, { slot: 0, reason: "paused" }]);
+
+  const ground = back.room.pausedField.enemies.filter(({ movementKind }) => movementKind !== "air");
+  assert.ok(ground.length > 0);
+  for (const { x, y } of ground) assert.equal(back.room.canPlaceTower(x, y, "warrior-1"), false, "dusmanin ustune kule");
+
+  const reach = Math.max(...back.room.pausedField.enemies.map((enemy) => enemy.body.reach));
+  start(back.room, back.client);
+  assert.ok(back.room.enemyBodyReachMax >= reach, "govde payi sifir kaldi");
+  clock.run(back.room, 1000);
+  assert.equal(workers(), count, "isci bekleme suresi kaymadi");
+});
+
 test("yaratici mod secilen dalgada kaliyor ve deneme bitince akis duruyor", async (t) => {
   const { room, client } = await create(t, "yaratici", { creative: true });
   room.creativeSetWave(client, { wave: 9 });

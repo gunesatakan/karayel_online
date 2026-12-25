@@ -35,7 +35,8 @@ export type ExecuteRejectReason = "immune" | "invalid";
  * atana. Gerekce yuvaya gore okunur: Execute `ExecuteRejectReason`, Metal
  * Kalkan `MetalShieldRejectReason`.
  */
-export type SkillRejectedMessage = { slot: number; reason: ExecuteRejectReason | MetalShieldRejectReason };
+/** `paused`: kayittan donen mac baslat dugmesini bekliyor; hicbir sey harcanmadi (`slot` -1: ulti). */
+export type SkillRejectedMessage = { slot: number; reason: ExecuteRejectReason | MetalShieldRejectReason | "paused" };
 
 /** `skill:execute`: infaz gerceklesti. Herkese; atan kendi gorselini tam goruyor. */
 export type SkillExecuteMessage = { casterId: string; enemyId: string; x: number; y: number };

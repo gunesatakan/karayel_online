@@ -1684,6 +1684,9 @@ type EnemyReactions = ReactionState & {
   bleed?: ReactionSource & { until: number; x: number; y: number; distance: number; damage: number };
 };
 
+/** Kayda giren saha; `savedAt` duvar saati, sureler donuste kaydiriliyor. */
+type PausedField = { savedAt: number; enemies: EnemyModel[] };
+
 type EnemyModel = {
   exposedUntil?: number;
   reactions?: EnemyReactions;
@@ -4313,6 +4316,14 @@ export class MatchRoom extends Room<MatchState> {
    */
   private setupSession = 1;
   /**
+   * Kayittan donulen macin sahasi: dalga basinda yuruyen dusmanlar. Baslat
+   * dugmesine kadar `enemies` disinda duruyorlar (gorunuyor, hedef olmuyor,
+   * yurumuyor). Alan varken mac duruyor sayiliyor: kule sogumuyor, beceri ve
+   * ulti ne doluyor ne kullaniliyor, operator ve isci iyilesmiyor, olen isci
+   * donmuyor (`isFieldPaused`).
+   */
+  private pausedField?: PausedField;
+  /**
    * Yaratici mod: bedava kule, serbest seviye, kart ve esya anahtarlari.
    *
    * Yalnizca dogrudan baslatilan tek kisilik odada aciliyor. Lobiden gecen bir
@@ -4476,6 +4487,7 @@ export class MatchRoom extends Room<MatchState> {
   // Only at a wave boundary. Keep simulation data, never sockets, pending
   // messages, spatial indexes or a partially resolved combat tick.
   private checkpointData() {
+    const pausedField = this.getFieldForCheckpoint();
     return {
       players: Array.from(this.state.players, ([id, player]) => ({ id, data: { ...player, ...player.toJSON() } })),
       seatOwners: this.seatOwners, ledger: this.runLedger,
@@ -4491,7 +4503,8 @@ export class MatchRoom extends Room<MatchState> {
         requestedResourceNodes: this.requestedResourceNodes, resourceNodeRemaining: this.resourceNodeRemaining,
         buildZones: this.buildZones, tarredCells: this.tarredCells, barrierCells: this.barrierCells, debrisCells: this.debrisCells,
         towers: this.towers,
-        // Yalniz isciler: savas drone'lari anlik, kayit dusmansiz.
+        ...(pausedField ? { pausedField } : {}),
+        // Yalniz isciler: savas drone'lari anlik.
         drones: new Map(Array.from(this.drones).filter(([, drone]) => isLogisticsWorkerMode(drone.mode))), operatorBodies: this.operatorBodies,
         nextEnemyId: this.nextEnemyId, nextTowerId: this.nextTowerId, nextDroneId: this.nextDroneId,
         nextHiredWorkerId: this.nextHiredWorkerId, workerAssignments: this.workerAssignments,
@@ -4501,6 +4514,90 @@ export class MatchRoom extends Room<MatchState> {
         destroyedWaveExperience: this.destroyedWaveExperience, effectStats: this.effectStats
       }
     };
+  }
+
+  /** Sahanin kaydi. Mac basindaki hazirlikta saha yok; donulen macta bekleyen saha yeniden yaziliyor. */
+  private getFieldForCheckpoint(): PausedField | undefined {
+    if (this.setupPhase && !this.pausedField) return undefined;
+    return {
+      savedAt: this.pausedField?.savedAt ?? this.runtime.now(),
+      enemies: this.getFieldEnemies()
+        // Oluler Bagi'nin nisancisi dusman degil, kulenin gecici askeri.
+        .filter((enemy) => enemy.hp > 0 && !enemy.melisUndeadOwnerId)
+        .map((enemy) => this.toCheckpointEnemy(enemy))
+    };
+  }
+
+  /**
+   * Dusmanin kayda giren hali: yeri, cani, kalkani, yuku ve irk durumu kaliyor.
+   * Gecici etkiler (yavaslatma, yanik, isaret, lanet, donus) dusuyor; hepsi
+   * birkac saniyelik ve sahibi oyuncunun eski oturumuna bagli. Govde ile irkin
+   * zari donuste yeniden kuruluyor (fonksiyon kayda girmiyor).
+   */
+  private toCheckpointEnemy(enemy: EnemyModel) {
+    const { body, raceTrait, reactions: _reactions, legendary: _legendary, slowSpeedFloors: _floors, auraSlowKinds: _aura, ...rest } = enemy;
+    const saved = { ...rest } as Record<string, unknown>;
+    for (const key of Object.keys(saved)) if (key.endsWith("Until") && typeof saved[key] === "number") saved[key] = 0;
+    Object.assign(saved, {
+      statusEffects: {}, statusTickAt: {}, stackStates: {}, trackingStackUntil: [0, 0, 0],
+      freezeReadyAt: 0, coolantSlowMultiplier: 1, auraSlowMultiplier: 1, movementSlowMultiplier: 1,
+      melisCurseLoad: 0, melisCurseBurstDamage: 0, melisDoubtStacks: 0, activeMarkId: "", activeMarkAdd: 0
+    });
+    // Metal Kalkan kayda girmiyor: onun yuzunden alinan yol karari da gecersiz.
+    if (enemy.shieldTouched || enemy.shieldBreachLock) {
+      for (const key of ["shieldTouched", "shieldBreachLock", "structureTargetId", "navigator", "navigatorStep", "sightCell"]) delete saved[key];
+    }
+    if (raceTrait) {
+      const { random: _random, ...trait } = raceTrait;
+      saved.raceTrait = trait;
+    }
+    saved.body = body ? { headingX: body.headingX, headingY: body.headingY } : undefined;
+    return saved as EnemyModel;
+  }
+
+  /** Kayittan gelen sahayi yeniden kurar: govde olcusu ve irkin zari. */
+  private hydratePausedField() {
+    for (const enemy of this.pausedField?.enemies ?? []) {
+      const heading = enemy.body as EnemyBody | undefined;
+      enemy.body = undefined as unknown as EnemyBody;
+      const body = this.assignEnemyBody(enemy);
+      if (heading) {
+        body.headingX = heading.headingX;
+        body.headingY = heading.headingY;
+      }
+      if (enemy.raceTrait) enemy.raceTrait.random = createRaceRandom(this.getRaceTraitSeed(enemy) ^ 0x5bd1e995);
+    }
+  }
+
+  /** Baslat dugmesi: bekleyen saha kaldigi yerden yuruyor; irk saatleri gecen sure kadar kayiyor. */
+  private releasePausedField() {
+    const field = this.pausedField;
+    if (!field) return;
+    this.pausedField = undefined;
+    const shift = Math.max(0, this.runtime.now() - field.savedAt);
+    for (const enemy of field.enemies) {
+      if (enemy.champion) enemy.champion.spawnedAt += shift;
+      const trait = enemy.raceTrait;
+      if (trait) {
+        for (const key of ["spawnedAt", "nextThrowAt", "nextThrowCheckAt", "digAt", "emergeAt", "phaseAt", "phaseUntil", "foldAt"] as const) {
+          if (trait[key] > 0) trait[key] += shift;
+        }
+      }
+      // Bos sahada sifirlanan sorgu payi: alan ve isin vuruslari govde kenarini kacirmasin.
+      this.enemyBodyReachMax = Math.max(this.enemyBodyReachMax, enemy.body.reach);
+      this.enemies.set(enemy.id, enemy);
+    }
+    for (const [id, respawnAt] of this.workerRespawnAt) this.workerRespawnAt.set(id, respawnAt + shift);
+    for (const body of this.operatorBodies.values()) if (body.lastDamageAt > 0) body.lastDamageAt += shift;
+  }
+
+  /** Sahadaki dusmanlar; kayittan donulen hazirlikta bekleyenler. */
+  private getFieldEnemies(): EnemyModel[] {
+    return this.pausedField ? this.pausedField.enemies : Array.from(this.enemies.values());
+  }
+
+  private isFieldPaused() {
+    return this.setupPhase && this.pausedField !== undefined;
   }
 
   /**
@@ -4547,6 +4644,7 @@ export class MatchRoom extends Room<MatchState> {
     this.migrateLegacyLoadout();
     this.activePaths = buildRuntimePaths(this.activeMap);
     this.markNavigationDirty();
+    this.hydratePausedField();
     this.gameStarted = true;
     this.planWaveSpawns(this.wave);
   }
@@ -6781,8 +6879,10 @@ export class MatchRoom extends Room<MatchState> {
     this.updateThrottles(deltaTime);
     this.updateTowers(gameDeltaTime);
     this.updateSympathy();
-    this.updateHeatExchange(gameDeltaTime / 1000);
-    this.updateHeatBleed(gameDeltaTime / 1000);
+    if (!this.isFieldPaused()) {
+      this.updateHeatExchange(gameDeltaTime / 1000);
+      this.updateHeatBleed(gameDeltaTime / 1000);
+    }
     timings.towersMs = performance.now() - sectionStart;
 
     sectionStart = performance.now();
@@ -6814,11 +6914,12 @@ export class MatchRoom extends Room<MatchState> {
     this.debugSections.procsMs = performance.now() - procsStart;
 
     sectionStart = performance.now();
-    this.updateSkillCooldowns(gameDeltaTime);
+    const paused = this.isFieldPaused();
+    if (!paused) this.updateSkillCooldowns(gameDeltaTime);
     timings.cooldownsMs = performance.now() - sectionStart;
 
     sectionStart = performance.now();
-    this.chargeUltimates(seconds);
+    if (!paused) this.chargeUltimates(seconds);
     this.settleUltimateReports();
     timings.ultimatesMs = performance.now() - sectionStart;
 
@@ -7121,7 +7222,7 @@ export class MatchRoom extends Room<MatchState> {
   private sendFullStaticSnapshot(client: Pick<Client, "send">) {
     const zones = this.buildZones;
     const buildZones = zones && zones.cols === this.activeMap.cols && zones.rows === this.activeMap.rows ? zones : undefined;
-    client.send("snapshot:full", createFullStaticSnapshot(this.enemies.values(), this.towers.values(), this.activeMap, buildZones));
+    client.send("snapshot:full", createFullStaticSnapshot(this.getFieldEnemies(), this.towers.values(), this.activeMap, buildZones));
   }
 
   private broadcastEnemySpawn(enemy: EnemyModel) {
@@ -7544,7 +7645,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private isGroundEnemyInCell(col: number, row: number) {
-    for (const enemy of this.enemies.values()) {
+    for (const enemy of this.getFieldEnemies()) {
       if (enemy.movementKind === "air") continue;
       const cell = worldToGrid(enemy.x, enemy.y, this.activeMap);
       if (cell.col === col && cell.row === row) return true;
@@ -7705,6 +7806,7 @@ export class MatchRoom extends Room<MatchState> {
       this.setupSession += 1;
       this.setupReadyPlayerIds.clear();
       this.spawnCooldownMs = 350;
+      this.releasePausedField();
       this.startWaveEffects();
     }
   }
@@ -8747,7 +8849,8 @@ export class MatchRoom extends Room<MatchState> {
   private updateTowers(deltaTime: number) {
     const now = this.runtime.now();
     this.settleDebugSweepRuns(now);
-    this.updateResourceFactories(deltaTime / 1000);
+    const paused = this.isFieldPaused();
+    if (!paused) this.updateResourceFactories(deltaTime / 1000);
     this.refreshZeynepFormations();
     this.collectNeighborCoolingSources();
     this.collectNeighborRangeSources();
@@ -8755,7 +8858,7 @@ export class MatchRoom extends Room<MatchState> {
       if (!tower.definition.resourceProvider) {
         // Soguk kule (0 derece; kulelerin cogu, duvarlarin hepsi) sogumayla
         // yine 0'da kaliyor: hesap yalnizca sonuc 0 olamayacaksa yapiliyor.
-        if (!this.isTowerCoolingNoop(tower, deltaTime)) {
+        if (!paused && !this.isTowerCoolingNoop(tower, deltaTime)) {
           tower.temperature = Math.max(0, tower.temperature - this.getTowerCoolingPerSecond(tower) * (deltaTime / 1000));
         }
         this.updateTowerHeatItems(tower, now);
@@ -12936,6 +13039,11 @@ export class MatchRoom extends Room<MatchState> {
 
   // --- Irk mekanikleri (races/race-mechanics) -------------------------------------------
 
+  /** Dusmanin kendi irk zari; kayittan donende de ayni (`hydratePausedField`). */
+  private getRaceTraitSeed(enemy: EnemyModel) {
+    return hashRaceTraitSeed(this.wavePatternSeed ?? 0, Number(enemy.id.slice(1)) || 0);
+  }
+
   /**
    * Dogumda irk ozelligi. Golemlerin hepsi Taslasma tasiyor (sampiyon ve
    * ozel dahil); oteki irklarda zar (`rollRaceTrait`). Zarin tohumu odanin
@@ -12947,8 +13055,7 @@ export class MatchRoom extends Room<MatchState> {
       enemy.golemStacks = 0;
       return;
     }
-    const serial = Number(enemy.id.slice(1)) || 0;
-    const seed = hashRaceTraitSeed(this.wavePatternSeed ?? 0, serial);
+    const seed = this.getRaceTraitSeed(enemy);
     const trait = rollRaceTrait(enemy.race, { seed, champion, special, air: enemy.movementKind === "air" });
     if (!trait) return;
     const now = this.runtime.now();
@@ -13360,6 +13467,8 @@ export class MatchRoom extends Room<MatchState> {
     const state = enemy.raceTrait;
     if (!state) return enemy.golemStacks ? { ga: enemy.golemStacks } : NO_RACE_TRAIT_WIRE;
     const wire: RaceTraitWire = { rt: RACE_TRAIT_CODES[state.trait] };
+    // Bekleyen sahada geri sayim yok: ani kayitta kaldi, uyari bitmis gorunurdu.
+    if (this.isFieldPaused() && state.trait !== "drawer") return wire;
     if (state.trait === "burrower" && state.burrowPhase === 1) wire.bu = [state.emergeCol, state.emergeRow, Math.round(state.emergeAt)];
     else if (state.trait === "drawer" && state.stacks > 0) wire.ds = state.stacks;
     else if (state.trait === "phaser" && now < state.phaseUntil) wire.ph = true;
@@ -14204,7 +14313,7 @@ export class MatchRoom extends Room<MatchState> {
   private ensureLogisticsWorkers() {
     // Ilk dalgadan once kadro tam ve sagliktir. Akis basladiktan sonra yaralar
     // kapanmiyor; olen isci bekleme suresi dolunca tam canla geri geliyor.
-    if (this.setupPhase) {
+    if (this.setupPhase && !this.pausedField) {
       this.workerRespawnAt.clear();
       for (const drone of this.drones.values()) {
         if (drone.maxHp === undefined) continue;
@@ -14244,7 +14353,7 @@ export class MatchRoom extends Room<MatchState> {
         }
         const respawnAt = this.workerRespawnAt.get(id);
         if (respawnAt !== undefined) {
-          if (respawnAt > now) continue;
+          if (respawnAt > now || this.isFieldPaused()) continue;
           this.workerRespawnAt.delete(id);
         }
         const homeBase = this.getLivingBase();
@@ -19285,7 +19394,7 @@ export class MatchRoom extends Room<MatchState> {
       if (body.hp > 0 && !this.tutorialMode && body.tasks.length > 0 && body.hp < body.maxHp * OPERATOR_BODY_LOW_HP_RATIO) {
         this.retreatOperatorBody(body);
       }
-    } else if (body.hp < body.maxHp && now - body.lastDamageAt >= OPERATOR_BODY_REGEN_DELAY_MS) {
+    } else if (!this.isFieldPaused() && body.hp < body.maxHp && now - body.lastDamageAt >= OPERATOR_BODY_REGEN_DELAY_MS) {
       body.hp = Math.min(body.maxHp, body.hp + body.maxHp * OPERATOR_BODY_REGEN_RATIO * gameSeconds);
     }
     if (body.hp > 0) return false;
@@ -19965,12 +20074,21 @@ export class MatchRoom extends Room<MatchState> {
     return false;
   }
 
+  /** Kayittan donen saha beklerken beceri ve ulti bosa giderdi: harcanmadan reddediliyor. */
+  private rejectWhilePaused(client: Client, slot = -1) {
+    if (!this.isFieldPaused()) return false;
+    const payload: SkillRejectedMessage = { slot, reason: "paused" };
+    client.send("skill:rejected", payload);
+    return true;
+  }
+
   private useSkill(client: Client, message: UseSkillMessage) {
     const player = this.state.players.get(client.sessionId);
     const slot = isFiniteNumber(message.slot) ? Math.floor(message.slot) : -1;
     if (!player || slot < 0 || slot > 2 || this.getSkillCooldown(player, slot) > 0) {
       return;
     }
+    if (this.rejectWhilePaused(client, slot)) return;
 
     const skill = characters.find((character) => character.id === player.characterId)?.skills[slot];
     if (!skill) {
@@ -20312,6 +20430,7 @@ export class MatchRoom extends Room<MatchState> {
     if (!player || player.ultimateCharge < 100) {
       return;
     }
+    if (this.rejectWhilePaused(client)) return;
 
     // Zeynep ultisi hedef ister. Dogrulama sarj harcanmadan once yapilir; aksi
     // halde gecersiz bir sutun dokunusu ultiyi hicbir sey yapmadan yakardi.
@@ -20911,7 +21030,7 @@ export class MatchRoom extends Room<MatchState> {
     }
     const otherTowers = Array.from(this.towers.values()).filter((tower) => tower.id !== ignoreTowerId);
     const occupiedCells = otherTowers.flatMap((tower) => this.getTowerFootprintCells(tower.x, tower.y, tower.definition.id, tower.orientation));
-    const enemyCells = Array.from(this.enemies.values()).map((enemy) => worldToGrid(enemy.x, enemy.y, this.activeMap));
+    const enemyCells = this.getFieldEnemies().map((enemy) => worldToGrid(enemy.x, enemy.y, this.activeMap));
     const pathCells = getMapPoints(this.activeMap, "road").concat(getMapPoints(this.activeMap, "spawn"), getMapPoints(this.activeMap, "nexus"));
     const topLeft = footprint.reduce((result, cell) => ({ col: Math.min(result.col, cell.col), row: Math.min(result.row, cell.row) }), footprint[0]);
     return validateTowerPlacement({
@@ -23909,7 +24028,7 @@ export class MatchRoom extends Room<MatchState> {
           : this.getWorkerHireCostMultiplier(player),
         noAirDefense: checkAirDefense && !this.playerHasAirDefense(id) ? true : undefined
       })),
-      enemies: Array.from(this.enemies.values()).map((enemy) => stripWireDefaults(Object.assign({
+      enemies: this.getFieldEnemies().map((enemy) => stripWireDefaults(Object.assign({
         id: enemy.id,
         x: roundNetworkNumber(enemy.x),
         y: roundNetworkNumber(enemy.y),
@@ -24142,7 +24261,7 @@ export class MatchRoom extends Room<MatchState> {
         wavePattern: this.getActiveWavePattern()?.pattern,
         ...(waveEdges ? { edges: waveEdges } : {}),
         ...(newWaveEdges.length > 0 ? { newEdges: newWaveEdges } : {}),
-        enemiesLeft: Math.max(0, this.waveTarget - this.waveSpawned) + this.enemies.size + (this.waveSpawned <= 1 ? getHarvesterRaidCount(this.wave) : 0),
+        enemiesLeft: Math.max(0, this.waveTarget - this.waveSpawned) + (this.pausedField?.enemies.length ?? this.enemies.size) + (this.waveSpawned <= 1 ? getHarvesterRaidCount(this.wave) : 0),
         kills: this.kills
       }
     };
