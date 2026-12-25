@@ -13,8 +13,8 @@ import { isOperationalTower } from "../tower-rules.js";
  * merkezinden cikip hedefe gidiyor. A kendi atis araligi ve kendi
  * mermi/enerji/isisiyla atiyor; B hicbir sey harcamiyor.
  *
- * - Hasar A'nin hasari x aktarim gucu (Sunucu'nun seviyesinden; kart, esya ve
- *   yalnizlik carpanlari A'nin). Ayni cifti birden cok Sunucu bagliyorsa en
+ * - Hasar A'nin hasarindan Sunucu'nun kaybi kadar eksik (seviyesinden, en az 1;
+ *   kart, esya ve yalnizlik A'nin). Ayni cifti birden cok Sunucu bagliyorsa en
  *   yuksek seviyelisi.
  * - Oldurme, altin, deneyim ve yiginlar A'nin.
  * - Sunucu aktarim yaparken saniyede 12 enerji cekiyor: atis basina
@@ -26,16 +26,23 @@ import { isOperationalTower } from "../tower-rules.js";
 /** Sunucu ayni anda en fazla bu kadar kuleye bagli. */
 export const SERVER_LINK_LIMIT = 2;
 
-/** Aktarilan atisin hasar payi, Sunucu'nun seviyesine gore (1..10). */
-export const SERVER_RELAY_DAMAGE_BY_LEVEL: readonly number[] = [0.33, 0.38, 0.43, 0.48, 0.53, 0.58, 0.63, 0.68, 0.73, 1];
+/** Sunucu'nun en yuksek seviyesi: aktarilan atis tam hasarla iniyor. */
+export const SERVER_RELAY_FULL_LEVEL = 10;
 
 /** Sunucu'nun aktarim yaparken cektigi enerji (oyun saniyesi basina). */
 export const SERVER_RELAY_ENERGY_PER_SECOND = 12;
 
-/** Aktarim gucu (0..1): 1. seviyede 0,33, 10. seviyede 1. */
-export function getServerRelayDamageFraction(level: number) {
-  const index = Math.min(Math.max(Math.round(Number.isFinite(level) ? level : 1), 1), SERVER_RELAY_DAMAGE_BY_LEVEL.length) - 1;
-  return SERVER_RELAY_DAMAGE_BY_LEVEL[index];
+/**
+ * Aktarim kaybi (hasar puani): 1. seviyede 9, her seviyede 1 eksik, 10.
+ * seviyede 0. Yuzde yerine duz sayi (sahibin karari, 2026-12-25).
+ */
+export function getServerRelayDamageLoss(level: number) {
+  return SERVER_RELAY_FULL_LEVEL - Math.min(Math.max(Math.round(Number.isFinite(level) ? level : 1), 1), SERVER_RELAY_FULL_LEVEL);
+}
+
+/** Aktarilan atisin hasari: ates edenin hasari eksi kayip, en az 1. */
+export function getServerRelayDamage(damage: number, loss: number) {
+  return damage > 0 ? Math.max(1, damage - Math.max(0, loss)) : 0;
 }
 
 /** Bir aktarilan atisin Sunucu'dan cektigi enerji: 12 x atanin atis araligi (sn). */

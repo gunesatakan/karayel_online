@@ -2,7 +2,7 @@ import { makeTowers } from "../../common/factory.js";
 import type { TowerDefinition } from "../../common/types.js";
 import { attachTowerEngine } from "../../common/engine.js";
 import { ZEYNEP_PALACE_AURA_RADIUS_CELLS, ZEYNEP_PALACE_BOUNCE_BONUS, ZEYNEP_PALACE_BUILD_GOLD, ZEYNEP_PALACE_BURN_BONUS_MS, ZEYNEP_PALACE_AURA_RADIUS, ZEYNEP_PALACE_COOLING_BONUS, ZEYNEP_PALACE_MAX_LEVEL, ZEYNEP_PALACE_PIERCE_BONUS, ZEYNEP_PALACE_RANGE_BONUS, ZEYNEP_PALACE_UPGRADE_GOLD } from "../../../zeynep-palace/index.js";
-import { KIN_SLOW_FAR_FRACTION, NON_FIRING_INTERVAL_MS, PASSIVE_AURA_TICK_INTERVAL_MS, getCriticalSlowFraction } from "../../../tower-rules.js";
+import { KIN_SLOW_FAR_FRACTION, NON_FIRING_INTERVAL_MS, PASSIVE_AURA_TICK_INTERVAL_MS } from "../../../tower-rules.js";
 
 export const zeynepTowers = makeTowers("zeynep", 0xec4899, [
   ["Hiza Emri", "Delici fiziksel mermi"],
@@ -15,7 +15,7 @@ export const zeynepTowers = makeTowers("zeynep", 0xec4899, [
   ["Abartı", "Pasif vuruş modülatörü"],
   ["Cephane Divanı", "Mühimmat ikmali"],
   ["Enerji Ocağı", "Enerji ikmali"]
-], { cost: 55, range: 75, damage: 24, fireIntervalMs: 330, projectileSpeed: 440, aoeRadius: 16, slowMs: 160 }).map((tower): TowerDefinition => {
+], { cost: 55, range: 75, damage: 4, fireIntervalMs: 330, projectileSpeed: 440, aoeRadius: 16, slowMs: 160 }).map((tower): TowerDefinition => {
   if (tower.id === "zeynep-1") {
     return {
       ...tower,
@@ -23,7 +23,9 @@ export const zeynepTowers = makeTowers("zeynep", 0xec4899, [
       classType: "damage",
       damageType: "physical",
       hitType: "projectile",
-      fireIntervalMs: 1000,
+      damage: 4,
+      damageByLevel: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+      fireIntervalMs: 900,
       aoeRadius: 0,
       slowMs: 0
     };
@@ -36,7 +38,8 @@ export const zeynepTowers = makeTowers("zeynep", 0xec4899, [
       classType: "damage",
       damageType: "light",
       hitType: "impact",
-      damage: 42,
+      damage: 6,
+      damageByLevel: [6, 7, 8, 10, 11, 13, 14, 16, 18, 20],
       fireIntervalMs: 2350,
       range: 100,
       aoeRadius: 0,
@@ -54,7 +57,8 @@ export const zeynepTowers = makeTowers("zeynep", 0xec4899, [
       hitType: "impact",
       // Uc kombinasyon da bu degeri okuyor: muhrun agirligi tek yerden ayarlanir.
       // Uc kulelik bir dizilimin karsiligi olarak tek kulelik hasar az kaliyordu.
-      damage: 36,
+      damage: 5,
+      damageByLevel: [5, 6, 7, 8, 10, 11, 13, 14, 16, 18],
       fireIntervalMs: 2350,
       aoeRadius: 0,
       slowMs: 0,
@@ -65,7 +69,7 @@ export const zeynepTowers = makeTowers("zeynep", 0xec4899, [
   if (tower.id === "zeynep-6") {
     return {
       ...tower,
-      description: `Uzun aralıklarla 60 derecelik, yavaş ilerleyen bir koni dalgası yollar. Yavaşlatma kuleye uzaklıkla artar: dibinde yakalanan düşman yavaşlamaz, menzil sınırında %${Math.round(KIN_SLOW_FAR_FRACTION * 100)} yavaşlar (Buz Kırığı kritiğiyle %${Math.round(getCriticalSlowFraction(KIN_SLOW_FAR_FRACTION) * 100)}), yani kulenin menzil sınırı asıl etki alanıdır. Yavaşlatması üst üste binmez; her yeni dalga temasında yeniden hesaplanır.`,
+      description: `Uzun aralıklarla 60 derecelik, yavaş ilerleyen bir koni dalgası yollar. Yavaşlatma kuleye uzaklıkla artar: dibinde yakalanan düşman yavaşlamaz, menzil sınırında %${Math.round(KIN_SLOW_FAR_FRACTION * 100)} yavaşlar, yani kulenin menzil sınırı asıl etki alanıdır. Yavaşlatması üst üste binmez; her yeni dalga temasında yeniden hesaplanır.`,
       classType: "control",
       damageType: "none",
       hitType: "aura",

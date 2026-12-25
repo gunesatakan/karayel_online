@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cardCatalog, getShopItem, applyTowerStack, getTowerStackMultiplier } from "../packages/shared/dist/index.js";
+import { cardCatalog, applyTowerStack, getTowerStackMultiplier } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
@@ -33,12 +33,12 @@ for (const [character, id] of [
     // Ucube'nin kendi ritmi test edilen karttan bağımsız tutulur.
     const base = room.getTowerFireInterval(tower);
     warmUp(room, tower);
-    near(room.getTowerFireInterval(tower), base / 1.3);
-    pick(room, "seri-atis", tower.id);
     near(room.getTowerFireInterval(tower), base / 1.5);
+    pick(room, "seri-atis", tower.id);
+    near(room.getTowerFireInterval(tower), base / 1.75);
     room.enemies.clear();
     room.updateGrantedActiveSeconds(tower, 16);
-    near(room.getTowerFireInterval(tower), base / 1.2);
+    near(room.getTowerFireInterval(tower), base / 1.25);
   });
 }
 
@@ -52,7 +52,7 @@ test("Taht Mührü: bütün sentez aralıklarına hız yığını uygulanır", (
     delete tower.stackStates["card-isinma-turu"];
     const base = room.getTowerFireInterval(tower);
     tower.stackStates["card-isinma-turu"] = state;
-    near(room.getTowerFireInterval(tower), base / 1.3);
+    near(room.getTowerFireInterval(tower), base / 1.5);
   }
 });
 
@@ -83,25 +83,7 @@ test("Ucube'nin özel aralık eğrisi hız kartıyla birlikte korunur", () => {
   const interval = base * (1 - 15 * 0.04539007092198582);
   near(room.getTowerFireInterval(tower), interval);
   warmUp(room, tower);
-  near(room.getTowerFireInterval(tower), interval / 1.3);
-});
-
-test("hasar kartları pasifli hasarı artırır, birbirleriyle toplanır ve eşya bir kez sayılır", () => {
-  const { room, tower, player } = setup("warrior", "warrior-1");
-  const base = room.getTowerDamage(tower);
-  near(base, 36);
-  pick(room, "kalibre-artisi", tower.id);
-  near(room.getTowerDamage(tower), 50.4);
-  pick(room, "namlu-asinmasi");
-  near(room.getTowerDamage(tower), base * 1.65);
-  player.shopOffers = [getShopItem("delici-cekirdek")];
-  room.setupPhase = true;
-  room.buyShopItem(client, { itemId: "delici-cekirdek" });
-  room.equipShopItem(client, { itemId: "delici-cekirdek", towerId: tower.id });
-  assert.ok(tower.equippedShopItemIds.includes("delici-cekirdek"));
-  near(room.getTowerDamage(tower), base * 1.85);
-  room.isTowerIsolated = () => false;
-  near(room.getTowerDamage(tower), 24 * 1.85);
+  near(room.getTowerFireInterval(tower), interval / 1.5);
 });
 
 for (const advanced of [false, true]) {

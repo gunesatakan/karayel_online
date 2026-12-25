@@ -93,12 +93,22 @@ test("kilit listesi tip birlesimiyle ayni", () => {
   }
 });
 
+/**
+ * Hasar ve kritik yuzdesi veren icerik sahibin istegiyle kalkti (2026-12-24);
+ * bu kilitleri artik hicbir kart ya da esya vermiyor. Kurallar sunucuda duruyor.
+ */
+const VERENI_KALKAN_KILITLER = new Set([
+  "status:burn", "status:chill", "canHitAir", "stack:kill", "stack:wave", "adjacencyBonus", "isolationBonus", "bloodBank",
+  "heat:runHot", "heat:coldCrit", "performance:idleEdge", "repair:damageBoost", "tower:coldStart", "logistics:selfSufficient",
+  "status:slowCrit", "crit:vsFrozen", "crit:vsMarked", "crit:fromAccuracy", "crit:isolated", "gold:critKill"
+]);
+
 test("her kilit en az bir kart veya esya tarafindan veriliyor", () => {
   const declared = new Set();
   for (const entry of [...cardCatalog, ...shopCatalog]) {
     for (const unlock of entry.unlocks ?? []) declared.add(unlock);
   }
-  const missing = ALL_UNLOCKS.filter((unlock) => !declared.has(unlock));
+  const missing = ALL_UNLOCKS.filter((unlock) => !declared.has(unlock) && !VERENI_KALKAN_KILITLER.has(unlock));
   assert.deepEqual(missing, [], `hicbir icerigin vermedigi kilit: ${missing.join(", ")}`);
 });
 
@@ -116,12 +126,12 @@ test("takili esyanin kilidi yalnizca o kulede acilir", () => {
   room.placeTower({ sessionId: "p1" }, { x: second.x, y: second.y, definitionId: "onur-3" });
   const other = [...room.towers.values()].find((candidate) => candidate.id !== tower.id);
 
-  assert.equal(room.towerHasUnlock(tower, "canHitAir"), false);
-  buy(room, player, "ucaksavar-kiti");
-  room.equipShopItem(client, { itemId: "ucaksavar-kiti", towerId: tower.id });
+  assert.equal(room.towerHasUnlock(tower, "heat:radiator"), false);
+  buy(room, player, "dokme-radyator");
+  room.equipShopItem(client, { itemId: "dokme-radyator", towerId: tower.id });
 
-  assert.equal(room.towerHasUnlock(tower, "canHitAir"), true);
-  assert.equal(room.towerHasUnlock(other, "canHitAir"), false);
+  assert.equal(room.towerHasUnlock(tower, "heat:radiator"), true);
+  assert.equal(room.towerHasUnlock(other, "heat:radiator"), false);
 });
 
 test("hedefli kart kilidi yalnizca takildigi kuleye verir", () => {
@@ -130,13 +140,13 @@ test("hedefli kart kilidi yalnizca takildigi kuleye verir", () => {
   room.placeTower({ sessionId: "p1" }, { x: second.x, y: second.y, definitionId: "onur-3" });
   const other = [...room.towers.values()].find((candidate) => candidate.id !== tower.id);
 
-  const card = cardCatalog.find((candidate) => candidate.id === "hava-savunma-kiti");
+  const card = cardCatalog.find((candidate) => candidate.id === "cifte-namlu");
   room.pendingCardChoices.set("p1", [card]);
   room.chooseCard(client, { cardId: card.id, towerId: tower.id });
 
   assert.deepEqual(tower.targetedCardIds, [card.id]);
-  assert.equal(room.towerHasUnlock(tower, "canHitAir"), true, "kart takildigi kulede acmadi");
-  assert.equal(room.towerHasUnlock(other, "canHitAir"), false, "kilit baska kuleye sizdi");
+  assert.equal(room.towerHasUnlock(tower, "attack:doubleShot"), true, "kart takildigi kulede acmadi");
+  assert.equal(room.towerHasUnlock(other, "attack:doubleShot"), false, "kilit baska kuleye sizdi");
   assert.equal(player.ownedCardIds.includes(card.id), true);
 });
 
@@ -146,39 +156,39 @@ test("genel kart kilidi oyuncunun tum kulelerinde acilir", () => {
   room.placeTower({ sessionId: "p1" }, { x: second.x, y: second.y, definitionId: "onur-3" });
   const other = [...room.towers.values()].find((candidate) => candidate.id !== tower.id);
 
-  const card = cardCatalog.find((candidate) => candidate.id === "zafer-sarhoslugu");
+  const card = cardCatalog.find((candidate) => candidate.id === "soguk-dus");
   room.pendingCardChoices.set("p1", [card]);
   room.chooseCard(client, { cardId: card.id });
 
-  assert.equal(room.towerHasUnlock(tower, "stack:kill"), true);
-  assert.equal(room.towerHasUnlock(other, "stack:kill"), true);
+  assert.equal(room.towerHasUnlock(tower, "heat:quickRelease"), true);
+  assert.equal(room.towerHasUnlock(other, "heat:quickRelease"), true);
   assert.ok(player.ownedCardIds.includes(card.id));
 });
 
 test("etiketli kart kilidi yalnizca kapsamina uyan kulede acilir", () => {
-  // Atesleyici yalnizca ates hasarli kulelere kilit verir; onur-3'un hasar turu yok.
-  const { room, tower, player } = setup();
-  const card = cardCatalog.find((candidate) => candidate.id === "atesleyici");
+  // Av Refleksi yalnizca nisan alan kulelere kilit verir; Izolasyon nisan almiyor.
+  const { room, tower, player } = setup("warrior-3", "warrior");
+  const card = cardCatalog.find((candidate) => candidate.id === "av-refleksi");
   room.pendingCardChoices.set("p1", [card]);
   room.chooseCard(client, { cardId: card.id });
 
   assert.ok(player.ownedCardIds.includes(card.id));
-  assert.equal(room.towerHasUnlock(tower, "status:burn"), false, "kapsam disi kuleye kilit sizdi");
+  assert.equal(room.towerHasUnlock(tower, "aim:killSnap"), false, "kapsam disi kuleye kilit sizdi");
 });
 
 test("kilit kaynagi ayirt edilmez: kart da esya da ayni davranisi acar", () => {
   const viaItem = setup();
   viaItem.player.gold = 100000;
-  buy(viaItem.room, viaItem.player, "zafer-serisi");
-  viaItem.room.equipShopItem(client, { itemId: "zafer-serisi", towerId: viaItem.tower.id });
+  buy(viaItem.room, viaItem.player, "dokme-radyator");
+  viaItem.room.equipShopItem(client, { itemId: "dokme-radyator", towerId: viaItem.tower.id });
 
   const viaCard = setup();
-  const card = cardCatalog.find((candidate) => candidate.id === "zafer-sarhoslugu");
+  const card = cardCatalog.find((candidate) => candidate.id === "radyator");
   viaCard.room.pendingCardChoices.set("p1", [card]);
   viaCard.room.chooseCard(client, { cardId: card.id });
 
-  assert.equal(viaItem.room.towerHasUnlock(viaItem.tower, "stack:kill"), true);
-  assert.equal(viaCard.room.towerHasUnlock(viaCard.tower, "stack:kill"), true);
+  assert.equal(viaItem.room.towerHasUnlock(viaItem.tower, "heat:radiator"), true);
+  assert.equal(viaCard.room.towerHasUnlock(viaCard.tower, "heat:radiator"), true);
 });
 
 test("kilitsiz kule sinirli hedefleme moduna sahiptir", () => {

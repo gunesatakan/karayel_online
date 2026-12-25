@@ -67,7 +67,7 @@ export const NEUTRAL_ATTACK_MULTIPLIERS: TowerAttackMultipliers = { radius: 1, a
  * bunlarin taban degeri kimi kulede `engine.attack`'ta, kimi kulede eski
  * `aoeRadius` alaninda, koni acisinda ise sunucudaki bir sabitte duruyor.
  * Carpani motora yazmaya calismak, tabani tanimsiz olan kulelerde onu sessizce
- * dusurur; bir donem `genis-halka` karti tam olarak boyle olu icerikti.
+ * dusurur; bir donem bir alan karti tam olarak boyle olu icerikti.
  */
 export function resolveTowerAttackMultipliers(grants: readonly TowerGrant[]): TowerAttackMultipliers {
   const multipliers = { ...NEUTRAL_ATTACK_MULTIPLIERS };

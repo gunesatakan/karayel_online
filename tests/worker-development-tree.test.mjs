@@ -161,7 +161,7 @@ test("enerji yonleri: gerilim maliyeti, bobin isiyi, depo hasari degistiriyor", 
   room.applyEnergyWorkerArrival(addWorker(room, "energyTransport", ["energy-high-voltage"]), tower);
   assert.ok(Math.abs(room.getTowerEnergyCost(tower) - baseCost * 0.75) < 1e-9);
   room.applyEnergyWorkerArrival(addWorker(room, "energyTransport", ["energy-high-voltage", "energy-superconductor"]), tower);
-  assert.ok(Math.abs(room.getTowerEnergyCost(tower) - baseCost * 0.6) < 1e-9, "derinlestirme en guclu degeri yaziyor");
+  assert.ok(Math.abs(room.getTowerEnergyCost(tower) - baseCost * 0.5) < 1e-9, "derinlestirme en guclu degeri yaziyor");
 
   tower.temperature = 50;
   room.applyEnergyWorkerArrival(addWorker(room, "energyTransport", ["energy-cooling-coil"]), tower);
@@ -173,15 +173,15 @@ test("enerji yonleri: gerilim maliyeti, bobin isiyi, depo hasari degistiriyor", 
   assert.equal(tower.heatLocked, false);
 
   room.applyEnergyWorkerArrival(addWorker(room, "energyTransport", ["energy-long-line"]), tower);
-  assert.ok(Math.abs(room.getTowerRange(tower) - baseRange * 1.15) < 1e-6);
+  assert.ok(Math.abs(room.getTowerRange(tower) - baseRange * 1.1) < 1e-6);
 
   const now = Date.now();
-  const before = room.getTowerHitDamageAdd(tower, now);
+  const before = room.getTowerHitFlatDamage(tower, now);
   room.applyEnergyWorkerArrival(addWorker(room, "energyTransport", ["energy-full-tank"]), tower);
   tower.energy = tower.maxEnergy;
-  assert.ok(Math.abs(room.getTowerHitDamageAdd(tower, now) - before - 0.15) < 1e-9);
+  assert.ok(Math.abs(room.getTowerHitFlatDamage(tower, now) - before - 1) < 1e-9);
   tower.energy = tower.maxEnergy * WORKER_FULL_TANK_ENERGY_RATIO - 1;
-  assert.ok(Math.abs(room.getTowerHitDamageAdd(tower, now) - before) < 1e-9, "depo dolu degilken bonus yok");
+  assert.ok(Math.abs(room.getTowerHitFlatDamage(tower, now) - before) < 1e-9, "depo dolu degilken bonus yok");
 });
 
 test("isaret koruma vurulan isaretli dusmanin isaretini bastan baslatiyor; yigini buyutmuyor, isaretsize koymuyor", () => {
@@ -233,8 +233,8 @@ test("kristal yonleri: reaktor teslimati sahibin kulelerine isliyor", () => {
   const baseCost = room.getTowerEnergyCost(closer);
 
   room.applyCrystalWorkerArrival(addWorker(room, "crystalCollector", ["crystal-overload"]), reactor, false);
-  assert.ok(Math.abs(room.getTowerEnergyCost(closer) - baseCost * 0.85) < 1e-9);
-  assert.ok(Math.abs(room.getTowerEnergyCost(farther) - baseCost * 0.85) < 1e-9);
+  assert.ok(Math.abs(room.getTowerEnergyCost(closer) - baseCost * 0.9) < 1e-9);
+  assert.ok(Math.abs(room.getTowerEnergyCost(farther) - baseCost * 0.9) < 1e-9);
   assert.equal(room.getTowerEnergyCost(reactor), 0, "reaktor kendisi etkilenmiyor");
 
   closer.temperature = 40;
@@ -278,12 +278,12 @@ test("yakin alan yalnizca reaktorun cevresine hasar veriyor", () => {
   const grid = getMapGridSize(room.activeMap);
   const towers = [place(room, "warrior-1"), place(room, "warrior-1")];
   const now = Date.now();
-  const before = towers.map((tower) => room.getTowerHitDamageAdd(tower, now));
+  const before = towers.map((tower) => room.getTowerHitFlatDamage(tower, now));
   room.applyCrystalWorkerArrival(addWorker(room, "crystalCollector", ["crystal-near-field"]), reactor, false);
   for (const [index, tower] of towers.entries()) {
     const inside = Math.hypot(tower.x - reactor.x, tower.y - reactor.y) <= grid * 2;
-    const gained = room.getTowerHitDamageAdd(tower, now) - before[index];
-    assert.ok(Math.abs(gained - (inside ? 0.12 : 0)) < 1e-9, `${inside ? "icerde" : "disarda"}: ${gained}`);
+    const gained = room.getTowerHitFlatDamage(tower, now) - before[index];
+    assert.ok(Math.abs(gained - (inside ? 1 : 0)) < 1e-9, `${inside ? "icerde" : "disarda"}: ${gained}`);
   }
 });
 
@@ -310,13 +310,13 @@ test("muhimmat toplayicinin yonleri fabrikadan cikan partiyle kuleye geliyor", (
   collector.assignment = { nodeId: "ammo-source-1" };
   room.applyAmmoTransportArrival(transport, tower, false);
   assert.ok(Math.abs(room.getTowerAmmoCost(tower) - baseAmmo * 0.75) < 1e-9);
-  assert.ok(Math.abs(room.getTowerShotHeat(tower) - baseHeat * 0.7) < 1e-9);
-  assert.ok(Math.abs(room.getTowerRange(tower) - baseRange * 1.12) < 1e-6);
+  assert.ok(Math.abs(room.getTowerShotHeat(tower) - baseHeat * 0.75) < 1e-9);
+  assert.ok(Math.abs(room.getTowerRange(tower) - baseRange * 1.1) < 1e-6);
 
   const now = Date.now();
-  const withShots = room.getTowerHitDamageAdd(tower, now);
+  const withShots = room.getTowerHitFlatDamage(tower, now);
   for (let shot = 0; shot < 4; shot += 1) room.consumeTowerResources(tower);
-  assert.ok(Math.abs(withShots - room.getTowerHitDamageAdd(tower, Date.now()) - 0.2) < 1e-9, "4 atistan sonra Agir Dokum biter");
+  assert.ok(Math.abs(withShots - room.getTowerHitFlatDamage(tower, Date.now()) - 1) < 1e-9, "4 atistan sonra Agir Dokum biter");
 
   room.spawnTowerProjectile(tower, enemy);
   const projectile = [...room.projectiles.values()].at(-1);
@@ -334,9 +334,9 @@ test("zirhli kasa ve zirh kaplama kulenin aldigi hasari kesiyor", () => {
   room.damageTower(armored, 50);
   const plainLoss = plain.maxHp - plain.hp;
   const armoredLoss = armored.maxHp - armored.hp;
-  // Zirh carpandan sonra dusuluyor: kayip = max(1, 50 x 0,8 - zirh).
+  // Duz azaltma zirhla toplaniyor: kayip = max(1, 50 - 3 - zirh).
   const armor = 50 - plainLoss;
-  assert.ok(Math.abs(armoredLoss - Math.max(1, 50 * 0.8 - armor)) < 1e-6, `${plainLoss} -> ${armoredLoss}`);
+  assert.ok(Math.abs(armoredLoss - Math.max(1, 50 - 3 - armor)) < 1e-6, `${plainLoss} -> ${armoredLoss}`);
   assert.ok(armoredLoss < plainLoss);
 });
 
@@ -348,8 +348,8 @@ test("muhimmat tasiyicinin yonleri: ceket, besleme, isaretli ve sarsici mermi", 
   const baseInterval = room.getTowerFireInterval(tower);
 
   room.applyAmmoTransportArrival(addWorker(room, "ammoTransport", ["ammo-heat-jacket", "ammo-fast-feed", "ammo-trace-rounds", "ammo-concussion-rounds"]), tower, false);
-  assert.ok(Math.abs(room.getTowerCoolingPerSecond(tower) - baseCooling * 1.4) < 1e-9);
-  assert.ok(Math.abs(room.getTowerFireInterval(tower) - baseInterval / 1.2) < 1e-6);
+  assert.ok(Math.abs(room.getTowerCoolingPerSecond(tower) - baseCooling * 1.5) < 1e-9);
+  assert.ok(Math.abs(room.getTowerFireInterval(tower) - baseInterval / 1.25) < 1e-6);
 
   assert.equal(room.getTrackingStackCount(enemy), 0);
   room.damageEnemy(enemy, 1, 0, tower.definition.id, "p1", "physical", 0, 1, tower.id, "projectile");
@@ -369,15 +369,15 @@ test("paylasilan kasa yandaki ayni muhimmatli kuleye, yalniz kurye komsusuz kule
   assert.equal(neighbor.ammo, 2);
 
   const now = Date.now();
-  const before = room.getTowerHitDamageAdd(target, now);
+  const before = room.getTowerHitFlatDamage(target, now);
   room.applyAmmoTransportArrival(addWorker(room, "ammoTransport", ["ammo-lone-courier"]), target, false);
-  assert.equal(room.getTowerHitDamageAdd(target, now), before, "komsusu olan kuleye bonus yok");
+  assert.equal(room.getTowerHitFlatDamage(target, now), before, "komsusu olan kuleye bonus yok");
 
   const lone = place(room, "warrior-1");
   if (room.isTowerIsolated(lone)) {
-    const loneBefore = room.getTowerHitDamageAdd(lone, now);
+    const loneBefore = room.getTowerHitFlatDamage(lone, now);
     room.applyAmmoTransportArrival(addWorker(room, "ammoTransport", ["ammo-lone-courier"]), lone, false);
-    assert.ok(Math.abs(room.getTowerHitDamageAdd(lone, now) - loneBefore - 0.15) < 1e-9);
+    assert.ok(Math.abs(room.getTowerHitFlatDamage(lone, now) - loneBefore - 1) < 1e-9);
   }
 });
 

@@ -127,7 +127,7 @@ export const trServer = {
   "server.status.synthesis": "Sentez {mode}",
   "server.status.copy": "Kopya {n}",
   "server.status.serverLink": "Sunucu",
-  "server.status.formation": "Dizilim {size} Lv.{level}",
+  "server.status.formation": "Dizilim {size}",
   "server.status.passive": "Pasif",
 
   // ------------------------------------------------------------ Kule ozeti (snapshot `insight`, kalip)
@@ -150,8 +150,9 @@ export const trServer = {
   "server.insight.delivery.noCarrier": "{resource}: taşıyıcı yok",
   "server.insight.isolationOff": "Yalnızlık kapalı: {towers}",
   "server.insight.isolationOn": "Yalnızlık açık: hasar ×{mult}",
-  "server.insight.formation": "Dizilim {size}: en düşük seviye {level} ({towers})",
+  // "yok" kalibi once: kaliplar sirayla deneniyor, `{size}` "yok"u da tutardi.
   "server.insight.noFormation": "Dizilim yok: {count} bağlı kule; geçerli ikili veya üçlü yerleşim gerekiyor",
+  "server.insight.formation": "Dizilim {size}: {towers}",
   "server.insight.wave": "Bu dalga: döngü {cycle} sn · hedef {target} sn · mühimmat {ammo} sn · enerji {energy} sn · soğuma {heat} sn"
 } as const;
 
@@ -260,7 +261,7 @@ export const enServer: Readonly<Record<keyof typeof trServer, string>> = {
   "server.status.synthesis": "Synthesis {mode}",
   "server.status.copy": "Copy {n}",
   "server.status.serverLink": "Server",
-  "server.status.formation": "Formation {size} Lv.{level}",
+  "server.status.formation": "Formation {size}",
   "server.status.passive": "Passive",
 
   "server.activity.cycle": "Attack cycle",
@@ -282,7 +283,7 @@ export const enServer: Readonly<Record<keyof typeof trServer, string>> = {
   "server.insight.delivery.noCarrier": "{resource}: no carrier",
   "server.insight.isolationOff": "Isolation off: {towers}",
   "server.insight.isolationOn": "Isolation on: damage ×{mult}",
-  "server.insight.formation": "Formation {size}: lowest level {level} ({towers})",
+  "server.insight.formation": "Formation {size}: {towers}",
   "server.insight.noFormation": "No formation: {count} linked towers; needs a valid pair or triple layout",
   "server.insight.wave": "This wave: cycle {cycle}s · target {target}s · ammo {ammo}s · energy {energy}s · cooling {heat}s"
 };

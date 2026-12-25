@@ -24,7 +24,7 @@ import {
 export type RaceGalleryPageId = "petrify" | "thrower" | "burrower" | "drawer" | "phaser" | "folder";
 
 export const RACE_GALLERY_PAGES: ReadonlyArray<{ id: RaceGalleryPageId; label: string; cycleMs: number }> = [
-  { id: "petrify", label: "golem · Taşlaşma (her vuruş +1 zırh)", cycleMs: 6000 },
+  { id: "petrify", label: "golem · Taşlaşma (40 vuruşta +1 zırh)", cycleMs: 6000 },
   { id: "thrower", label: "meka · kalkan atıcı", cycleMs: 5600 },
   { id: "burrower", label: "uzay böceği · kazıcı", cycleMs: 7600 },
   { id: "drawer", label: "düşmüş · ruh çekici", cycleMs: 9200 },

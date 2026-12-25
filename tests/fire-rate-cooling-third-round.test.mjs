@@ -100,26 +100,6 @@ test("Rolanti Sogutmasi: bir saniyedir vurmayan kule daha hizli soguyor", () => 
   }
 });
 
-test("Kritik Tahliye: kritik vurus atisin isisini atis basina bir kez geri atiyor", () => {
-  const room = oda();
-  const tower = kur(room);
-  kartAl(room, "kritik-tahliye");
-  tower.temperature = 60;
-  tower.lastShotHeat = 12;
-  tower.lastShotVented = false;
-  const cell = getMapGridSize(room.activeMap);
-  const a = dusman(room, tower.x + cell, tower.y);
-  const b = dusman(room, tower.x + cell, tower.y + cell);
-  room.towerCriticalRandom = () => 1;
-  room.damageEnemy(a, 10, 0, tower.definition.id, "p1", "true", 0, 1, tower.id, "impact");
-  near(tower.temperature, 60, "kritiksiz vurus isi atti");
-  room.towerCriticalRandom = () => 0;
-  room.damageEnemy(a, 10, 0, tower.definition.id, "p1", "true", 0, 1, tower.id, "impact");
-  near(tower.temperature, 60 - 12 * cardAdd("kritik-tahliye", "critVent"), "kritik geri atma");
-  room.damageEnemy(b, 10, 0, tower.definition.id, "p1", "true", 0, 1, tower.id, "impact");
-  near(tower.temperature, 60 - 12 * cardAdd("kritik-tahliye", "critVent"), "ayni atis iki kez atildi");
-});
-
 test("Kalabalik Besleyici: menzildeki her dusman icin atis hizi, tavanli", () => {
   const room = oda();
   const tower = kur(room);

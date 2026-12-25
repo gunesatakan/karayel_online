@@ -102,8 +102,8 @@ test("ulti hasar carpani icerige bagli", () => {
   );
 });
 
-test("dort kolun da bir karti var", () => {
-  const statlar = ["repairCost", "sellRefund", "workerHireCost", "ultimateDamage"];
+test("uc kolun da bir karti var", () => {
+  const statlar = ["repairCost", "sellRefund", "workerHireCost"];
   for (const stat of statlar) {
     const kart = cardCatalog.find((card) => card.effects.some((modifier) => modifier.stat === stat));
     assert.ok(kart, `${stat} icin kart yok`);

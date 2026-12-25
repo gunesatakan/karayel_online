@@ -321,19 +321,19 @@ export type ModifierStat =
   | "ambushRange"
   /**
    * Dayaniklilik turu (`durability-mechanics` modulu). `towerHealth`in
-   * yaninda: hicbiri duz azami can degil.
+   * (azami cana duz puan) yaninda.
    *
    * - `veteranHealth`: dalga sonunda ayakta duran yapinin azami canina dalga
-   *   basina bu pay, en fazla `VETERAN_HEALTH_MAX_WAVES` dalga; carpan
-   *   `towerHealth` toplamindan ayri carpiliyor (kart: Sertlesen Govde).
-   * - `woundedDamageReduction`: cani yarinin altindaki yapinin aldigi hasar
-   *   bu kadar azaliyor (kart: Inatci Siper).
+   *   basina bu kadar puan, en fazla `VETERAN_HEALTH_MAX_WAVES` dalga
+   *   (kart: Sertlesen Govde).
+   * - `woundedDamageReduction`: cani yarinin altindaki yapi her vurustan
+   *   bu kadar puan dusuyor (kart: Inatci Siper).
    * - `lastStand`: dalga basina bir kez oldurucu vurus yapiyi 1 canla
    *   birakiyor; deger, ardindan hasar almadigi oyun saniyesi (kart: Son Nefes).
    * - `damageShare`: takildigi yapi bitisikteki dost yapilarin hasarinin bu
    *   payini ustleniyor (esya: Yuk Dagitici Kiris).
    * - `idleRegen`: hasar almadan `IDLE_REGEN_DELAY_MS` gecen yapi saniyede
-   *   azami caninin bu payini yeniliyor, yalnizca dalgada (esya: Oz Onarim
+   *   bu kadar can yeniliyor, yalnizca dalgada (esya: Oz Onarim
    *   Cekirdegi).
    * - `armorFlat`: yapinin zirhina duz puan; zirh her vurustan dusuluyor
    *   (esya: Percinli Kaplama).
@@ -357,14 +357,51 @@ export type ModifierStat =
    * - `armorFear`: kule her oyun saniyesi zar atiyor; 6 gelirse sonraki
    *   vurusu dusmani zirh puani basina bu kadar oyun saniyesi korkutuyor,
    *   en fazla `ARMOR_FEAR_MAX_MS` (kart: Dehset Zirhi).
-   * - `healthRange`: kulenin azami cani tabanini her %100 astiginda menzile
+   * - `healthRange`: kulenin azami canina eklenen her 100 can icin menzile
    *   bu pay, tavansiz (esya: Kutle Telemetresi).
    */
   | "highHealthArmor"
   | "veteranArmor"
   | "woundedArmor"
   | "armorFear"
-  | "healthRange";
+  | "healthRange"
+  /**
+   * Vurus turu (`hit-mechanics`): duz tam sayi hasar puanlari, her biri bir
+   * kosula bagli. Dogrudan vurusa, carpanlardan sonra ekleniyor.
+   *
+   * - `fullHealthHit`: hedefin cani tam (kart: Ilk Temas).
+   * - `lowHealthHit`: hedefin cani yarida ya da altinda (esya: Bitirici Uc).
+   * - `farHit`: hedef menzilin dis yarisinda (kart: Uzak Atis).
+   * - `neighborHit`: bitisik her dost kule icin, tavanli (kart: Omuz Omuza).
+   * - `hotHit` / `coldHit`: kule sicak (kart: Kor Namlu) / soguk (esya: Buz Ignesi).
+   * - `soloHit`: kulenin takili tek esyasi bu (esya: Yalniz Yuva).
+   * - `killGrowthHit`: kulenin oldurmeleriyle buyuyor (esya: Av Hatirasi).
+   * - `fifthShotHit`: her besinci atis (kart: Besinci Mermi).
+   * - `overkillCarry`: oldurucu vurusun artan hasarinin bu payi en yakin
+   *   dusmana geciyor (esya: Tasan Guc).
+   * - `thorns`: yapiya vuran dusmanin aldigi hasar (kart: Dikenli Siper, esya: Dikenli Zirh).
+   * - `fullAmmoHeatRelief`: depo doluyken atis isisi bu pay kadar az (kart: Dolu Sarjor).
+   * - `neighborKillVent`: oldurme bitisik kuleleri bu kadar derece sogutuyor
+   *   (kart: Zincirleme Tahliye).
+   * - `skillVent`: beceri kullanimi oyuncunun kulelerini bu kadar derece
+   *   sogutuyor; oyuncudan okunuyor (kart: Savas Cagrisi).
+   * - `reserveMagazine`: dalga basina bir kez biten depo doluyor (esya: Yedek Sarjor).
+   */
+  | "fullHealthHit"
+  | "lowHealthHit"
+  | "farHit"
+  | "neighborHit"
+  | "hotHit"
+  | "coldHit"
+  | "soloHit"
+  | "killGrowthHit"
+  | "fifthShotHit"
+  | "overkillCarry"
+  | "thorns"
+  | "fullAmmoHeatRelief"
+  | "neighborKillVent"
+  | "skillVent"
+  | "reserveMagazine";
 
 export type Modifier = {
   source: string;

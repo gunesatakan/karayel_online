@@ -115,7 +115,8 @@ function towerResourceKind(tower: CardTowerProfile): TowerResourceKind | undefin
 export function getTowerItemCapabilities(tower: CardTowerProfile): TowerItemCapabilities {
   const engine = tower.engine;
   const holdsCombat = canTowerHoldTargetedCard(tower) && !towerNeverAttacks(tower);
-  const damage = holdsCombat && towerDealsDamage(tower);
+  // Kin Kulesi'nin dalgasi yalnizca yavaslatiyor: vurusa bakan esya orada olu.
+  const damage = holdsCombat && towerDealsDamage(tower) && !(engine?.attack.executor === "kin-wave" && !((tower.damage ?? 0) > 0));
   const appliesStatus = (engine?.statusEffects?.length ?? 0) > 0
     || (engine?.auras ?? []).some((aura) => aura.affects === "enemies")
     || !!engine?.appliesMark;
@@ -203,7 +204,12 @@ const STAT_NEEDS: Readonly<Record<string, readonly ShopItemCapabilityNeed[]>> = 
   // Menzil turu, ikinci kisim. Pusu Nobeti kulenin vurusuna bakiyor.
   killRangeLong: ["damage"], ambushRange: ["damage"],
   // Zirh turu: Kutle Telemetresi'nin menzil payi menzil gibi okunuyor.
-  healthRange: ["attacks"]
+  healthRange: ["attacks"],
+  // Vurus turu (`hit-mechanics`). Dikenler her yapida is goruyor (yazilmadi).
+  fullHealthHit: ["damage"], lowHealthHit: ["damage"], farHit: ["damage"], neighborHit: ["damage"], soloHit: ["damage"],
+  killGrowthHit: ["damage"], fifthShotHit: ["damage"], overkillCarry: ["damage"],
+  hotHit: ["damage", "heat"], coldHit: ["damage", "heat"], neighborKillVent: ["damage"],
+  fullAmmoHeatRelief: ["heat", "ammo"], reserveMagazine: ["ammo"]
   // Dayaniklilik ve zirh turu (`damageShare`, `idleRegen`, `armorFlat`,
   // `woundedArmor`) bilerek yazilmadi: can gibi her yapida is goruyor, ates
   // etmeyen duvarda da. Kaynak binasini kapsam disarida birakiyor (`combatStructure`).

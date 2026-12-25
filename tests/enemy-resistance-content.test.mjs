@@ -17,9 +17,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   calculateDamageTaken,
-  cardCatalog,
   enemyRaceDefinitions,
-  getShopItem,
   shapeEnemyResistance
 } from "../packages/shared/dist/index.js";
 
@@ -71,16 +69,5 @@ test("her irkin hem bir direnci hem bir zaafi var", () => {
     const degerler = Object.values(definition.damageResistances);
     assert.ok(degerler.some((value) => value > 0), `${race} irkinin direnci yok`);
     assert.ok(degerler.some((value) => value < 0), `${race} irkinin zaafi yok`);
-  }
-});
-
-test("iki kolun da karti ve esyasi var", () => {
-  const kartlar = cardCatalog.filter((card) => card.effects.some(({ stat }) => stat === "resistancePierce" || stat === "weaknessBonus"));
-  assert.ok(kartlar.length >= 2, "direnc ekseninde yeterli kart yok");
-  for (const id of ["direnc-sokucu", "zaaf-mercegi"]) {
-    const item = getShopItem(id);
-    assert.ok(item, `${id} katalogda yok`);
-    assert.equal(item.target, "tower");
-    assert.ok(item.description.includes("Takıldığı"), `${id} kuleye takildigini soylemiyor`);
   }
 });

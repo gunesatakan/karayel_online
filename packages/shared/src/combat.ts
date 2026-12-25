@@ -59,50 +59,92 @@ export type DamageResult = {
   remainingShield: number;
 };
 
-export const SHIELD_DAMAGE_TAKEN_MULTIPLIER = 0.5;
+/**
+ * Tek ve iki haneli sayilar (sahibin karari, 2026-12-24): "Hasarlar ve canlar
+ * tek haneli olsa, yukselterek en fazla iki haneye cikilsa oyunun hesap
+ * yapilabilirligi artar." Vurusun butun kurali:
+ *
+ *   hasar (tam sayi) -> zayifsa x2, direncliyse yarisi -> eksi zirh -> en az 1
+ *
+ * Kalkanin bir puani canin bir puani gibi tek hasarla gidiyor.
+ */
+/** Bir can cubugunun tasidigi en buyuk sayi; daha kalin dusmanda birden cok cubuk var. */
+export const MAX_HP_PER_BAR = 99;
+
+/** Kalan canin son cubuktaki sayisi ve kalan cubuk sayisi: 250 -> 52, 3 cubuk. */
+export function getHealthBars(hp: number) {
+  const left = Math.max(0, Math.ceil(hp - 1e-6));
+  const bars = Math.max(1, Math.ceil(left / MAX_HP_PER_BAR));
+  return { value: left - (bars - 1) * MAX_HP_PER_BAR, bars };
+}
+
+/** Bir pay ya da carpan uygulanmis hasarin tam sayisi: yuvarlanir, inen vurus en az 1. */
+export function wholeDamage(amount: number) {
+  return amount > 0 ? Math.max(1, Math.floor(amount + 0.5 + 1e-9)) : 0;
+}
 
 /**
- * Irk zaafi ve direncinin buyuklugu: zayif oldugu hasar tipinden +%40 fazla,
- * direncli oldugu tipten %40 az hasar alir. Alti irkin hepsi ayni buyuklukte;
- * menu ve bestiyer yuzdeyi bu tablodan okuyor.
+ * Isaret gibi kosullu bir bonusun tam sayi karsiligi: yuvarlanir ama bonus
+ * varsa en az +1 (2 hasarda "+%30" da gorunsun).
  */
-export const RACE_DAMAGE_AFFINITY = 0.4;
+export function amplifyWholeDamage(damage: number, multiplier: number) {
+  if (damage <= 0 || multiplier === 1) return damage;
+  return multiplier > 1 ? Math.max(damage + 1, wholeDamage(damage * multiplier)) : wholeDamage(damage * multiplier);
+}
+
+/**
+ * Kart ve esyalarin yuzdeleri henuz duz sayiya cevrilmedi: 2 hasarin "+%8"i
+ * 2,16. Kusurat atilmiyor, birikiyor; bir tam sayiya varinca vurus 1 fazla
+ * vuruyor. Yuzdesiz kulede kusurat hic yok, her vurus kunyedeki sayi.
+ */
+export function takeWholeDamage(amount: number, carry = 0) {
+  const total = Math.max(0, amount) + Math.max(0, carry);
+  const damage = Math.floor(total + 1e-6);
+  return { damage, carry: Math.max(0, total - damage) };
+}
+
+/**
+ * Irkin zayif oldugu hasar tipi iki kat, direncli oldugu tip yari vuruyor.
+ * Alti irkin hepsi ayni; menu ve bestiyer sayiyi bu tablodan okuyor.
+ */
+export const RACE_WEAKNESS = 1;
+export const RACE_RESISTANCE = 0.5;
 
 export const enemyRaceDefinitions = {
   meka: {
     damageResistances: {
-      electric: -RACE_DAMAGE_AFFINITY,
-      psychic: RACE_DAMAGE_AFFINITY
+      electric: -RACE_WEAKNESS,
+      psychic: RACE_RESISTANCE
     }
   },
   spaceBug: {
     damageResistances: {
-      cellular: -RACE_DAMAGE_AFFINITY,
-      fire: RACE_DAMAGE_AFFINITY
+      cellular: -RACE_WEAKNESS,
+      fire: RACE_RESISTANCE
     }
   },
   fourthDimensional: {
     damageResistances: {
-      psychic: -RACE_DAMAGE_AFFINITY,
-      physical: RACE_DAMAGE_AFFINITY
+      psychic: -RACE_WEAKNESS,
+      physical: RACE_RESISTANCE
     }
   },
   holyGuardian: {
     damageResistances: {
-      fire: -RACE_DAMAGE_AFFINITY,
-      light: RACE_DAMAGE_AFFINITY
+      fire: -RACE_WEAKNESS,
+      light: RACE_RESISTANCE
     }
   },
   fallen: {
     damageResistances: {
-      light: -RACE_DAMAGE_AFFINITY,
-      electric: RACE_DAMAGE_AFFINITY
+      light: -RACE_WEAKNESS,
+      electric: RACE_RESISTANCE
     }
   },
   golem: {
     damageResistances: {
-      physical: -RACE_DAMAGE_AFFINITY,
-      cellular: RACE_DAMAGE_AFFINITY
+      physical: -RACE_WEAKNESS,
+      cellular: RACE_RESISTANCE
     }
   }
 } as const satisfies Record<EnemyRace, EnemyRaceDefinition>;
@@ -110,8 +152,8 @@ export const enemyRaceDefinitions = {
 export const enemyCombatDefinitions = {
   grunt: {
     race: "meka",
-    maxHp: 46,
-    armor: 5,
+    maxHp: 6,
+    armor: 0,
     healthRegenPerSecond: 0,
     speed: 50,
     shield: 0,
@@ -131,8 +173,8 @@ export const enemyCombatDefinitions = {
    */
   siege: {
     race: "meka",
-    maxHp: 34,
-    armor: 8,
+    maxHp: 4.5,
+    armor: 0,
     healthRegenPerSecond: 0,
     speed: 42,
     shield: 0,
@@ -150,23 +192,16 @@ export const enemyCombatDefinitions = {
    */
   brute: {
     race: "meka",
-    maxHp: 114,
-    armor: 34,
-    healthRegenPerSecond: 0.35,
+    maxHp: 9.9,
+    armor: 1,
+    healthRegenPerSecond: 0.01,
     speed: 34,
-    shield: 27,
+    shield: 2.2,
     movementKind: "ground",
     reward: 18,
     attack: 24,
-    damageResistances: {
-      physical: 0.08,
-      fire: -0.08
-    },
-    hitTypeResistances: {
-      projectile: -0.2,
-      impact: 0.2,
-      focus: 0.2
-    },
+    damageResistances: {},
+    hitTypeResistances: {},
     statusResistances: {
       slow: 0.2,
       fear: 0.25
@@ -175,7 +210,7 @@ export const enemyCombatDefinitions = {
   },
   runner: {
     race: "meka",
-    maxHp: 30,
+    maxHp: 4,
     armor: 0,
     healthRegenPerSecond: 0,
     speed: 90,
@@ -183,13 +218,8 @@ export const enemyCombatDefinitions = {
     movementKind: "ground",
     reward: 11,
     attack: 6,
-    damageResistances: {
-      electric: -0.08
-    },
-    hitTypeResistances: {
-      focus: -0.2,
-      projectile: 0.2
-    },
+    damageResistances: {},
+    hitTypeResistances: {},
     statusResistances: {
       slow: 0.35
     },
@@ -197,18 +227,16 @@ export const enemyCombatDefinitions = {
   },
   shooter: {
     race: "meka",
-    maxHp: 42,
-    armor: 10,
-    healthRegenPerSecond: 0.18,
+    maxHp: 5.5,
+    armor: 0,
+    healthRegenPerSecond: 0.01,
     speed: 44,
-    shield: 30,
+    shield: 2.5,
     movementKind: "ground",
     reward: 14,
     attack: 9,
     attackRange: 108,
-    damageResistances: {
-      psychic: 0.08
-    },
+    damageResistances: {},
     hitTypeResistances: {},
     statusResistances: {},
     abilities: ["ranged-shot"]
@@ -240,12 +268,16 @@ export function combineResistanceTables<T extends string>(
   return combined;
 }
 
-export function calculateArmorDamageMultiplier(armor: number) {
-  if (armor >= 0) {
-    return 100 / (100 + armor);
-  }
+/**
+ * Dalga butcesinde zirhin agirligi (efektif can). Zirh hasardan cikarildigi
+ * icin gercek etkisi kuleye bagli: 2 vurandan yarisini, 20 vurandan yirmide
+ * birini aliyor. Butce orta bir kuleyi (5 hasar) olcu aliyor.
+ */
+export const ARMOR_BUDGET_REFERENCE_DAMAGE = 5;
 
-  return 2 - 100 / (100 - armor);
+export function getArmorBudgetMultiplier(armor: number) {
+  const reference = ARMOR_BUDGET_REFERENCE_DAMAGE;
+  return reference / Math.max(1, reference - armor);
 }
 
 /**
@@ -285,16 +317,18 @@ export function calculateDamageTaken(
     shieldDamageMultiplier?: number;
   } = {}
 ): DamageResult {
-  const armorMultiplier = packet.damageType === "true" ? 1 : calculateArmorDamageMultiplier(target.armor);
+  const amount = wholeDamage(packet.amount);
   const resistance = shapeEnemyResistance(target.damageResistances?.[packet.damageType] ?? 0, shaping);
   const resistanceMultiplier = Math.max(0, 1 - resistance);
   const rawHitTypeResistance = packet.damageType !== "true" && packet.hitType ? target.hitTypeResistances?.[packet.hitType] ?? 0 : 0;
   const hitTypeResistance = shapeEnemyResistance(rawHitTypeResistance, shaping);
   const hitTypeResistanceMultiplier = Math.max(0, 1 - hitTypeResistance);
-  const rawDamage = Math.max(0, packet.amount * armorMultiplier * resistanceMultiplier * hitTypeResistanceMultiplier);
-  const shieldMultiplier = SHIELD_DAMAGE_TAKEN_MULTIPLIER * Math.max(0, shaping.shieldDamageMultiplier ?? 1);
-  const shieldDamage = shieldMultiplier > 0 ? Math.min(target.shield, rawDamage * shieldMultiplier) : 0;
-  const rawDamageAbsorbedByShield = shieldMultiplier > 0 ? shieldDamage / shieldMultiplier : 0;
+  const typedDamage = wholeDamage(amount * resistanceMultiplier * hitTypeResistanceMultiplier);
+  const armor = packet.damageType === "true" ? 0 : target.armor;
+  const rawDamage = typedDamage > 0 ? Math.max(1, typedDamage - Math.round(armor)) : 0;
+  const shieldMultiplier = Math.max(0, shaping.shieldDamageMultiplier ?? 1);
+  const shieldDamage = Math.min(target.shield, Math.round(rawDamage * shieldMultiplier));
+  const rawDamageAbsorbedByShield = shieldMultiplier > 0 ? Math.ceil(shieldDamage / shieldMultiplier) : 0;
   const hpDamage = Math.max(0, rawDamage - rawDamageAbsorbedByShield);
 
   return {

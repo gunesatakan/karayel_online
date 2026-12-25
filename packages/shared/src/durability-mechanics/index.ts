@@ -2,8 +2,8 @@
  * Dayaniklilik turu: uc kart (Sertlesen Govde, Inatci Siper, Son Nefes) ve
  * uc esya (Yuk Dagitici Kiris, Oz Onarim Cekirdegi, Percinli Kaplama).
  *
- * Katalogda can uzun sure tek bir sayiydi: `towerHealth` (+%X azami can),
- * cogu bir bedelle. Bu tur o sayiya bir yuzde daha eklemiyor; her biri
+ * Katalogda can uzun sure tek bir sayiydi: `towerHealth` (+X azami can),
+ * cogu bir bedelle. Bu tur o sayiya bir puan daha eklemiyor; her biri
  * yapinin ayakta kalmasini sahadaki baska bir seye bagliyor: hayatta kalinan
  * dalga sayisi, yapinin o anki cani, oldurucu vurus, bitisikteki destek
  * yapisi, hasar almadan gecen sure ve vurusun buyuklugu (duz zirh).
@@ -14,26 +14,45 @@
 
 /**
  * Sertlesen Govde: dalga sonunda ayakta duran yapinin azami cani bu kadar
- * dalga icin buyuyor (dalga basina pay kartin `veteranHealth`i). Yapinin
+ * dalga icin buyuyor (dalga basina puan kartin `veteranHealth`i). Yapinin
  * kendi sayaci; kart alinmadan once gecen dalgalar sayilmiyor.
  */
 export const VETERAN_HEALTH_MAX_WAVES = 8;
 
-/** Sertlesen Govde'nin azami can carpani: `1 + pay * dalga` (tavanli). */
-export function getVeteranHealthMultiplier(perWave: number, waves: number) {
-  if (!(perWave > 0) || !(waves > 0)) return 1;
-  return 1 + perWave * Math.min(VETERAN_HEALTH_MAX_WAVES, Math.floor(waves));
+/** Sertlesen Govde'nin azami cana ekledigi puan: dalga basina pay x dalga (tavanli). */
+export function getVeteranHealthBonus(perWave: number, waves: number) {
+  if (!(perWave > 0) || !(waves > 0)) return 0;
+  return perWave * Math.min(VETERAN_HEALTH_MAX_WAVES, Math.floor(waves));
+}
+
+export type StructureHealthInput = {
+  /** Yapinin seviyeli taban cani (kule 100, duvar 120 ve ustu). */
+  base: number;
+  /** Kart ve esyalarin duz can puani toplami (`towerHealth`). */
+  flat: number;
+  /** Sertlesen Govde: dalga basina puan (`veteranHealth`) ve sayilan dalga. */
+  veteranPerWave: number;
+  veteranWaves: number;
+  /** Genis Govde (Ucube) gibi butun cani carpan secimler; yoksa 1. */
+  multiplier?: number;
+};
+
+/**
+ * Yapinin azami cani: `(taban + duz puanlar + buyume) x carpan`, en az 1.
+ * Can kartlari yuzde degil duz puan (sahibin karari, 2026-12-25): "+80 can"
+ * her yapida 80 can.
+ */
+export function getStructureMaxHealth(input: StructureHealthInput) {
+  return Math.max(1, (input.base + input.flat + getVeteranHealthBonus(input.veteranPerWave, input.veteranWaves)) * (input.multiplier ?? 1));
 }
 
 /** Inatci Siper: yapinin cani azami caninin bu oraninin altindayken aldigi hasar azaliyor. */
 export const WOUNDED_DAMAGE_REDUCTION_HP_RATIO = 0.5;
-/** Inatci Siper ust uste binse (ileride) bile hasar en fazla bu kadar azaliyor. */
-export const WOUNDED_DAMAGE_REDUCTION_CAP = 0.6;
 
-/** Inatci Siper: vurusun ham hasar carpani (cani esigin ustundeyse 1). */
-export function getWoundedDamageMultiplier(reduction: number, hp: number, maxHp: number) {
-  if (!(reduction > 0) || !(maxHp > 0) || hp >= maxHp * WOUNDED_DAMAGE_REDUCTION_HP_RATIO) return 1;
-  return 1 - Math.min(WOUNDED_DAMAGE_REDUCTION_CAP, reduction);
+/** Inatci Siper: vurustan dusulen duz hasar (cani esigin ustundeyse 0). */
+export function getWoundedDamageReduction(reduction: number, hp: number, maxHp: number) {
+  if (!(reduction > 0) || !(maxHp > 0) || hp >= maxHp * WOUNDED_DAMAGE_REDUCTION_HP_RATIO) return 0;
+  return reduction;
 }
 
 /**
@@ -54,7 +73,7 @@ export const DAMAGE_SHARE_CAP = 0.5;
 
 /**
  * Oz Onarim Cekirdegi: yapi bu kadar oyun suresi hasar almadiysa saniyede
- * azami caninin `idleRegen` payini yeniliyor. Yalnizca dalga sirasinda;
+ * `idleRegen` kadar can yeniliyor. Yalnizca dalga sirasinda;
  * kurulumda yapi altinla onariliyor (dalgada yalnizca tamirciler onariyor).
  */
 export const IDLE_REGEN_DELAY_MS = 4000;
@@ -128,11 +147,11 @@ export function getArmorFearDurationMs(perArmorSeconds: number, armor: number, d
 }
 
 /**
- * Kutle Telemetresi: azami can tabanini (kart, esya ve buyume oncesi) her
- * %100 astiginda menzile `perHundred` pay; kesirli asim kesirli pay. Tavansiz
+ * Kutle Telemetresi: azami can tabanini (kart, esya ve buyume oncesi) asan
+ * her 100 can menzile `perHundred` pay; kesirli asim kesirli pay. Tavansiz
  * (cevrimler gibi): menzili can yatirimi sinirliyor.
  */
 export function getHealthRangeAdd(perHundred: number, maxHp: number, baseMaxHp: number) {
   if (!(perHundred > 0) || !(baseMaxHp > 0) || !(maxHp > baseMaxHp)) return 0;
-  return perHundred * (maxHp / baseMaxHp - 1);
+  return perHundred * (maxHp - baseMaxHp) / 100;
 }

@@ -3,7 +3,7 @@
  *
  * Isi egrisinin iki ucu var. Var olan kartlar isinin **ne zaman** urediginiyle
  * pazarlik ediyordu: Kizgin Namlu sicakken hasar verdiriyor, Termal Kutle atis
- * hizi cezasini kaldirip sogumayi kesiyor. Buradaki uc kilit obur uc: birikeni
+ * hizi cezasini kaldiriyor. Buradaki uc kilit obur uc: birikeni
  * nasil attigin.
  *
  * Ucu de duz "soguma +%X" olsaydi ayni cumlenin uc cesitlemesi olurdu. Bu yuzden
@@ -68,7 +68,7 @@ test("Isı Perdesi soğumayı hızlandırır ve menzili kısar", () => {
   assert.ok(kart, "Isi Perdesi katalogda yok");
   assert.deepEqual(
     kart.effects.map((modifier) => [modifier.stat, modifier.add]),
-    [["cooling", 0.4], ["range", -0.1]]
+    [["cooling", 0.5], ["range", -0.1]]
   );
 
   const sade = towerRoom();
@@ -78,8 +78,8 @@ test("Isı Perdesi soğumayı hızlandırır ve menzili kısar", () => {
   const kartliDusus = coolOneSecond(kartli.room, kartli.tower, 80);
   assert.ok(kartliDusus > sadeDusus, `soguma artmadi: ${kartliDusus} <= ${sadeDusus}`);
   assert.ok(
-    Math.abs(kartliDusus / sadeDusus - 1.4) < 0.05,
-    `beklenen x1.4, olculen x${(kartliDusus / sadeDusus).toFixed(2)}`
+    Math.abs(kartliDusus / sadeDusus - 1.5) < 0.05,
+    `beklenen x1.5, olculen x${(kartliDusus / sadeDusus).toFixed(2)}`
   );
 
   assert.ok(
@@ -206,7 +206,7 @@ test("soğutma içeriği hem kartta hem mağazada var", () => {
     (card.effects ?? []).some((modifier) => modifier.stat === "cooling"));
   const esyalar = shopCatalog.filter((item) =>
     (item.unlocks ?? []).some((unlock) => unlock.startsWith("heat:")) ||
-    (item.effects ?? []).some((modifier) => modifier.stat === "cooling"));
+    (item.effects ?? []).some((modifier) => modifier.stat.toLowerCase().includes("cooling")));
 
   assert.ok(kartlar.length >= 6, `sogutma karti az: ${kartlar.length}`);
   assert.ok(esyalar.length >= 6, `sogutma esyasi az: ${esyalar.length}`);

@@ -57,7 +57,23 @@ const ALL_STATS = [
   "focusRange", "heatRange", "wallRange", "rangeFlat", "killRange", "neighborRange",
   "killRangeLong", "ambushRange",
   "veteranHealth", "woundedDamageReduction", "lastStand", "damageShare", "idleRegen", "armorFlat",
-  "highHealthArmor", "veteranArmor", "woundedArmor", "armorFear", "healthRange"
+  "highHealthArmor", "veteranArmor", "woundedArmor", "armorFear", "healthRange",
+  "fullHealthHit", "lowHealthHit", "farHit", "neighborHit", "hotHit", "coldHit", "soloHit", "killGrowthHit", "fifthShotHit",
+  "overkillCarry", "thorns", "fullAmmoHeatRelief", "neighborKillVent", "skillVent", "reserveMagazine"
+];
+
+/**
+ * Hasar, kritik, altin ve tecrube yuzdesi veren kart ve esyalar sahibin istegiyle kalkti
+ * (2026-12-24, tek haneli denge). Statlarin okuyuculari sunucuda duruyor ama
+ * katalogda bunlari veren icerik yok -- ve sahip istemeden geri gelmemeli.
+ */
+const RETIRED_STATS = [
+  "damage", "critChance", "critDamage", "markAmplification", "resistancePierce", "weaknessBonus", "airDamage",
+  "damageVsShielded", "damageVsBrute", "damageVsGrunt", "damageVsRunner", "damageVsShooter", "damageVsSiege", "damageVsFast",
+  "ultimateDamage", "retargetDamage", "critSplash", "farCritChance", "hitSplash", "slowBleed", "slowVulnerability",
+  "brakeDamage", "heatToDamage", "critVent",
+  // Yuzdeli altin ve tecrube (2026-12-22 ve 2026-12-24).
+  "goldGain", "experienceGain", "upgradeExperienceRefund"
 ];
 
 /**
@@ -93,20 +109,27 @@ const ITEM_ONLY_STATS = ["accuracyVsAir", "projectileSpeedIsolated", "damageExpe
   "damageShare", "idleRegen",
   // Zirh turu: yarali yapinin zirhi ve azami candan menzil tek yapiya baglanan
   // esya mekanikleri. Kart tarafinda karsiliklari ayri (Tam Govde, Katmanli Zirh).
-  "woundedArmor", "healthRange"];
+  "woundedArmor", "healthRange",
+  // Vurus turu: tek kulenin hedefine, isisina, yuvalarina ve oldurmelerine bakan esyalar.
+  "lowHealthHit", "coldHit", "soloHit", "killGrowthHit", "overkillCarry", "reserveMagazine"];
 
 const allTowers = Object.values(towerCatalog).flat();
 const statsUsedBy = (entries) => new Set(entries.flatMap((entry) => (entry.effects ?? []).map((modifier) => modifier.stat)));
 
 test("her modifier stati en az bir kart veya esyada kullanilir", () => {
   const used = new Set([...statsUsedBy(cardCatalog), ...statsUsedBy(shopCatalog)]);
-  const missing = ALL_STATS.filter((stat) => !used.has(stat));
+  const missing = ALL_STATS.filter((stat) => !RETIRED_STATS.includes(stat) && !used.has(stat));
   assert.deepEqual(missing, [], `hicbir yerde kullanilmayan stat: ${missing.join(", ")}`);
+});
+
+test("hasar, kritik, altin ve tecrube yuzdesi veren kart ya da esya yok", () => {
+  const used = new Set([...statsUsedBy(cardCatalog), ...statsUsedBy(shopCatalog)]);
+  assert.deepEqual(RETIRED_STATS.filter((stat) => used.has(stat)), []);
 });
 
 test("kartlar bina disi statlarin tamamina dokunur", () => {
   const used = statsUsedBy(cardCatalog);
-  const expected = ALL_STATS.filter((stat) => !BUILDING_ONLY_STATS.includes(stat) && !ITEM_ONLY_STATS.includes(stat));
+  const expected = ALL_STATS.filter((stat) => !RETIRED_STATS.includes(stat) && !BUILDING_ONLY_STATS.includes(stat) && !ITEM_ONLY_STATS.includes(stat));
   const missing = expected.filter((stat) => !used.has(stat));
   assert.deepEqual(missing, [], `kartlarda eksik stat: ${missing.join(", ")}`);
 });
@@ -137,10 +160,10 @@ test("kartlar kodun destekledigi her kapsam filtresini kullanir", () => {
   }
 });
 
-test("sahada karşılığı olmayan ateş kartları arşivde kalır ve dağıtılmaz", () => {
+test("her kartın sahada karşılığı var ve dağıtılıyor", () => {
   const drawn = drawCards({ towers: allTowers, preferredAxes: [], ownedCardIds: [], count: cardCatalog.length });
   const missing = cardCatalog.filter(card => !drawn.includes(card)).map(card => card.id);
-  assert.deepEqual(missing.sort(), ["atesleyici", "yanici-karisim"]);
+  assert.deepEqual(missing.sort(), []);
   for (const card of cardCatalog) {
     if (card.scope.kind !== "tagged") continue;
     const matches = allTowers.filter((tower) => cardAppliesToTower(card, tower));
@@ -201,7 +224,7 @@ test("sahada karşılığı olmayan eşyalar vitrinde sunulmaz", () => {
       assert.ok(!offers.includes(item), item.id);
     }
   }
-  assert.deepEqual(missing, ["termal-funye"]);
+  assert.deepEqual(missing, []);
 });
 
 /**
@@ -249,6 +272,9 @@ test("sahadaki her etiketin en az bir karti ya da esyasi var", () => {
   const topla = (anahtar) => new Set(kapsamlar.flatMap((scope) => scope[anahtar] ?? []));
   const sahada = (secici) => new Set(allTowers.map(secici).filter(Boolean));
 
+  // Vurus ve hasar tipine bakan icerigin cogu hasar yuzdesi veriyordu ve onlarla
+  // birlikte kalkti (2026-12-24): bu etiketlerin karsiligi bilerek bos.
+  const bilerekBos = new Set(["focus", "curse", "wave", "slash", "physical", "light", "electric", "cellular", "beam"]);
   const olcumler = [
     ["vurus tipi", sahada((tower) => tower.hitType), topla("hitTypes")],
     ["hasar tipi", sahada((tower) => tower.damageType), topla("damageTypes")],
@@ -258,7 +284,7 @@ test("sahadaki her etiketin en az bir karti ya da esyasi var", () => {
   ];
 
   for (const [ad, sahadakiler, kapsananlar] of olcumler) {
-    const eksik = [...sahadakiler].filter((deger) => deger !== "none" && !kapsananlar.has(deger));
+    const eksik = [...sahadakiler].filter((deger) => deger !== "none" && !bilerekBos.has(deger) && !kapsananlar.has(deger));
     assert.deepEqual(eksik, [], `${ad}: sahada var ama hicbir kart/esya kapsamiyor -> ${eksik.join(", ")}`);
   }
 });
@@ -359,38 +385,25 @@ test("motor eklentileri cozulmus motora gercekten giriyor", () => {
 });
 
 /**
- * Yapi cani, kritik sansi ve kritik hasari icin gercek secenek olmali.
+ * Yapi cani icin gercek secenek olmali.
  *
- * Ucu de katalogda "geciyordu" ama secenek yoktu: kritik sansinin tek karti ve
- * tek esyasi vardi, kritik hasarinin da -- ustelik ikisinin esyasi ayni esyaydi.
- * Yapi cani daha kotusuydu; bes kartin ucunde can bir **ceza** olarak geciyordu,
- * yani "can arayan oyuncu" katalogda tek bir kart buluyordu.
+ * Bir donem bes kartin ucunde can bir **ceza** olarak geciyordu, yani "can
+ * arayan oyuncu" katalogda tek bir kart buluyordu.
  *
  * Olcut bu yuzden sayma degil, **artiya sayma**: cani dusuren bir kart o eksene
  * icerik saymaz. Aksi halde uc ceza karti eksigi kapatiyormus gibi gorunurdu.
  */
-const SECENEK_ISTEYEN_STATLAR = ["towerHealth", "critChance", "critDamage"];
+const SECENEK_ISTEYEN_STATLAR = ["towerHealth"];
 
 function artiyaVerenler(catalog, stat) {
   return catalog.filter((entry) => entry.effects.some((modifier) => modifier.stat === stat && modifier.add > 0));
 }
 
-test("can ve kritik eksenlerinin her birinde en az iki kart, iki esya var", () => {
+test("can ekseninde en az iki kart, iki esya var", () => {
   for (const stat of SECENEK_ISTEYEN_STATLAR) {
     const kartlar = artiyaVerenler(cardCatalog, stat);
     const esyalar = artiyaVerenler(shopCatalog, stat);
     assert.ok(kartlar.length >= 2, `${stat}: yalnizca ${kartlar.length} kart (${kartlar.map((k) => k.id).join(", ")})`);
     assert.ok(esyalar.length >= 2, `${stat}: yalnizca ${esyalar.length} esya (${esyalar.map((e) => e.id).join(", ")})`);
   }
-});
-
-test("kritik esyalari tek bir esyanin iki yuzu degil", () => {
-  // Bir donem kritik sansinin da kritik hasarinin da tek esyasi vardi ve o
-  // esya ayni esyaydi: "iki secenek" gorunup tek karar olan bir durum.
-  const sansEsyalari = artiyaVerenler(shopCatalog, "critChance").map((item) => item.id);
-  const hasarEsyalari = artiyaVerenler(shopCatalog, "critDamage").map((item) => item.id);
-  const yalnizSans = sansEsyalari.filter((id) => !hasarEsyalari.includes(id));
-  const yalnizHasar = hasarEsyalari.filter((id) => !sansEsyalari.includes(id));
-  assert.ok(yalnizSans.length >= 1, "kritik sansi yalnizca kritik hasariyla birlikte geliyor");
-  assert.ok(yalnizHasar.length >= 1, "kritik hasari yalnizca kritik sansiyla birlikte geliyor");
 });

@@ -27,8 +27,8 @@ test("Jackpot uses physical projectiles, a three-cell range and a half-range dea
   assert.equal(definition.engine.attack.rangeStartsAtFootprint, true);
   assert.equal(room.getTowerRange(tower), TOWER_GRID_SIZE * 3.5);
   assert.equal(room.getTowerMinimumRange(tower), TOWER_GRID_SIZE * 2);
-  assert.equal(definition.damage, 60);
-  assert.equal(calculateTowerScaledBaseDamage(definition, 1), 120);
+  assert.equal(definition.damage, 9);
+  assert.equal(calculateTowerScaledBaseDamage(definition, 1), 9);
   assert.equal(definition.fireIntervalMs, 6000);
   assert.equal(definition.projectileSpeed, 960);
 });

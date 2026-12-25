@@ -428,7 +428,7 @@ for (const level of [5, 10]) {
     const normal = withClock((advance) => {
       const { room, tower } = overdriveScene([{ degrees: 0, distance: 60 }], { level, overdrive: false });
       recordHits(room, tower, advance, 1000); // nisan alma
-      return recordHits(room, tower, advance, 2000).map((hit) => hit.at);
+      return recordHits(room, tower, advance, 4000).map((hit) => hit.at);
     });
     const overdrive = withClock((advance) => {
       const { room, tower } = overdriveScene([{ degrees: 0, distance: 60 }], { level, origin: 0 });

@@ -39,7 +39,7 @@ test("tel okunuyor: alan yoksa nesne yok; bozuk ve bilinmeyen alanlar yok sayıl
   const view = race.readRaceTraitView({ rt: RACE_TRAIT_CODES.burrower, bu: [4, 9, 1234], ga: 999, ds: -3, ph: "yes", fj: [1, "x", 3] });
   assert.equal(view.trait, "burrower");
   assert.deepEqual(view.burrow, { col: 4, row: 9, emergeAt: 1234 });
-  assert.equal(view.petrify, 200);
+  assert.equal(view.petrify, 80);
   assert.equal(view.drawer, 0);
   assert.equal(view.phased, false);
   assert.equal(view.fold, undefined);

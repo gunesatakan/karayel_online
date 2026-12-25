@@ -28,8 +28,8 @@ import {
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
-const GENEL = "namlu-asinmasi";
-const HEDEFLI = "kalibre-artisi";
+const GENEL = "genis-ufuk";
+const HEDEFLI = "seri-atis";
 
 function kart(id) {
   const card = cardCatalog.find((entry) => entry.id === id);
@@ -137,25 +137,22 @@ test("deste kurali: hedefli kart sayilmaz, genel kart her yapiya, etiketli uyana
 });
 
 test("sunucu motoru ayni kuralla cozuyor: etiketli kart yalnizca uyan kuleye isliyor", () => {
-  const card = kart("prizma-kesiti");
-  const uyan = towerCatalog.warrior.find((tower) => tower.id === "warrior-5");
-  const uymayan = towerCatalog.warrior.find((tower) => tower.id === "warrior-1");
+  const card = kart("uzun-namlu");
+  const uyan = towerCatalog.warrior.find((tower) => tower.id === "warrior-1");
+  const uymayan = towerCatalog.warrior.find((tower) => tower.id === "warrior-5");
   assert.equal(ownedCardAppliesToTower(card, uyan), true);
   assert.equal(ownedCardAppliesToTower(card, uymayan), false);
 
-  const { room, tower: uymayanKule } = kuleliOda();
+  const { room, tower: uyanKule } = kuleliOda();
   const spot = findBuildableSpot(room, "warrior-5");
   assert.ok(spot, "warrior-5 icin kare bulunamadi");
   room.placeTower(client, { ...spot, definitionId: "warrior-5" }, { free: true, ignoreLimit: true });
-  const uyanKule = [...room.towers.values()].at(-1);
-  assert.equal(uyanKule.definition.id, "warrior-5");
+  const uymayanKule = [...room.towers.values()].at(-1);
+  assert.equal(uymayanKule.definition.id, "warrior-5");
 
-  const laser = room.getTowerDamage(uyanKule);
-  const tracker = room.getTowerDamage(uymayanKule);
-  assert.equal(ownedCardAppliesToTower(kart("yanici-karisim"), uyan), false);
-  sec(room, "atesleyici");
-  assert.equal(room.towerHasUnlock(uyanKule, "status:burn"), false);
+  const takipci = room.getTowerRange(uyanKule);
+  const lazer = room.getTowerRange(uymayanKule);
   sec(room, card.id);
-  assert.ok(room.getTowerDamage(uyanKule) > laser);
-  assert.equal(room.getTowerDamage(uymayanKule), tracker);
+  assert.ok(room.getTowerRange(uyanKule) > takipci);
+  assert.equal(room.getTowerRange(uymayanKule), lazer);
 });

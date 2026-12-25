@@ -49,7 +49,7 @@ function atakanTowers(room, count) {
 }
 
 /** Dusman; verilen yerde. Drone baslangicta ustundeyse ilk adimda vuruyor. */
-function enemyAt(room, x, y, hp = 30) {
+function enemyAt(room, x, y, hp = 6) {
   room.spawnEnemy();
   const enemy = [...room.enemies.values()].at(-1);
   Object.assign(enemy, { x, y, hp, maxHp: hp, shield: 0, maxShield: 0, armor: 0, movementKind: "ground", damageResistances: {}, hitTypeResistances: {}, statusResistances: {} });

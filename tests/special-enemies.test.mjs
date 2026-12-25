@@ -21,7 +21,7 @@ import {
   ENERGY_EATER_HP_MULTIPLIER,
   ENERGY_EATER_SPAWN_BOTTOM_MARGIN_ROWS,
   GAME_SPEED_MULTIPLIER,
-  HEATER_ARMOR_MULTIPLIER,
+  HEATER_ARMOR_BONUS,
   HEATER_HEAT_PER_SECOND_RATIO,
   HEATER_HP_MULTIPLIER,
   SPECIAL_ENEMY_COUNT_MULTIPLIER,
@@ -30,7 +30,7 @@ import {
   getSpecialKindsForWave,
   SPECIAL_MAX_SLOT_SHARE,
   SPECIAL_MIN_NORMAL_SHARE,
-  TOWER_HUNTER_ARMOR_MULTIPLIER,
+  TOWER_HUNTER_ARMOR_BONUS,
   TOWER_HUNTER_ATTACK_INTERVAL_MS,
   TOWER_HUNTER_HIT_DAMAGE,
   TOWER_HUNTER_HP_MULTIPLIER,
@@ -285,11 +285,11 @@ test("yapı kalmayınca avcı normal düşman gibi nexusa iniyor", () => {
   assert.ok(room.teamHealth < 100, "avci sizmadi");
 });
 
-test("avcının canı o dalganın şampiyonunun 1,5 katı, zırhı türünün 3 katı; şampiyon bayrağı yok", () => {
+test("avcının canı o dalganın şampiyonunun 1,5 katı, zırhı türünden 1 fazla; şampiyon bayrağı yok", () => {
   assert.equal(TOWER_HUNTER_HP_MULTIPLIER, 1.5);
-  assert.equal(TOWER_HUNTER_ARMOR_MULTIPLIER, 3);
-  // Cift dalga grunt (zirh 5 -> 15), tek dalga kusatma (zirh 8 -> 24).
-  const beklenenZirh = { 6: 15, 9: 24, 14: 15 };
+  assert.equal(TOWER_HUNTER_ARMOR_BONUS, 1);
+  // 11. dalgadan sonra herkes 1 zirh daha tasiyor.
+  const beklenenZirh = { 6: 1, 9: 1, 14: 2 };
   for (const wave of [6, 9, 14]) {
     const room = oda(3);
     room.wave = wave;
@@ -313,10 +313,10 @@ test("avcının canı o dalganın şampiyonunun 1,5 katı, zırhı türünün 3 
     assert.equal(avci.maxShield, beklenen.maxShield);
     assert.ok(Math.abs(avci.healthRegenPerSecond - sampiyon.healthRegenPerSecond * TOWER_HUNTER_HP_MULTIPLIER) < 1e-9);
     assert.ok(avci.maxHp >= CHAMPION_HP_BONUS * 3 * TOWER_HUNTER_HP_MULTIPLIER * getEnemySpawnHealth(avci.type, wave).maxHp, "avci kalin degil");
-    // Zirh: sampiyon turunun taban zirhinda, avci uc katinda.
-    const tabanZirh = getEnemyCombatDefinition(avci.type).armor;
+    // Zirh: sampiyon turunun taban zirhinda, avci bir fazlasinda.
+    const tabanZirh = getEnemySpawnHealth(avci.type, wave).armor;
     assert.equal(sampiyon.armor, tabanZirh, "sampiyonun zirhi degisti");
-    assert.equal(avci.armor, tabanZirh * TOWER_HUNTER_ARMOR_MULTIPLIER);
+    assert.equal(avci.armor, tabanZirh + TOWER_HUNTER_ARMOR_BONUS);
     assert.equal(avci.armor, beklenenZirh[wave], `${wave}. dalga: ${avci.type} avci zirhi`);
     assert.equal(avci.champion, undefined, "avci sampiyon sayiliyor");
     const statik = createStaticEnemySnapshot(avci);
@@ -697,12 +697,11 @@ test("enerji yiyicinin canı normal düşmanın 4,5 katı; zırhı türününki"
   assert.equal(yiyici.maxHp, getEnemySpawnHealth("grunt", 7, ENERGY_EATER_HP_MULTIPLIER).maxHp);
   assert.ok(Math.abs(yiyici.maxHp / normal.maxHp - ENERGY_EATER_HP_MULTIPLIER) < 0.02, `${yiyici.maxHp} / ${normal.maxHp}`);
   assert.equal(yiyici.armor, getEnemyCombatDefinition("grunt").armor, "yiyicinin zirhi degisti");
-  assert.equal(yiyici.armor, 5);
 });
 
-test("ısıtıcının canı normal düşmanın 3 katı, zırhı 2 katı", () => {
+test("ısıtıcının canı normal düşmanın 3 katı, zırhı 1 fazla", () => {
   assert.equal(HEATER_HP_MULTIPLIER, 3);
-  assert.equal(HEATER_ARMOR_MULTIPLIER, 2);
+  assert.equal(HEATER_ARMOR_BONUS, 1);
   for (const wave of [1, 7, 16]) {
     const room = oda(2);
     room.wave = wave;
@@ -714,18 +713,17 @@ test("ısıtıcının canı normal düşmanın 3 katı, zırhı 2 katı", () => 
     assert.equal(isitici.type, "grunt");
     assert.equal(isitici.maxHp, getEnemySpawnHealth("grunt", wave, HEATER_HP_MULTIPLIER).maxHp);
     assert.equal(isitici.hp, isitici.maxHp);
-    assert.ok(Math.abs(isitici.maxHp / normal.maxHp - HEATER_HP_MULTIPLIER) < 0.02, `${wave}. dalga: ${isitici.maxHp} / ${normal.maxHp}`);
-    assert.equal(isitici.armor, normal.armor * HEATER_ARMOR_MULTIPLIER);
-    assert.equal(isitici.armor, 10);
+    assert.ok(Math.abs(isitici.maxHp - normal.maxHp * HEATER_HP_MULTIPLIER) <= HEATER_HP_MULTIPLIER, `${wave}. dalga: ${isitici.maxHp} / ${normal.maxHp}`);
+    assert.equal(isitici.armor, normal.armor + HEATER_ARMOR_BONUS);
     // Telde de ayni zirh: istemci govdeyi sunucunun sayisiyla gosteriyor.
-    assert.equal(room.getSnapshot().enemies.find((entry) => entry.id === isitici.id).armor, 10);
+    assert.equal(room.getSnapshot().enemies.find((entry) => entry.id === isitici.id).armor, isitici.armor);
   }
 });
 
 test("dayanıklılık katları paylaşılan tablodan; normal düşman ve şampiyonun zırhı tabanında", () => {
-  assert.deepEqual(getSpecialEnemyDurability("heater"), { healthMultiplier: 3, armorMultiplier: 2 });
-  assert.deepEqual(getSpecialEnemyDurability("eater"), { healthMultiplier: 4.5, armorMultiplier: 1 });
-  assert.deepEqual(getSpecialEnemyDurability("hunter", 8), { healthMultiplier: 12, armorMultiplier: 3 });
+  assert.deepEqual(getSpecialEnemyDurability("heater"), { healthMultiplier: 3, armorBonus: 1 });
+  assert.deepEqual(getSpecialEnemyDurability("eater"), { healthMultiplier: 4.5, armorBonus: 0 });
+  assert.deepEqual(getSpecialEnemyDurability("hunter", 8), { healthMultiplier: 12, armorBonus: 1 });
   // Normal dogum (8. dalga: hava yok): zirh turunun tabani, can dalganin normali.
   const room = oda(3);
   room.wave = 8;

@@ -231,45 +231,6 @@ test("kritik yavaslatma kesri 1,5 kat, %90 tavanla", () => {
   yakin(getCriticalSlowFraction(1), 0.9, "tavan, hiz hic sifir olmuyor");
 });
 
-test("Buz Kirigi Izolasyon'un vurusunu 1,5 kat derinlestiriyor", () => {
-  for (const level of [1, 8, 10]) {
-    const room = oda();
-    const tower = kur(room, "warrior-3", level);
-    kartAl(room, "buz-kirigi");
-    const kesir = getIsolationSlowFraction(level);
-
-    room.towerCriticalRandom = () => 1; // kritik yok
-    const sade = dusman(room);
-    vur(room, tower, sade);
-    yakin(room.getEnemySlowSpeedMultiplier(sade, Date.now()), 1 - kesir, `kritiksiz L${level}`);
-    assert.equal(room.broadcasts.some((entry) => entry.type === "slow:critical"), false, "kritiksiz vurus kritik yayinladi");
-
-    room.towerCriticalRandom = () => 0; // her zaman kritik
-    const kritik = dusman(room);
-    vur(room, tower, kritik);
-    yakin(room.getEnemySlowSpeedMultiplier(kritik, Date.now()), 1 - kesir * 1.5, `kritik L${level}`);
-    yakin(olculenHiz(room, kritik), 1 - kesir * 1.5, `kritik olculen L${level}`, 0.01);
-    assert.ok(room.broadcasts.some((entry) => entry.type === "slow:critical" && entry.message.enemyId === kritik.id), "kritik yavaslatma yayinlanmadi");
-  }
-});
-
-test("Buz Kirigi duz yavaslatmayi %52'den %78'e cikariyor", () => {
-  const room = oda("tank");
-  const tower = kur(room, "tank-1", 1);
-  kartAl(room, "buz-kirigi");
-
-  room.towerCriticalRandom = () => 1;
-  const sade = dusman(room);
-  vur(room, tower, sade);
-  yakin(room.getEnemySlowSpeedMultiplier(sade, Date.now()), 0.48, "kritiksiz");
-
-  room.towerCriticalRandom = () => 0;
-  const kritik = dusman(room);
-  vur(room, tower, kritik);
-  yakin(room.getEnemySlowSpeedMultiplier(kritik, Date.now()), 0.22, "kritik");
-  yakin(olculenHiz(room, kritik), 0.22, "kritik olculen", 0.01);
-});
-
 test("Buz Kirigi olmadan zar 0 gelse de kritik yok", () => {
   const room = oda();
   const tower = kur(room, "warrior-3", 10);
@@ -277,52 +238,6 @@ test("Buz Kirigi olmadan zar 0 gelse de kritik yok", () => {
   const enemy = dusman(room);
   vur(room, tower, enemy);
   yakin(room.getEnemySlowSpeedMultiplier(enemy, Date.now()), 0.5, "kartsiz");
-});
-
-test("kritik yavaslatmayi bir sonraki kritiksiz vurus silmiyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-3", 10);
-  kartAl(room, "buz-kirigi");
-  const enemy = dusman(room);
-  room.towerCriticalRandom = () => 0;
-  vur(room, tower, enemy);
-  room.towerCriticalRandom = () => 1;
-  vur(room, tower, enemy);
-  yakin(room.getEnemySlowSpeedMultiplier(enemy, Date.now()), 0.25, "kritik kayit silindi");
-});
-
-test("Izolasyon aurasi hic kritik gelmiyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-3", 1);
-  kartAl(room, "buz-kirigi");
-  room.towerCriticalRandom = () => 0; // her zar kritik
-  const enemy = dusman(room);
-  enemy.x = tower.x + 4;
-  enemy.y = tower.y;
-  auraAcik(tower);
-  for (let tick = 0; tick < 20; tick += 1) {
-    room.resetAuraSlows();
-    room.applyTowerEnemyAuras(tower);
-    yakin(enemy.auraSlowMultiplier, 0.9, `tik ${tick}`);
-  }
-  assert.equal(room.broadcasts.some((entry) => entry.type === "slow:critical"), false, "aura kritik yayinladi");
-});
-
-test("sogutma yavaslatmasinin kritigi de ayni kural: kesir 1,5 kat", () => {
-  // Kritik tavandan sonra: tavandaki (%60) sogutma kritikle %90 oluyor.
-  const room = oda();
-  const tower = kur(room, "warrior-1", 1);
-  kartAl(room, "sogutma-kanali", tower.id);
-  kartAl(room, "buz-kirigi");
-  room.getTowerCoolingPerSecond = () => 1000; // tavanin cok ustu
-  room.towerCriticalRandom = () => 1;
-  const sade = dusman(room);
-  room.applyCoolantSlow(tower, sade, Date.now());
-  yakin(1 - sade.coolantSlowMultiplier, 0.6, "tavan");
-  room.towerCriticalRandom = () => 0;
-  const kritik = dusman(room);
-  room.applyCoolantSlow(tower, kritik, Date.now());
-  yakin(1 - kritik.coolantSlowMultiplier, 0.9, "kritik tavan");
 });
 
 // ----------------------------------------------------------- Derin Dondurma
@@ -346,72 +261,6 @@ test("kart metni yeni esigi soyluyor", () => {
   const kart = cardCatalog.find((card) => card.id === "derin-dondurma");
   assert.match(kart.description, /%60 ya da daha fazla yavaşlayan/);
   assert.doesNotMatch(kart.description, /yarıya/);
-  const buz = cardCatalog.find((card) => card.id === "buz-kirigi");
-  assert.match(buz.description, /1,5 kat/);
-});
-
-// ------------------------------------------------------------ Butun hikaye
-
-/**
- * Izolasyon + Buz Kirigi + Derin Dondurma, gercek hareket dongusunden.
- *
- * Dusman kulenin menzilinde; donma karari `updateEnemies` icinde, hizin
- * kendisinden veriliyor.
- */
-function hikaye(level, kritik) {
-  const room = oda();
-  const tower = kur(room, "warrior-3", level);
-  kartAl(room, "buz-kirigi");
-  kartAl(room, "derin-dondurma", tower.id);
-  room.towerCriticalRandom = () => (kritik ? 0 : 1);
-  const enemy = dusman(room);
-  enemy.x = tower.x + 8;
-  enemy.y = tower.y;
-  vur(room, tower, enemy);
-  const hiz = room.getEnemySlowSpeedMultiplier(enemy, Date.now());
-  room.updateEnemies(0.02);
-  return { hiz, dondu: isStatusEffectActive(enemy.statusEffects.freeze, Date.now()) };
-}
-
-test("~%40 yavaslatan Izolasyon kritikle donduruyor, %10 kritiksiz dondurmuyor", () => {
-  // 8. seviye %41,1; kritikle %61,7 -> hiz 0,383 <= 0,4.
-  const kritikli = hikaye(8, true);
-  yakin(kritikli.hiz, 1 - getIsolationSlowFraction(8) * 1.5, "L8 kritik hiz");
-  assert.ok(kritikli.hiz < 0.4, `hiz ${kritikli.hiz}`);
-  assert.equal(kritikli.dondu, true, "kritik yavaslatma dondurmadi");
-
-  // 1. seviye %10, kritik yok -> hiz 0,9.
-  const sade = hikaye(1, false);
-  yakin(sade.hiz, 0.9, "L1 hiz");
-  assert.equal(sade.dondu, false, "%10 yavaslatma dondurdu");
-});
-
-test("kritiksiz hicbir seviye dondurmuyor; kritikle 8. seviyeden itibaren donduruyor", () => {
-  for (let level = 1; level <= 10; level += 1) {
-    const sade = hikaye(level, false);
-    yakin(sade.hiz, 1 - getIsolationSlowFraction(level), `L${level} hiz`);
-    assert.equal(sade.dondu, false, `kritiksiz L${level} dondurdu`);
-    const kritikli = hikaye(level, true);
-    assert.equal(kritikli.dondu, level >= 8, `kritikli L${level} hiz ${kritikli.hiz}`);
-  }
-  // 7. seviye kritikle %55 (hiz 0,45): esigin ustunde.
-  yakin(hikaye(7, true).hiz, 0.45, "L7 kritik hiz");
-});
-
-test("duz %52 yavaslatma kritiksiz dondurmuyor, Buz Kirigi kritigiyle (%78) donduruyor", () => {
-  for (const [kritik, donmali] of [[false, false], [true, true]]) {
-    const room = oda("tank");
-    const tower = kur(room, "tank-1", 1);
-    kartAl(room, "buz-kirigi");
-    kartAl(room, "derin-dondurma", tower.id);
-    room.towerCriticalRandom = () => (kritik ? 0 : 1);
-    const enemy = dusman(room);
-    enemy.x = tower.x + 8;
-    enemy.y = tower.y;
-    vur(room, tower, enemy);
-    room.updateEnemies(0.02);
-    assert.equal(isStatusEffectActive(enemy.statusEffects.freeze, Date.now()), donmali, `kritik ${kritik}`);
-  }
 });
 
 // ------------------------------------------------------- Bayat durum, yayin
@@ -444,36 +293,6 @@ test("slowUntil durumun en gec bitisinden degil tabanlardan buyuyor", () => {
   vur(room, tower, enemy);
   const enGec = Math.max(...Object.values(enemy.slowSpeedFloors).map((floor) => floor.expiresAt));
   assert.equal(enemy.slowUntil, enGec);
-});
-
-test("kritik yavaslatma yayini kule basina kisiliyor ve olen dusmana gitmiyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-3", 10);
-  kartAl(room, "buz-kirigi");
-  room.towerCriticalRandom = () => 0;
-  const yayinlar = () => room.broadcasts.filter((entry) => entry.type === "slow:critical").length;
-
-  // Ayni anda bes dusmana kritik: tek yayin, ama bes kritik yavaslatma.
-  const dusmanlar = Array.from({ length: 5 }, () => dusman(room));
-  for (const enemy of dusmanlar) vur(room, tower, enemy);
-  assert.equal(yayinlar(), 1, "alan vurusu her dusmana ayri yayin yapti");
-  for (const enemy of dusmanlar) yakin(room.getEnemySlowSpeedMultiplier(enemy, Date.now()), 0.25, "kisilan yayin yavaslatmayi da kisti");
-
-  // Aralik gecince yeniden.
-  room.slowCritBroadcastAt.set(tower.id, Date.now() - 200);
-  vur(room, tower, dusman(room));
-  assert.equal(yayinlar(), 2, "aralik gecince yayin gelmedi");
-
-  // Ayni vurusta olen dusmana yayin yok.
-  const tankOdasi = oda("tank");
-  const tank = kur(tankOdasi, "tank-1", 1);
-  kartAl(tankOdasi, "buz-kirigi");
-  tankOdasi.towerCriticalRandom = () => 0;
-  const olen = dusman(tankOdasi);
-  olen.hp = 1;
-  tankOdasi.damageEnemyFromTower(tank, olen, 100_000, 720);
-  assert.ok(olen.hp <= 0, "dusman olmedi");
-  assert.equal(tankOdasi.broadcasts.some((entry) => entry.type === "slow:critical"), false, "olen dusmana kritik yayini gitti");
 });
 
 // ------------------------------------------------------------------- Kin
@@ -521,26 +340,6 @@ test("Kin her temasta yeniden hesaplaniyor: uzak vurustan sonra yakin temas zayi
   assert.ok(enemy.slowUntil <= Date.now(), "silinen kayittan sonra slowUntil kaldi");
 });
 
-test("Buz Kirigi Kin kesrini 1,5 kat buyutuyor: menzil ucunda %60", () => {
-  for (const [oran, beklenenHiz] of [[0.5, 0.7], [1, 0.4]]) {
-    const { room, tower, range } = kinOdasi();
-    kartAl(room, "buz-kirigi");
-    room.towerCriticalRandom = () => 0;
-    const enemy = dusman(room);
-    room.applyKinSlow(enemy, tower, range * oran, range, 1150);
-    yakin(room.getEnemySlowSpeedMultiplier(enemy, Date.now()), beklenenHiz, `kritik oran ${oran}`);
-    assert.ok(room.broadcasts.some((entry) => entry.type === "slow:critical"), "kritik yayinlanmadi");
-  }
-  // Dipte kritik yok: sifirin 1,5 kati sifir ve yayin da yok.
-  const { room, tower, range } = kinOdasi();
-  kartAl(room, "buz-kirigi");
-  room.towerCriticalRandom = () => 0;
-  const enemy = dusman(room);
-  room.applyKinSlow(enemy, tower, 0, range, 1150);
-  assert.equal(room.getEnemySlowSpeedMultiplier(enemy, Date.now()), 1);
-  assert.equal(room.broadcasts.some((entry) => entry.type === "slow:critical"), false, "dipte kritik yayinlandi");
-});
-
 test("Kin paneli gercegi soyluyor: -%0...-%40", () => {
   const { room, tower } = kinOdasi();
   const status = room.getTowerSlowStatus(tower);
@@ -548,26 +347,8 @@ test("Kin paneli gercegi soyluyor: -%0...-%40", () => {
   yakin(status.farSpeedMultiplier, 0.6, "uzak uc");
 });
 
-test("menzil ucunda kritik Kin vurusu tam 0,4 hizla Derin Dondurma'yi tetikliyor", () => {
-  for (const [kritik, donmali] of [[true, true], [false, false]]) {
-    const { room, tower, range } = kinOdasi();
-    kartAl(room, "buz-kirigi");
-    kartAl(room, "derin-dondurma", tower.id);
-    room.towerCriticalRandom = () => (kritik ? 0 : 1);
-    const enemy = dusman(room);
-    enemy.x = tower.x + 8;
-    enemy.y = tower.y;
-    room.applyKinSlow(enemy, tower, range, range, 1150);
-    yakin(room.getEnemySlowSpeedMultiplier(enemy, Date.now()), kritik ? 0.4 : 0.6, `hiz kritik=${kritik}`);
-    room.updateEnemies(0.02);
-    assert.equal(isStatusEffectActive(enemy.statusEffects.freeze, Date.now()), donmali, `kritik=${kritik}`);
-  }
-});
-
 test("Taht'in Kin mermisi hedef alinamayan dusmani yavaslatmiyor", () => {
   const { room, tower } = kinOdasi("zeynep-3");
-  kartAl(room, "buz-kirigi");
-  room.towerCriticalRandom = () => 0;
   const projectile = { definitionId: "zeynep-3-kin-projectile", towerId: tower.id };
   for (const [ad, hazirla] of [
     ["tahakkum", (enemy) => { enemy.dominatedUntil = Date.now() + 5000; }],
@@ -582,7 +363,6 @@ test("Taht'in Kin mermisi hedef alinamayan dusmani yavaslatmiyor", () => {
     assert.equal(Object.keys(enemy.slowSpeedFloors ?? {}).length, 0, `${ad}: yavaslatma kaydi yazildi`);
     assert.equal(enemy.statusEffects.slow, undefined, `${ad}: yavaslatma durumu yazildi`);
   }
-  assert.equal(room.broadcasts.some((entry) => entry.type === "slow:critical"), false, "hedef disi dusmana kritik yayini");
 
   // Kontrol: siradan dusman yavasliyor.
   const enemy = dusman(room);

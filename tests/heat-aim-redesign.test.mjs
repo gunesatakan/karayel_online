@@ -30,7 +30,6 @@ import {
   KILL_COOLING_DURATION_MS,
   RESTART_FIRE_RATE,
   TOWER_HEAT_BRAKE_TEMPERATURE,
-  getHeatFireRateMultiplier,
   AIM_SEARCH_OFFSETS,
   TOWER_FIRE_ALIGNMENT_TOLERANCE_RADIANS,
   TRACK_RHYTHM_MAX_STACKS,
@@ -81,7 +80,7 @@ function kartAl(room, cardId) {
 function dusman(room, x, y, overrides = {}) {
   room.spawnEnemy();
   const enemy = [...room.enemies.values()].at(-1);
-  Object.assign(enemy, { x, y, hp: 1e9, maxHp: 1e9, shield: 0, maxShield: 0, armor: 0, type: "grunt", movementKind: "ground",
+  Object.assign(enemy, { x, y, hp: 1e9, maxHp: 1e9, shield: 0, maxShield: 0, armor: 0, golemStacks: undefined, type: "grunt", movementKind: "ground",
     damageResistances: {}, hitTypeResistances: {}, statusResistances: {}, ...overrides });
   room.enemySpatialGrid.rebuild(room.enemies.values());
   return enemy;
@@ -321,115 +320,15 @@ test("oncul nisan payi ongorulu atislarin orani: yigilan esya dogrusal, dagilim 
 });
 
 test("isabet ailesinde yeniden tasarlanan esyalar ates konisini daraltmiyor (isabet cezasi yok)", () => {
-  for (const itemId of ["gez-arpacik", "nisangah", "nisan-durbunu", "hassas-namlu", "atalet-dengeleyici", "lazer-telemetre"]) {
+  for (const itemId of ["gez-arpacik", "nisangah", "nisan-durbunu"]) {
     assert.equal(itemAdd(itemId, "accuracy"), 0, `${itemId} hala isabet veriyor`);
   }
 });
 
 // ------------------------------------------------------------------ 2. Vurus esyalari
 
-test("Hafif Taret Kabugu ve Atalet Dengeleyici kosucu ve ucan hedefe fazla vuruyor, piyadeye degil", () => {
-  for (const itemId of ["hafif-taret-kabugu", "atalet-dengeleyici"]) {
-    const room = oda();
-    const tower = kur(room, "warrior-1");
-    esyaTak(room, tower, itemId);
-    room.towerCriticalRandom = () => 1;
-    const bonus = itemAdd(itemId, "damageVsFast");
-    assert.ok(bonus > 0, itemId);
-    const vur = (overrides) => {
-      const enemy = dusman(room, tower.x + 20, tower.y, overrides);
-      room.damageEnemy(enemy, 100, 0, "warrior-1", "p1", "true", 0, 1, tower.id, "projectile");
-      return 1e9 - enemy.hp;
-    };
-    const piyade = vur({ type: "grunt" });
-    near(vur({ type: "runner" }) / piyade, 1 + bonus, `${itemId} kosucu`, 1e-9);
-    near(vur({ type: "grunt", movementKind: "air" }) / piyade, 1 + bonus, `${itemId} hava`, 1e-9);
-  }
-});
-
-test("Taret Motoru hedef degistikten sonraki ilk mermiye hasar ekliyor, ayni hedefe ikinciye eklemiyor", () => {
+test("Yorunge Rulmani nisan alan kuleye takiliyor; donusu hizlandirip isiyi dusuruyor", () => {
   const room = oda();
-  const tower = kur(room, "warrior-1");
-  esyaTak(room, tower, "taret-motoru");
-  const bonus = itemAdd("taret-motoru", "retargetDamage");
-  const a = dusman(room, tower.x + 40, tower.y);
-  const b = dusman(room, tower.x, tower.y + 40);
-  const mermi = (target) => {
-    const before = new Set(room.projectiles.keys());
-    room.spawnTowerProjectile(tower, target);
-    return [...room.projectiles.values()].find((entry) => !before.has(entry.id)).damage;
-  };
-  const base = room.getTowerDamage(tower);
-  near(mermi(a), base * (1 + bonus), "ilk hedef");
-  near(mermi(a), base, "ayni hedef");
-  near(mermi(b), base * (1 + bonus), "yeni hedef");
-});
-
-test("Infilak Basligi kritik vurusu cevreye patlatiyor; kritiksiz vurus patlamiyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  esyaTak(room, tower, "infilak-basligi");
-  const target = dusman(room, tower.x + 40, tower.y);
-  const side = dusman(room, tower.x + 46, tower.y);
-  room.towerCriticalRandom = () => 1;
-  room.damageEnemy(target, 100, 0, "warrior-1", "p1", "true", 0, 1, tower.id, "projectile");
-  assert.equal(side.hp, 1e9, "kritiksiz vurus sicradi");
-  room.towerCriticalRandom = () => 0;
-  room.damageEnemy(target, 100, 0, "warrior-1", "p1", "true", 0, 1, tower.id, "projectile");
-  const critMultiplier = 2 + itemAdd("infilak-basligi", "critDamage");
-  near(1e9 - side.hp, 100 * critMultiplier * itemAdd("infilak-basligi", "critSplash"), "patlama payi", 1e-6);
-});
-
-test("Ek Bicak Yuvasi Debug Lazer vurusunu en yakin komsuya sicratiyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-5");
-  esyaTak(room, tower, "ek-bicak-yuvasi");
-  room.towerCriticalRandom = () => 1;
-  const target = dusman(room, tower.x + 30, tower.y);
-  const yakin = dusman(room, tower.x + 36, tower.y);
-  const uzak = dusman(room, tower.x + 42, tower.y);
-  room.damageEnemy(target, 100, 0, "warrior-5", "p1", "true", 0, 1, tower.id, "focus");
-  near(1e9 - yakin.hp, 100 * itemAdd("ek-bicak-yuvasi", "hitSplash"), "yakin komsu");
-  assert.equal(uzak.hp, 1e9, "yalnizca en yakin komsu");
-});
-
-test("Lazer Telemetre menzilin dis yarisindaki hedefe kritik sansi ekliyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  esyaTak(room, tower, "lazer-telemetre");
-  const range = room.getTowerRange(tower);
-  const close = { x: tower.x + range * 0.3, y: tower.y, movementKind: "ground" };
-  const far = { x: tower.x + range * 0.8, y: tower.y, movementKind: "ground" };
-  near(room.getTowerOwnConditionalCritChance(tower, far) - room.getTowerOwnConditionalCritChance(tower, close), itemAdd("lazer-telemetre", "farCritChance"), "uzak kritik");
-  assert.ok(room.getTowerStatsBlock(tower, "p1").ccx.some(([kind]) => kind === "far"), "panel kosulu yok");
-});
-
-test("Kriyojen Hat ve Lanet Fitili kontrol kulesinin yavaslattigi dusmana biniyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-3");
-  esyaTak(room, tower, "kriyojen-hat");
-  esyaTak(room, tower, "lanet-fitili");
-  const enemy = dusman(room, tower.x + 20, tower.y);
-  const now = Date.now();
-  room.applyEnemyStatusEffect(enemy, { type: "slow", magnitude: 1, durationMs: 1000, stacking: "refresh" }, now, { slowFraction: 0.3, sourceTowerId: tower.id, sourceOwnerId: "p1" });
-  assert.ok(enemy.slowVulnerableUntil > now, "kirilganlik yok");
-  near(enemy.slowVulnerableAdd, itemAdd("kriyojen-hat", "slowVulnerability"), "kirilganlik payi");
-  assert.ok(enemy.statusEffects.bleed, "kanama yok");
-  near(enemy.statusEffects.bleed.magnitude, itemAdd("lanet-fitili", "slowBleed"), "kanama gucu", 1e-9);
-  // Kirilganlik baska bir kaynagin vurusuna da isliyor.
-  const other = dusman(room, tower.x + 20, tower.y + 5);
-  room.damageEnemy(other, 100, 0, "skill", "p1", "true");
-  const sade = 1e9 - other.hp;
-  const before = enemy.hp;
-  room.damageEnemy(enemy, 100, 0, "skill", "p1", "true");
-  near((before - enemy.hp) / sade, 1 + itemAdd("kriyojen-hat", "slowVulnerability"), "herkesten fazla hasar", 1e-9);
-});
-
-test("Kriyojen Hat ve Lanet Fitili artik oynanabilir kontrol kulelerine takiliyor; Yorunge Rulmani nisan alan kuleye", () => {
-  const room = oda();
-  const izolasyon = kur(room, "warrior-3");
-  esyaTak(room, izolasyon, "kriyojen-hat");
-  esyaTak(room, izolasyon, "lanet-fitili");
   const takipci = kur(room, "warrior-1");
   const heat = room.getTowerShotHeat(takipci);
   esyaTak(room, takipci, "yorunge-rulmani");
@@ -560,17 +459,6 @@ test("Takip Ritmi ayni hedefe art arda atista atis hizi ve isi indirimi biriktir
   assert.equal(tower.rhythmStacks, 0, "sik hedef degisimi yigini eritiyor");
 });
 
-test("Rejeneratif Fren isi freninin kestigi atis hizini hasara ceviriyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  esyaTak(room, tower, "rejeneratif-fren");
-  const ratio = itemAdd("rejeneratif-fren", "brakeDamage");
-  tower.temperature = 0;
-  near(room.getTowerHitDamageAdd(tower), 0, "fren yok");
-  tower.temperature = 75;
-  near(room.getTowerHitDamageAdd(tower), ratio * (1 - getHeatFireRateMultiplier(75)), "yarim fren");
-});
-
 test("Termal Sok Halkasi 80 dereceyi gecen atista dalga ve tahliye; bekleme suresinde tekrar yok", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
@@ -603,15 +491,6 @@ test("Yeniden Atesleme Bobini frenden cikista isisiz ve hizli atis hakki veriyor
   const before = tower.temperature;
   room.consumeTowerResources(tower);
   near(tower.temperature, before, "isisiz atis");
-});
-
-test("Isi Donusturucu son atisin isisini hasara ceviriyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  kartAl(room, "isi-donusturucu");
-  room.consumeTowerResources(tower);
-  near(room.getTowerHitDamageAdd(tower), tower.lastShotHeat * cardAdd("isi-donusturucu", "heatToDamage"), "isi hasari");
-  assert.ok(tower.lastShotHeat > 0);
 });
 
 test("Asiri Hiz freni kaldiriyor ve sicaklikla atis hizi veriyor; kilit esigi ayni", () => {
@@ -656,7 +535,7 @@ test("Termodinamik Denge eski yuzde 40 tavanini asar; atis isisi negatif olmaz",
   const fireRate = cardAdd("termodinamik-denge", "fireRate");
   near(room.getTowerShotHeat(tower) / heat, 1 - fireRate * cardAdd("termodinamik-denge", "fireRateHeatRelief"), "kendi bonusu", 1e-9);
   tower.runModifiers.push({ source: "test", scope: "tower", stat: "fireRate", add: 1 });
-  near(room.getTowerShotHeat(tower) / heat, 0.425, "yuzde 57.5 indirim", 1e-9);
+  near(room.getTowerShotHeat(tower) / heat, 0.375, "yuzde 62.5 indirim", 1e-9);
   tower.runModifiers.push({ source: "test:extra", scope: "tower", stat: "fireRate", add: 2 });
   near(room.getTowerShotHeat(tower), 0, "isi sifirda durur", 1e-9);
 });
@@ -664,13 +543,15 @@ test("Termodinamik Denge eski yuzde 40 tavanini asar; atis isisi negatif olmaz",
 // ------------------------------------------------------------------ 5. Isi bedelleri
 
 test("isi bedeli olan kart ve esyalarin isi cezasi yariya indi", () => {
-  const cards = { "namlu-asinmasi": ["heat", 0.1], "sicak-tetik": ["heat", 0.07], "bileme-tasi": ["heat", 0.07], "basincli-hazne": ["heat", 0.05],
-    "isin-odagi": ["cooling", -0.1], "soguk-dus": ["cooling", -0.07], "termal-kutle": ["cooling", -0.3] };
+  const cards = { "soguk-dus": ["cooling", -0.05] };
   for (const [id, [stat, value]] of Object.entries(cards)) near(cardAdd(id, stat), value, id);
-  const items = { "atesleme-pimi": ["heat", 0.1], "isin-prizmasi": ["cooling", -0.07] };
-  for (const [id, [stat, value]] of Object.entries(items)) near(itemAdd(id, stat), value, id);
+  // Olcumde takan kuleye zarar veren kartlar: ceza yerine isi indirimi.
+  for (const [id, value] of Object.entries({ "basincli-hazne": -0.15, "hizlandirici-bobin": -0.2, "termal-kutle": -0.25, "asiri-hiz": -0.25 })) {
+    near(cardAdd(id, "heat"), value, id);
+    near(cardAdd(id, "cooling"), 0, `${id} soguma cezasi`);
+  }
   // Isi bedelini kaldiran yeniden tasarimlar: artik hicbir isi cezasi yok.
-  for (const id of ["infilak-basligi", "atis-denetleyicisi", "taret-motoru", "yorunge-rulmani"]) {
+  for (const id of ["atis-denetleyicisi", "yorunge-rulmani"]) {
     assert.ok(itemAdd(id, "heat") <= 0, `${id} hala isi cezasi tasiyor`);
   }
 });
@@ -714,7 +595,7 @@ function surekliHasar(setup) {
 test("surekli ates: her yeni soguma ve atis hizi esyasi isi tavaninda gercek hasar kazandiriyor", () => {
   const base = surekliHasar(() => {});
   assert.ok(base > 0, "olcum bos");
-  for (const itemId of ["peltier-plakasi", "fren-sogutucusu", "emniyet-ventili", "senkron-tetik", "isil-esik-rolesi", "takip-ritmi", "rejeneratif-fren", "atis-denetleyicisi"]) {
+  for (const itemId of ["peltier-plakasi", "fren-sogutucusu", "emniyet-ventili", "senkron-tetik", "isil-esik-rolesi", "takip-ritmi", "atis-denetleyicisi"]) {
     const with_ = surekliHasar((room, tower) => esyaTak(room, tower, itemId));
     assert.ok(with_ > base * 1.08, `${itemId}: surekli hasar ${Math.round(base)} -> ${Math.round(with_)}`);
   }

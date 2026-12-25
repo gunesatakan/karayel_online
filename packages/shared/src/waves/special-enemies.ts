@@ -58,16 +58,17 @@ export const HARVESTER_GATHER_PER_SECOND = 40;
  * Hasatcinin taban cani (dalga carpanindan once). Zirhli Ezici govdesiyle
  * doguyor ama cani Ezici'ye bagli degil: Ezici 2026-12-09'da 1.5 kat
  * guclendi, Hasatci sahibin karariyla Ezici'nin eski taban caninda kaldi.
- * Kalkani canina esit.
+ * Kalkani caninin iki kati.
  */
-export const HARVESTER_BASE_MAX_HP = 76;
+export const HARVESTER_BASE_MAX_HP = 6.6;
 export function getHarvesterRaidCount(wave: number) {
   return Number.isFinite(wave) && wave >= 3 ? Math.min(12, 3 + Math.floor(wave / 3)) : 0;
 }
 
 export const BOMBER_RADIUS_CELLS = 1.5;
 export const BOMBER_HP_MULTIPLIER = 6;
-export const BOMBER_ARMOR_MULTIPLIER = 4;
+/** Turunun zirhina eklenen puan: her vurustan 1 hasar daha eksiliyor. */
+export const BOMBER_ARMOR_BONUS = 1;
 
 /** Raw structure damage, before armor. A killed bomber releases half its charge. */
 export function getBomberExplosionDamage(wave: number, killed = false) {
@@ -124,11 +125,10 @@ export const SPECIAL_ROUTE_BLOCKER_COST = 100_000;
 
 /**
  * Avcinin dayanikliligi, o dalganin sampiyonuna gore: can (kalkan ve
- * yenilenme de ayni katla) sampiyonun 1,5 kati, zirh turunun 3 kati (grunt
- * 5 -> 15, kusatma 8 -> 24). Odul butcede kaliyor; yalnizca govde kalinlasiyor.
+ * yenilenme de ayni katla) sampiyonun 1,5 kati, zirhi turununkinden 1 fazla. Odul butcede kaliyor; yalnizca govde kalinlasiyor.
  */
 export const TOWER_HUNTER_HP_MULTIPLIER = 1.5;
-export const TOWER_HUNTER_ARMOR_MULTIPLIER = 3;
+export const TOWER_HUNTER_ARMOR_BONUS = 1;
 
 export type TowerHunterBudget = {
   type: EnemyType;
@@ -205,18 +205,18 @@ export function getHeaterRadius(gridSize = TOWER_GRID_SIZE) {
 
 /**
  * Isiticinin dayanikliligi: dalganin normal dusmaninin 3 kati can (once 1),
- * turunun 2 kati zirh (grunt 5 -> 10).
+ * turununkinden 1 fazla zirh.
  */
 export const HEATER_HP_MULTIPLIER = 3;
-export const HEATER_ARMOR_MULTIPLIER = 2;
+export const HEATER_ARMOR_BONUS = 1;
 
 // --- Dayaniklilik ------------------------------------------------------------------
 
 export type SpecialEnemyDurability = {
   /** Ayni dalgadaki ayni turden normal dusmana gore can, kalkan ve yenilenme kati. */
   healthMultiplier: number;
-  /** Turunun taban zirhinin kati (taban 0 ise zirh 0 kalir). */
-  armorMultiplier: number;
+  /** Turunun taban zirhina eklenen puan. */
+  armorBonus: number;
 };
 
 /**
@@ -225,13 +225,13 @@ export type SpecialEnemyDurability = {
  * (`TowerHunterBudget.hpMultiple`). Karsi atak dusman degil: cani da zirhi da yok.
  */
 export function getSpecialEnemyDurability(kind: SpecialEnemyKind, championHpMultiple = 1): SpecialEnemyDurability {
-  if (kind === "harvester") return { healthMultiplier: 1, armorMultiplier: 1 };
-  if (kind === "bomber") return { healthMultiplier: BOMBER_HP_MULTIPLIER, armorMultiplier: BOMBER_ARMOR_MULTIPLIER };
+  if (kind === "harvester") return { healthMultiplier: 1, armorBonus: 0 };
+  if (kind === "bomber") return { healthMultiplier: BOMBER_HP_MULTIPLIER, armorBonus: BOMBER_ARMOR_BONUS };
   if (kind === "hunter") {
-    return { healthMultiplier: championHpMultiple * TOWER_HUNTER_HP_MULTIPLIER, armorMultiplier: TOWER_HUNTER_ARMOR_MULTIPLIER };
+    return { healthMultiplier: championHpMultiple * TOWER_HUNTER_HP_MULTIPLIER, armorBonus: TOWER_HUNTER_ARMOR_BONUS };
   }
-  if (kind === "eater") return { healthMultiplier: ENERGY_EATER_HP_MULTIPLIER, armorMultiplier: 1 };
-  return { healthMultiplier: HEATER_HP_MULTIPLIER, armorMultiplier: HEATER_ARMOR_MULTIPLIER };
+  if (kind === "eater") return { healthMultiplier: ENERGY_EATER_HP_MULTIPLIER, armorBonus: 0 };
+  return { healthMultiplier: HEATER_HP_MULTIPLIER, armorBonus: HEATER_ARMOR_BONUS };
 }
 
 // --- Karsi atak --------------------------------------------------------------------

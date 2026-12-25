@@ -85,21 +85,21 @@ export type TowerSheetProgress = {
 };
 
 /**
- * Sunucu'nun Yuk Dengelemesi (`server-relay`). Kesirler 0..1: 0,33 "%33".
+ * Sunucu'nun Yuk Dengelemesi (`server-relay`). `loss`: aktarilan atisin hasarindan dusulen puan, 0 tam hasar.
  */
 export type TowerSheetRelay =
   /**
-   * Sunucu'nun kendi paneli: aktarim gucu (simdiki, sonraki seviye; 10.
+   * Sunucu'nun kendi paneli: aktarim kaybi (simdiki, sonraki seviye; 10.
    * seviyede sonraki yok), aktarim yaparken cektigi enerji (oyun saniyesi
    * basina) ve bag sayisi.
    */
-  | { role: "server"; power: number; nextPower?: number; energyPerSecond: number; links: number; linkLimit: number }
+  | { role: "server"; loss: number; nextLoss?: number; energyPerSecond: number; links: number; linkLimit: number }
   /**
    * Sunucu'ya bagli kulenin paneli: ortaginin alanina hangi gucle ates ettigi
    * (en yuksek seviyeli Sunucu). `relays` yanlissa kule aktarim yapmiyor
    * (aura, kendi dongusu); ortagi yine onun alanina ates edebiliyor.
    */
-  | { role: "linked"; power: number; serverLevel: number; relays: boolean };
+  | { role: "linked"; loss: number; serverLevel: number; relays: boolean };
 
 export type TowerSheetInput = {
   towerId: string;
@@ -400,6 +400,9 @@ function breakdownLines(stat: TowerStatValue | undefined, format: StatFormat, mo
   }
   for (const [source, multiplier] of stat.m ?? []) {
     lines.push({ label: sourceLabel(source), value: `×${formatNumber(multiplier, 2)}` });
+  }
+  for (const [source, points] of stat.p ?? []) {
+    lines.push({ label: sourceLabel(source), value: `${points > 0 ? "+" : "−"}${formatSmart(Math.abs(points))}` });
   }
   lines.push({ label: t("sheet.now"), value: format(stat.v) });
   return lines;
@@ -1015,6 +1018,11 @@ function buildStock(input: TowerSheetInput, definition: TowerDefinition | undefi
   };
 }
 
+/** Aktarilan atisin hasari: "-9 hasar", kayip yoksa "tam hasar". */
+function formatRelayDamage(loss: number) {
+  return loss > 0 ? t("sheet.relay.loss", { v: loss }) : t("sheet.relay.full");
+}
+
 /**
  * Yuk Dengeleme bolumu (`server-relay`).
  *
@@ -1030,7 +1038,7 @@ function buildRelaySection(relay: TowerSheetRelay, extraNotes: string[]) {
   let figures: TowerSheetRow[] | undefined;
   let summary: string;
   if (relay.role === "server") {
-    const power = formatPercent(relay.power);
+    const power = formatRelayDamage(relay.loss);
     // Gercek saniye (panelin butun sayilari gibi): kural oyun saniyesinde 12, gercekte 9,6.
     const energy = t("sheet.relay.energyValue", { v: formatNumber(realRate(relay.energyPerSecond), 1) });
     rows.push(
@@ -1038,7 +1046,7 @@ function buildRelaySection(relay: TowerSheetRelay, extraNotes: string[]) {
         key: "relay:power",
         label: t("sheet.relay.power"),
         value: power,
-        sub: relay.nextPower !== undefined ? t("sheet.relay.next", { v: formatPercent(relay.nextPower) }) : t("sheet.relay.max"),
+        sub: relay.nextLoss !== undefined ? t("sheet.relay.next", { v: formatRelayDamage(relay.nextLoss) }) : t("sheet.relay.max"),
         detail: []
       },
       { key: "relay:energy", label: t("sheet.relay.energy"), value: energy, sub: t("sheet.relay.energySub"), detail: [] },
@@ -1051,7 +1059,7 @@ function buildRelaySection(relay: TowerSheetRelay, extraNotes: string[]) {
     summary = t("sheet.relay.summary", { v: power, e: energy });
     notes.push(t("sheet.relay.howFire"), t("sheet.relay.howDamage"), t("sheet.relay.howEnergy"), t("sheet.relay.howWho"));
   } else if (relay.relays) {
-    const power = formatPercent(relay.power);
+    const power = formatRelayDamage(relay.loss);
     rows.push({ key: "relay:power", label: t("sheet.relay.power"), value: power, sub: t("sheet.relay.serverLevel", { level: relay.serverLevel }), detail: [] });
     summary = t("sheet.relay.linkedSummary", { v: power });
   } else {

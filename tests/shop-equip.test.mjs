@@ -48,15 +48,6 @@ function buy(room, player, itemId, towerId, by = client) {
 }
 
 /** Kulenin ucan hedef vurup vuramadigi gercek hedefleme kuralindan okunur. */
-function canHitAir(room, tower) {
-  return room.canTowerTargetEnemy(tower, {
-    movementKind: "air",
-    dominatedUntil: 0,
-    melisUndeadUntil: 0,
-    melisWhisperTurnedUntil: 0
-  });
-}
-
 test("katalogdaki her esya ya kuleye takilir ya da globaldir", () => {
   for (const item of shopCatalog) {
     assert.ok(item.target === "tower" || item.target === "global", `${item.id} hedefi tanimsiz`);
@@ -78,17 +69,17 @@ test("kule esyasi alinirken secilen kuleye takilir, altin bir kez kesilir", () =
   const { room, tower, player } = setupTower();
   player.gold = 100000;
   const before = room.getTowerDamage(tower);
-  const price = getShopItemPrice(getShopItem("kritik-sistem"), [], room.getPlayerShopLoadout("p1"), room.wave);
+  const price = getShopItemPrice(getShopItem("peltier-plakasi"), [], room.getPlayerShopLoadout("p1"), room.wave);
 
-  buy(room, player, "kritik-sistem", tower.id);
+  buy(room, player, "peltier-plakasi", tower.id);
 
   assert.equal(100000 - player.gold, price);
-  assert.deepEqual(tower.equippedShopItemIds, ["kritik-sistem"]);
-  assert.deepEqual(player.ownedShopItemIds, ["kritik-sistem"]);
+  assert.deepEqual(tower.equippedShopItemIds, ["peltier-plakasi"]);
+  assert.deepEqual(player.ownedShopItemIds, ["peltier-plakasi"]);
   assert.deepEqual(player.shopOffers, []);
-  assert.ok(tower.runModifiers.some((modifier) => modifier.source === "shop:kritik-sistem"));
+  assert.ok(tower.runModifiers.some((modifier) => modifier.source === "shop:peltier-plakasi"));
   assert.equal(player.runModifiers.length, 0, "kule esyasi oyuncu modifierlarina yazilmamali");
-  // Kritik sistem hasar statini degistirmez ama modifier kuleye baglanmis olmali.
+  // Peltier Plakasi hasar statini degistirmez ama modifier kuleye baglanmis olmali.
   assert.equal(room.getTowerDamage(tower), before);
   assert.equal("inventoryItemIds" in player, false, "envanter geri gelmis");
 });
@@ -104,32 +95,32 @@ function assertNotBought(player, tower, itemId, message) {
 test("kule secilmeden, yanlis ya da uygunsuz kuleyle kule esyasi alinamaz", () => {
   const { room, tower, player } = setupTower();
   player.gold = 100000;
-  buy(room, player, "kritik-sistem");
-  assertNotBought(player, tower, "kritik-sistem", "kulesiz");
-  buy(room, player, "kritik-sistem", "yok-boyle-kule");
-  assertNotBought(player, tower, "kritik-sistem", "bilinmeyen kule");
-  // Odak mercegi yalnizca focus vurusu olan kulelere takilir; onur-3 mermi atar.
-  buy(room, player, "odak-mercegi", tower.id);
-  assertNotBought(player, tower, "odak-mercegi", "uyumsuz kule");
+  buy(room, player, "peltier-plakasi");
+  assertNotBought(player, tower, "peltier-plakasi", "kulesiz");
+  buy(room, player, "peltier-plakasi", "yok-boyle-kule");
+  assertNotBought(player, tower, "peltier-plakasi", "bilinmeyen kule");
+  // Koni Yayici yalnizca koni saldiran kulelere takilir; onur-3 mermi atar.
+  buy(room, player, "koni-yayici", tower.id);
+  assertNotBought(player, tower, "koni-yayici", "uyumsuz kule");
   tower.ownerId = "p2";
-  buy(room, player, "kritik-sistem", tower.id);
-  assertNotBought(player, tower, "kritik-sistem", "baskasinin kulesi");
+  buy(room, player, "peltier-plakasi", tower.id);
+  assertNotBought(player, tower, "peltier-plakasi", "baskasinin kulesi");
   tower.ownerId = "p1";
   tower.hp = 0;
-  buy(room, player, "kritik-sistem", tower.id);
-  assertNotBought(player, tower, "kritik-sistem", "yikik kule");
+  buy(room, player, "peltier-plakasi", tower.id);
+  assertNotBought(player, tower, "peltier-plakasi", "yikik kule");
 });
 
 test("altin yetmezse ya da esya vitrinde degilse takilmaz", () => {
   const { room, tower, player } = setupTower();
   player.gold = 0;
-  buy(room, player, "kritik-sistem", tower.id);
+  buy(room, player, "peltier-plakasi", tower.id);
   assert.deepEqual(tower.equippedShopItemIds, []);
   assert.equal(player.gold, 0);
   player.gold = 100000;
   player.shopOffers = [];
   room.setupPhase = true;
-  room.buyShopItem(client, { itemId: "kritik-sistem", towerId: tower.id });
+  room.buyShopItem(client, { itemId: "peltier-plakasi", towerId: tower.id });
   assert.deepEqual(tower.equippedShopItemIds, []);
   assert.equal(player.gold, 100000);
 });
@@ -147,17 +138,16 @@ test("global esya kule istemez, dogrudan etki eder", () => {
 });
 
 test("takilan esya baska kuleyi etkilemez", () => {
-  // Delici Cekirdek yalnizca mermi vuruslu kulelere takilir; Jackpot oyle.
   const { room, tower, player } = setupTower("onur-2");
   player.gold = 100000;
   const secondSpot = findBuildableSpot(room, "onur-2");
   room.placeTower({ sessionId: "p1" }, { x: secondSpot.x, y: secondSpot.y, definitionId: "onur-2" });
   const other = [...room.towers.values()].find((candidate) => candidate.id !== tower.id);
   assert.ok(other);
-  const otherBefore = room.getTowerDamage(other);
-  buy(room, player, "delici-cekirdek", tower.id);
-  assert.ok(room.getTowerDamage(tower) > otherBefore, "takilan kule guclenmeliydi");
-  assert.equal(room.getTowerDamage(other), otherBefore, "diger kule etkilenmemeliydi");
+  const otherBefore = room.getTowerRange(other);
+  buy(room, player, "genlesme-odasi", tower.id);
+  assert.ok(room.getTowerRange(tower) > otherBefore, "takilan kulenin menzili artmaliydi");
+  assert.equal(room.getTowerRange(other), otherBefore, "diger kule etkilenmemeliydi");
 });
 
 test("global esya kuleye takilamaz", () => {
@@ -184,16 +174,16 @@ test("bir kuleye en fazla on esya takilir", () => {
   assert.equal(tower.equippedShopItemIds.length, MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER);
 
   const gold = player.gold;
-  buy(room, player, "kritik-sistem", tower.id);
+  buy(room, player, "peltier-plakasi", tower.id);
 
   assert.equal(tower.equippedShopItemIds.length, MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER, "tavan asildi");
   assert.equal(player.gold, gold, "takilamayan esya altin kesti");
 });
 
 test("uyumsuz kuleye takilamaz", () => {
-  // Odak mercegi yalnizca focus vurusu olan kulelere takilir; onur-3 mermi atar.
+  // Koni Yayici yalnizca koni saldiran kulelere takilir; onur-3 mermi atar.
   const { tower } = setupTower();
-  const result = canEquipShopItem(getShopItem("odak-mercegi"), tower.definition, []);
+  const result = canEquipShopItem(getShopItem("koni-yayici"), tower.definition, []);
   assert.equal(result.ok, false);
   assert.equal(result.reason, "incompatibleTower");
 });
@@ -205,22 +195,22 @@ test("kilit acan esya yalnizca takildigi kulede calisir", () => {
   room.placeTower({ sessionId: "p1" }, { x: secondSpot.x, y: secondSpot.y, definitionId: "onur-3" });
   const other = [...room.towers.values()].find((candidate) => candidate.id !== tower.id);
 
-  assert.equal(canHitAir(room,tower), false);
-  buy(room, player, "ucaksavar-kiti", tower.id);
+  assert.equal(room.towerHasUnlock(tower, "heat:radiator"), false);
+  buy(room, player, "dokme-radyator", tower.id);
 
-  assert.equal(canHitAir(room,tower), true, "takilan kule havayi vurabilmeliydi");
-  assert.equal(canHitAir(room,other), false, "diger kule havayi vuramamaliydi");
+  assert.equal(room.towerHasUnlock(tower, "heat:radiator"), true, "takilan kulede kilit acilmaliydi");
+  assert.equal(room.towerHasUnlock(other, "heat:radiator"), false, "kilit diger kuleye sizdi");
 });
 
 test("takilan esya sokulemez: kaldiran bir yol yok", () => {
   const { room, tower, player } = setupTower();
   player.gold = 100000;
-  buy(room, player, "kritik-sistem", tower.id);
+  buy(room, player, "peltier-plakasi", tower.id);
 
   // Ayni istegi tekrarlamak esyayi geri almaz ve kopyalamaz.
-  buy(room, player, "kritik-sistem", tower.id);
+  buy(room, player, "peltier-plakasi", tower.id);
 
-  assert.deepEqual(tower.equippedShopItemIds, ["kritik-sistem"]);
+  assert.deepEqual(tower.equippedShopItemIds, ["peltier-plakasi"]);
   assert.equal(typeof room.unequipShopItem, "undefined", "sokme yolu eklenmemeli");
 });
 
@@ -251,7 +241,7 @@ function recordingClient() {
 
 test("Debug Lazer: bir kulede dolan esya ayni tipten ikinci kuleye yine satilir ve takilir", () => {
   const { room, tower, other, player } = setupTwoTowers();
-  const entry = getShopItem("hassas-tetik");
+  const entry = getShopItem("kalici-iz");
   const recorder = recordingClient();
   for (let index = 0; index < 4; index += 1) {
     buy(room, player, entry.id, tower.id);
@@ -270,25 +260,25 @@ test("tek seferlik esya iki kuleye birer kez takilir", () => {
   const { room, tower, other, player } = setupTwoTowers();
   player.gold = 100000;
   const recorder = recordingClient();
-  buy(room, player, "kritik-sistem", tower.id, recorder);
-  assert.equal(isShopItemAvailable(getShopItem("kritik-sistem"), 5, player.ownedShopItemIds, room.getPlayerShopLoadout("p1")), true);
-  buy(room, player, "kritik-sistem", tower.id, recorder);
+  buy(room, player, "peltier-plakasi", tower.id, recorder);
+  assert.equal(isShopItemAvailable(getShopItem("peltier-plakasi"), 5, player.ownedShopItemIds, room.getPlayerShopLoadout("p1")), true);
+  buy(room, player, "peltier-plakasi", tower.id, recorder);
   assert.equal(recorder.sent.at(-1).payload.reason, "itemLimit");
-  buy(room, player, "kritik-sistem", other.id, recorder);
-  assert.deepEqual(tower.equippedShopItemIds, ["kritik-sistem"]);
-  assert.deepEqual(other.equippedShopItemIds, ["kritik-sistem"]);
+  buy(room, player, "peltier-plakasi", other.id, recorder);
+  assert.deepEqual(tower.equippedShopItemIds, ["peltier-plakasi"]);
+  assert.deepEqual(other.equippedShopItemIds, ["peltier-plakasi"]);
   // Iki kule de dolu: artik vitrine cikmaz.
-  assert.equal(isShopItemAvailable(getShopItem("kritik-sistem"), 5, player.ownedShopItemIds, room.getPlayerShopLoadout("p1")), false);
+  assert.equal(isShopItemAvailable(getShopItem("peltier-plakasi"), 5, player.ownedShopItemIds, room.getPlayerShopLoadout("p1")), false);
 });
 
 test("kopya siniri asan takma itemLimit ile reddedilir; ret metni sinirini soyler", () => {
   const debug = kule("warrior-5");
-  const tetik = getShopItem("hassas-tetik");
+  const tetik = getShopItem("kalici-iz");
   assert.deepEqual(canEquipShopItem(tetik, debug, Array(3).fill(tetik.id)), { ok: true });
   assert.deepEqual(canEquipShopItem(tetik, debug, Array(4).fill(tetik.id)), { ok: false, reason: "itemLimit" });
-  assert.deepEqual(canEquipShopItem(getShopItem("kritik-sistem"), debug, ["kritik-sistem"]), { ok: false, reason: "itemLimit" });
-  assert.equal(getEquipRejectedCue({ itemId: tetik.id, reason: "itemLimit" }).text, "Hassas Tetik bir kuleye en fazla 4 kez takılır");
-  assert.equal(getEquipRejectedCue({ itemId: "kritik-sistem", reason: "itemLimit" }).text, `${getShopItem("kritik-sistem").name} bir kuleye en fazla 1 kez takılır`);
+  assert.deepEqual(canEquipShopItem(getShopItem("peltier-plakasi"), debug, ["peltier-plakasi"]), { ok: false, reason: "itemLimit" });
+  assert.equal(getEquipRejectedCue({ itemId: tetik.id, reason: "itemLimit" }).text, "Kalıcı İz bir kuleye en fazla 4 kez takılır");
+  assert.equal(getEquipRejectedCue({ itemId: "peltier-plakasi", reason: "itemLimit" }).text, `${getShopItem("peltier-plakasi").name} bir kuleye en fazla 1 kez takılır`);
   // Yuva tavani kopya sinirindan once soyleniyor.
   assert.deepEqual(canEquipShopItem(tetik, debug, Array(MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER).fill("sogutucu-kanatlar")), { ok: false, reason: "towerFull" });
   assert.equal(getEquipRejectedCue({ itemId: tetik.id, reason: "towerFull" }).text, "Bu kulede boş yuva yok · en fazla 10 eşya");
@@ -296,18 +286,18 @@ test("kopya siniri asan takma itemLimit ile reddedilir; ret metni sinirini soyle
 
 test("karsit esyalar ayni kuleye takilamaz, ayri kulelere takilir", () => {
   const onur = kule("onur-3");
-  const bitisik = getShopItem("bitisik-devre");
-  const yalniz = getShopItem("yalniz-kurt");
+  const bitisik = getShopItem("atis-haritasi");
+  const yalniz = getShopItem("av-kayit-defteri");
   assert.deepEqual(canEquipShopItem(yalniz, onur, [bitisik.id]), { ok: false, reason: "itemConflict" });
   assert.deepEqual(canEquipShopItem(bitisik, onur, [yalniz.id]), { ok: false, reason: "itemConflict" });
   assert.deepEqual(canEquipShopItem(yalniz, onur, []), { ok: true });
-  assert.equal(getEquipRejectedCue({ itemId: yalniz.id, reason: "itemConflict" }).text, "Yalnız Kurt, Bitişik Devre ile aynı kuleye takılamaz");
+  assert.equal(getEquipRejectedCue({ itemId: yalniz.id, reason: "itemConflict" }).text, "Av Kayıt Defteri, Atış Haritası ile aynı kuleye takılamaz");
   assert.equal(isShopItemAvailable(yalniz, 5, [bitisik.id], loadout([["onur-3", [bitisik.id]]])), false, "tek kule karsit esyayi tasiyor");
   assert.equal(isShopItemAvailable(yalniz, 5, [bitisik.id], loadout([["onur-3", [bitisik.id]], ["onur-3"]])), true, "ikinci kule bos");
 });
 
 test("vitrin: uyumlu kulelerde bos hak varsa sunulur", () => {
-  const tetik = getShopItem("hassas-tetik");
+  const tetik = getShopItem("kalici-iz");
   const one = [["warrior-5"]];
   assert.equal(isShopItemAvailable(tetik, 5, [], loadout([["warrior-5", Array(3).fill(tetik.id)]])), true, "4 hak, 3 takili");
   assert.equal(isShopItemAvailable(tetik, 5, [], loadout([["warrior-5", Array(4).fill(tetik.id)]])), false, "4 hak, 4 takili");
@@ -323,7 +313,7 @@ test("vitrin: uyumlu kulelerde bos hak varsa sunulur", () => {
 });
 
 test("kule esyasinin fiyati alacak kuledeki sirasina gore buyur", () => {
-  const tetik = getShopItem("hassas-tetik");
+  const tetik = getShopItem("kalici-iz");
   const base = tetik.price;
   const step = (count) => Math.ceil(base * tetik.priceGrowth ** count);
   assert.equal(getShopItemPrice(tetik, [], loadout([["warrior-5"]])), base);
@@ -339,7 +329,7 @@ test("kule esyasinin fiyati alacak kuledeki sirasina gore buyur", () => {
 
 test("sunucu kule esyasini alacak kuledeki fiyattan satar", () => {
   const { room, tower, other, player } = setupTwoTowers();
-  const tetik = getShopItem("hassas-tetik");
+  const tetik = getShopItem("kalici-iz");
   for (let index = 0; index < 4; index += 1) {
     buy(room, player, tetik.id, tower.id);
   }

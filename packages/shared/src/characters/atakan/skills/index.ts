@@ -6,7 +6,7 @@ import type { MetalShieldRejectReason } from "./metal-shield.js";
 export * from "./metal-shield.js";
 
 export const atakanSkills = makeSkills("warrior", [
-  ["Yönlendirme", "Basılı tutup sürükleyerek haritada bir alan işaretler. 3 saniye boyunca mermi vuruşlu kuleler menzil sınırını yok sayıp o alandaki düşmanlara ateş eder ve alandaki düşmanlar %30 fazla hasar alır. Hattın uzağında açılan sızıntıyı kapatmak için kullanılır.", 16000],
+  ["Yönlendirme", "Basılı tutup sürükleyerek haritada bir alan işaretler. 3 saniye boyunca mermi vuruşlu kuleler menzil sınırını yok sayıp o alandaki düşmanlara ateş eder ve alandaki düşmanlar her vuruştan 2 fazla hasar alır. Hattın uzağında açılan sızıntıyı kapatmak için kullanılır.", 16000],
   // Metal Kalkan (yuva 1): sekmeden silahlandirilmiyor, haritada basili tutup
   // surukleyerek cekiliyor. Kural ve jest `metal-shield.ts`te.
   ["Metal Kalkan", "Haritada basılı tutup sürükleyerek 3 saniyeliğine yıkılmaz bir metal kalkan çeker. Yer düşmanları içinden geçemez; karşı atağın kalkana denk gelen kısmını durdurur. Bekleme süresi 30 sn.", 30000],

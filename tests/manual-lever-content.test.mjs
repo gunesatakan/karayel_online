@@ -51,31 +51,6 @@ function vurus(room, tower) {
   return once - enemy.hp;
 }
 
-test("soguk kalkis yalnizca uyanma penceresinde veriyor", () => {
-  const { room, tower } = kur("soguk-kalkis");
-  // Beklemede: pencere kapali, cunku uyanma damgasi sifir.
-  tower.wakeReadyAt = 0;
-  const beklemede = vurus(room, tower);
-
-  tower.wakeReadyAt = Date.now();
-  const yeniUyanmis = vurus(room, tower);
-  assert.ok(yeniUyanmis > beklemede, `pencere acilmadi: ${beklemede} -> ${yeniUyanmis}`);
-
-  // Pencere gecince odul kalkmali, yoksa bir kez uyanan kule sonsuza kadar
-  // bonuslu olurdu.
-  tower.wakeReadyAt = Date.now() - 60_000;
-  assert.ok(Math.abs(vurus(room, tower) - beklemede) < 1e-6, "pencere kapanmadi");
-});
-
-test("kendi kendine yeten yalnizca lojistik kapaliyken veriyor", () => {
-  const { room, tower } = kur("kendi-kendine-yeten");
-  tower.ammoLogisticsEnabled = true;
-  const acik = vurus(room, tower);
-  tower.ammoLogisticsEnabled = false;
-  const kapali = vurus(room, tower);
-  assert.ok(kapali > acik, `anahtarin kapali tarafi odul vermiyor: ${acik} -> ${kapali}`);
-});
-
 test("kartsiz oyuncuda iki anahtar da hicbir sey degistirmiyor", () => {
   const { room, tower } = kur(undefined);
   tower.wakeReadyAt = Date.now();

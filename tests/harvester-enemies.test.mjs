@@ -13,7 +13,7 @@ function setup(wave = 3) {
   return room;
 }
 function spawn(room, start = gridToWorld(0, 3, room.activeMap)) {
-  room.spawnEnemy(undefined, { kind: "harvester", type: "brute", healthMultiplier: 1, armorMultiplier: 1, start });
+  room.spawnEnemy(undefined, { kind: "harvester", type: "brute", healthMultiplier: 1, armorBonus: 0, start });
   return [...room.enemies.values()].at(-1);
 }
 function advanceUntil(room, condition, ticks = 5000) {
@@ -39,19 +39,19 @@ test("raids arrive in large packs from both sides, once per wave after wave two"
   }
 });
 
-test("worker health comes from its own base, not the brute body it uses; shield equals its full health", () => {
+test("worker health comes from its own base, not the brute body it uses; shield is twice its health", () => {
   // Hasatci Ezici govdesiyle doguyor ama cani Ezici'ye bagli degil: Ezici
   // 2026-12-09'da 1.5 kat guclendi, Hasatci eski tabanda kaldi.
   for (const wave of [3, 10, 20]) {
     const room = setup(wave);
     const worker = spawn(room);
-    room.spawnEnemy(undefined, { kind: "heater", type: "brute", healthMultiplier: 1, armorMultiplier: 1, start: worker });
+    room.spawnEnemy(undefined, { kind: "heater", type: "brute", healthMultiplier: 1, armorBonus: 0, start: worker });
     const brute = [...room.enemies.values()].at(-1);
     assert.equal(worker.maxHp, getWaveEnemyMaxHp(HARVESTER_BASE_MAX_HP, wave));
     assert.ok(worker.maxHp < brute.maxHp, `isci ${worker.maxHp}, Ezici ${brute.maxHp}`);
     assert.equal(worker.armor, brute.armor);
-    assert.equal(worker.shield, worker.maxHp);
-    assert.equal(worker.maxShield, worker.maxHp);
+    assert.equal(worker.shield, worker.maxHp * 2);
+    assert.equal(worker.maxShield, worker.maxHp * 2);
   }
 });
 

@@ -16,8 +16,10 @@
  */
 import {
   ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER,
-  ATAKAN_ISOLATION_MULTIPLIER,
+  ATAKAN_ISOLATION_DAMAGE_MULTIPLIER,
+  ATAKAN_ISOLATION_RANGE_MULTIPLIER,
   ATAKAN_ULTIMATE_DRONE_DAMAGE,
+  DEBUG_LASER_OVERDRIVE_DAMAGE_BONUS,
   DEBUG_LASER_OVERDRIVE_TICKS_PER_SHOT,
   GAME_SPEED_MULTIPLIER,
   TOWER_GRID_SIZE,
@@ -26,17 +28,15 @@ import {
   ULTIMATE_POWER_MAX_LEVEL,
   getCharacterTowers,
   getCriticalSlowFraction,
-  getDebugLaserDamageMultiplier,
   getIsolationSlowFraction,
-  getServerRelayDamageFraction,
+  getServerRelayDamageLoss,
   getTowerBaseLevelDamage,
+  getTowerLevelTier,
   getTowerBaseLevelFireIntervalMs,
   getTowerBaseLevelRange,
   getTowerBuildCost,
-  getTowerImpactDamageCompensation,
   getTowerLevelExpCost,
   getTowerLevelGoldCost,
-  getTowerLevelIntervalMultiplier,
   getTowerRealDps,
   getTowerRealFireIntervalMs,
   getTowerSlowDurationMs,
@@ -51,8 +51,8 @@ const SLOW_MS_PER_LEVEL = 90;
 const UCUBE_STACK_LIMITS = { default: 10, wide: 15, deep: 20 };
 /** Sunucu: `getUcubeLateDamageMultiplier` (Sogukkanlilik; secim 8. seviyede). */
 const UCUBE_ENDURANCE = { 8: 1.5, 9: 1.4, 10: 1.3 };
-/** Sunucu: `hasUcubePerk(..., "damage-step")` x1,2 ve `"damage-double"` x2. */
-const UCUBE_DAMAGE_STEP = 1.2;
+/** Sunucu: `hasUcubePerk(..., "damage-step")` +1 hasar ve `"damage-double"` x2. */
+const UCUBE_DAMAGE_STEP = 1;
 const UCUBE_DAMAGE_DOUBLE = 2;
 
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -70,23 +70,21 @@ const interval = (tower, level) => `${Math.round(getTowerBaseLevelFireIntervalMs
 const range = (tower, level) => f1(getTowerBaseLevelRange(tower, level));
 const nextLevel = (tower, level) => level >= 10 ? "-" : `${getTowerLevelExpCost(tower.cost, level, tower.id)} / ${getTowerLevelGoldCost(tower.cost, level, tower.id)}`;
 const stack = (tower, id) => tower.engine.stacks.find((entry) => entry.id === id);
-const laserOverdriveRatio = (level) => getDebugLaserDamageMultiplier(level, true) / getDebugLaserDamageMultiplier(level, false);
+/** Overdrive tik hasari sabit pay ekliyor. */
+const laserOverdriveDamage = (level) => getTowerBaseLevelDamage(laser, level) + DEBUG_LASER_OVERDRIVE_DAMAGE_BONUS;
+const laserOverdriveRatio = (level) => laserOverdriveDamage(level) / getTowerBaseLevelDamage(laser, level);
 /** Kirisin altindaki hedefe overdrive DPS'i / normal DPS: tik hasari carpani x atis basina tik. */
 const laserOverdriveDpsRatio = (level) => laserOverdriveRatio(level) * DEBUG_LASER_OVERDRIVE_TICKS_PER_SHOT;
 
 /**
- * Ucube'nin yiginli DPS'i. Yigin araligi kisaltiyor; carpma telafisi
- * (seviyenin kazanamadigi atis hizi hasara) sunucudaki
- * `getImpactFireRateDamageCompensation` gibi yiginla birlikte hesaplaniyor,
- * cunku 80 ms tabani 20 yiginda telafiyi kirpiyor.
+ * Ucube'nin yiginli DPS'i. Yigin araligi kisaltiyor; seviye hasari tablodan
+ * (`damageByLevel`), carpma telafisi yok.
  */
 function ucubeDps(level, stacks) {
   const perStack = stack(ucube, "ucube-fire-rate").perStack;
   const stackMultiplier = 1 - stacks * perStack;
   const current = Math.max(TOWER_MIN_FIRE_INTERVAL_MS, ucube.fireIntervalMs * stackMultiplier);
-  const previous = Math.max(TOWER_MIN_FIRE_INTERVAL_MS, ucube.fireIntervalMs * getTowerLevelIntervalMultiplier(ucube.id, level) * stackMultiplier);
-  // Yigisiz telafiyi cikarip yiginli telafiyi koy.
-  const damage = getTowerBaseLevelDamage(ucube, level) / getTowerImpactDamageCompensation(ucube, level) * (current / previous);
+  const damage = getTowerBaseLevelDamage(ucube, level);
   return { damage, intervalMs: current, dps: damage / (current / GAME_SPEED_MULTIPLIER / 1000) };
 }
 
@@ -111,7 +109,7 @@ section("Ozet (tanim ve oyun ici)", table(
     tower.damage > 0 ? `${f1(getTowerBaseLevelDamage(tower, 1))} -> ${f1(getTowerBaseLevelDamage(tower, 10))}` : "-"
   ]),
   { textFirst: true }
-) + `\n\n1 kare = ${TOWER_GRID_SIZE} birim. Pasif: hasar ve menzil x${ATAKAN_ISOLATION_MULTIPLIER}, atis hizi x${ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER}.`);
+) + `\n\n1 kare = ${TOWER_GRID_SIZE} birim. Pasif: hasar x${ATAKAN_ISOLATION_DAMAGE_MULTIPLIER}, menzil x${ATAKAN_ISOLATION_RANGE_MULTIPLIER}, atis hizi x${ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER}.`);
 
 section("Upgrade orani (hedef seviye -> insa bedelinin kati)", table(
   ["Hedef seviye", "Altin orani"],
@@ -120,12 +118,12 @@ section("Upgrade orani (hedef seviye -> insa bedelinin kati)", table(
 
 section("Takipci - Level Statlari", table(
   ["Lv", "Hasar", "Atis araligi", "Menzil", "DPS", "Sonraki seviye (deneyim / altin)"],
-  LEVELS.map((level) => [level, f1(getTowerBaseLevelDamage(tracker, level)), interval(tracker, level), range(tracker, level), f1(getTowerRealDps(tracker, level)), nextLevel(tracker, level)])
+  LEVELS.map((level) => [level, getTowerBaseLevelDamage(tracker, level), interval(tracker, level), range(tracker, level), f1(getTowerRealDps(tracker, level)), nextLevel(tracker, level)])
 ));
 
 section("Sunucu - Level Statlari", table(
-  ["Lv", "Aktarim gucu", "Sonraki seviye (deneyim / altin)"],
-  LEVELS.map((level) => [level, pct(getServerRelayDamageFraction(level), 0), nextLevel(server, level)])
+  ["Lv", "Aktarim kaybi (hasar)", "Sonraki seviye (deneyim / altin)"],
+  LEVELS.map((level) => [level, getServerRelayDamageLoss(level), nextLevel(server, level)])
 ) + `
 
 Aktarimda enerji: oyun saniyesinde ${SERVER_RELAY_ENERGY_PER_SECOND} (gercek saniyede ${(SERVER_RELAY_ENERGY_PER_SECOND * GAME_SPEED_MULTIPLIER).toFixed(1)}). Toplam deneyim ${LEVELS.slice(0, 9).reduce((sum, level) => sum + getTowerLevelExpCost(server.cost, level, server.id), 0)}.`);
@@ -141,35 +139,36 @@ section("Izolasyon Kulesi - Level Statlari", table(
     level,
     interval(isolation, level),
     range(isolation, level),
-    f1(getTowerBaseLevelRange(isolation, level) * ATAKAN_ISOLATION_MULTIPLIER),
+    f1(getTowerBaseLevelRange(isolation, level) * ATAKAN_ISOLATION_RANGE_MULTIPLIER),
     `${getTowerSlowDurationMs(isolation) + (level - 1) * SLOW_MS_PER_LEVEL} ms`,
     nextLevel(isolation, level)
   ])
 ));
 
 const obsessionStack = stack(obsession, "obsession");
-const obsessionFull = 1 + obsessionStack.perStack * obsessionStack.max;
+// Yigin duz puan: her vurusa `perStack x basamak x yigin` hasar.
+const obsessionFull = (level) => 1 + obsessionStack.perStack * getTowerLevelTier(level) * obsessionStack.max / getTowerBaseLevelDamage(obsession, level);
 section("Obsesyon Kulesi - Level Statlari", table(
-  ["Lv", "Hasar", "Atis araligi", "Menzil", "DPS", `DPS (${obsessionStack.max} yigin, x${obsessionFull})`, "Sonraki seviye (deneyim / altin)"],
-  LEVELS.map((level) => [level, f1(getTowerBaseLevelDamage(obsession, level)), interval(obsession, level), range(obsession, level), f1(getTowerRealDps(obsession, level)), f1(getTowerRealDps(obsession, level) * obsessionFull), nextLevel(obsession, level)])
+  ["Lv", "Hasar", "Atis araligi", "Menzil", "DPS", `DPS (${obsessionStack.max} yigin)`, "Sonraki seviye (deneyim / altin)"],
+  LEVELS.map((level) => [level, getTowerBaseLevelDamage(obsession, level), interval(obsession, level), range(obsession, level), f1(getTowerRealDps(obsession, level)), f1(getTowerRealDps(obsession, level) * obsessionFull(level)), nextLevel(obsession, level)])
 ));
 
 section("Debug Lazer - Level Statlari", table(
   ["Lv", "Hasar", "Atis araligi", "Menzil", "DPS", "Overdrive tik hasari (Lv5+)", "Sonraki seviye (deneyim / altin)"],
   LEVELS.map((level) => [
     level,
-    f1(getTowerBaseLevelDamage(laser, level)),
+    getTowerBaseLevelDamage(laser, level),
     interval(laser, level),
     range(laser, level),
     f1(getTowerRealDps(laser, level)),
-    level >= 5 ? `${f1(getTowerBaseLevelDamage(laser, level) * laserOverdriveRatio(level))} (x${laserOverdriveRatio(level).toFixed(2)})` : "-",
+    level >= 5 ? `${laserOverdriveDamage(level)} (+${DEBUG_LASER_OVERDRIVE_DAMAGE_BONUS})` : "-",
     nextLevel(laser, level)
   ])
 ));
 
 section("Ucube - Level Statlari", table(
   ["Lv", "Hasar", "Atis araligi", "Menzil", "DPS (0 yigin)", `DPS (${UCUBE_STACK_LIMITS.default} yigin)`, "Sonraki seviye (deneyim / altin)"],
-  LEVELS.map((level) => [level, f1(getTowerBaseLevelDamage(ucube, level)), interval(ucube, level), range(ucube, level), f1(getTowerRealDps(ucube, level)), f1(ucubeDps(level, UCUBE_STACK_LIMITS.default).dps), nextLevel(ucube, level)])
+  LEVELS.map((level) => [level, getTowerBaseLevelDamage(ucube, level), interval(ucube, level), range(ucube, level), f1(getTowerRealDps(ucube, level)), f1(ucubeDps(level, UCUBE_STACK_LIMITS.default).dps), nextLevel(ucube, level)])
 ));
 
 section("Ucube yigin araligi", table(
@@ -182,6 +181,8 @@ section("Ucube yigin araligi", table(
 
 const deep = ucubeDps(10, UCUBE_STACK_LIMITS.deep);
 const wide = ucubeDps(10, UCUBE_STACK_LIMITS.wide);
+// Carpan tam sayiya yuvarlaniyor, duz puan en son ekleniyor (sunucu: `getTowerDamageBreakdown`).
+const steppedDamage = Math.round(deep.damage * UCUBE_ENDURANCE[10]) + UCUBE_DAMAGE_STEP;
 section("Ucube Lv10 secim ornekleri (tek hedef, isi yok sayilir)", table(
   ["Secimler", "Vurus hasari", "DPS"],
   [
@@ -189,7 +190,7 @@ section("Ucube Lv10 secim ornekleri (tek hedef, isi yok sayilir)", table(
     ["Genis Sarj (15 yigin)", f1(wide.damage), f1(wide.dps)],
     ["Genis Sarj + Sogukkanlilik + Asiri Yuk (15 yigin)", f1(wide.damage * UCUBE_ENDURANCE[10] * UCUBE_DAMAGE_DOUBLE), f1(wide.dps * UCUBE_ENDURANCE[10] * UCUBE_DAMAGE_DOUBLE)],
     ["Derin Sarj (20 yigin)", f1(deep.damage), f1(deep.dps)],
-    ["Kalibrasyon + Sogukkanlilik + Derin Sarj (20 yigin)", f1(deep.damage * UCUBE_DAMAGE_STEP * UCUBE_ENDURANCE[10]), f1(deep.dps * UCUBE_DAMAGE_STEP * UCUBE_ENDURANCE[10])]
+    ["Kalibrasyon + Sogukkanlilik + Derin Sarj (20 yigin)", f1(steppedDamage), f1(deep.dps * steppedDamage / deep.damage)]
   ],
   { textFirst: true }
 ));
@@ -199,7 +200,7 @@ section("Guncel Denge Hedefleri", table(
   LEVELS.map((level) => [
     level,
     f1(getTowerRealDps(tracker, level)),
-    `${f1(getTowerRealDps(obsession, level))} / ${f1(getTowerRealDps(obsession, level) * obsessionFull)}`,
+    `${f1(getTowerRealDps(obsession, level))} / ${f1(getTowerRealDps(obsession, level) * obsessionFull(level))}`,
     f1(getTowerRealDps(laser, level)),
     level >= 5 ? f1(getTowerRealDps(laser, level) * laserOverdriveDpsRatio(level)) : "-",
     f1(ucubeDps(level, UCUBE_STACK_LIMITS.default).dps),

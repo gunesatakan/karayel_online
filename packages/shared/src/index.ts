@@ -18,7 +18,7 @@ export type UpgradeId = "damage" | "fireRate" | "projectileSpeed" | "heal";
 export type EnemyType = "grunt" | "brute" | "runner" | "shooter" | "siege";
 export type ProjectileKind = "arrow" | "bolt" | "orb" | "light" | "chain" | "enemy" | "tower";
 export type { DamageType, EnemyRace, HitType, MovementKind, StatusEffectId } from "./combat.js";
-export { RACE_DAMAGE_AFFINITY, SHIELD_DAMAGE_TAKEN_MULTIPLIER, applyStatusResistance, calculateArmorDamageMultiplier, calculateDamageTaken, enemyCombatDefinitions, enemyRaceDefinitions, getEnemyCombatDefinition, getEnemyDamageResistances, shapeEnemyResistance } from "./combat.js";
+export { ARMOR_BUDGET_REFERENCE_DAMAGE, MAX_HP_PER_BAR, RACE_RESISTANCE, RACE_WEAKNESS, amplifyWholeDamage, applyStatusResistance, getArmorBudgetMultiplier, getHealthBars, takeWholeDamage, wholeDamage, calculateDamageTaken, enemyCombatDefinitions, enemyRaceDefinitions, getEnemyCombatDefinition, getEnemyDamageResistances, shapeEnemyResistance } from "./combat.js";
 
 export const GAME_WORLD_WIDTH = 390;
 export const GAME_WORLD_HEIGHT = 844;
@@ -74,7 +74,7 @@ export const UCUBE_PERK_TIERS: UcubePerkTier[] = [
   {
     level: 6,
     options: [
-      { id: "damage-step", name: "Kalibrasyon", description: "Hasar %20 artar." },
+      { id: "damage-step", name: "Kalibrasyon", description: "Her vuruş +1 hasar verir." },
       { id: "stacks-15", name: "Genis Sarj", description: "Atis hizi yigin tavani 10'dan 15'e cikar." }
     ]
   },
@@ -751,7 +751,6 @@ export type TowerSnapshot = import("./resource-economy.js").EconomyStock & {
   m?: number;
   linkedTowerIds?: string[];
   zeynepFormationSize?: number;
-  zeynepFormationLevel?: number;
   targetingMode?: import("./characters/common/types.js").TowerTargetingMode;
   /** Bu kuleye takili magaza esyalari; takilan esya sokulemez. */
   equippedShopItemIds?: string[];
@@ -1720,7 +1719,6 @@ export type {
 export {
   TOWER_BASE_AMMO_COST,
   TOWER_BASE_ENERGY_COST,
-  TOWER_BASE_DAMAGE_MULTIPLIER,
   TOWER_BASE_CRITICAL_CHANCE,
   TOWER_BASE_CRITICAL_DAMAGE_MULTIPLIER,
   FUEL_NORMALIZATION_INTERVAL_MS,
@@ -1736,7 +1734,9 @@ export {
   ORBIT_CONTINUOUS_HEAT_PER_SECOND,
   ENERGY_OUTAGE_TRACKING_DELAY_MS,
   ENERGY_OUTAGE_AURA_DELAY_MS,
-  TRACKING_MARK_DAMAGE_PER_STACK,
+  TRACKING_MARK_DAMAGE_BY_STACKS,
+  getTowerLevelTier,
+  getTrackingMarkDamage,
   TOWER_OPERATING_ENERGY_BY_HIT_TYPE,
   getTowerFuelCostMultiplier,
   getTowerShotFuel,
@@ -1800,7 +1800,7 @@ export {
   noteSlowKind
 } from "./statuses/index.js";
 export type { ApplyStatusEffectOptions, StatusEffectLevel, StatusEffectRuntimeState } from "./statuses/index.js";
-export { applyTowerStack, getTowerStackMultiplier, resetTowerStack } from "./stacks/index.js";
+export { applyTowerStack, getTowerStackFlatDamage, getTowerStackMultiplier, resetTowerStack } from "./stacks/index.js";
 export type { ApplyTowerStackOptions, TowerStackRuntimeState } from "./stacks/index.js";
 export {
   MAX_TARGETED_CARDS_PER_TOWER,
@@ -1931,6 +1931,7 @@ export {
 export * from "./heat-mechanics/index.js";
 export * from "./range-mechanics/index.js";
 export * from "./durability-mechanics/index.js";
+export * from "./hit-mechanics/index.js";
 export { LINEAR_BALLISTIC_HIT_TYPES, LINEAR_BALLISTIC_SPEED_MULTIPLIER, getBallisticMovementSpeed, usesLinearBallistics, getProjectileBodyContact, writeProjectileBodyContactPoint, towerFiresProjectiles, towerNeverAttacks } from "./ballistics/index.js";
 export {
   RESOURCE_EXTRACTION_DURATION_MS,
@@ -2018,15 +2019,6 @@ export {
   FINAL_WAVE,
   BASE_WAVE_ENEMY_COUNT,
   ENEMY_COUNT_WAVE_MULTIPLIER,
-  ENEMY_HP_WAVE_MULTIPLIER,
-  ENEMY_HP_BALANCE_MULTIPLIER,
-  EARLY_WAVE_HP_RATIO,
-  EARLY_WAVE_RAMP_EXPONENT,
-  EARLY_WAVE_CONVERGENCE_WAVE,
-  EARLY_WAVE_HP_FLOOR,
-  EARLY_WAVE_HP_FLOOR_GROWTH,
-  getEarlyWaveHpFloor,
-  PLAYER_POWER_COMPENSATION,
   ENEMY_EXP_MULTIPLIER,
   ENEMY_KILL_GOLD_BOOST,
   ENEMY_REWARD_MULTIPLIER,
@@ -2038,7 +2030,8 @@ export {
   ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE_MULTIPLIER,
   ENEMY_STRUCTURE_DAMAGE_FINAL_WAVE_MULTIPLIER,
   getEnemyStructureDamageMultiplier,
-  ATAKAN_ISOLATION_MULTIPLIER,
+  ATAKAN_ISOLATION_DAMAGE_MULTIPLIER,
+  ATAKAN_ISOLATION_RANGE_MULTIPLIER,
   ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER,
   SIEGE_STRUCTURE_DAMAGE_MULTIPLIER,
   SIEGE_FIRST_WAVE,
@@ -2050,6 +2043,13 @@ export {
   getArenaWaveEnemyCount,
   getWaveHpMultiplier,
   getWaveEnemyMaxHp,
+  getWaveEnemyMaxShield,
+  LATE_ARMOR_FROM_WAVE,
+  getWaveEnemyArmor,
+  WAVE_HP_EARLY_STEP,
+  WAVE_HP_OPENING,
+  WAVE_HP_LATE_STEP,
+  WAVE_HP_LATE_FROM,
   getWaveCompletionGold,
   getWaveAirMode,
   isFlyingWaveSpawn,
@@ -2121,7 +2121,7 @@ export {
   ZEYNEP_SHOWCASE_BASE_LENGTH,
   ZEYNEP_SHOWCASE_LENGTH_PER_LEVEL,
   getTowerTier,
-  getDebugLaserDamageMultiplier,
+  DEBUG_LASER_OVERDRIVE_DAMAGE_BONUS,
   getDebugLaserFireInterval,
   getDebugLaserTwinBeamIds,
   getDebugLaserOverdriveTurn,
@@ -2134,7 +2134,6 @@ export {
   DEBUG_LASER_TWIN_OVERDRIVE_LEVEL,
   DEBUG_LASER_TWIN_BEAM_SUFFIXES,
   getKinFireInterval,
-  getObsessionDamageMultiplier,
   getTowerBaseLevelDamage,
   getTowerBaseLevelFireIntervalMs,
   getTowerBaseLevelMinimumRange,
@@ -2145,8 +2144,6 @@ export {
   getTowerRealDps,
   getTowerRealFireIntervalMs,
   getTrackerFireInterval,
-  getUcubeGrowthDamageMultiplier,
-  getZeynepHizaDamageCompensation,
   getZeynepHizaFireInterval,
   getZeynepShowcaseBeamLength,
   hasGlobalTowerRange

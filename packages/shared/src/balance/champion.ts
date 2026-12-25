@@ -1,13 +1,15 @@
 import type { EnemyType } from "../index.js";
 import { getEnemyExp } from "../index.js";
 import { lt, ltFixed } from "../i18n/index.js";
-import { SHIELD_DAMAGE_TAKEN_MULTIPLIER, calculateArmorDamageMultiplier, getEnemyCombatDefinition } from "../combat.js";
+import { getArmorBudgetMultiplier, getEnemyCombatDefinition } from "../combat.js";
 import {
   AIR_ENEMY_HEALTH_MULTIPLIER,
   ENEMY_REWARD_MULTIPLIER,
   getEnemyLeakDamage,
   getWaveAirMode,
   getWaveEnemyMaxHp,
+  getWaveEnemyMaxShield,
+  getWaveEnemyArmor,
   getWaveEnemyTypeWeights,
   getWaveHpMultiplier,
   isFlyingWaveSpawn
@@ -184,25 +186,25 @@ export function getEnemyKillGold(type: EnemyType) {
 /**
  * Tek oyunculu bir dalgada dusmanin can ve kalkani; `healthMultiplier`
  * ucanin ceyregi ve sampiyonun katini tasiyor. Sunucunun dogurma kodundaki
- * yuvarlamanin aynisi: can denge carpanini aliyor, kalkan almiyor.
+ * yuvarlamanin aynisi.
  */
 export function getEnemySpawnHealth(type: EnemyType, wave: number, healthMultiplier = 1) {
   const definition = getEnemyCombatDefinition(type);
   return {
     maxHp: getWaveEnemyMaxHp(definition.maxHp, wave, healthMultiplier),
-    maxShield: Math.round(definition.shield * getWaveHpMultiplier(wave) * healthMultiplier),
-    armor: definition.armor
+    maxShield: getWaveEnemyMaxShield(definition.shield, wave, healthMultiplier),
+    armor: getWaveEnemyArmor(definition.armor, type, wave)
   };
 }
 
 /**
  * Efektif can: tipsiz bir vurusun dusmani oldurmek icin indirmesi gereken
- * ham hasar. Kalkan yarim oranda soguruyor (bir kalkan puani iki hasar),
- * zirh carpani ustune biniyor. Irk ve vurus tipi direncleri kuleye gore
+ * ham hasar. Kalkan puani can puani gibi; zirhin agirligi ustune
+ * biniyor (`getArmorBudgetMultiplier`). Irk ve vurus tipi direncleri kuleye gore
  * degistigi icin disarida; sampiyon zaten kendi turunun direncini tasiyor.
  */
 export function getEffectiveHp(health: { maxHp: number; maxShield: number; armor: number }) {
-  return (health.maxHp + health.maxShield / SHIELD_DAMAGE_TAKEN_MULTIPLIER) / calculateArmorDamageMultiplier(health.armor);
+  return (health.maxHp + health.maxShield) * getArmorBudgetMultiplier(health.armor);
 }
 
 /** Dalganin `slot`. dogumunun beklenen degerleri (karisim uzerinden). */

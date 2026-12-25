@@ -50,6 +50,7 @@ import {
   getWaveChampionPlan,
   getWaveChampionType,
   getWaveEnemyMaxHp,
+  getWaveEnemyMaxShield,
   getWaveEnemyTypeWeights,
   getWaveHpMultiplier,
   getWaveHpStep,
@@ -199,9 +200,9 @@ test("butce: can, altin, deneyim ve sizinti yerine gecilen dogumlarin toplamina 
       }
       assert.ok(Math.abs(plan.reputation - reputation) <= 0.005 + 1e-9, `${label}: itibar ${plan.reputation} / ${reputation}`);
       const championHp = getEffectiveHp(getEnemySpawnHealth(plan.type, wave, plan.hpMultiple));
-      // Can ve kalkan tam sayiya yuvarlaniyor: binde bes pay.
+      // Can tek haneli: tabanin kusurati atilirken birim cani %6'ya kadar kayabiliyor.
       // Can butcenin CHAMPION_HP_BONUS kati; odul butcede kaliyor.
-      assert.ok(Math.abs(championHp - effectiveHp * CHAMPION_HP_BONUS) / (effectiveHp * CHAMPION_HP_BONUS) < 0.005, `${label}: can ${championHp} / ${effectiveHp * CHAMPION_HP_BONUS}`);
+      assert.ok(Math.abs(championHp - effectiveHp * CHAMPION_HP_BONUS) / (effectiveHp * CHAMPION_HP_BONUS) < 0.06, `${label}: can ${championHp} / ${effectiveHp * CHAMPION_HP_BONUS}`);
       assert.ok(Number.isInteger(plan.gold) && Math.abs(plan.gold - gold) <= 0.5, `${label}: altin ${plan.gold} / ${gold}`);
       assert.ok(Math.abs(plan.exp - exp) <= 0.005 + 1e-9, `${label}: deneyim ${plan.exp} / ${exp}`);
       assert.ok(Number.isInteger(plan.leakDamage) && Math.abs(plan.leakDamage - leak) <= 0.5, `${label}: sizinti ${plan.leakDamage} / ${leak}`);
@@ -332,8 +333,8 @@ test("sunucu: sampiyon turunun kalin hali; direncler, zirh ve hiz turunden", () 
   assert.ok(Math.abs(champion.speed - oldSpeed * 0.7) < 1e-9);
   assert.equal(champion.maxHp, getWaveEnemyMaxHp(definition.maxHp, 8, plan.hpMultiple));
   assert.equal(champion.hp, champion.maxHp);
-  assert.equal(champion.maxShield, Math.round(definition.shield * getWaveHpMultiplier(8) * plan.hpMultiple));
-  assert.ok(Math.abs(champion.maxHp / normal.maxHp - plan.hpMultiple) < 0.01);
+  assert.equal(champion.maxShield, getWaveEnemyMaxShield(definition.shield, 8, plan.hpMultiple));
+  assert.ok(Math.abs(champion.maxHp / normal.maxHp - plan.hpMultiple) < plan.hpMultiple * 0.06);
   assert.ok(Math.abs(champion.healthRegenPerSecond - normal.healthRegenPerSecond * plan.hpMultiple) < 1e-9);
   for (const key of ["race", "armor", "speed", "attack", "attackRange", "movementKind"]) {
     assert.deepEqual(champion[key], normal[key], key);
@@ -532,19 +533,15 @@ test("agir dalga: dusman basina can adimi bir onceki kara dalgasina gore", () =>
   for (let wave = 1; wave <= FINAL_WAVE; wave += 1) {
     if (getHeavyWaveHpStep(wave) !== undefined) heavy.push(wave);
   }
-  // Erken dalga tabanindan (2026-12-08) once 6. ve 7. dalga da agirdi
-  // (x1,53 ve x1,38): can 7. dalgaya kadar neredeyse duz kalip orada sicriyordu.
-  assert.deepEqual(heavy, [8, 9, 11]);
+  // Can duz artiyor (tek haneli denge, 2026-12-24): hicbir dalga sicramiyor.
+  assert.deepEqual(heavy, []);
   // 6. dalga 4'e (5 tam hava), 11. dalga 9'a gore.
   assert.ok(Math.abs(getWaveHpStep(6) - getWaveHpMultiplier(6) / getWaveHpMultiplier(4)) < 1e-12);
   assert.ok(Math.abs(getWaveHpStep(11) - getWaveHpMultiplier(11) / getWaveHpMultiplier(9)) < 1e-12);
   assert.equal(getWaveHpStep(1), undefined);
   assert.equal(getWaveHpStep(5), undefined, "tam hava dalgasi olcu disi");
   assert.equal(getWaveHpStep(10), undefined);
-  assert.ok(Math.abs(getWaveHpStep(13) - 1.17) < 1e-9, "tam egride adim 1.17");
-  assert.equal(formatWaveHpStep(getWaveHpStep(8)), "Can ×1,49");
-  assert.equal(formatWaveHpStep(getWaveHpStep(6)), "Can ×1,17");
-  assert.equal(formatWaveHpStep(getWaveHpStep(9)), "Can ×1,62");
+  assert.equal(formatWaveHpStep(getWaveHpStep(6)), "Can ×1,33");
   assert.equal(formatWaveHpStep(1.4), "Can ×1,40");
 });
 
@@ -593,14 +590,14 @@ test("iki oyuncu: sampiyonun cani ve kalkani oyuncu carpani x kalinlik", () => {
   const champion = [...room.enemies.values()].at(-1);
   const definition = getEnemyCombatDefinition(plan.type);
   const multiplayer = 1.45;
-  assert.ok(Math.abs(champion.maxHp - getWaveEnemyMaxHp(definition.maxHp, 8, plan.hpMultiple) * multiplayer) < 1e-9);
-  assert.equal(champion.maxShield, Math.round(definition.shield * getWaveHpMultiplier(8) * plan.hpMultiple * multiplayer));
+  assert.equal(champion.maxHp, getWaveEnemyMaxHp(definition.maxHp, 8, plan.hpMultiple * multiplayer));
+  assert.equal(champion.maxShield, getWaveEnemyMaxShield(definition.shield, 8, plan.hpMultiple * multiplayer));
   // Ayni turun normal dusmanina orani yine kalinlik (tur zardan: plan kaldiriliyor).
   room.wavePatternPlan = undefined;
   withRandom([0.3, 0.5], () => room.spawnEnemy());
   const normal = [...room.enemies.values()].at(-1);
   assert.equal(normal.type, plan.type);
-  assert.ok(Math.abs(champion.maxHp / normal.maxHp - plan.hpMultiple) < 0.01);
+  assert.ok(Math.abs(champion.maxHp / normal.maxHp - plan.hpMultiple) < plan.hpMultiple * 0.06);
 });
 
 test("seri ve kule oldurme yiginlari sampiyonu yerine gectigi dogumlar kadar sayiyor", () => {
@@ -626,15 +623,15 @@ test("seri ve kule oldurme yiginlari sampiyonu yerine gectigi dogumlar kadar say
   assert.equal(room.playerKillStreakTimes.get("p1").length, plan.replaced, "seri penceresine birim birim");
   assert.equal(room.kills, 1, "oldurme sayaci dusman basina");
 
-  // Sampiyonun 4 oldurmesi NOT BAD'i (3 / 1.5 sn) acti; bir normal oldurme daha: 4 + 1 = 5 oldurme, 2 sn icinde -> GOOD.
-  assert.equal(plan.replaced, 4);
+  // Sampiyon en az 4 oldurme: NOT BAD (3 / 1.5 sn); bir normal oldurmeyle 5 oldurme, 2 sn icinde -> GOOD.
+  assert.ok(plan.replaced >= 4);
   const events = [];
   withClock(1_800_000_000_500, () => {
     room.spawnEnemy();
     room.damageEnemy([...room.enemies.values()].at(-1), 1e9, 0, "test", "p1", "true");
     for (const event of room.killEvents.values()) events.push(event.streakTier);
   });
-  assert.ok(events.includes("notBad"), "sampiyon tek basina NOT BAD acti");
+  if (plan.replaced < 5) assert.ok(events.includes("notBad"), "sampiyon tek basina NOT BAD acti");
   assert.ok(events.includes("good"), "sampiyon ve bir oldurme ilk guclu kademeyi (GOOD) acti");
 });
 

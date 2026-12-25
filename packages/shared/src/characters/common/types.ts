@@ -56,14 +56,16 @@ export type TowerStatusEffectDefinition = {
   slowByLevel?: TowerSlowCurve;
 };
 export type TowerStackTrigger = "hit" | "kill" | "wave" | "sameTarget" | "activeSecond";
-/** fireRate is attack-speed gain; fireIntervalReduction explicitly shortens the interval. */
-export type TowerStackStat = "damage" | "fireRate" | "fireIntervalReduction" | "slow" | "storedDamage";
+/** fireRate is attack-speed gain; fireIntervalReduction explicitly shortens the interval; damageFlat adds whole damage points per hit. */
+export type TowerStackStat = "damage" | "damageFlat" | "fireRate" | "fireIntervalReduction" | "slow" | "storedDamage";
 export type TowerStackResetReason = "targetChange" | "noTarget" | "waveEnd";
 export type TowerStackDefinition = {
   id: string;
   trigger: TowerStackTrigger;
   stat: TowerStackStat;
   perStack: number;
+  /** damageFlat: puan kulenin seviye basamagiyla carpilir (`getTowerLevelTier`: x1, x2, x3). */
+  perLevelTier?: boolean;
   max?: number;
   decayMs?: number;
   resetOn?: TowerStackResetReason;
@@ -170,6 +172,8 @@ export type TowerDefinition = {
   /** Seviye basina menzil artisi (dunya birimi); yoksa ortak TOWER_RANGE_PER_LEVEL. */
   rangePerLevel?: number;
   damage: number;
+  /** 1-10. seviyenin vurus hasari, tam sayi. Yoksa `damage` motorun seviye artisiyla buyuyor. */
+  damageByLevel?: readonly number[];
   fireIntervalMs: number;
   projectileSpeed: number;
   /** @deprecated Engine attack.radius is authoritative. */

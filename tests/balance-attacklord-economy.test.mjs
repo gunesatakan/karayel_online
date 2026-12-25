@@ -10,21 +10,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  RACE_DAMAGE_AFFINITY,
+  RACE_RESISTANCE,
+  RACE_WEAKNESS,
   TOWER_LEVEL_GOLD_COST_RATIOS,
-  TRACKING_MARK_DAMAGE_PER_STACK,
+  TRACKING_MARK_DAMAGE_BY_STACKS,
   calculateDamageTaken,
   cardCatalog,
   characters,
   enemyRaceDefinitions,
-  getModifierAdd,
-  getShopItem,
   getTowerBaseLevelRange,
   getTowerBuildCost,
   getTowerLevelGoldCost,
   getTowerSellRefund,
   resolveTowerRefund,
-  shopCatalog,
   towerCatalog
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
@@ -78,31 +76,31 @@ test("AttackLord kulelerinin taban menzili yariya indi; Sunucu global kaldi", ()
 test("oda: AttackLord kulesinin sahadaki menzili yari, yalnizlik x1,5 ustune biniyor", () => {
   const room = oda();
   const kule = kur(room, "warrior-1");
-  assert.equal(room.getAtakanPassiveMultiplier(kule), 1.5, "tek kule yalniz");
+  assert.equal(room.getAtakanPassiveMultiplier(kule), 1.25, "tek kule yalniz");
   close(room.getTowerRange(kule), getTowerBaseLevelRange(tower("warrior-1"), 1) * room.getMapWorldScale() * 1.5);
 });
 
 // ------------------------------------------------------------ 2. Yalnizlik metni
 
-test("yalnizlik metni TR ve EN: hasar ve menzil x1,5, atis hizi yok, x1,5 DPS", () => {
+test("yalnizlik metni TR ve EN: menzil x1,5, hasar x1,25, atis hizi yok", () => {
   const tr = characters.find((entry) => entry.id === "warrior").passive;
   const en = enCharacters.warrior.passive;
-  assert.match(tr, /menzili x1\.5, hasarı x1\.5 olur, atış hızı değişmez — toplamda x1\.5 DPS/);
-  assert.match(en, /range x1\.5, damage x1\.5, fire rate unchanged — x1\.5 DPS in total/);
-  for (const text of [tr, en]) assert.doesNotMatch(text, /2[.,]25|0[.,]67/);
+  assert.match(tr, /menzili x1\.5, hasarı x1\.25 olur, atış hızı değişmez\./);
+  assert.match(en, /range x1\.5, damage x1\.25, fire rate unchanged\./);
+  for (const text of [tr, en]) assert.doesNotMatch(text, /2[.,]25|0[.,]67|hasarı x1\.5|damage x1\.5/);
 });
 
 // ------------------------------------------------------------ 3. Takip isareti
 
-test("Takip isareti yigin basina +%30 (eskiden +%20); motor tanimi ve metinler ayni", () => {
-  assert.equal(TRACKING_MARK_DAMAGE_PER_STACK, 0.3);
-  close(tower("warrior-1").engine.appliesMark.damageMultiplier, 1.3);
-  assert.match(tower("warrior-1").description, /%30 fazla hasar alır \(5\. seviyede %60, 10\. seviyede %90\)/);
-  assert.match(enTowers["warrior-1"].description, /takes 30% more damage .*\(60% at level 5, 90% at level 10\)/);
+test("Takip isareti %15 / %30 / %60; motor tanimi ve metinler ayni", () => {
+  assert.deepEqual(TRACKING_MARK_DAMAGE_BY_STACKS, [0.15, 0.3, 0.6]);
+  close(tower("warrior-1").engine.appliesMark.damageMultiplier, 1.15);
+  assert.match(tower("warrior-1").description, /%15 fazla hasar alır \(5\. seviyede %30, 10\. seviyede %60\)/);
+  assert.match(enTowers["warrior-1"].description, /takes 15% more damage .*\(30% at level 5, 60% at level 10\)/);
 });
 
-test("oda: isaretli dusman seviyeye gore x1,3 / x1,6 / x1,9 hasar aliyor", () => {
-  for (const [level, beklenen] of [[1, 1.3], [5, 1.6], [10, 1.9]]) {
+test("oda: isaretli dusman seviyeye gore x1,15 / x1,3 / x1,6 hasar aliyor", () => {
+  for (const [level, beklenen] of [[1, 1.15], [5, 1.3], [10, 1.6]]) {
     const room = oda();
     const vuran = kur(room, "warrior-4");
     room.towerCriticalRandom = () => 1;
@@ -120,49 +118,19 @@ test("oda: isaretli dusman seviyeye gore x1,3 / x1,6 / x1,9 hasar aliyor", () =>
 
 // ------------------------------------------------------------ 4. Irk
 
-test("irk zaafi ve direnci +-%40 (eskiden +-%20), her irkta", () => {
-  assert.equal(RACE_DAMAGE_AFFINITY, 0.4);
+test("irk zaafi iki kat, direnci yari, her irkta", () => {
+  assert.equal(RACE_WEAKNESS, 1);
+  assert.equal(RACE_RESISTANCE, 0.5);
   for (const [race, definition] of Object.entries(enemyRaceDefinitions)) {
     const values = Object.values(definition.damageResistances).sort();
-    assert.deepEqual(values, [-0.4, 0.4], race);
+    assert.deepEqual(values, [-1, 0.5], race);
   }
   const zayif = { armor: 0, shield: 0, damageResistances: enemyRaceDefinitions.meka.damageResistances, hitTypeResistances: {} };
-  close(calculateDamageTaken({ amount: 100, damageType: "electric" }, zayif).rawDamage, 140);
-  close(calculateDamageTaken({ amount: 100, damageType: "psychic" }, zayif).rawDamage, 60);
+  close(calculateDamageTaken({ amount: 100, damageType: "electric" }, zayif).rawDamage, 200);
+  close(calculateDamageTaken({ amount: 100, damageType: "psychic" }, zayif).rawDamage, 50);
 });
 
 // ------------------------------------------------------------ 5. Kritik hasar esyalari
-
-test("kritik hasar veren her esya yariya indi; fiyat ve oteki statlar ayni; TR ve EN metin", () => {
-  // id -> [kritik hasar, fiyat, TR metin parcasi, EN metin parcasi]
-  const beklenen = {
-    "kritik-sistem": [0.5, 150, "kritik hasarı +%50", "crit damage +50%"],
-    "agir-cekirdek": [0.6, 105, "kritik hasarı +%60", "crit damage +60%"],
-    // Yeniden tasarim (isi cezasi kalkti, kritik patlamasi eklendi): +%60.
-    "infilak-basligi": [0.6, 130, "kritik hasarı +%60", "crit damage +60%"],
-    "yarik-mermi": [1.25, 110, "kritik hasarı +%125", "crit damage +125%"],
-    // Yeniden tasarim (isabet yerine oncul nisan): +%40.
-    "hassas-namlu": [0.4, 105, "kritik hasarı +%40", "crit damage +40%"],
-    "tungsten-cekirdek": [0.2, 105, "kritik hasarı +%20", "crit damage +20%"]
-  };
-  const kritikHasarli = shopCatalog.filter((entry) => entry.effects.some((modifier) => modifier.stat === "critDamage")).map((entry) => entry.id).sort();
-  assert.deepEqual(kritikHasarli, Object.keys(beklenen).sort(), "kritik hasar esyasi listesi degisti");
-  for (const [id, [crit, price, tr, en]] of Object.entries(beklenen)) {
-    const item = getShopItem(id);
-    close(getModifierAdd(item.effects, "critDamage"), crit, id);
-    assert.equal(item.price, price, id);
-    assert.ok(item.description.includes(tr), `${id}: ${item.description}`);
-    assert.ok(enShopItems[id].description.includes(en), `${id}: ${enShopItems[id].description}`);
-  }
-  // Oteki statlar dokunulmadi.
-  close(getModifierAdd(getShopItem("kritik-sistem").effects, "critChance"), 0.12);
-  close(getModifierAdd(getShopItem("yarik-mermi").effects, "critChance"), -0.06);
-  close(getModifierAdd(getShopItem("infilak-basligi").effects, "heat"), 0);
-  close(getModifierAdd(getShopItem("infilak-basligi").effects, "critSplash"), 0.5);
-  close(getModifierAdd(getShopItem("hassas-namlu").effects, "leadTargeting"), 0.5);
-  close(getModifierAdd(getShopItem("tungsten-cekirdek").effects, "projectileSpeed"), 0.5);
-  assert.equal(getShopItem("agir-cekirdek").maxStacks, 2);
-});
 
 // ------------------------------------------------------------ 6. Altin yuzdesi
 

@@ -131,8 +131,8 @@ test("kart eklenip cikarilinca can tavani basladigi sayiya doner", () => {
 
   room.creativeToggleCard(client, { cardId: kart.id, on: true });
   assert.ok(
-    Math.abs(tower.maxHp - baslangic * (1 + canArtisi)) < 1e-9,
-    `kart eklenince can ${tower.maxHp}, beklenen ${baslangic * (1 + canArtisi)}`
+    Math.abs(tower.maxHp - (baslangic + canArtisi)) < 1e-9,
+    `kart eklenince can ${tower.maxHp}, beklenen ${baslangic + canArtisi}`
   );
 
   room.creativeToggleCard(client, { cardId: kart.id, on: false });
@@ -225,6 +225,8 @@ test("dalga numarasi yazilir ve dusman gucu onunla gelir", () => {
     oda.creativeSpawnEnemies(client, { count: 25 });
     const enIyi = new Map();
     for (const enemy of oda.enemies.values()) {
+      // Ucan ayni turun ceyrek canini tasiyor (15. dalga karisik).
+      if (enemy.movementKind === "air") continue;
       enIyi.set(enemy.type, Math.max(enIyi.get(enemy.type) ?? 0, enemy.maxHp));
     }
     return enIyi;
