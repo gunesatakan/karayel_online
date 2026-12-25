@@ -42,6 +42,7 @@ export const SERVER_TEXT = {
   // `placement:rejected`
   "placement.forbiddenZone": "Bu bölgeye kurulum yapılamaz",
   // `wall:line` hicbir duvar kuramadiginda (`placement:rejected`)
+  "placement.barrierSeals": "Bariyer yolu tamamen kapatamaz",
   "placement.lineNothing": "Bu hatta duvar kurulamadı",
   "placement.lineNoGold": "Altın yetmedi: duvar kurulamadı",
   // Operator bedeni varinca is gecersizdi; ayrilan bedel iade edildi (`placement:rejected`)

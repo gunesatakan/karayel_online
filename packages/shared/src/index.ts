@@ -2197,6 +2197,7 @@ export {
   MAX_MAP_RESOURCE_NODES,
   type EditableMapData,
   type GridPoint,
+  type MapCardTile,
   type MapResourceNode,
   type MapScale,
   type MapTileKind,

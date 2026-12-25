@@ -146,6 +146,13 @@ Seçildiği an bir kez işleyen kart etkisini `onPick`te taşır: `gold`, `nexus
 (can yetmiyorsa seçim reddedilir), `deposit` (vadeli altın) ve `tiles` (oyuncu
 haritada kare seçer: `card:tile-required` → `card:place`).
 
+Konan kareler `activeMap.cardTiles`te; istemci haritayla birlikte alıp çiziyor
+(`apps/web/src/vfx/card-tiles.ts`). **Bariyer** kaynak düğümü gibi katı kare
+(`isSolidCell`): kara düşmanı geçemez, kıramaz, dolaşır; uçan etkilenmez.
+Üstüne kule kurulmaz. Haritanın kenarından ulaşılamayan bir cep bırakacak
+bariyer reddedilir (`tryAddBarrier`), yoksa düşman takılır ve dalga bitmezdi.
+**Ziftli Zemin** yalnızca yavaşlatır, üstüne kule kurulabilir.
+
 `tagged` bir kart hiçbir kuleye uymuyorsa **ölü içeriktir** ve test onu reddeder.
 Şekil filtresi her kulede dolu olduğu için en güvenli dar kapsam odur; vuruş ve
 hasar türü kulelerin bir kısmında tanımsızdır.

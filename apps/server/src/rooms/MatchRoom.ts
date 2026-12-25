@@ -561,6 +561,7 @@ import {
   type HitType,
   type KillEventSnapshot,
   type LobbyStateSnapshot,
+  type MapCardTile,
   type MapScale,
   type ModifierBreakdown,
   type ProjectileKind,
@@ -4382,6 +4383,8 @@ export class MatchRoom extends Room<MatchState> {
   /** Kartla gelen, henuz haritaya konmamis kareler (Bariyer, Ziftli Zemin). */
   private cardTileCharges = new Map<string, Record<CardTileKind, number>>();
   private tarredCells = new Set<string>();
+  /** Bariyer kareleri (`row * cols + col`): yol bulmanin ic dongusunde okunuyor. */
+  private barrierCells = new Set<number>();
   private debrisCells = new Map<string, number>();
   /**
    * Dalga ortasinda yikilan kulelerin dalga sonu deneyim primi (Ders
@@ -4513,7 +4516,7 @@ export class MatchRoom extends Room<MatchState> {
         arenaBuilt: this.arenaBuilt, basesLocked: this.basesLocked, teamPool: this.teamPool,
         resourceLayout: this.resourceLayout, resourceLayoutSeed: this.resourceLayoutSeed,
         requestedResourceNodes: this.requestedResourceNodes, resourceNodeRemaining: this.resourceNodeRemaining,
-        buildZones: this.buildZones, tarredCells: this.tarredCells, debrisCells: this.debrisCells,
+        buildZones: this.buildZones, tarredCells: this.tarredCells, barrierCells: this.barrierCells, debrisCells: this.debrisCells,
         towers: this.towers, drones: this.drones, operatorBodies: this.operatorBodies,
         nextEnemyId: this.nextEnemyId, nextTowerId: this.nextTowerId, nextDroneId: this.nextDroneId,
         nextHiredWorkerId: this.nextHiredWorkerId, workerAssignments: this.workerAssignments,
@@ -4580,6 +4583,19 @@ export class MatchRoom extends Room<MatchState> {
     const world = this as unknown as { shopPlacementCharges?: Map<string, Record<CardTileKind, number>> };
     if (world.shopPlacementCharges) this.cardTileCharges = world.shopPlacementCharges;
     delete world.shopPlacementCharges;
+    // Kareleri haritaya yazilmamis kayit: acik arenada `tower` karesi yalnizca
+    // eski bariyer olabilir. O zaman dusmani durdurmuyordu; simdi durduruyor.
+    if (this.arenaBuilt && !this.activeMap.cardTiles) {
+      const { cols, tiles } = this.activeMap;
+      const placed: MapCardTile[] = [];
+      tiles.forEach((tile, index) => {
+        const col = index % cols;
+        const row = (index - col) / cols;
+        if (this.tarredCells.has(`${col}:${row}`)) placed.push({ kind: "ziftli-zemin", col, row });
+        if (tile === "tower" && !this.isSolidCell(col, row) && !this.getTowerAtCell(col, row) && this.tryAddBarrier(col, row)) placed.push({ kind: "bariyer", col, row });
+      });
+      if (placed.length > 0) this.activeMap.cardTiles = placed;
+    }
     for (const tower of this.towers.values()) {
       const legacy = tower as TowerModel & { targetedCardIds?: string[] };
       const itemIds = (legacy.targetedCardIds ?? []).filter((id) => getShopItem(id));
@@ -5405,7 +5421,7 @@ export class MatchRoom extends Room<MatchState> {
 
   /** Yerlesimin bu kareyi kapatan bir seyi var mi: kaynak dugumu, yasak bolge, yapi. */
   private isBaseCellBlocked(col: number, row: number) {
-    if (this.isResourceNodeCell(col, row)) return true;
+    if (this.isSolidCell(col, row)) return true;
     if (this.getBuildZoneLookup().has(col, row)) return true;
     return this.getTowerCellIndex().has(`${col}:${row}`);
   }
@@ -5698,7 +5714,7 @@ export class MatchRoom extends Room<MatchState> {
     for (let index = 0; index < length; index += 1) {
       const cell = getEdgeCell(edge, index, cols, rows);
       const tower = this.getTowerAtCell(cell.col, cell.row);
-      if ((!tower || tower.hp <= 0) && !this.isResourceNodeCell(cell.col, cell.row)) open.push(index);
+      if ((!tower || tower.hp <= 0) && !this.isSolidCell(cell.col, cell.row)) open.push(index);
     }
     let candidates = open;
     if (pattern && pattern.entry !== "spread") {
@@ -7681,6 +7697,54 @@ export class MatchRoom extends Room<MatchState> {
   private isResourceNodeCell(col: number, row: number) {
     if (this.flowAnalysisIgnoresNodes || !this.resourceNodesSolid) return false;
     return this.getResourceNodeCellIndexes().has(row * this.activeMap.cols + col);
+  }
+
+  private isBarrierCell(col: number, row: number) {
+    return this.barrierCells.size > 0 && this.barrierCells.has(row * this.activeMap.cols + col);
+  }
+
+  /** Kara dusmaninin gecemedigi, kirilamayan kare: kaynak dugumu ya da Bariyer. */
+  private isSolidCell(col: number, row: number) {
+    return this.isBarrierCell(col, row) || this.isResourceNodeCell(col, row);
+  }
+
+  /**
+   * Haritanin kenarindan yuruyerek varilan kare sayisi; yapilar kirilabildigi
+   * icin engel degil. Yanina varilan kaynak dugumu de sayiliyor (icinden
+   * gecilmiyor): hasatci cevresi kapali kristale ulasamazdi.
+   */
+  private countReachableCells() {
+    const { cols, rows } = this.activeMap;
+    const seen = new Set<number>();
+    const queue: number[] = [];
+    const visit = (col: number, row: number) => {
+      const index = row * cols + col;
+      if (col < 0 || row < 0 || col >= cols || row >= rows || seen.has(index) || this.isBarrierCell(col, row)) return;
+      seen.add(index);
+      if (this.isResourceNodeCell(col, row)) return;
+      queue.push(index);
+    };
+    for (let col = 0; col < cols; col += 1) { visit(col, 0); visit(col, rows - 1); }
+    for (let row = 0; row < rows; row += 1) { visit(0, row); visit(cols - 1, row); }
+    for (const index of queue) {
+      const col = index % cols;
+      const row = (index - col) / cols;
+      visit(col + 1, row); visit(col - 1, row); visit(col, row + 1); visit(col, row - 1);
+    }
+    return seen.size;
+  }
+
+  /**
+   * Bariyeri koyar. Kirilamadigi icin arkasinda kapali cep birakamaz: us o
+   * cepte kalsaydi kara dusmani hic varamaz, dalga bitmezdi.
+   */
+  private tryAddBarrier(col: number, row: number) {
+    const before = this.countReachableCells();
+    const index = row * this.activeMap.cols + col;
+    this.barrierCells.add(index);
+    if (this.countReachableCells() >= before - 1) return true;
+    this.barrierCells.delete(index);
+    return false;
   }
 
   /**
@@ -12423,7 +12487,6 @@ export class MatchRoom extends Room<MatchState> {
     const edges = this.getEdgeStructureGrid();
     const stride = edges.stride;
     const shielded = this.metalShields.length > 0;
-    const nodeCells: ReadonlySet<number> = this.resourceNodesSolid ? this.getResourceNodeCellIndexes() : new Set<number>();
     while (heap.size > 0) {
       const current = heap.pop();
       const base = cost[current];
@@ -12446,7 +12509,7 @@ export class MatchRoom extends Room<MatchState> {
         // Kaynak dugumu duvar gibi: icinden gecilmiyor. Adim degeri yaziliyor
         // ama dugumden yayilim yok -- ustunde kalmis bir birim (dugumun
         // karesinde dogan, itilen) disari cikabiliyor, baskasi oradan gecemiyor.
-        const solidNode = nodeCells.has(neighbor);
+        const solidNode = this.isSolidCell(neighborCol, neighborRow);
         // Metal Kalkan'in kestigi gecis yok hukmunde: kirilamaz, bedeli yok,
         // alan onu hicbir zaman "kirilacak engel" olarak secemez.
         if (shielded && this.isShieldBetweenCells(neighborCol, neighborRow, col, row)) continue;
@@ -13238,6 +13301,7 @@ export class MatchRoom extends Room<MatchState> {
    */
   private isRaceLandingFree(col: number, row: number) {
     if (col < 0 || row < 0 || col >= this.activeMap.cols || row >= this.activeMap.rows) return false;
+    if (this.isSolidCell(col, row)) return false;
     const standing = this.getTowerCellIndex().get(`${col}:${row}`);
     return !standing || standing.hp <= 0;
   }
@@ -15331,9 +15395,9 @@ export class MatchRoom extends Room<MatchState> {
     const askAgain = () => client.send("card:tile-required", { kind, left: charges[kind] });
     if (!isInsideMap(this.activeMap, cell.col, cell.row) || getTile(this.activeMap, cell.col, cell.row) !== "road" || cell.row === 0 || cell.row === this.activeMap.rows - 1) return askAgain();
     // Kule ve duvar kareleri haritada "road" kaliyor: yapinin altina konan kare bosa giderdi.
-    if (this.getTowerAtCell(cell.col, cell.row)) return askAgain();
+    if (this.getTowerAtCell(cell.col, cell.row) || this.isSolidCell(cell.col, cell.row)) return askAgain();
     // Us duzeninde dort kenar da dogum yeri; ussun karesine de konmuyor.
-    if (this.isBaseMode() && (cell.col === 0 || cell.col === this.activeMap.cols - 1 || this.isCellInAnyBase(cell.col, cell.row))) return askAgain();
+    if ((this.arenaBuilt || this.isBaseMode()) && (cell.col === 0 || cell.col === this.activeMap.cols - 1 || this.isCellInAnyBase(cell.col, cell.row))) return askAgain();
     // Bariyer bir yapi: kurulum yasak bolgeye konmuyor. Zift zemin etkisi,
     // yapi degil; bolgede de serilebiliyor.
     if (kind === "bariyer" && this.getBuildZoneLookup().has(cell.col, cell.row)) {
@@ -15346,13 +15410,17 @@ export class MatchRoom extends Room<MatchState> {
       if (this.tarredCells.has(key)) return askAgain();
       this.tarredCells.add(key);
     } else {
-      // Tam kapatma artik yasak degil: yapilar gecilmez engel olmaktan cikip
-      // pahali hucreler oldu, yani kapatmanin bedelini dusmanlar kirarak oder.
+      if (!this.tryAddBarrier(cell.col, cell.row)) {
+        askAgain();
+        client.send("placement:rejected", serverTextMessage("placement.barrierSeals"));
+        return;
+      }
       setTile(this.activeMap, cell.col, cell.row, "tower");
       this.activePaths = buildRuntimePaths(this.activeMap);
       this.markNavigationDirty();
-      this.broadcast("match:map", this.activeMap);
     }
+    (this.activeMap.cardTiles ??= []).push({ kind, col: cell.col, row: cell.row });
+    this.broadcast("match:map", this.activeMap);
     charges[kind] -= 1;
     this.askForCardTile(client);
   }
@@ -16489,7 +16557,7 @@ export class MatchRoom extends Room<MatchState> {
       diagonals: !shielded,
       enterPenalty: (col, row) => (knowledge.cellSeenAt[row * cols + col] > epoch ? 0 : ENEMY_UNSEEN_CELL_COST - 1),
       passCost: (fromCol, fromRow, toCol, toRow) => {
-        if (this.isResourceNodeCell(toCol, toRow)) return Number.POSITIVE_INFINITY;
+        if (this.isSolidCell(toCol, toRow)) return Number.POSITIVE_INFINITY;
         if (shielded && this.isShieldBetweenCells(fromCol, fromRow, toCol, toRow)) return Number.POSITIVE_INFINITY;
         let extra = 0;
         const index = toRow * cols + toCol;
@@ -16713,8 +16781,8 @@ export class MatchRoom extends Room<MatchState> {
       return false;
     }
     // Kaynak dugumleri gercekten yer kapliyor: kara dusmani ustunden gecemiyor
-    // (dolasiyor). Kirilamaz; tukenmis dugum de yerinde duruyor.
-    if (this.isResourceNodeCell(col, row)) {
+    // (dolasiyor). Kirilamaz; tukenmis dugum de yerinde duruyor. Bariyer de oyle.
+    if (this.isSolidCell(col, row)) {
       return false;
     }
     const standing = this.getTowerCellIndex().get(`${col}:${row}`);
@@ -21126,6 +21194,9 @@ export class MatchRoom extends Room<MatchState> {
     }
     // Ussun ustune yapi kurulmuyor; dusen ussun kalintisi da yer kapliyor.
     if (this.bases.size > 0 && footprint.some((cell) => this.isCellInAnyBase(cell.col, cell.row))) {
+      return false;
+    }
+    if (footprint.some((cell) => this.isBarrierCell(cell.col, cell.row))) {
       return false;
     }
     const otherTowers = Array.from(this.towers.values()).filter((tower) => tower.id !== ignoreTowerId);

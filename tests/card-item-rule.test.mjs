@@ -77,6 +77,7 @@ test("bir kuleye takilan esya otekine islemiyor", () => {
 
 test("Bariyer: iki kare hakki tek tek isteniyor, bitince istek kesiliyor", () => {
   const { room, client, sent } = oda();
+  room.resourceNodesSolid = false;
   sec(room, client, "bariyer");
   const istekler = () => sent.filter(([type]) => type === "card:tile-required").map(([, { kind, left }]) => `${kind}:${left}`);
   assert.deepEqual(istekler(), ["bariyer:2"]);
