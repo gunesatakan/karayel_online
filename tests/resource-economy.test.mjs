@@ -370,7 +370,7 @@ test("finite deposits share reserves across workers and preserve the last partia
     assert.equal(unit.cargo, 5);
     assert.equal(unit.cargoResource, "iron");
   }
-  assert.equal(room.getNodeRemaining("iron-2"), 2990);
+  assert.equal(room.getNodeRemaining("iron-2"), 5990);
   assert.equal(depot.materials.iron, 7);
   room.setupPhase = true; room.ensureLogisticsWorkers();
   assert.equal(room.getNodeRemaining("iron-1"), 0);
@@ -380,13 +380,13 @@ test("all energy and material nodes have isolated finite reserves", () => {
   const room = createRoom("warrior");
   const nodes = room.getEconomyNodes();
   for (const node of nodes) {
-    assert.equal(node.remaining, 3000);
-    assert.equal(room.extractNodeResource(node.id, 4000), 3000);
+    assert.equal(node.remaining, 6000);
+    assert.equal(room.extractNodeResource(node.id, 7000), 6000);
     assert.equal(room.extractNodeResource(node.id, 1), 0);
   }
   assert.ok(room.getEconomyNodes().every(node => node.remaining === 0));
   const freshRoom = createRoom("warrior");
-  assert.ok(freshRoom.getEconomyNodes().every(node => node.remaining === 3000));
+  assert.ok(freshRoom.getEconomyNodes().every(node => node.remaining === 6000));
 });
 
 

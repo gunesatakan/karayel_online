@@ -1,7 +1,10 @@
 import type { AmmoType } from "./characters/common/types.js";
 
-/** Shared finite reserve per map node; persists across waves. */
-export const RESOURCE_NODE_INITIAL_AMOUNT = 3000;
+/**
+ * Shared finite reserve per map node; persists across waves.
+ * Sahibin istegiyle 2 kat (2026-12-25, once 3000): enerji 14. dalgada bitiyordu.
+ */
+export const RESOURCE_NODE_INITIAL_AMOUNT = 6000;
 export const RESOURCE_KINDS = ["energy", "gunpowder", "mystic", "plasma", "iron"] as const;
 export type ResourceKind = typeof RESOURCE_KINDS[number];
 export type TransportProduct = "energy" | "materials" | AmmoType;

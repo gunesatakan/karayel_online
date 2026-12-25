@@ -138,8 +138,8 @@ test("workers respect blocking structures, and immobilization prevents gathering
   assert.ok(room.enemies.has(worker.id), "worker cannot leave through a blocking tower");
 });
 
-test("each worker steals 100 energy and fills its quota in 2.5 seconds at a deposit", () => {
-  assert.equal(HARVESTER_QUOTA, 100);
+test("each worker steals 300 energy and fills its quota in 2.5 seconds at a deposit", () => {
+  assert.equal(HARVESTER_QUOTA, 300);
   assert.equal(HARVESTER_QUOTA / HARVESTER_GATHER_PER_SECOND, 2.5);
   const room = setup();
   const node = room.getCrystalNodes()[0];
