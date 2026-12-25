@@ -154,22 +154,22 @@ test("arena kurulmadan (lobi, test duzenegi) eski sabit yerlesim gecerli", () =>
   // takim (14 dugum). Ilk takim eski oranlarda; ikinci takim ic karelerden
   // kullanilmislara en uzak olanlarda (sirayla, zarsiz).
   assert.deepEqual(room.getCrystalNodes(), [
-    { id: "crystal-1", remaining: 3000, x: 85, y: 307 },
-    { id: "crystal-2", remaining: 3000, x: 187, y: 477 },
-    { id: "crystal-3", remaining: 3000, x: 289, y: 307 },
-    { id: "crystal-4", remaining: 3000, x: 51, y: 171 },
-    { id: "crystal-5", remaining: 3000, x: 187, y: 613 },
-    { id: "crystal-6", remaining: 3000, x: 153, y: 171 }
+    { id: "crystal-1", remaining: 6000, x: 85, y: 307 },
+    { id: "crystal-2", remaining: 6000, x: 187, y: 477 },
+    { id: "crystal-3", remaining: 6000, x: 289, y: 307 },
+    { id: "crystal-4", remaining: 6000, x: 51, y: 171 },
+    { id: "crystal-5", remaining: 6000, x: 187, y: 613 },
+    { id: "crystal-6", remaining: 6000, x: 153, y: 171 }
   ]);
   assert.deepEqual(room.getMaterialNodes(), [
-    { id: "ammo-source-1", kind: "gunpowder", remaining: 3000, x: 51, y: 511 },
-    { id: "ammo-source-2", kind: "mystic", remaining: 3000, x: 221, y: 273 },
-    { id: "ammo-source-3", kind: "plasma", remaining: 3000, x: 323, y: 511 },
-    { id: "iron-1", kind: "iron", remaining: 3000, x: 119, y: 375 },
-    { id: "ammo-source-4", kind: "gunpowder", remaining: 3000, x: 255, y: 171 },
-    { id: "ammo-source-5", kind: "mystic", remaining: 3000, x: 289, y: 409 },
-    { id: "ammo-source-6", kind: "plasma", remaining: 3000, x: 51, y: 613 },
-    { id: "iron-2", kind: "iron", remaining: 3000, x: 289, y: 613 }
+    { id: "ammo-source-1", kind: "gunpowder", remaining: 6000, x: 51, y: 511 },
+    { id: "ammo-source-2", kind: "mystic", remaining: 6000, x: 221, y: 273 },
+    { id: "ammo-source-3", kind: "plasma", remaining: 6000, x: 323, y: 511 },
+    { id: "iron-1", kind: "iron", remaining: 6000, x: 119, y: 375 },
+    { id: "ammo-source-4", kind: "gunpowder", remaining: 6000, x: 255, y: 171 },
+    { id: "ammo-source-5", kind: "mystic", remaining: 6000, x: 289, y: 409 },
+    { id: "ammo-source-6", kind: "plasma", remaining: 6000, x: 51, y: 613 },
+    { id: "iron-2", kind: "iron", remaining: 6000, x: 289, y: 613 }
   ]);
   assert.deepEqual(room.getAmmoNodes().map((node) => node.id),
     ["ammo-source-1", "ammo-source-2", "ammo-source-3", "ammo-source-4", "ammo-source-5", "ammo-source-6"]);

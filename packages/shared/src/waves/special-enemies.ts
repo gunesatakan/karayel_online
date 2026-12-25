@@ -48,12 +48,12 @@ export const SPECIAL_KIND_WEIGHTS: Readonly<Record<SpecialEnemyKind, number>> = 
 /**
  * Side raids are additional packs; independent of ordinary special-slot budgets.
  *
- * Sahibin istegi (2026-12-09): her Hasatci 100 birim caliyor (once 20) ve
- * yine 2,5 saniyede topluyor (saniyede 40, once 8); yalnizca enerji
+ * Sahibin istegi: her Hasatci 300 birim caliyor (2026-12-25; once 100, ondan
+ * once 20) ve yine 2,5 saniyede topluyor (saniyede 120); yalnizca enerji
  * kristali dugumlerinden (once yalnizca malzeme dugumlerinden).
  */
-export const HARVESTER_QUOTA = 100;
-export const HARVESTER_GATHER_PER_SECOND = 40;
+export const HARVESTER_QUOTA = 300;
+export const HARVESTER_GATHER_PER_SECOND = 120;
 /**
  * Hasatcinin taban cani (dalga carpanindan once). Zirhli Ezici govdesiyle
  * doguyor ama cani Ezici'ye bagli degil: Ezici 2026-12-09'da 1.5 kat
