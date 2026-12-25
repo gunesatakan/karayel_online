@@ -371,7 +371,7 @@ export const BADGE_CATALOG: readonly BadgeDefinition[] = [
   {
     id: "arsivci",
     name: "Arşivci",
-    condition: `Kart Arşivi'nde ${ARCHIVIST_CARD_TARGET} farklı kart gör.`,
+    condition: `Eşya Arşivi'nde ${ARCHIVIST_CARD_TARGET} farklı genel eşya gör.`,
     group: "explore",
     phase: "run",
     check: (_facts, context) => (context.archive ? getArchiveProgress(context.archive, "cards").seen : 0) >= ARCHIVIST_CARD_TARGET,
@@ -448,7 +448,7 @@ export const BADGE_CATALOG: readonly BadgeDefinition[] = [
   {
     id: "tam-dalga",
     name: "Boşa Gitmeyen Dalga",
-    condition: `Boosty: Can Dalgası'nın ${FULL_HEAL_WAVE_HP} canının hepsi üsse dönsün (üssün canı en az ${FULL_HEAL_WAVE_HP} eksikken at).`,
+    condition: `Boosty: Can Dalgası'nın ${FULL_HEAL_WAVE_HP} canının hepsi nexusa dönsün (nexusun canı en az ${FULL_HEAL_WAVE_HP} eksikken at).`,
     group: "operator",
     characterId: "healer",
     phase: "wave",
@@ -711,18 +711,6 @@ export function withoutBadges(book: BadgeBook, ids: readonly string[]): BadgeBoo
  * - `report`: kosu raporu.
  */
 export type BadgeNoticeMoment = "combat" | "waveClear" | "report";
-
-export function getBadgeNoticeMoment(input: {
-  over: boolean;
-  setupPhase: boolean;
-  enemiesLeft: number;
-  /** Kart perdesi acik: dalga molasi. */
-  draftOpen?: boolean;
-}): BadgeNoticeMoment {
-  if (input.over) return "report";
-  if (input.draftOpen || input.setupPhase || input.enemiesLeft <= 0) return "waveClear";
-  return "combat";
-}
 
 /**
  * Bildirim kuyrugu: dalga ortasinda acilan nisan dalga temizleme anina,

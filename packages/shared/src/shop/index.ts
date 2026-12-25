@@ -1,14 +1,16 @@
 import type { CardDrawOwnedUnlocks, CardScope, CardTowerProfile, Unlock } from "../cards/index.js";
-import { describeLegendaryEffect, getCardDefinition, hasAvailableDamageType, ownedCardAppliesToTower } from "../cards/index.js";
+import { describeLegendaryEffect, getCardDefinition, hasAvailableDamageType, isWaveEndOnlyChoice, ownedCardAppliesToTower } from "../cards/index.js";
 import { LEGENDARY_CHANCE_STATS, LEGENDARY_EFFECTS, LEGENDARY_ITEM_CHANCE, type LegendaryEffect } from "../legendary/index.js";
 import { isMarkOnlyChoice } from "../marks/index.js";
 import { getShopItemTowerMismatch, isShopItemUsefulOnTower, type ShopItemNeed } from "./compatibility.js";
+import { FINAL_WAVE } from "../balance/index.js";
 import type { TowerAxis } from "../characters/common/types.js";
 import type { TowerGrant } from "../grants/index.js";
 import type { Modifier, StatConversion } from "../modifiers/index.js";
 import { CRIT_HASTE_MS, HIT_BLAST_RADIUS_CELLS } from "../hit-mechanics/index.js";
 
-export type ShopItemCategory = "power" | "class" | "utility" | "map";
+/** `global`: kuleye takilmayan genel esya (`chest/globalItemCatalog`). */
+export type ShopItemCategory = "power" | "class" | "utility" | "map" | "global";
 
 /**
  * Esya nadirligi. Esyalarin cogu nadirliksiz ve vitrine esit agirlikla
@@ -27,10 +29,9 @@ export function getShopItemOfferWeight(item: Pick<ShopItem, "rarity">) {
 }
 
 /**
- * Her esya alinirken tek bir kuleye takilir (envanter yok, 2026-12-22).
- *
- * Sahibin kalici kurali (2026-12-25): herkese etki eden sey esya olamaz,
- * yalnizca kart olur; isci, nexus, altin, ulti ve harita karesi kartlarda.
+ * Bu katalogdaki her esya alinirken tek bir kuleye takilir (envanter yok,
+ * 2026-12-22). Butun takima, isciye, nexusa ya da haritaya isleyen genel
+ * esyalar kart katalogundan geliyor ve pahali (`chest` modulu).
  */
 
 /** Sokulemeyen esyalar icin tavan: her takma gercek bir taahhut olsun. */
@@ -171,7 +172,7 @@ function getTowerItemPriceCount(item: ShopItem, loadout: ShopItemLoadout) {
  */
 // Wave one uses catalogue prices. Round only after stacking and discounts,
 // ignoring floating-point noise at whole-gold boundaries (100 * 1.1).
-function wavePrice(amount: number, wave: number) {
+export function wavePrice(amount: number, wave: number) {
   const price = amount * 1.1 ** Math.max(0, wave - 1);
   return Math.ceil(price - price * Number.EPSILON * 4);
 }
@@ -622,11 +623,13 @@ export function isShopItemAlreadyUnlocked(item: ShopItem, ownedCardIds: readonly
  * operatorlerde hicbir kulede is gormeyen esya hic cikmiyor. Suzgec cekilisten
  * once ve katalog sirasini koruyarak isliyor: ayni zar ayni teklifi verir.
  */
-export function drawShopOffers(options: { preferredAxes: TowerAxis[]; towers: CardTowerProfile[]; buildableTowers?: readonly CardTowerProfile[]; ownedItemIds: string[]; ownedCardIds?: readonly string[]; marksAvailable?: boolean; excludeItemIds?: readonly string[]; loadout?: ShopItemLoadout; count?: number; random?: () => number }) {
+export function drawShopOffers(options: { preferredAxes: TowerAxis[]; towers: CardTowerProfile[]; buildableTowers?: readonly CardTowerProfile[]; ownedItemIds: string[]; ownedCardIds?: readonly string[]; marksAvailable?: boolean; excludeItemIds?: readonly string[]; loadout?: ShopItemLoadout; count?: number; wave?: number; random?: () => number }) {
   const random = options.random ?? Math.random;
   const excluded = new Set(options.excludeItemIds ?? []);
   const buildable = options.buildableTowers;
+  const finalWave = options.wave !== undefined && options.wave >= FINAL_WAVE;
   const pool = shopCatalog.filter((item) => !excluded.has(item.id)
+    && !(finalWave && isWaveEndOnlyChoice(item))
     && isShopItemAvailable(item, options.ownedItemIds, options.loadout)
     && (!buildable || buildable.some((tower) => isShopItemUsefulOnTower(item, tower))));
   const result: ShopItem[] = [];

@@ -39,21 +39,22 @@ Her maddenin sonuna ✅ / ❌ ve kısa bir not yaz. ❌ için cihaz modelini, ta
 - [ ] **Kule paneli:** bir kuleye dokunup paneli aç.
   - Sayılar okunuyor; paneli büyütüp küçültmek çalışıyor.
   - Bir satıra dokununca döküm açılıyor.
-- [ ] **Dalga:** Devam'a bas. Dalga sırasında takılma ya da ani yavaşlama var mı? Varsa hangi dalgada?
-- [ ] **Kart seçimi:**
-  - Üç kart da tam görünüyor.
-  - Bariyer ve Ziftli Zemin kartında haritadan kare seçimi çalışıyor; konan çelik blok ve zift lekesi haritada görünüyor; kalan hak yazıyor.
-- [ ] **Mağaza:**
-  - Kaydırma çalışıyor ve "Mağazayı Kapat" görünüyor.
-  - En fazla 3 eşya var; takılacak kulesi olmayan eşyanın düğmesi kapalı ve "uygun kule yok" yazıyor.
-  - Kule eşyasına dokununca mağaza, çekmeceler ve kule paneli kapanıyor; takılabileceği kuleler halkalı, takılamayanlar soluk; altta tek satır şerit (eşyanın adı ve fiyatı, kaç kule, "Vazgeç"). Halkalı kuleye dokunmak önizlemeyi açıyor, kule panelini açmıyor; "Satın al ve tak" altını kesip eşyayı takıyor, mağaza geri geliyor. Vazgeçmek ya da başka bir çekmece açmak altın kesmeden mağazaya döndürüyor.
+- [ ] **Akış:** Başlat'a bas. Dalgalar arasında oyun durmuyor; geçişte kısa "DALGA n/20" damgası çıkıyor. Takılma ya da ani yavaşlama var mı? Varsa hangi dalgada?
+- [ ] **Nexus ve yön:** nexus sol alt köşede ve alt çubuğun altında kalmıyor. 7. dalgada sağ kenarda yaklaşan kenar uyarısı, 8. dalgadan sonra sağdan gelen düşman; soldan ve alttan gelen yok.
+- [ ] **Sandık:**
+  - Alt çubuktaki Sandık düğmesi oyun akarken de açılıyor; "Sandık aç" altını kesiyor, yetmezse kapalı.
+  - En fazla 4 eşya var, kaydırma ve kapatma çalışıyor; "Yenile" bedeli yazıyor.
+  - Genel eşya kule istemiyor, onay penceresinden sonra alınıyor.
+  - Bariyer ve Ziftli Zemin eşyasında haritadan kare seçimi çalışıyor; konan çelik blok ve zift lekesi haritada görünüyor; kalan hak yazıyor.
+  - Takılacak kulesi olmayan eşyanın düğmesi kapalı ve "uygun kule yok" yazıyor.
+  - Kule eşyasına dokununca sandık, çekmeceler ve kule paneli kapanıyor; takılabileceği kuleler halkalı, takılamayanlar soluk; altta tek satır şerit (eşyanın adı ve fiyatı, kaç kule, "Vazgeç"). Halkalı kuleye dokunmak önizlemeyi açıyor, kule panelini açmıyor; "Satın al ve tak" altını kesip eşyayı takıyor, sandık geri geliyor. Vazgeçmek ya da başka bir çekmece açmak altın kesmeden sandığa döndürüyor.
 - [ ] **İşçi:**
-  - İşçi › İşe Al ile işçi alınıyor; Kartlar'da işçi alımı yok.
+  - İşçi › İşe Al ile işçi alınıyor.
   - Uzmanlık penceresi çıkıyor ve seçilebiliyor.
   - İşçi › Yönetim: işçiye dokununca çekmece tek satıra iniyor, harita görünüyor; kaynağa ya da binaya dokununca atanıyor, İptal geri dönüyor.
   - Dalga sürerken satırlara dokunuş kaçmıyor; yük ve kalan sayıları akıyor.
   - İşçi › Ağaç parmakla kaydırılabiliyor.
-- [ ] **Eğitim (ana menü › Eğitim):** ZentaX ile ayrı bölüm açılıyor; 24 adım sırayla geliyor, her adım yapılınca geçiyor (mühimmat zinciri: toplayıcı → hammadde taşıyıcısı → cephane taşıyıcısı → teslimat); GEÇ ve ANLADIM çalışıyor; nexus ölmüyor; son adımdan sonra kısa zafer ve yalnızca "Ana Menü" düğmeli rapor. İlk kez açan cihazda ana menüde "Öğreticiyi oyna / Şimdi değil" kartı bir kez çıkıyor.
+- [ ] **Eğitim (ana menü › Eğitim):** ZentaX ile ayrı bölüm açılıyor; adımlar sırayla geliyor, her adım yapılınca geçiyor (mühimmat zinciri: toplayıcı → hammadde taşıyıcısı → cephane taşıyıcısı → teslimat); GEÇ ve ANLADIM çalışıyor; nexus ölmüyor; son adımdan sonra kısa zafer ve yalnızca "Ana Menü" düğmeli rapor. İlk kez açan cihazda ana menüde "Öğreticiyi oyna / Şimdi değil" kartı bir kez çıkıyor.
 - [ ] **Maç sonu:** birkaç dalga sonra kaybet ya da kazan; maç raporu tam görünüyor. Ana menü, Tekrar ve Sonraki aşama düğmeleri çalışıyor.
 - [ ] **İngilizce maç:** aynı akışı EN ile tekrarla; kesilen ya da taşan yazı var mı?
 

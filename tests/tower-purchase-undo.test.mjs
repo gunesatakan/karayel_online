@@ -22,6 +22,7 @@ import {
 } from "../packages/shared/dist/index.js";
 import { createFullStaticSnapshot } from "../apps/server/dist/snapshot/static-data.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { finishWave } from "./helpers/flow.mjs";
 
 const client = { sessionId: "p1", send() {} };
 
@@ -36,32 +37,6 @@ function kur(room, definitionId = "warrior-1", options) {
   const spot = findBuildableSpot(room, definitionId);
   room.placeTower(client, { x: spot.x, y: spot.y, definitionId }, options);
   return [...room.towers.values()].at(-1);
-}
-
-/**
- * Dalgayi gercek yoldan bitirip bir sonraki kurulum arasini acar.
- *
- * Sayaci elle artirmak testi degersiz kilardi: sinanan sey tam da sayacin
- * dogru yerde arttigi. Bu yuzden odanin kendi dalga kapanis yolu suruluyor.
- */
-function dalgayiBitirVeYeniAraAc(room) {
-  room.setupPhase = false;
-  room.setupReadyPlayerIds.clear();
-  room.enemies.clear();
-  room.waveSpawned = room.waveTarget;
-  room.waveClearedAt = 0;
-
-  const gercekNow = Date.now;
-  let simdi = gercekNow();
-  Date.now = () => simdi;
-  try {
-    room.updateSpawning(16); // temizlendi damgasi
-    simdi += 3000;           // WAVE_CLEAR_PAUSE_MS gecti
-    room.updateSpawning(16); // yeni kurulum arasi
-  } finally {
-    Date.now = gercekNow;
-  }
-  assert.equal(room.setupPhase, true, "yeni kurulum arasi acilmadi");
 }
 
 test("ayni kurulum arasinda kurulan kule tam bedeliyle geri doner", () => {
@@ -104,48 +79,13 @@ test("dalga basladiginda geri alim biter, satis yarim bedele doner", () => {
   assert.ok(iade < bedel, `dalga sirasinda tam bedel geri dondu: ${iade}/${bedel}`);
 });
 
-test("onceki aradan kalan kule yeni arada muaf", () => {
-  // Kullanicinin adiyla koydugu kural: "onceki kurulum adimindan yapilmis
-  // olanlar bundan muaftir."
-  const room = oda();
-  room.setupPhase = true;
-  const eski = kur(room);
-
-  dalgayiBitirVeYeniAraAc(room);
-
-  const yeni = kur(room);
-  assert.notEqual(eski.builtInSetupSession, yeni.builtInSetupSession, "iki kule ayni araya yazilmis");
-
-  const player = room.state.players.get("p1");
-  const oncekiAltin = player.gold;
-  room.sellTower(client, { towerId: eski.id });
-  const eskininIadesi = player.gold - oncekiAltin;
-  assert.equal(
-    eskininIadesi,
-    getTowerSellRefund(eski.definition.cost, eski.level, eski.definition.id),
-    "onceki aranin kulesi tam bedelle geri donmus"
-  );
-
-  const araAltin = player.gold;
-  room.sellTower(client, { towerId: yeni.id });
-  assert.equal(
-    player.gold - araAltin,
-    getTowerBuildCost(yeni.definition.cost),
-    "bu aranin kulesi tam bedelle geri donmedi"
-  );
-});
-
-test("dalga sirasinda kurulan kule sonraki kurulumda geri alinamaz", () => {
-  // En sinsi kacamak burada olurdu: kurulum bayragi yerine yalnizca "su an
-  // kurulumdayiz" bakilsaydi, dalga ortasinda kurulan kule dalga bitince
-  // bedava geri alinabilir hale gelirdi.
+test("dalga sirasinda kurulan kule tam bedelle geri alinamaz", () => {
+  // Tek kurulum ilk dalgadan once; akis basladiktan sonra bedava geri alma yok.
   const room = oda();
   room.setupPhase = false;
   const tower = kur(room);
   assert.equal(tower.builtInSetupSession, undefined, "dalga sirasindaki kule araya yazilmis");
-
-  dalgayiBitirVeYeniAraAc(room);
-
+  finishWave(room);
   const player = room.state.players.get("p1");
   const oncekiAltin = player.gold;
   room.sellTower(client, { towerId: tower.id });

@@ -146,6 +146,7 @@ export type AtlasAmbientState = {
   wave: number;
   setupPhase: boolean;
   waveEnemyCount?: number;
+  /** Dalganin henuz dogmamis dusmani. */
   enemiesLeft: number;
 };
 

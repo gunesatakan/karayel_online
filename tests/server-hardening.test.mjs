@@ -578,12 +578,12 @@ test("hiz siniri: ping ve tam kayit istegi kovayi asinca dusuyor, istemci basina
     assert.equal(room.wireSyncedSessionIds.has("b"), true, "baskasinin istegi herkese tam kare yollatiyor");
     assert.equal(room.towerWireNeedsFullResend, false);
 
-    // Varsayilan kova: dongude gonderen istemci sinirlaniyor.
-    const sync = handlerOf(room, "card:sync");
+    // Dongude gonderen istemci sinirlaniyor.
+    const open = handlerOf(room, "chest:open");
     let calls = 0;
-    room.sendPendingCardChoices = () => { calls += 1; };
-    for (let index = 0; index < 50; index += 1) sync(a);
-    assert.equal(calls, MESSAGE_RULES["card:sync"].rate.burst);
+    room.openChest = () => { calls += 1; };
+    for (let index = 0; index < 50; index += 1) open(a);
+    assert.equal(calls, MESSAGE_RULES["chest:open"].rate.burst);
   } finally {
     clock.restore();
     cleanup(room);

@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { canEquipShopItem, cardCatalog, getCharacterTowers, getMapGridSize, getShopItem } from "../packages/shared/dist/index.js";
 import { importWebModule } from "./helpers/web-module.mjs";
 import { clearBuildZones, createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const { enCards } = await importWebModule("apps/web/src/locales/catalog/en-cards.ts");
 const { enShopItems } = await importWebModule("apps/web/src/locales/catalog/en-shop.ts");
@@ -33,8 +34,7 @@ function kur(room, definitionId = "warrior-1") {
 }
 function kart(room, cardId) {
   const card = cardCatalog.find((entry) => entry.id === cardId);
-  room.pendingCardChoices.set("p1", [card]);
-  room.chooseCard(client, { cardId });
+  buyGlobal(room, client, cardId);
   assert.ok(room.state.players.get("p1").ownedCardIds.includes(cardId), cardId);
 }
 function esya(room, tower, itemId) {

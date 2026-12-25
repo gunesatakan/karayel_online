@@ -11,6 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { GAME_SPEED_MULTIPLIER, cardCatalog } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const client = { sessionId: "p1", send() {} };
 
@@ -25,8 +26,7 @@ function kuleliOda(cardId, definitionId = "warrior-1") {
 
 function kartAl(room, cardId) {
   const card = cardCatalog.find((entry) => entry.id === cardId);
-  room.pendingCardChoices.set("p1", [card]);
-  room.chooseCard(client, { cardId });
+  buyGlobal(room, client, cardId);
   assert.ok(room.state.players.get("p1").ownedCardIds.includes(cardId), `${cardId} alinamadi`);
 }
 

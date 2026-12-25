@@ -11,8 +11,9 @@
  *
  * Tetikler (hepsi kosu basina bir kez; ogretici ve yaratici kosuda yok):
  *
- * - `mid-wave` (dalganin ortasi): o dalganin dusmanlarinin yarisi cozuldu
- *   (olduruldu ya da nexus'a ulasti). Snapshot'ta sunucunun iki takim alani
+ * - `mid-wave` (dalganin ortasi): o dalganin dusmanlarinin yarisi dogdu.
+ *   Dalgalar aralarinda durmadigi icin sahadakiler sayilmiyor: `enemiesLeft`
+ *   burada yalnizca dogmamis olanlar (`getUnspawnedEnemyCount`). Snapshot'ta sunucunun iki takim alani
  *   var: `team.waveEnemyCount` (dalganin planlanan toplami) ve
  *   `team.enemiesLeft` (dogmamis + sahadaki). Ikisi de delta onbellegine,
  *   gorus alanina ya da istemci saatine bagli degil; yeniden baglanan ilk
@@ -129,6 +130,7 @@ export type AtlasDialogueState = {
   creative: boolean;
   over: boolean;
   waveEnemyCount?: number;
+  /** Dalganin henuz dogmamis dusmani. */
   enemiesLeft: number;
   /** Yerel oyuncunun beceri kombosu bu snapshot'ta tamamlandi (`AtlasSkillComboWatch`). */
   skillCombo?: boolean;
@@ -138,7 +140,7 @@ export type AtlasDialogueState = {
 
 export type AtlasNexusDrop = { from: number; to: number; max: number };
 
-/** Dalganin ortasi: dusmanlarin yarisi cozuldu, dalga bitmedi. */
+/** Dalganin ortasi: dusmanlarin en az yarisi dogdu, dogum bitmedi. */
 export function isMidWave(state: Pick<AtlasDialogueState, "setupPhase" | "waveEnemyCount" | "enemiesLeft">) {
   const total = state.waveEnemyCount;
   if (state.setupPhase || total === undefined || !Number.isFinite(total) || total <= 0) return false;

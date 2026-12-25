@@ -2,25 +2,22 @@
  * Harita geometrisi ve yerlesim plani (botun "gozu"), us duzeni.
  *
  * Bot odanin durumunu okuyor ama hicbir kurali kendisi uygulamiyor:
- * yerlestirme gecerliligini odanin `canPlaceTower`ina, ussun yerini
- * paylasilan `getBasePlacementIssue`a soruyor; sonucu odanin kendi
- * isleyicisi veriyor. Burada yalnizca botun nereye ne koymak istedigi
+ * yerlestirme gecerliligini odanin `canPlaceTower`ina soruyor; sonucu odanin
+ * kendi isleyicisi veriyor. Burada yalnizca botun nereye ne koymak istedigi
  * hesaplaniyor.
  *
- * Us duzeni (docs/us-duzeni.md): her oyuncu kendi 2x2 ussunu kuruyor;
- * dusmanlar dalganin acik kenarlarindan (`team.edges`) dogup en yakin ayakta
- * usse korlemesine yuruyor, ussun icine giren sizinti.
+ * Us duzeni (docs/us-duzeni.md): takimin tek nexusu sol alt kosede; dusmanlar
+ * dalganin acik kenarlarindan (`team.edges`: ust, 8. dalgadan sonra sag da)
+ * dogup nexusa yuruyor, icine giren sizinti.
  *
  * Plan (halka):
- * - ussun cevresinde `getRingRadius` kare uzakta kapali bir duvar halkasi;
- * - halkanin acik kenarlara bakan yuzunde, yuzun kosesinde ussun
- *   genisliginde (2 parca) bir kapi (`getGateIndices`). Capraz adimlar
- *   dusmani ussun sutunlarina/satirlarina topluyor; yuze carpan duvar boyunca
- *   kapiya yuruyor (elin yarisi halkayi dolasiyor), iceride koseden usse
- *   iniyor: yol iceri bakan kulelerin menzilinde uzuyor. Kapi yuzun ortasinda
- *   olsaydi dusman dumduz girerdi (olculdu, docs/simulator.md). Yeni kenar
- *   acilinca (`team.newEdges`) o yuzun kapisi aciliyor (duvar satiliyor);
- * - dort yuzun kapi yolu (kapinin agzindan usse, dusmanin kendi kuraliyla
+ * - nexusun cevresinde `getRingRadius` kare uzakta, haritanin iki kenarina
+ *   dayanan L bicimli bir duvar: ust yuz ve sag yuz;
+ * - acik kenara bakan yuzde, halkanin sag ust kosesinde 2 parcalik bir kapi
+ *   (`getGateIndices`). Kapi nexusa en uzak noktada: iceri giren dusman
+ *   butun ic alani kulelerin menzilinde capraz geciyor. Sag kenar acilinca
+ *   (`team.newEdges`) o yuzun kapisi da aciliyor (duvar satiliyor);
+ * - iki yuzun kapi yolu (kapinin agzindan usse, dusmanin kendi kuraliyla
  *   yurutulmus; kapilar sonradan aciliyor) ve us bos kaliyor;
  * - dusmanin yolu tahmin edilmiyor, yurutuluyor: her acik kenar karesinden
  *   surunun ogrenilmis yoluyla (odanin gorusle gezinme alani, `walkGoalField`,
@@ -47,9 +44,6 @@ const {
   BASE_SIZE_CELLS,
   getBaseRect,
   getBaseCells,
-  getBaseEdgeMargin,
-  getBasePlacementIssue,
-  findDefaultBaseFootprint,
   getCellDistanceToRect,
   getEdgeLength,
   getEdgeCell,
@@ -59,8 +53,8 @@ const {
   walkGoalField
 } = shared;
 
-/** Halkanin yuzleri, harita kenarlariyla ayni numara: 0 ust, 1 sag, 2 alt, 3 sol. */
-const SIDES = [0, 1, 2, 3];
+/** Halkanin yuzleri, harita kenarlariyla ayni numara: 0 ust, 1 sag. Sol ve alt haritanin kenari. */
+const SIDES = [0, 1];
 
 export function getGeometry(room) {
   const map = room.activeMap;
@@ -111,9 +105,8 @@ export function readBases(room) {
  * dalgada suregiden dalganin acik kenarlari; yeni acilanlar.
  */
 export function readEdges(room) {
-  const seed = room.wavePatternSeed ?? 0;
-  const edges = room.getCurrentWaveEdges?.() ?? getWaveEdges(seed, room.stage, room.wave);
-  return { edges: [...edges], newEdges: getNewWaveEdges(seed, room.stage, room.wave) };
+  const edges = room.getCurrentWaveEdges?.() ?? getWaveEdges(room.wave);
+  return { edges: [...edges], newEdges: getNewWaveEdges(room.wave) };
 }
 
 /** Yapilarin kapladigi kareler ve kapattigi kenarlar (yikik yapi engel degil). */
@@ -138,22 +131,18 @@ export function getBlockers(room) {
 
 export const edgeKey = (orientation, col, row) => `${orientation[0]}:${col}:${row}`;
 
-/**
- * Halkanin ussten uzakligi (kare). Kenar payinin bir eksigi: halka haritanin
- * icinde kaliyor, disinda dogum karesi ile halka arasinda en az bir kare var.
- * 1x arenada (16x24, pay 4) 3: halka 8x8, ici 60 kare. 2x arenada 4.
- */
-export function getRingRadius(cols, rows) {
-  return Math.max(2, Math.min(4, getBaseEdgeMargin(cols, rows) - 1));
+/** Halkanin nexustan uzakligi (kare): 1x arenada (16 sutun) 5, ici 7x7; 2x arenada 7. */
+export function getRingRadius(cols) {
+  return Math.max(3, Math.min(7, Math.round(cols * 0.3)));
 }
 
 /** Halkanin cevreledigi kareler (us dahil). */
 export function getRingRect(base, radius) {
   return {
-    colMin: base.col - radius,
+    colMin: base.col,
     colMax: base.col + BASE_SIZE_CELLS - 1 + radius,
     rowMin: base.row - radius,
-    rowMax: base.row + BASE_SIZE_CELLS - 1 + radius
+    rowMax: base.row + BASE_SIZE_CELLS - 1
   };
 }
 
@@ -166,55 +155,37 @@ function chebyshevToRect(rect, col, row) {
   return Math.max(dx, dy);
 }
 
-/**
- * Halkanin duvar parcalari, yuz yuz; `index` yuz boyunca sira (ust ve alt
- * soldan saga, sag ve sol yukaridan asagi).
- */
+/** Halkanin duvar parcalari, yuz yuz; `index` ust yuzde soldan saga, sag yuzde yukaridan asagi. */
 export function getRingSegments(base, radius) {
   const ring = getRingRect(base, radius);
   const segments = [];
-  for (let col = ring.colMin; col <= ring.colMax; col += 1) {
-    segments.push({ orientation: "horizontal", col, row: ring.rowMin, side: 0, index: col - ring.colMin });
-    segments.push({ orientation: "horizontal", col, row: ring.rowMax + 1, side: 2, index: col - ring.colMin });
-  }
-  for (let row = ring.rowMin; row <= ring.rowMax; row += 1) {
-    segments.push({ orientation: "vertical", col: ring.colMax + 1, row, side: 1, index: row - ring.rowMin });
-    segments.push({ orientation: "vertical", col: ring.colMin, row, side: 3, index: row - ring.rowMin });
-  }
+  for (let col = ring.colMin; col <= ring.colMax; col += 1) segments.push({ orientation: "horizontal", col, row: ring.rowMin, side: 0, index: col - ring.colMin });
+  for (let row = ring.rowMin; row <= ring.rowMax; row += 1) segments.push({ orientation: "vertical", col: ring.colMax + 1, row, side: 1, index: row - ring.rowMin });
   return segments;
 }
 
-/**
- * Kapili yuzler: acik kenarlara bakanlar; "away" (karsilastirma) acik kenarin
- * karsisindaki yuz.
- */
-export function getGateSides(edges, gates = "corner") {
-  return new Set(gates === "away" ? edges.map((edge) => (edge + 2) % 4) : edges);
+/** Kapili yuzler: acik kenarlara bakanlar. */
+export function getGateSides(edges) {
+  return new Set(edges);
 }
 
 /**
- * Yuzun kapi parcalari (yuz boyunca sira), ussun genisliginde (2 parca).
+ * Yuzun kapi parcalari (yuz boyunca sira, 2 parca).
  *
- * - "corner": yuzun bir kosesinde. Dusman ussune dogru yururken ussun
- *   sutunlarina/satirlarina toplanip yuze carpiyor, duvar boyunca kapiya
- *   yuruyor (yarisi obur yone: halkayi dolasip ayni kapiya); iceride de
- *   koseden usse capraz iniyor. Yol, iceri bakan kulelerin menzilinde uzuyor.
- *   Kapilar firildak gibi: ust yuz sol, sag yuz ust, alt yuz sag, sol yuz alt
- *   koseye; iki komsu yuzun kapisi ayni koseye dusmuyor.
- * - "facing" ve "away": ussun hizasinda (dusman dogrudan girer).
+ * - "corner": halkanin sag ust kosesinde, nexusa en uzak nokta;
+ * - "facing": nexusun hizasinda (dusman dogrudan girer; karsilastirma icin).
  */
 export function getGateIndices(radius, gates, side) {
-  const length = BASE_SIZE_CELLS + 2 * radius;
-  if (gates === "corner") return side === 0 || side === 1 ? [0, 1] : [length - 2, length - 1];
-  return Array.from({ length: BASE_SIZE_CELLS }, (_, offset) => radius + offset);
+  const last = BASE_SIZE_CELLS + radius - 1;
+  const near = gates === "corner" ? side === 1 : side === 0;
+  return near ? [0, 1] : [last - 1, last];
 }
 
 /** Kapinin agzi: kapi parcasinin halka disindaki karesi. */
 function getGateMouth(ring, segment) {
   if (segment.side === 0) return { col: segment.col, row: ring.rowMin - 1 };
-  if (segment.side === 2) return { col: segment.col, row: ring.rowMax + 1 };
   if (segment.side === 1) return { col: ring.colMax + 1, row: segment.row };
-  return { col: ring.colMin - 1, row: segment.row };
+  throw new Error(`yuz ${segment.side}`);
 }
 
 /**
@@ -289,122 +260,6 @@ function getGateLanes(geometry, nodes, base, radius, gates) {
     lanes.set(side, lane);
   }
   return lanes;
-}
-
-/** Yerlesim acisindan dolu kare (odanin `isBaseCellBlocked` kurali): dugum, yasak bolge, yapi. */
-function createCellBlockedCheck(room) {
-  const cols = room.activeMap.cols;
-  const zones = getZoneSet(room);
-  const nodes = getNodeSet(room);
-  const structures = new Set();
-  for (const tower of room.towers.values()) {
-    for (const cell of room.getTowerFootprintCells(tower.x, tower.y, tower.definition.id, tower.orientation)) structures.add(cell.row * cols + cell.col);
-  }
-  return (col, row) => zones.has(row * cols + col) || nodes.has(row * cols + col) || structures.has(row * cols + col);
-}
-
-/**
- * Ussun yeri: aday ayak izleri, iyiden kotuye.
- *
- * - `server`: sunucunun kendi kurdugu yer (`findDefaultBaseFootprint`, ortaya
- *   en yakin uygun yer, yuvaya gore kaydirilmis) -- kurmadan hazir diyen
- *   oyuncunun alacagi us.
- * - `plan`: kurallara uyan her yer puanlaniyor: acik kenardan uzaklik, en
- *   yakin kenara uzaklik ve merkeze yakinlik (sonra butun kenarlar aciliyor);
- *   halkanin kurulamayan parcasi (yasak bolgeye degen kenar, delik) ceza;
- *   halkanin icindeki kaynak dugumleri (guvenli toplama) ve ic alan (kule
- *   yuvasi) odul; kapi agzinda dugum (kapiyi tikar) ceza. Oteki oyuncunun
- *   halkasiyla cakisan yer yok.
- */
-export function rankBaseFootprints(room, { playerId, edges = readEdges(room).edges, mode = "plan", walls = true, gates = "corner", explain = false } = {}) {
-  const geometry = getGeometry(room);
-  const { cols, rows } = geometry;
-  const isCellBlocked = createCellBlockedCheck(room);
-  const others = readBases(room).filter((base) => base.ownerId !== playerId);
-  const context = { cols, rows, isCellBlocked, others };
-  if (mode === "server") {
-    const slot = room.state.players.get(playerId)?.slot ?? 0;
-    const footprint = findDefaultBaseFootprint({ ...context, slot });
-    return footprint ? [footprint] : [];
-  }
-  const radius = getRingRadius(cols, rows);
-  const nodes = getNodeSet(room);
-  // Botun kullandigi iki tur: enerji (reaktor) ve barut (mermi fabrikasi).
-  const kinds = new Map();
-  for (const node of room.getEconomyNodes?.() ?? []) {
-    const cell = room.resourceLayout?.cells?.[node.id];
-    if (cell) kinds.set(cell.row * cols + cell.col, node.kind);
-  }
-  const zones = getZoneSet(room);
-  // Halkalar arasinda en az bir kare: dusman aradan gecebilsin, duvarlar cakismasin.
-  const otherRings = others.map((base) => getRingRect(base, radius + 1));
-  const overlaps = (a, b) => a.colMin <= b.colMax && b.colMin <= a.colMax && a.rowMin <= b.rowMax && b.rowMin <= a.rowMax;
-  const gateSides = getGateSides(edges, gates);
-  const valid = [];
-  for (let row = 0; row + BASE_SIZE_CELLS <= rows; row += 1) {
-    for (let col = 0; col + BASE_SIZE_CELLS <= cols; col += 1) {
-      if (!getBasePlacementIssue({ col, row }, context)) valid.push({ col, row });
-    }
-  }
-  // Ussu henuz olmayan takim arkadasi varsa aday onun halkasina da yer
-  // birakmali (yoksa onun ussu dibine kurulur).
-  const partners = [...room.state.players.keys()].filter((id) => id !== playerId && !others.some((base) => base.ownerId === id)).length;
-  const leavesRoom = (ring) => {
-    const grown = { colMin: ring.colMin - 1, colMax: ring.colMax + 1, rowMin: ring.rowMin - 1, rowMax: ring.rowMax + 1 };
-    return valid.some((other) => {
-      const otherRing = getRingRect(other, radius);
-      return !overlaps(otherRing, grown) && !otherRings.some((taken) => overlaps(taken, otherRing));
-    });
-  };
-  const ranked = [];
-  for (const footprint of valid) {
-    const { col, row } = footprint;
-    const ring = getRingRect(footprint, radius);
-    // Cakisan halka ya da arkadasa yer birakmayan yer yalnizca baska yer yoksa.
-    let score = otherRings.some((other) => overlaps(other, ring)) ? -60 : 0;
-    if (partners > 0 && !leavesRoom(ring)) score -= 40;
-    const lanes = new Set();
-    let laneNodes = 0;
-    let holes = 0;
-    if (walls) {
-      for (const segment of getRingSegments(footprint, radius)) {
-        const gate = getGateIndices(radius, gates, segment.side).includes(segment.index);
-        // Kapinin agzinda dugum kapiyi tikar (kapi sonra acilacak yuzde de).
-        if (gate && nodes.has(getGateMouth(ring, segment).row * cols + getGateMouth(ring, segment).col)) laneNodes += 1;
-        if (gate && gateSides.has(segment.side)) continue;
-        const point = edgePoint(geometry, segment);
-        if (!room.canPlaceTower(point.x, point.y, WALL_TOWER_ID, segment.orientation)) holes += 1;
-      }
-      score -= holes;
-      for (const lane of getGateLanes(geometry, nodes, footprint, radius, gates).values()) for (const index of lane) lanes.add(index);
-    }
-    let interior = 0;
-    let energy = 0;
-    let gunpowder = 0;
-    for (let r = ring.rowMin; r <= ring.rowMax; r += 1) {
-      for (let c = ring.colMin; c <= ring.colMax; c += 1) {
-        const index = r * cols + c;
-        if (kinds.get(index) === "energy") energy += 1;
-        else if (kinds.get(index) === "gunpowder") gunpowder += 1;
-        else if (!zones.has(index) && !lanes.has(index) && !nodes.has(index)) interior += 1;
-      }
-    }
-    // Kenarlara uzaklik en agir terim. Sonra acilacak kenarlar da var: en
-    // yakin kenara uzaklik (kisa kenarin yarisinda doyuyor) yeni acilan
-    // kenarin dusmani halkanin dibinde dogmasin diye; acik kenardan uzaklik
-    // ilk dalgalar icin (kuleler dusman halkaya varmadan calissin, ucanlar
-    // uzun ucsun); merkeze yakinlik esitlik bozar.
-    const rect = getBaseRect(footprint);
-    const edgeDistance = (edge) => (edge === 0 ? rect.rowMin : edge === 2 ? rows - 1 - rect.rowMax : edge === 3 ? rect.colMin : cols - 1 - rect.colMax);
-    const openDistance = edges.length > 0 ? Math.min(...edges.map(edgeDistance)) : 0;
-    const anyDistance = Math.min(...SIDES.map(edgeDistance));
-    const centreOffset = Math.abs(col + BASE_SIZE_CELLS / 2 - cols / 2) + Math.abs(row + BASE_SIZE_CELLS / 2 - rows / 2);
-    score += Math.min(anyDistance, Math.floor((Math.min(cols, rows) - BASE_SIZE_CELLS) / 2)) * 2.5 + openDistance * 0.4 - centreOffset * 0.2
-      + interior * 0.15 + Math.min(2, energy) * 0.8 + Math.min(1, gunpowder) * 0.8 - laneNodes * 2;
-    ranked.push({ col, row, score, parts: { holes, anyDistance, openDistance, centreOffset, interior, energy, gunpowder, laneNodes } });
-  }
-  ranked.sort((a, b) => b.score - a.score || a.row - b.row || a.col - b.col);
-  return explain ? ranked : ranked.map(({ col, row }) => ({ col, row }));
 }
 
 /**
@@ -548,8 +403,7 @@ export function isMapRoutable(room, blockers = getBlockers(room), extraCells = [
  *   base: botun ussu (`BaseSnapshot`); zorunlu
  *   edges: acik kenarlar (`team.edges`)
  *   walls: halka kurulsun mu (false: duvarsiz yayilma)
- *   gates: kapinin yeri (`getGateIndices`): "corner" (varsayilan), "facing",
- *     "away"
+ *   gates: kapinin yeri (`getGateIndices`): "corner" (varsayilan), "facing"
  *   spacing: "isolated" | "trio" | "cluster" (bilgi; kurala bot uyuyor)
  *   reach: hucre cinsinden etkili menzil (yuva puani icin)
  */
@@ -564,7 +418,7 @@ export function planLayout(room, { base, edges = readEdges(room).edges, walls = 
   const blockers = getBlockers(room);
   const bases = readBases(room).filter((entry) => !entry.destroyed);
   const facing = new Set(edges);
-  const gateSides = walls ? getGateSides(edges, gates) : new Set();
+  const gateSides = walls ? getGateSides(edges) : new Set();
   const baseCells = new Set(getBaseCells(base).map((cell) => cell.row * cols + cell.col));
 
   // Halka. Kurulamayan parca (yasak bolgeye degen kenar) delik: yuruyus onu
@@ -582,11 +436,11 @@ export function planLayout(room, { base, edges = readEdges(room).edges, walls = 
   const gateEdges = segments.filter((segment) => segment.open);
   // Kurulus sirasi: acik kenara bakan yuz, sonra ona komsu yuzler, en son
   // arka yuz; yuzun icinde ortadan uclara (dusman yuze ussun hizasinda carpiyor).
-  const sidePriority = (side) => (facing.has(side) ? 0 : facing.has((side + 1) % 4) || facing.has((side + 3) % 4) ? 1 : 2);
-  const middle = (BASE_SIZE_CELLS + 2 * radius - 1) / 2;
+  const sidePriority = (side) => (facing.has(side) ? 0 : 1);
+  const middle = (BASE_SIZE_CELLS + radius - 1) / 2;
   wallEdges.sort((a, b) => sidePriority(a.side) - sidePriority(b.side) || Math.abs(a.index - middle) - Math.abs(b.index - middle) || a.side - b.side || a.index - b.index);
 
-  // Bos kalacak kareler: us ve dort yuzun kapi yolu (agiz dahil; kapisi
+  // Bos kalacak kareler: nexus ve iki yuzun kapi yolu (agiz dahil; kapisi
   // henuz acik olmayan yuzun de).
   const reserved = new Set(baseCells);
   const openLanes = new Set();

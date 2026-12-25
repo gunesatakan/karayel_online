@@ -106,26 +106,6 @@ function sabitSaat(run) {
   }
 }
 
-/** Hazirlik bitiyor, dalga basliyor (bedeller burada odeniyor). */
-/** Dalga temizlendi: kapanis yolu (primler, isi sifirlama, sonraki hazirlik). */
-function dalgayiKapat(room) {
-  room.setupPhase = false;
-  room.pendingCardChoices.clear();
-  room.enemies.clear();
-  room.waveSpawned = room.waveTarget;
-  room.waveClearedAt = 0;
-  const gercek = Date.now;
-  let simdi = gercek();
-  Date.now = () => simdi;
-  try {
-    room.updateSpawning(16);
-    simdi += 3000;
-    room.updateSpawning(16);
-  } finally {
-    Date.now = gercek;
-  }
-}
-
 const near = (actual, expected, message, epsilon = 1e-6) => assert.ok(Math.abs(actual - expected) < epsilon, `${message}: ${actual} != ${expected}`);
 
 // ------------------------------------------------------------ 1. Kural
@@ -369,11 +349,11 @@ test("sunucu vitrini ve yenilemesi operatorun kurabildigi yapilara bakiyor", () 
   for (const characterId of PLAYABLE_CHARACTER_IDS) {
     const { room, client, player } = oda(characterId);
     const buildable = towerCatalog[characterId];
-    room.setupPhase = true;
+    player.gold = 1e9;
     for (let round = 0; round < 40; round += 1) {
-      if (round % 2 === 0) room.openPlayerSetupShop("p1", player);
+      if (round % 2 === 0) room.openChest(client);
       else room.rerollShop(client);
-      for (const offer of player.shopOffers) {
+      for (const offer of player.shopOffers.filter((entry) => entry.category !== "global")) {
         assert.ok(buildable.some((tower) => isShopItemUsefulOnTower(offer, tower)), `${characterId}: ${offer.id}`);
       }
     }

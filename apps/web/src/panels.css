@@ -128,7 +128,7 @@
 .game-controls__drawer .game-controls__chain { font-size: 13px; padding: 3px; }
 
 .game-controls .game-controls__drawer button.game-controls__worker-hire,
-.game-controls .gold-shop__actions button.gold-shop__close {
+.game-controls .gold-shop__actions button.gold-shop__open:enabled {
   background: var(--panel-mint);
   border-color: var(--panel-mint);
   color: #052825;
@@ -238,12 +238,14 @@
 /* Keep price and quantity in the category row. Item names and descriptions
    use the whole card width at the existing large type sizes. */
 .game-controls .gold-shop {
-  inset: var(--tutorial-overlay-top, max(10px, env(safe-area-inset-top))) 8px max(10px, env(safe-area-inset-bottom));
+  /* Oyun arkada akiyor: panel alta yasli ve icerigi kadar, dusmanin geldigi ust yari acik. */
+  inset: auto 8px max(10px, env(safe-area-inset-bottom));
   max-width: 1080px;
   margin-inline: auto;
   box-sizing: border-box;
   min-height: 0;
-  max-height: 840px;
+  max-height: min(66dvh, calc(100dvh - var(--tutorial-overlay-top, 10px) - 20px));
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, .5);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   gap: 10px;
   padding: clamp(10px, 2vw, 18px);
@@ -316,17 +318,6 @@
 .run-card__description { font: 500 clamp(14px, 1.5vw, 16px)/1.4 system-ui; }
 .run-card__reach--muted { color: #b2c5dc; }
 .run-card__scope { font-size: 12px; line-height: 1.25; }
-.card-draft__actions {
-  position: sticky;
-  bottom: -12px;
-  z-index: 1;
-  padding-block: 8px;
-  margin-top: 6px;
-  background: var(--panel-bg);
-}
-.card-draft__reroll { border-radius: 8px; min-height: 44px; font-size: 13px; }
-.wave-report { border-radius: 8px; font-size: 14px; }
-.wave-report__more, .wave-report__highlight { font-size: 13px; }
 .run-report__fact, .run-report__player, .run-report__mastery { border-radius: 8px; }
 .run-report__label, .run-report__legend, .run-report__role, .run-report__card,
 .run-report__mastery small, .run-report__badge-item small, .run-report__button small { font-size: 12px; line-height: 1.35; }
@@ -516,7 +507,6 @@
   .gold-shop__offers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); }
   .tutorial__box { width: min(680px, calc(100vw - 24px)); margin-left: calc(min(680px, calc(100vw - 24px)) / -2); }
   .tutorial__body { font-size: 14px; }
-  .card-draft__actions { position: static; padding-bottom: 0; }
   .card-draft__header .card-draft__eyebrow { display: none; }
   .run-card { min-height: 0; padding: 11px; }
   .run-card__axis { margin-top: 10px; }
@@ -529,7 +519,7 @@
 }
 
 @media (max-height: 590px) {
-  body:has(.game-controls__drawer:not(.build-drawer) .game-controls__drawer-header) :is(.map-pick-banner--base, .game-hud__atlas, .game-hud__forecast) { visibility: hidden; }
+  body:has(.game-controls__drawer:not(.build-drawer) .game-controls__drawer-header) :is(.game-hud__atlas, .game-hud__forecast) { visibility: hidden; }
   .game-controls__drawer.game-controls__drawer--worker-tree:not(.worker-pick) { max-height: calc(100dvh - 155px); gap: 3px; }
   .worker-development__viewport { min-height: 130px; }
   .worker-development__tree { top: 0; padding-top: 4px; }

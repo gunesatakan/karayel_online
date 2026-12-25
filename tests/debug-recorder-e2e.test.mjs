@@ -39,7 +39,7 @@ test("gercek sunucu + istemci: kayit, panel indirmesi ve birebir yeniden oynatma
     let snapshots = 0;
     room.onMessage("*", (type) => { if (type === "snapshot") snapshots += 1; });
     room.send("snapshot:requestFull");
-    room.send("card:sync");
+    room.send("chest:open");
     for (let index = 0; index < 6; index += 1) {
       room.send("latency:ping", { sentAt: Date.now() });
       await wait(200);

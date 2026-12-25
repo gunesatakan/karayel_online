@@ -67,6 +67,8 @@ import {
   worldToGrid
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
+import { finishWave } from "./helpers/flow.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const allTowers = Object.values(towerCatalog).flat();
@@ -133,8 +135,7 @@ function kur(room, definitionId, owner = client) {
 
 /** Karti gercek secim yolundan verir: kilit, modifier ve cevrim ancak oradan geliyor. */
 function kartAl(room, cardId, towerId, owner = client) {
-  room.pendingCardChoices = new Map([[owner.sessionId, [card(cardId)]]]);
-  room.chooseCard(owner, { cardId, towerId });
+  buyGlobal(room, owner, cardId);
 }
 
 /** Esyayi satin alinmis sayar ve kuleye takar; takildi mi doner. */
@@ -183,23 +184,9 @@ function mermiHizi(room, tower) {
 
 const testMod = (stat, add) => ({ source: "test:seviye", scope: "tower", stat, add });
 
-/** Odanin kendi kapanis yolu: dusman bitti, 2 sn'lik mola sahte saatle geciyor. */
+/** Akisin kendi gecis yolu. */
 function dalgayiKapat(room) {
-  room.setupPhase = false;
-  room.pendingCardChoices.clear();
-  room.enemies.clear();
-  room.waveSpawned = room.waveTarget;
-  room.waveClearedAt = 0;
-  const gercekNow = Date.now;
-  let simdi = gercekNow();
-  Date.now = () => simdi;
-  try {
-    room.updateSpawning(16);
-    simdi += 3000;
-    room.updateSpawning(16);
-  } finally {
-    Date.now = gercekNow;
-  }
+  finishWave(room);
 }
 
 /** Bir dusmani kacis dalindan nexus'a sokar (sizinti). */
@@ -550,13 +537,6 @@ test("istemci epigi kart seciminde, Kart Arsivi'nde, destede ve raporda ayri ciz
 
   const codex = await read("../apps/web/src/codex.ts");
   assert.ok(codex.includes(`epic: "epik"`));
-  const scene = await read("../apps/web/src/scenes/GameScene.ts");
-  assert.ok(scene.includes("run-card run-card--${rarity}"), "nadirlik sinifi karttan");
-  assert.ok(scene.includes(`rarity === "rare" ? " run-card--shine"`), "parilti yalnizca nadirde");
-  // Kapsam etiketi sozlukte: anahtar sahnede, Turkce metin scene bolgesinde.
-  assert.ok(scene.includes(`scope.projectiles ? t("scene.scope.projectiles")`));
-  const sceneText = await read("../apps/web/src/locales/areas/scene.ts");
-  assert.ok(sceneText.includes(`"scene.scope.projectiles": "Mermi atan kuleler"`));
   const report = await read("../apps/web/src/run-report-ui.ts");
   assert.ok(report.includes(`["legendary", "epic", "rare", "uncommon"]`));
   const controls = await read("../apps/web/src/game-control-ui.ts");
@@ -1005,8 +985,9 @@ test("sunucu cekilisi kilidi esyadan gelen karti geri cekiyor, yatirimsiz epigi 
     let count = 0;
     try {
       for (let index = 0; index < 20_000; index += 1) {
-        room.offerWaveCards();
-        if (room.pendingCardChoices.get("p1").some((choice) => choice.id === cardId)) count += 1;
+        // Genis sandik: ucte biri genel esya, cekilis basina ortalama uc.
+        room.fillChest("p1", room.state.players.get("p1"), 9);
+        if (room.state.players.get("p1").shopOffers.some((offer) => offer.id === cardId)) count += 1;
       }
     } finally {
       Math.random = gercek;
@@ -1073,7 +1054,7 @@ test("altin sabitleri: deger, metin ve sabit ayni", () => {
   assert.equal(item("darphane-modulu").price, 80);
 });
 
-test("Riskli Yatirim: 10 nexus cani karsiliginda hemen 800 altin; can yetmiyorsa secim reddediliyor", () => {
+test("Riskli Yatirim: 10 nexus cani karsiliginda hemen 800 altin; can yetmiyorsa alim reddediliyor", () => {
   const room = oda();
   const player = room.state.players.get("p1");
   room.teamHealth = 100;
@@ -1082,17 +1063,15 @@ test("Riskli Yatirim: 10 nexus cani karsiliginda hemen 800 altin; can yetmiyorsa
   assert.equal(player.gold, 800);
   assert.equal(room.teamHealth, 90);
 
-  // Cekilisten sonra nexus dustu: secim reddediliyor, secenekler oyuncuda kaliyor.
+  // Sandik acildiktan sonra nexus dustu: alim reddediliyor, esya sandikta kaliyor, altin kesilmiyor.
   room.teamHealth = 10;
   const sent = [];
-  const secenekler = [card("riskli-yatirim"), card("genis-ufuk")];
-  room.pendingCardChoices.set("p1", secenekler);
-  room.chooseCard({ sessionId: "p1", send: (type, payload) => sent.push([type, payload]) }, { cardId: "riskli-yatirim" });
+  buyGlobal(room, { sessionId: "p1", send: (type, payload) => sent.push([type, payload]) }, "riskli-yatirim");
   assert.equal(player.gold, 800);
   assert.equal(room.teamHealth, 10);
   assert.equal(player.ownedCardIds.filter((id) => id === "riskli-yatirim").length, 1);
-  assert.deepEqual(sent.map(([type]) => type), ["card:rejected", "card:choices"]);
-  assert.equal(room.pendingCardChoices.get("p1"), secenekler);
+  assert.deepEqual(sent.map(([type]) => type), ["shop:rejected"]);
+  assert.deepEqual(player.shopOffers.map(({ id }) => id), ["riskli-yatirim"]);
 });
 
 test("Riskli Yatirim nexusu bedeli kaldirmayan oyuncuya cekilmiyor", () => {

@@ -39,19 +39,18 @@ function encode(type, message) {
 }
 
 /**
- * `bases`: bot maciyla ayni katilim (ussu bilen istemci, `getJoinOptions`);
- * ussu kuran mesaj (`base:place`) gunlukte.
+ * Bot maciyla ayni katilim (`getJoinOptions`); nexusu sunucu kuruyor.
  *
- * @param {{operators: string[], stage: number, seed: number, mapScale?: number, bases?: boolean, tickMs: number, ticks: number, log: Array<{t:number,p:number,type:string,m:object}>}} input
+ * @param {{operators: string[], stage: number, seed: number, mapScale?: number, tickMs: number, ticks: number, log: Array<{t:number,p:number,type:string,m:object}>}} input
  * @returns {{ result, wave, teamHealth, kills, waveRecords, room }}
  */
-export function replayMatch({ operators, stage, seed, mapScale = 1, bases = true, tickMs, ticks, log }) {
+export function replayMatch({ operators, stage, seed, mapScale = 1, tickMs, ticks, log }) {
   return withSeededWorld(seed, (world) => {
     const room = new MatchRoom();
     room.setSimulationInterval = () => {};
     room.broadcast = () => {};
     const solo = operators.length === 1;
-    const options = getJoinOptions({ stage, mapScale, bases });
+    const options = getJoinOptions({ stage, mapScale });
     room.setupRoom({ ...options, autoStart: solo, characterId: operators[0], playerName: "Bot1" });
     const clients = operators.map((_, index) => wireClient(`p${index + 1}`));
     for (const [index, client] of clients.entries()) {

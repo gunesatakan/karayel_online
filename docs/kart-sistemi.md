@@ -3,18 +3,26 @@
 Roguelike katmanının veri dili. Yeni içerik eklemek için sunucuya kod yazman
 gerekmiyor; bu dosyadaki üç yoldan biriyle kartı tanımlaman yeterli.
 
-## Kalıcı kural: kart herkese, eşya tek kuleye
+## Kalıcı kural: her şey eşya, genel olan pahalı
 
-Sahibin kararı (2026-12-25), yeni içerikte de geçerli:
+Sahibin kararı (2026-12-25; aynı günkü "kart herkese, eşya tek kuleye" kuralının yerine geçti):
 
-- Herkese etki eden şey **yalnızca kart** olur. Mağazada küresel eşya yok; her eşya
-  satın alınırken bir kuleye (ya da binaya) takılır.
-- Kart **herkese** etki eder. Tek kuleye takılan kart yok; tek kuleyi güçlendiren
-  içerik eşyadır. Bir türün bütün kulelerine işleyen `tagged` kart kurala uyar.
+- Ayrı kart seçimi yok. Eski kartlar **genel eşya** oldu: aynı sandıktan çıkıyor,
+  altınla alınıyor, bütün savunmaya işliyor ve pahalı.
+- Öbür eşyalar satın alınırken bir kuleye (ya da binaya) takılıyor.
 
-Tipler de böyle: `CardScope`ta tek kule, `ShopItem`da küresel seçenek yok.
-`tests/card-item-rule.test.mjs` bütün katalogda kilitliyor. Eski kayıtlar
-yüklenirken `migrateLegacyLoadout` ile çevriliyor.
+Kodda katalog adı hâlâ `cardCatalog` ve bu dosyada "kart" geçen yerler genel
+eşyayı anlatıyor. Sandığın kuralları `packages/shared/src/chest/index.ts`:
+
+- `chest:open` sandığı açar: 80 altın, dalga başına ×1,1 (`getChestPrice`).
+  İçinde 3 farklı eşya var, Geniş Arama ile 4; ortalama üçte biri genel eşya.
+- Her eşyanın kendi fiyatı var; istenen kadarı alınır. Genel eşya fiyatı
+  nadirliğe göre 300 / 450 / 650 / 900 / 1400 (`getGlobalItemPrice`).
+- `shop:reroll` alınmamış eşyaları değiştirir; bedeli her yenilemede artar.
+- Alım maçın her anında yapılabilir; hazırlık evresi gerekmez.
+
+`tests/card-item-rule.test.mjs` ve `tests/shop-flow.test.mjs` kilitliyor. Eski
+kayıtlar yüklenirken `migrateLegacyLoadout` ile çevriliyor.
 
 ## Neden üç yol var
 
@@ -307,16 +315,15 @@ testler `tests/durability-round.test.mjs`.
   zırhsız gider (zırh hedefte bir kez düşülür) ve yeniden paylaşılmaz; Son
   Nefes penceresindeki kiriş paylaşmaz. Tavan %50.
 - **Öz Onarım Çekirdeği** (eşya, 120 g, `idleRegen` 3): 4 oyun sn hasar
-  almayan yapı saniyede 3 can yeniler; yalnızca dalga sırasında
-  (altınla onarım yalnız kurulumda; dalgada yapıları tamirciler onarıyor).
+  almayan yapı saniyede 3 can yeniler; yalnızca oyun akarken
+  (başlangıç hazırlığında değil).
 - **Perçinli Kaplama** (eşya, 75 g, `armorFlat` 4): yapının zırhı 3 → 7. Zırh
   her vuruştan düşülür (vuruş en az 1): 12'lik piyade vuruşu 9 → 5, 96'lık
   kuşatma vuruşu 93 → 89. Karşı atak ve yıkım zırhı deler. Snapshot'taki `armor`
   ve önizlemenin "Zırh" satırı (`preview.stat.armor`) bu sayıyı okur.
 
-Can kurallarıyla birlikte: altınla onarım (tekli ve "Tümünü Onar") yalnız
-kurulumda; dalga sırasında yapıları yalnızca tamirciler onarır, kurulumda
-verilip dalga başlarken yolda olan onarım düşer ve bedeli iade edilir. Altınla
+Can kurallarıyla birlikte: altınla onarım (tekli ve "Tümünü Onar") maçın her
+anında yapılabilir; dalga geçişi bedava can vermez. Altınla
 onarım bedeli eksik canın **oranına** bakar
 (`getStructureRepairCost`), azami can büyüyünce onarım pahalılaşmaz; tamirci
 parça başına sabit can yazar, büyük can daha çok parça ister. Üç eşya da can
@@ -357,7 +364,7 @@ Dehşet Zırhı 2026-12-25'te eşyaya döndü (130 g): tek kuleye işliyor.
   duraklamasında zar yok. Yalnız düşmana gerçekten vuran kuleye takılır
   (`canEquipShopItem`): Sunucu, İzolasyon, Saray Arşivi ve Abartı'ya değil.
 - **Ağır Plaka** (eşya, 100 g, `armorFlat` 6, `repairCost` +0,25): zırh +6,
-  bedeli onarımda (altınla onarım yalnız kurulumda ve %25 pahalı).
+  bedeli onarımda (altınla onarım %25 pahalı).
 - **Kompozit Gövde** (eşya, 105 g, `towerHealth` 50, `armorFlat` 2): can ve
   zırh birlikte.
 - **Reaktif Zırh** (eşya, 90 g, `woundedArmor` 1): canı %50'nin altındaki

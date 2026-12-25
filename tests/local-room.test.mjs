@@ -110,15 +110,17 @@ test("tek kişilik maç cihazda baştan oynanıyor: katılım, ilk durum, dalga 
     clock.advance(200);
     assert.ok(types().includes("snapshot:full"), "ilk tam durum gelmedi");
 
-    const health = room.teamHealth;
+    const nexus = () => room.getSnapshot().team.health;
+    const health = nexus();
     await host.handle({ kind: "send", type: "wave:continue" });
     let enemiesSeen = 0;
-    for (let second = 0; second < 90 && room.wave === 1; second += 1) {
+    for (let second = 0; second < 120 && nexus() >= health; second += 1) {
       clock.advance(1000);
       enemiesSeen = Math.max(enemiesSeen, room.enemies.size);
     }
     assert.ok(enemiesSeen > 0, "dusman dogmadi");
-    assert.ok(room.teamHealth < health, "kulesiz dalgada us hasar almadi");
+    assert.ok(nexus() < health, "kulesiz macta nexus hasar almadi");
+    assert.ok(room.wave > 1, "akis cihazda ilerlemedi");
     assert.ok(types().filter((type) => type === "snapshot").length > 50, "anlik goruntu akmadi");
 
     await host.handle({ kind: "leave", consented: true });

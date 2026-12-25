@@ -28,7 +28,6 @@ const {
   isTutorialStepSatisfied,
   restoreTutorialRun,
   getTutorialOverlayAvoid,
-  TUTORIAL_CARD_AVOID_SELECTOR,
   TUTORIAL_SHOP_AVOID_SELECTOR,
   TUTORIAL_PAGES,
   getTutorialPageCount,
@@ -72,8 +71,6 @@ function allCopies(id) {
 
 /** Her adimi tamamlayan sinyal(ler) (ZentaX'in yapilariyla); cok sayfali adimda birden cok ANLADIM. */
 const COMPLETE = {
-  // Us adimi oyunun halinden: us snapshot'ta (sunucu olcumu yok).
-  base: state({ base: true }),
   tower: build("zeynep-1"),
   wall: build("wall-1"),
   settings: progress("settings"),
@@ -95,7 +92,6 @@ const COMPLETE = {
   xpGold: { kind: "ack" },
   upgrade: progress("upgrade"),
   workerTree: progress("workerTree"),
-  card: progress("card"),
   shop: progress("shop"),
   skill: progress("skill"),
   ultimate: progress("ultimate")
@@ -187,8 +183,7 @@ test("isci adimlari: alim yalnizca alimla; tamirci adimi Tamir Merkezi'ne atamay
   assert.equal(isTutorialStepCompletedBy("workerTypes", { action: "hire" }), false, "bilgi adimi eylemle gecmiyor");
 });
 
-test("adim hazirligi: kart, magaza, beceri, ulti; digerleri kaynak tabani", () => {
-  assert.equal(getTutorialStepPrepare("card"), "cards");
+test("adim hazirligi: sandik, beceri, ulti; digerleri kaynak tabani", () => {
   assert.equal(getTutorialStepPrepare("shop"), "shop");
   assert.equal(getTutorialStepPrepare("skill"), "skill");
   assert.equal(getTutorialStepPrepare("ultimate"), "ultimate");
@@ -196,10 +191,10 @@ test("adim hazirligi: kart, magaza, beceri, ulti; digerleri kaynak tabani", () =
 });
 
 test("istenen her mekanik bir adimda", () => {
-  // Sahibin listesi: esya alma, kart secme, isci turleri, isci alma, isci
+  // Sahibin listesi: esya alma, isci turleri, isci alma, isci
   // yonetme, isci agaci, hammadde deposu, cephanelik, tamirci binasi ve
   // calistirilmasi, enerji, deneyim/altin farki, kule ayarlari, duvar, beceri, ulti.
-  for (const id of ["shop", "card", "workerTypes", "hire", "assign", "workerTree", "depot", "armory", "production", "chain", "gatherer", "materials", "ammoCarrier", "delivery", "repairDepot", "repairer", "energy", "xpGold", "settings", "wall", "skill", "ultimate", "upgrade", "tower"]) {
+  for (const id of ["shop", "workerTypes", "hire", "assign", "workerTree", "depot", "armory", "production", "chain", "gatherer", "materials", "ammoCarrier", "delivery", "repairDepot", "repairer", "energy", "xpGold", "settings", "wall", "skill", "ultimate", "upgrade", "tower"]) {
     assert.ok(TUTORIAL_STEPS.includes(id), `${id} adimi yok`);
   }
 });
@@ -216,9 +211,8 @@ test("metinler kisa; bilgi adiminda ANLADIM, kapali pencerede yeniden ac dugmesi
     assert.ok(Array.isArray(TUTORIAL_TARGETS[id]), `${id} hedef tablosunda yok`);
   }
   assert.equal(getTutorialCopy("workerTypes").ack, "ANLADIM");
-  assert.equal(getTutorialCopy("card", false).reopen, "KARTLARI GÖSTER");
-  assert.equal(getTutorialCopy("card", true).reopen, undefined, "pencere acikken dugme yok");
-  assert.equal(getTutorialCopy("shop", false).reopen, "MAĞAZAYI AÇ");
+  assert.equal(getTutorialCopy("shop", true).reopen, undefined, "panel acikken dugme yok");
+  assert.equal(getTutorialCopy("shop", false).reopen, "SANDIĞI AÇ");
   assert.equal(getTutorialCopy("tower", false).reopen, undefined);
   // Metinler sabit operatorun (ZentaX) gercek yapilarini aniyor.
   assert.match(getTutorialCopy("tower").body, /Hiza Emri/);
@@ -329,35 +323,27 @@ test("yeniden yukleme: ayni odada kaldigi adim, baska odada ya da bozuk kayitta 
   assert.match(readSource("apps/web/src/scenes/GameScene.ts"), /tutorialRoomId: this\.tutorialMode \? this\.room\?\.roomId : undefined,/);
 });
 
-test("perde acikken baska adim: kutu kaybolmuyor, perdenin dugme satirindan kaciyor; magaza adimi gecilince vitrin kapaniyor", () => {
-  assert.equal(getTutorialOverlayAvoid("shop", { cardOpen: true, shopOpen: false }), TUTORIAL_CARD_AVOID_SELECTOR);
-  assert.equal(getTutorialOverlayAvoid("skill", { cardOpen: false, shopOpen: true }), TUTORIAL_SHOP_AVOID_SELECTOR);
-  assert.equal(getTutorialOverlayAvoid("card", { cardOpen: true, shopOpen: false }), undefined, "kendi adimi: normal hedef");
-  assert.equal(getTutorialOverlayAvoid("shop", { cardOpen: false, shopOpen: true }), undefined);
-  assert.equal(getTutorialOverlayAvoid("tower", { cardOpen: false, shopOpen: false }), undefined);
+test("perde acikken baska adim: kutu kaybolmuyor, perdenin dugme satirindan kaciyor; sandik adimi gecilince panel kapaniyor", () => {
+  assert.equal(getTutorialOverlayAvoid("skill", { shopOpen: true }), TUTORIAL_SHOP_AVOID_SELECTOR);
+  assert.equal(getTutorialOverlayAvoid("shop", { shopOpen: true }), undefined, "kendi adimi: normal hedef");
+  assert.equal(getTutorialOverlayAvoid("tower", { shopOpen: false }), undefined);
   const source = readSource("apps/web/src/tutorial.ts");
-  assert.doesNotMatch(source, /\(cardOpen && id !== "card"\) \|\| \(shopOpen && id !== "shop"\)\) \{\n\s*hide\(\);/, "perde kutuyu gizliyor");
   assert.match(source, /if \(leaving === "shop" && controls\.goldShop\) command\(\{ type: "closeShop" \}\);/);
   const scene = readSource("apps/web/src/scenes/GameScene.ts");
-  assert.match(scene, /case "closeShop":\n[^\n]*\n\s*this\.shopDismissedWave = this\.latestPerfSnapshot\?\.team\.wave \?\? 0;/);
+  assert.match(scene, /case "closeShop":\n\s*this\.chestPanelOpen = false;\n\s*this\.cancelItemPurchase\(\);/);
 });
 
-test("ogretici etiketleri: HUD'da sayac yerine Eğitim, kart perdesinde Eğitim ödülü, damga ve karne yok", () => {
+test("ogretici etiketleri: HUD'da sayac yerine Eğitim, damga yok", () => {
   const ui = readSource("apps/web/src/game-control-ui.ts");
   assert.match(ui, /setText\(waveNode, state\.tutorial \? t\("hud\.tutorial"\) : `\$\{state\.stats\.wave\}`\);/);
   assert.match(ui, /waveVitalNode\.classList\.toggle\("is-tutorial", Boolean\(state\.tutorial\)\);/);
   assert.match(readSource("apps/web/src/style.css"), /\.game-hud__vital--wave\.is-tutorial \.game-hud__wave-total,\n\.game-hud__vital--wave\.is-tutorial \.game-hud__wave-word \{\n\s*display: none;/);
   const scene = readSource("apps/web/src/scenes/GameScene.ts");
   assert.match(scene, /this\.emitHudState\(\{ tutorial: this\.tutorialMode \}\);/);
-  assert.match(scene, /\$\{this\.tutorialMode \? t\("scene\.card\.tutorialEyebrow"\) : getCardDraftTitle\(draftWave\)\}/);
-  assert.match(scene, /private buildWaveReportCard\(\) \{\n[^\n]*\n\s*if \(this\.tutorialMode\) return undefined;/);
-  assert.match(scene, /if \(!summary \|\| this\.cardChoiceRoot \|\| this\.tutorialMode\) \{/);
+  assert.match(scene, /if \(!summary \|\| this\.cardChoiceRoot \|\| this\.tutorialMode\) return;/);
   const controls = readSource("apps/web/src/locales/areas/controls.ts");
   assert.match(controls, /"hud\.tutorial": "Eğitim",/);
   assert.match(controls, /"hud\.tutorial": "Training",/);
-  const sceneLocale = readSource("apps/web/src/locales/areas/scene.ts");
-  assert.match(sceneLocale, /"scene\.card\.tutorialEyebrow": "EĞİTİM ÖDÜLÜ",/);
-  assert.match(sceneLocale, /"scene\.card\.tutorialEyebrow": "TRAINING REWARD",/);
 });
 
 test("mühimmat zinciri: yalnizca elle, dogru yere atanmis isci sayiliyor", () => {

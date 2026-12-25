@@ -29,6 +29,7 @@ import {
   getMapGridSize,
   getMapOrigin,
   canEquipShopItem,
+  getCardDefinition,
   canRecordProgress
 } from "../packages/shared/dist/index.js";
 import { findBuildableSpot } from "./helpers/match-room-harness.mjs";
@@ -240,16 +241,15 @@ test("nexus olmuyor: sizinti can aliyor ama tabanda kaliyor, yenilgi yok", async
   const { room, client } = await tutorialRoom();
   try {
     startCombat(room, client);
-    // Can oyuncunun ussunde (us duzeni).
-    const base = room.bases.get("solo");
-    assert.ok(base, "ogreticide us kurulmadi");
+    const base = room.bases.get("team");
+    assert.ok(base, "ogreticide nexus kurulmadi");
     const before = base.hp;
     leak(room);
-    assert.ok(base.hp < before, "sizinti usse hic vurmadi");
+    assert.ok(base.hp < before, "sizinti nexusa hic vurmadi");
     base.hp = 2;
     for (let index = 0; index < 6; index += 1) leak(room);
     assert.equal(base.hp, TUTORIAL_NEXUS_FLOOR);
-    assert.equal(base.destroyed, false, "ogreticide us dustu");
+    assert.equal(base.destroyed, false, "ogreticide nexus dustu");
     assert.equal(room.matchResult, undefined, "ogreticide yenilgi geldi");
   } finally {
     cleanup(room);
@@ -334,7 +334,7 @@ test("ogretici olmayan odada ogretici mesajlari is yapmiyor, govdeyi okumuyor", 
   }
 });
 
-test("hazirlik: ulti sarji, beceri itibari, kart eli ve dalga icinde magaza", async () => {
+test("hazirlik: ulti sarji, beceri itibari ve sandik", async () => {
   const { room, client, player } = await tutorialRoom();
   try {
     startCombat(room, client);
@@ -354,31 +354,24 @@ test("hazirlik: ulti sarji, beceri itibari, kart eli ve dalga icinde magaza", as
 
     send(room, client, "tutorial:prepare", { step: "bilinmeyen" });
 
-    // Kart: el aciliyor, secim ilerleme sayiliyor ve magazayi aciyor.
     const spot = findBuildableSpot(room, "zeynep-1");
     send(room, client, "placeTower", { ...spot, definitionId: "zeynep-1" });
     arrive(room, client);
-    send(room, client, "tutorial:prepare", { step: "cards" });
-    const hand = client.sent.filter((entry) => entry.type === "card:choices").at(-1)?.payload;
-    assert.ok(hand?.length > 0, "kart eli gelmedi");
-    // Secildigi an yer ya da bedel isteyen kartlar ogretici elinde yok: adim tikanmasin.
-    for (const choice of hand) assert.equal(choice.onPick, undefined, `${choice.id} ogretici elinde`);
-    send(room, client, "card:choose", { cardId: hand[0].id });
-    assert.ok(progressOf(client).some((entry) => entry.action === "card"), "kart secimi sayilmadi");
-    assert.ok(player.shopOffers.length > 0, "kart seciminden sonra vitrin acilmadi");
-
-    // Magaza dalga icinde de satiyor; tek alimdan sonra vitrin kapaniyor.
-    assert.equal(room.setupPhase, false);
+    send(room, client, "tutorial:prepare", { step: "shop" });
+    assert.ok(player.shopOffers.length > 0, "hazirlik sandigi acmadi");
     player.gold = 100_000;
-    // Kule esyasi haritadaki kuleye takilarak aliniyor; ogretici vitrininde
-    // takilacak kulesi olmayan esya yok (adim tikanmasin).
+    // Ogretici sandiginda alinamayan esya yok (adim tikanmasin): kule esyasinin
+    // takilacak kulesi var, genel esya haritaya kare ya da bedel istemiyor.
     const targetOf = (offer) => [...room.towers.values()].find((tower) => canEquipShopItem(offer, tower.definition, tower.equippedShopItemIds).ok)?.id;
-    for (const offer of player.shopOffers) assert.ok(targetOf(offer), `${offer.id} hicbir kuleye takilamiyor`);
+    for (const offer of player.shopOffers) {
+      if (offer.category === "global") assert.equal(getCardDefinition(offer.id).onPick, undefined, `${offer.id} ogretici sandiginda`);
+      else assert.ok(targetOf(offer), `${offer.id} hicbir kuleye takilamiyor`);
+    }
     send(room, client, "shop:buy", { itemId: player.shopOffers[0].id, towerId: targetOf(player.shopOffers[0]) });
     assert.ok(progressOf(client).some((entry) => entry.action === "shop"), "alim sayilmadi");
-    assert.equal(player.shopOffers.length, 0, "vitrin acik kaldi");
+    assert.equal(player.shopOffers.length, 0, "sandik acik kaldi");
     send(room, client, "tutorial:prepare", { step: "shop" });
-    assert.ok(player.shopOffers.length > 0, "hazirlik vitrini acmadi");
+    assert.ok(player.shopOffers.length > 0, "hazirlik sandigi yeniden acmadi");
   } finally {
     cleanup(room);
   }

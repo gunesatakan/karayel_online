@@ -35,6 +35,7 @@ import {
 } from "../packages/shared/dist/index.js";
 import { importWebModule } from "./helpers/web-module.mjs";
 import { clearBuildZones, createRoom, findBuildableSpot, findEdgeSpot } from "./helpers/match-room-harness.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const { enCards } = await importWebModule("apps/web/src/locales/catalog/en-cards.ts");
 const { enShopItems } = await importWebModule("apps/web/src/locales/catalog/en-shop.ts");
@@ -90,8 +91,7 @@ function esyaTak(room, tower, itemId) {
 }
 
 function kartAl(room, cardId, towerId) {
-  room.pendingCardChoices.set("p1", [card(cardId)]);
-  room.chooseCard(client, towerId ? { cardId, towerId } : { cardId });
+  buyGlobal(room, client, cardId);
   assert.ok(room.state.players.get("p1").ownedCardIds.includes(cardId), `${cardId} secilemedi`);
 }
 

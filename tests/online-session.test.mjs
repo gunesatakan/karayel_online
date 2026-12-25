@@ -16,7 +16,7 @@ import test from "node:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BASE_PROTOCOL, WIRE_DELTA_PROTOCOL } from "../packages/shared/dist/index.js";
+import { WIRE_DELTA_PROTOCOL } from "../packages/shared/dist/index.js";
 import { importWebModule } from "./helpers/web-module.mjs";
 
 const session = await importWebModule("apps/web/src/online-session.ts");
@@ -31,15 +31,12 @@ function webSources(dir = join(root, "apps/web/src")) {
   });
 }
 
-test("tel surumu secenegi: withWireCaps secenekleri bozmadan wireDelta ve us surumunu ekliyor", () => {
+test("tel surumu secenegi: withWireCaps secenekleri bozmadan wireDelta'yi ekliyor", () => {
   const options = { playerName: "A", characterId: "warrior" };
   const result = session.withWireCaps(options);
-  // `bases`: istemci ussunu kendisi kuruyor; bildirmeyenin ussunu sunucu kuruyor.
-  assert.deepEqual(result, { playerName: "A", characterId: "warrior", wireDelta: WIRE_DELTA_PROTOCOL, bases: BASE_PROTOCOL });
+  assert.deepEqual(result, { playerName: "A", characterId: "warrior", wireDelta: WIRE_DELTA_PROTOCOL });
   assert.equal(WIRE_DELTA_PROTOCOL, 2);
-  assert.equal(BASE_PROTOCOL, 1);
   assert.equal("wireDelta" in options, false, "girdi nesnesi degistirildi");
-  assert.equal("bases" in options, false, "girdi nesnesi degistirildi");
 });
 
 test("istemcinin her oda girisi tel surumunu bildiriyor", () => {

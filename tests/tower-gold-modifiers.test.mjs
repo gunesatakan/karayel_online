@@ -21,6 +21,7 @@ import {
 } from "../packages/shared/dist/index.js";
 import { createStaticTowerSnapshot } from "../apps/server/dist/snapshot/static-data.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const client = { sessionId: "p1", send() {} };
 
@@ -51,8 +52,7 @@ function kuleKaydi(room, tower) {
 
 function kartAl(room, cardId) {
   const kart = cardCatalog.find((card) => card.id === cardId);
-  room.pendingCardChoices = new Map([["p1", [kart]]]);
-  room.chooseCard(client, { cardId: kart.id });
+  buyGlobal(room, client, kart.id);
   return kart;
 }
 

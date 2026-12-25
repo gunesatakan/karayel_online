@@ -135,7 +135,7 @@ test("egitim metinleri iki dilde; Ingilizcede Turkce harf yok", () => {
   assert.match(getTutorialCopy("gatherer", true, { facts: { ...base, production: "powerCrystal" } }).body, /Power core needs Power crystal/);
   setLocaleForTest("tr");
   assert.equal(getTutorialCopy("xpGold").ack, "ANLADIM");
-  assert.equal(getTutorialCopy("shop", false).reopen, "MAĞAZAYI AÇ");
+  assert.equal(getTutorialCopy("shop", false).reopen, "SANDIĞI AÇ");
   setLocaleForTest("en");
   assert.equal(getTutorialCopy("xpGold").ack, "GOT IT");
   assert.equal(t("tutorial.skip"), "SKIP");

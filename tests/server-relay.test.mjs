@@ -36,6 +36,7 @@ import {
   gridToWorld,
   towerCatalog
 } from "../packages/shared/dist/index.js";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const definitions = new Map(Object.values(towerCatalog).flat().map((definition) => [definition.id, definition]));
@@ -437,8 +438,7 @@ test("olu bolgeli kule (Jackpot) aktarimda ortagin alanina vurabiliyor: olu bolg
 test("Isinma Turu: ortaginin alanina ates eden kulenin yigini suruyor (hedefsiz sayilmiyor)", () => {
   const { room, server, shooter, host } = setup();
   host.standby = true;
-  room.pendingCardChoices.set("p1", [cardCatalog.find((card) => card.id === "isinma-turu")]);
-  room.chooseCard(client, { cardId: "isinma-turu" });
+  buyGlobal(room, client, "isinma-turu");
   spawnAt(room, host.x + 6, host.y + 4);
   let most = 0;
   for (let index = 0; index < 100; index += 1) {

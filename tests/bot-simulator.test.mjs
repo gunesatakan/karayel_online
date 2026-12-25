@@ -4,7 +4,7 @@ import { runJob } from "../tools/sim/jobs.mjs";
 import { replayMatch } from "../tools/sim/replay.mjs";
 import { fingerprintRoom, openRoom, SERVER_TICK_MS } from "../tools/sim/match.mjs";
 import { withSeededWorld } from "../tools/sim/world.mjs";
-import { planLayout, rankBaseFootprints, readBases, readEdges, getGeometry, isMapRoutable, getBlockers } from "../tools/sim/layout.mjs";
+import { planLayout, readBases, readEdges, getGeometry, isMapRoutable, getBlockers } from "../tools/sim/layout.mjs";
 import { parseArgs, buildJobs, formatSummary } from "../tools/simulate.mjs";
 
 const strip = ({ wallSeconds, ...rest }) => rest;
@@ -33,10 +33,9 @@ test("bot maci: rapor sekli tam ve ayni tohum + politika ayni sonucu verir", () 
   assert.equal(typeof first.damageByTower, "object");
   assert.ok(first.kills > 0, "bot ilk dalgalarda oldurmeli");
   assert.ok(first.wallsBuilt > 0, "halka plani duvar kurmali");
-  // Us duzeni: bot ussunu kendisi kuruyor (`base:place`), rapor ussu tasiyor.
+  // Takimin tek nexusu sol alt kosede; rapor onu tasiyor.
   assert.equal(first.bases.length, 1);
-  assert.equal(first.bases[0].ownerId, "p1");
-  assert.ok(first.decisions[0].some((decision) => decision.startsWith("w1:base@")), "bot ussunu kurmali");
+  assert.equal(first.bases[0].ownerId, "team");
   const [player] = first.players;
   assert.equal(player.operator, "warrior");
   for (const key of ["goldEarned", "goldSpent", "goldUnspent", "experience"]) assert.equal(typeof player[key], "number", key);
@@ -52,26 +51,22 @@ test("bot maci bagimsiz tel yeniden oynatmasiyla birebir ayni (mesaj disinda dok
   assert.equal(fingerprintRoom(replay.room), recorded.fingerprint);
 });
 
-test("us duzeni: bot ussunu kendisi kurar, halkanin kapisi acik kenara bakan yuzun kosesinde", () => {
+test("halka: nexusun ust ve sag yuzunu kapatiyor, kapi nexusa en uzak kosede", () => {
   withSeededWorld(11, () => {
-    const { room, clients, dispatch } = openRoom({ operators: ["warrior"], stage: 1 });
-    // Ussu bilen istemci (`bases: 1`): ussunu sunucu kurmuyor.
-    assert.equal(readBases(room).length, 0);
-    const [footprint] = rankBaseFootprints(room, { playerId: "p1", mode: "server" });
+    const { room } = openRoom({ operators: ["warrior"], stage: 1 });
     const geometry = getGeometry(room);
-    dispatch(clients[0], "base:place", { x: geometry.origin.x + (footprint.col + 1) * geometry.size, y: geometry.origin.y + (footprint.row + 1) * geometry.size });
     const [base] = readBases(room);
-    assert.deepEqual([base.ownerId, base.col, base.row], ["p1", footprint.col, footprint.row]);
+    assert.deepEqual([base.ownerId, base.col, base.row], ["team", 0, geometry.rows - 2]);
 
     const { edges } = readEdges(room);
-    assert.equal(edges.length, 1, "ilk dalgada tek kenar acik");
+    assert.deepEqual(edges, [0], "ilk dalgada yalnizca ust kenar acik");
     const plan = planLayout(room, { base, edges });
-    const sideLength = 2 + 2 * plan.radius;
-    assert.equal(plan.wallEdges.length + plan.gateEdges.length, 4 * sideLength);
+    const sideLength = 2 + plan.radius;
+    assert.equal(plan.wallEdges.length + plan.gateEdges.length, 2 * sideLength);
     assert.equal(plan.gateEdges.length, 2);
     for (const gate of plan.gateEdges) {
       assert.equal(gate.side, edges[0], "kapi acik kenara bakan yuzde");
-      assert.ok(gate.index <= 1 || gate.index >= sideLength - 2, "kapi yuzun kosesinde");
+      assert.ok(gate.index >= sideLength - 2, "kapi nexusa en uzak kosede");
     }
     // Kapili halkada her acik kenar karesinden dusman kirmadan usse variyor.
     assert.equal(plan.sealedWalks, 0);

@@ -27,7 +27,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
-  CARD_PICKABLE_AFTER_MS,
   FEEDBACK_KIND_RULES,
   FINAL_WAVE,
   KILL_STREAK_RULES,
@@ -497,19 +496,24 @@ test("bitmis maca giris yok: yeni oyuncu da devralma da reddediliyor, rapor oyna
   assert.equal(getRunRecordKey(run, { slot: 0, characterId: "warrior" }), "1|warrior|1|base@2", "oynayanin kaydi yerinde");
 });
 
-test("bitmis mac: bekleyen kart eli temizleniyor, geri donen oyuncuya gitmiyor", () => {
-  const { room } = bitecekOda("warrior");
-  room.pendingCardChoices.set("p1", cardCatalog.slice(0, 3));
+test("bitmis macta sandik acilmiyor, esya alinmiyor; geri donene rapor gidiyor", () => {
+  const { room, player } = bitecekOda("warrior");
   const donen = sahteIstemci("p1");
-  room.sendPendingCardChoices(donen);
-  assert.equal(donen.sent.filter((sent) => sent.type === "card:choices").length, 1, "mac surerken el gidiyor");
+  player.gold = 10_000;
+  room.openChest(donen);
+  assert.equal(player.shopOffers.length, 3, "mac surerken sandik aciliyor");
 
   room.wave = 7;
   room.finishMatch("defeat");
-  assert.equal(room.pendingCardChoices.size, 0);
+  const { gold } = player;
+  const offers = [...player.shopOffers];
+  room.openChest(donen);
+  room.rerollShop(donen);
+  room.buyShopItem(donen, { itemId: offers[0].id });
+  assert.equal(player.gold, gold);
+  assert.deepEqual(player.shopOffers, offers);
   donen.sent = [];
   room.sendMatchResumeState(donen);
-  assert.equal(donen.sent.some((sent) => sent.type === "card:choices"), false, "raporun altina kart perdesi gitmiyor");
   assert.ok(donen.sent.some((sent) => sent.type === "match:defeat"), "rapor yine gidiyor");
 });
 
@@ -544,7 +548,7 @@ test("bitmis mac son istemci gidince hemen kapaniyor; suren mac on dakika bekliy
 });
 
 test("rapor dugmeleri: kendiliginden acilan raporda ilk dokunus beklemede", () => {
-  assert.ok(RUN_REPORT_ACTIONABLE_AFTER_MS >= CARD_PICKABLE_AFTER_MS, "kart secimi kadar en az");
+  assert.ok(RUN_REPORT_ACTIONABLE_AFTER_MS >= 250, "yanlis dokunus korumasi");
   assert.ok(RUN_REPORT_ACTIONABLE_AFTER_MS >= 320, "panelin acilisi bitmeden dugme basilmiyor");
   assert.ok(RUN_REPORT_ACTIONABLE_AFTER_MS < 1000, "bilincli dokunusu bekletmiyor");
 });
@@ -647,9 +651,8 @@ test("kaynak: raporun korumalari (dokunus, kayit bekleme, odak, olcek, gec giris
   assert.ok(between("private recordRunResult(", "private isArchiveSandbox(").includes("!this.liveSnapshotSeen) return;"));
   assert.ok(open.includes('result === "victory" && this.liveSnapshotSeen ? markStageCleared('));
 
-  // Raporun altinda kart perdesi kurulmuyor, arsive gorulmus yazilmiyor.
-  const draft = between("private showCardChoices(", "private scheduleCardRevealCues(");
-  assert.ok(draft.indexOf("if (this.matchResultShown) return;") < draft.indexOf("this.cardArchiveLatch.resolve("));
+  // Raporun altinda sandik paneli kalmiyor.
+  assert.ok(between("private isGoldShopOpen(", "private resolveShopNovelty(").includes("!this.matchResultShown"));
 
   // Bitmis odadan dusen okuyucu 18 sn yeniden baglanmaya calismiyor.
   assert.ok(scene.includes("if (this.matchResultShown && this.matchReport?.run) {\n        clearActiveLobbyRoom(room.roomId);"));

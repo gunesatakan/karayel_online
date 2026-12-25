@@ -328,7 +328,6 @@ test("bedenli: geri cekilmede yapilanlarin ozeti, kalanin payi iade", async () =
   const { room, clients: [client] } = await startedRoom(["warrior"]);
   const clock = withClock();
   try {
-    // Kurulumda: altinla onarim yalniz orada; bedenin hasari evreye bakmiyor.
     const player = room.state.players.get("p1");
     player.gold = 100_000;
     for (const spot of spots(room, "warrior-1", 3)) room.placeTower(client, { ...spot, definitionId: "warrior-1" });
@@ -358,111 +357,43 @@ test("bedenli: geri cekilmede yapilanlarin ozeti, kalanin payi iade", async () =
   }
 });
 
-// ------------------------------------------------------ yalniz kurulumda
+// --------------------------------------------------- savas sirasinda onarim
 
-test("dalgada altinla onarim yok: tekli ve toplu komut sessizce reddediliyor", () => {
+test("altinla onarim savas sirasinda isliyor: bedava yenilenme kalktigi icin tek yol bu", () => {
   const { room, player, towers } = roomWithTowers("onur");
   room.setupPhase = false;
   player.gold = 1_000_000;
   for (const tower of towers) tower.hp = tower.maxHp * 0.5;
   const goldBefore = player.gold;
   const client = fakeClient("p1");
+  assert.ok(room.repairStructure(client, { towerId: towers[1].id }) > 0);
+  assert.equal(towers[1].hp, towers[1].maxHp);
   room.commandRepairAll(client);
-  room.commandRepair(client, { towerId: towers[0].id });
-  assert.equal(room.repairStructure(client, { towerId: towers[1].id }), 0);
-  assert.equal(player.gold, goldBefore, "dalgada altin alindi");
-  assert.ok(towers.every((tower) => tower.hp === tower.maxHp * 0.5), "dalgada onarildi");
-  assert.equal(client.sent.length, 0);
-  // Dalga sonu duraklamasi da kurulum degil.
-  room.waveClearedAt = Date.now();
-  room.commandRepairAll(client);
-  assert.equal(player.gold, goldBefore);
-  // Kurulum acilinca ayni komut isliyor.
-  room.waveClearedAt = 0;
-  room.setupPhase = true;
-  room.commandRepairAll(client);
-  assert.ok(towers.every((tower) => tower.hp === tower.maxHp), "kurulumda onarilmadi");
+  assert.ok(towers.every((tower) => tower.hp === tower.maxHp), "savasta onarilmadi");
+  assert.ok(player.gold < goldBefore, "bedava onarildi");
 });
 
-test("bedenli: dalgada onarim kuyruga girmiyor, altin ayrilmiyor", async () => {
+test("bedenli: savasta onarim siraya giriyor, dalga baslayinca dusmuyor ve bitiyor", async () => {
   const { room, clients: [client] } = await startedRoom(["warrior"]);
+  const clock = withClock();
   try {
     const player = room.state.players.get("p1");
     player.gold = 100_000;
     for (const spot of spots(room, "warrior-1", 2)) room.placeTower(client, { ...spot, definitionId: "warrior-1" });
     const towers = ownTowers(room);
     for (const tower of towers) tower.hp = tower.maxHp * 0.5;
-    room.setupPhase = false;
-    const goldBefore = player.gold;
-    send(room, client, "structure:repairAll");
-    send(room, client, "structure:repair", { towerId: towers[0].id });
-    assert.equal(room.getOperatorBody("p1").tasks.length, 0);
-    assert.equal(player.gold, goldBefore);
-  } finally {
-    cleanup(room);
-  }
-});
-
-test("bedenli: dalga baslayinca sirada bekleyen onarim dusuyor; yapilanin ozeti, kalan iade, oteki is suruyor", async () => {
-  const { room, clients: [client] } = await startedRoom(["warrior"]);
-  const clock = withClock();
-  try {
-    const player = room.state.players.get("p1");
-    player.gold = 100_000;
-    const places = spots(room, "warrior-1", 4);
-    for (const spot of places.slice(0, 3)) room.placeTower(client, { ...spot, definitionId: "warrior-1" });
-    const towers = ownTowers(room);
-    for (const tower of towers) tower.hp = tower.maxHp * 0.5;
     const goldBefore = player.gold;
     send(room, client, "structure:repairAll");
     const body = room.getOperatorBody("p1");
     const task = body.tasks[0];
-    fly(room, clock, 6000, () => task.repairStats.count >= 1);
-    assert.equal(task.repairStats.count, 1);
-    const firstCost = task.repairStats.cost;
-    // Sirada bir kurulum da var: dalgada da suruyor.
-    const beforePlace = player.gold;
-    send(room, client, "placeTower", { ...places[3], definitionId: "warrior-1" });
-    const placeReserved = beforePlace - player.gold;
-    assert.ok(placeReserved > 0);
-    assert.deepEqual(body.tasks.map((entry) => entry.kind), ["repairAll", "place"]);
-
-    send(room, client, "wave:continue");
-    assert.equal(room.setupPhase, false, "dalga baslamadi");
-    assert.deepEqual(body.tasks.map((entry) => entry.kind), ["place"], "onarim dusmedi ya da kurulum dustu");
-    assert.equal(goldBefore - player.gold, firstCost + placeReserved, "kalan onarim payi iade edilmedi");
-    assert.equal(towers.filter((tower) => tower.hp === tower.maxHp).length, 1);
-    assert.equal(messages(client, "structure:repairedAll").at(-1)?.count, 1, "yapilan onarimin ozeti");
-    assert.equal(messages(client, "body:task-failed").at(-1)?.key, "body.repairSetupOnly");
-
-    fly(room, clock, 3000);
-    assert.equal(ownTowers(room).length, 4, "kurulum dalgada surmedi");
-    assert.equal(towers.filter((tower) => tower.hp === tower.maxHp).length, 1, "dalgada onarim yapildi");
-  } finally {
-    clock.restore();
-    cleanup(room);
-  }
-});
-
-test("bedenli: tekli onarim yola cikmadan dalga baslarsa butun bedel geri", async () => {
-  const { room, clients: [client] } = await startedRoom(["warrior"]);
-  try {
-    const player = room.state.players.get("p1");
-    player.gold = 100_000;
-    const [spot] = spots(room, "warrior-1", 1);
-    room.placeTower(client, { ...spot, definitionId: "warrior-1" });
-    const [tower] = ownTowers(room);
-    tower.hp = tower.maxHp * 0.3;
-    const goldBefore = player.gold;
-    send(room, client, "structure:repair", { towerId: tower.id });
     assert.ok(player.gold < goldBefore, "bedel ayrilmadi");
     send(room, client, "wave:continue");
-    assert.equal(room.getOperatorBody("p1").tasks.length, 0);
-    assert.equal(player.gold, goldBefore);
-    assert.equal(tower.hp, tower.maxHp * 0.3);
-    assert.equal(messages(client, "structure:repairedAll").length, 0, "yapilmamis onarimin ozeti olmaz");
-    assert.equal(messages(client, "body:task-failed").at(-1)?.key, "body.repairSetupOnly");
+    assert.equal(room.setupPhase, false, "dalga baslamadi");
+    assert.equal(body.tasks[0], task, "dalga baslayinca onarim dustu");
+    fly(room, clock, 8000, () => towers.every((tower) => tower.hp === tower.maxHp));
+    assert.ok(towers.every((tower) => tower.hp === tower.maxHp), "savasta onarim bitmedi");
   } finally {
+    clock.restore();
     cleanup(room);
   }
 });

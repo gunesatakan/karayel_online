@@ -1,22 +1,15 @@
 import Phaser from "phaser";
 import {
   ARENA_EDGE_INWARD,
-  BASE_SIZE_CELLS,
   getBaseCenter,
-  getBaseFootprintAt,
-  getBasePlacementIssue,
-  getBaseWorldRect,
   type ArenaEdge,
-  type BaseFootprint,
-  type BasePlacementIssue,
   type BaseSnapshot
 } from "@karayel/shared";
 import type { FlashSink } from "./flash-pool";
 import { clamp01, hashNoise, type VfxGraphics } from "./kit";
 
 /**
- * Us duzeni (istemci): oyuncu usleri, acik kenarlarin isareti ve us kurma
- * kipinin hayaleti.
+ * Nexus (istemci): takimin ortak nexusu ve acik kenarlarin isareti.
  *
  * Kurallar paylasilan modulde (`packages/shared/src/base`); burada yalnizca
  * gorunus. Us 2x2 karenin ortak kosesine oturuyor, resmi ~2.15 kare. Isik
@@ -25,7 +18,8 @@ import { clamp01, hashNoise, type VfxGraphics } from "./kit";
  * kararmis bir enkaz olarak yerinde kaliyor (isiklar sonuk).
  *
  * Acik kenarlar: kenar boyunca koyu zeminli amber tehlike seridi ve iceri
- * bakan oklar. Kurulumda ilk kez acilan kenar nabizla "YENİ" yaziyor.
+ * bakan oklar. Siradaki dalgada acilacak kenar nabizla ve etiketle onceden
+ * gorunuyor.
  *
  * Dil agir ve sert: az renk, yere indirilmis tonlar, parilti ve yaldiz yok.
  * Saf cizim fonksiyonlari Phaser'a dokunmuyor; testler kayitci Graphics ile
@@ -44,21 +38,17 @@ export const PLAYER_BASE_TEXTURE_PATHS: Readonly<Record<string, string>> = Objec
 export const PLAYER_BASE_DISPLAY_CELLS = 2.15;
 
 /**
- * Derinlikler: kenar seridi ve kurma kusagi zeminde (yasak bolgelerin 1.05
- * ustunde); us kule zemin golgesinin (2) ustunde, dusmanlarin (8) altinda;
- * can cubugu diger cubuklarla (16); hayalet kule hayaletiyle (28) ayni yerde.
+ * Derinlikler: kenar seridi zeminde (yasak bolgelerin 1.05 ustunde); us kule
+ * zemin golgesinin (2) ustunde, dusmanlarin (8) altinda; can cubugu diger
+ * cubuklarla (16) ayni yerde.
  */
 export const PLAYER_BASE_DEPTHS = Object.freeze({
   edges: 1.1,
-  forbidden: 1.12,
   ground: 2.04,
   body: 3,
   lights: 3.05,
   edgeTag: 15.5,
-  bar: 16,
-  ghostCells: 24,
-  ghost: 28,
-  ghostLabel: 28.5
+  bar: 16
 });
 
 export const PLAYER_BASE_COLORS = Object.freeze({
@@ -77,20 +67,9 @@ export const PLAYER_BASE_COLORS = Object.freeze({
   hazardStripe: 0xb7832f,
   hazardChevron: 0xc58f35,
   hazardEdge: 0x8a6428,
-  /** Us kurulamayan kenar kusagi (kurma kipinde). */
-  forbiddenFill: 0x2a0f0c,
-  forbiddenHatch: 0x8f3a2a,
-  forbiddenLine: 0xa0503a,
   /** Dusus flasi: mac sonu patlamasiyla ayni kor ve sok tonu. */
   ember: 0xb0582e,
-  shock: 0xd6d3d1,
-  /** Hayalet: kule hayaletinin yesil/kirmizi tonu. */
-  ghostValid: 0x86efac,
-  ghostInvalid: 0xf87171,
-  ghostCellValid: 0x22c55e,
-  ghostCellInvalid: 0xef4444,
-  ghostLineValid: 0x86efac,
-  ghostLineInvalid: 0xfca5a5
+  shock: 0xd6d3d1
 });
 
 /** Vurus flasi ve sarsintisi (ms). */
@@ -112,13 +91,6 @@ export function getArenaBounds(geometry: ArenaGeometry): Bounds {
     right: geometry.origin.x + geometry.cols * geometry.cellSize,
     bottom: geometry.origin.y + geometry.rows * geometry.cellSize
   };
-}
-
-const PLACEMENT_ISSUES: readonly BasePlacementIssue[] = ["outside", "edge", "blocked", "base", "locked"];
-
-/** Sunucunun red sebebi bilinen bir deger mi (telden gelen veri). */
-export function isBasePlacementIssue(value: unknown): value is BasePlacementIssue {
-  return typeof value === "string" && (PLACEMENT_ISSUES as readonly string[]).includes(value);
 }
 
 /** Telden gelen kenar listesi: yalnizca 0-3, tekrarsiz, sira korunuyor. */
@@ -192,68 +164,6 @@ export function getBaseHpColor(ratio: number) {
   if (ratio > 0.6) return PLAYER_BASE_COLORS.hpHigh;
   if (ratio > 0.3) return PLAYER_BASE_COLORS.hpMid;
   return PLAYER_BASE_COLORS.hpLow;
-}
-
-/**
- * Us tasinabilir mi: kurulumda, ilk dalgadan once, yerel us ayakta ve
- * sunucu kilitli demedi. Ilk dalga baslayinca sunucu usleri kilitliyor.
- */
-export function isBaseMovable(input: { setupPhase: boolean; wave: number; base: BaseSnapshot | undefined; locked: boolean }) {
-  return input.setupPhase && input.wave === 1 && Boolean(input.base) && input.base?.destroyed !== true && !input.locked;
-}
-
-/** Dokunulan noktadan us: oturdugu kose, ortasi, dunya dikdortgeni ve (varsa) neden kurulamadigi. */
-export type BasePlacementPreview = {
-  footprint: BaseFootprint;
-  center: Point;
-  rect: Bounds;
-  issue?: BasePlacementIssue;
-};
-
-/**
- * Sunucunun yerlesim kuralinin aynasi (hayaletin rengi): ayni kose, ayni
- * kural (`getBasePlacementIssue`). Sunucu yine kendisi dogruluyor.
- */
-export function resolveBasePlacement(
-  x: number,
-  y: number,
-  context: ArenaGeometry & { isCellBlocked: (col: number, row: number) => boolean; others: readonly BaseFootprint[] }
-): BasePlacementPreview {
-  const footprint = getBaseFootprintAt(x, y, context.cellSize, context.origin);
-  const issue = getBasePlacementIssue(footprint, {
-    cols: context.cols,
-    rows: context.rows,
-    isCellBlocked: context.isCellBlocked,
-    others: context.others
-  });
-  return {
-    footprint,
-    center: getBaseCenter(footprint, context.cellSize, context.origin),
-    rect: getBaseWorldRect(footprint, context.cellSize, context.origin),
-    ...(issue ? { issue } : {})
-  };
-}
-
-/**
- * Mac sonu sahnesinin "nexus" noktasi: zaferde ayakta olan (once yerel)
- * us, yenilgide yerel oyuncunun ussu; yerel us yoksa son dusen. Us yoksa
- * (eski kural) `undefined`.
- */
-export function pickMatchEndBase(
-  bases: readonly BaseSnapshot[] | undefined,
-  localId: string | undefined,
-  lastFallenOwnerId: string | undefined,
-  result: "victory" | "defeat"
-) {
-  if (!bases || bases.length === 0) return undefined;
-  const local = localId ? bases.find((base) => base.ownerId === localId) : undefined;
-  if (result === "victory") {
-    if (local && !local.destroyed) return local;
-    const living = bases.find((base) => !base.destroyed);
-    if (living) return living;
-  }
-  if (local) return local;
-  return (lastFallenOwnerId ? bases.find((base) => base.ownerId === lastFallenOwnerId) : undefined) ?? bases[0];
 }
 
 /** Kenarin dunya cizgisi (uclari) ve iceri yonu. */
@@ -370,35 +280,6 @@ export function drawArenaEdgeHazard(g: VfxGraphics, edge: ArenaEdge, geometry: A
       g.lineBetween(backX + tx * halfWidth, backY + ty * halfWidth, tipX, tipY);
     }
   }
-}
-
-/**
- * Us kurulamayan kenar kusagi (`getBaseEdgeMargin`): koyu kirmizi soluk
- * zemin, kare basina tek egik tarama ve ic siniri. Kurma kipinde gorunuyor.
- */
-export function drawBaseForbiddenBand(g: VfxGraphics, geometry: ArenaGeometry, margin: number) {
-  const { cols, rows, cellSize: cell, origin } = geometry;
-  const m = Math.max(0, Math.min(Math.floor(margin), Math.floor(Math.min(cols, rows) / 2)));
-  if (m <= 0) return;
-  const inBand = (col: number, row: number) => col < m || row < m || col >= cols - m || row >= rows - m;
-  g.fillStyle(PLAYER_BASE_COLORS.forbiddenFill, 0.3);
-  const width = cols * cell;
-  const height = rows * cell;
-  g.fillRect(origin.x, origin.y, width, m * cell);
-  g.fillRect(origin.x, origin.y + (rows - m) * cell, width, m * cell);
-  g.fillRect(origin.x, origin.y + m * cell, m * cell, (rows - 2 * m) * cell);
-  g.fillRect(origin.x + (cols - m) * cell, origin.y + m * cell, m * cell, (rows - 2 * m) * cell);
-  g.lineStyle(Math.max(1, cell * 0.03), PLAYER_BASE_COLORS.forbiddenHatch, 0.24);
-  for (let row = 0; row < rows; row += 1) {
-    for (let col = 0; col < cols; col += 1) {
-      if (!inBand(col, row)) continue;
-      const x = origin.x + col * cell;
-      const y = origin.y + row * cell;
-      g.lineBetween(x, y + cell, x + cell, y);
-    }
-  }
-  g.lineStyle(Math.max(1, cell * 0.04), PLAYER_BASE_COLORS.forbiddenLine, 0.55);
-  g.strokeRect(origin.x + m * cell, origin.y + m * cell, (cols - 2 * m) * cell, (rows - 2 * m) * cell);
 }
 
 /** Ussun can cubugu: ince, ussun ustunde; renk orana gore. */
@@ -627,10 +508,9 @@ export class PlayerBaseView {
 
 export type ArenaEdgeViewInput = ArenaGeometry & {
   edges: readonly ArenaEdge[] | undefined;
+  /** Ilk kez acilacak (ya da ilk dalgada acik) kenarlar. */
   newEdges: readonly ArenaEdge[] | undefined;
-  /** Kurulum: ilk kez acilacak kenarlar nabizla ve etiketle. */
-  setup: boolean;
-  /** "YENİ" / "NEW". */
+  /** Yeni kenarin etiketi: hangi dalgada acildigi. */
   newLabel: string;
 };
 
@@ -648,8 +528,8 @@ export class ArenaEdgeView {
 
   /** Snapshot basina; kenarlar degismedikce yeniden cizilmiyor. */
   render(input: ArenaEdgeViewInput) {
-    const edges = sanitizeArenaEdges(input.edges);
-    const fresh = input.setup ? sanitizeArenaEdges(input.newEdges).filter((edge) => edges.includes(edge)) : [];
+    const fresh = sanitizeArenaEdges(input.newEdges);
+    const edges = sanitizeArenaEdges([...(input.edges ?? []), ...fresh]);
     const key = `${edges.join(",")}|${fresh.join(",")}|${input.cols}x${input.rows}|${input.cellSize}|${input.origin.x},${input.origin.y}|${input.newLabel}`;
     if (key === this.key) return;
     this.key = key;
@@ -704,120 +584,5 @@ export class ArenaEdgeView {
     this.clear();
     this.steady.destroy();
     this.fresh.destroy();
-  }
-}
-
-// ---------------------------------------------------------------- Us kurma kipi
-
-export type BaseGhostInput = {
-  preview: BasePlacementPreview;
-  cellSize: number;
-  /** Kurulamiyorsa kisa sebep (TR/EN, sahneden). */
-  reason?: string;
-};
-
-/**
- * Us kurma kipinin cizimi: kenar kusagi (zeminde), 2x2 ayak izi ve ussun
- * hayaleti (yesil/kirmizi), sebep yazisi ve gonderilen istegin soluk yankisi.
- */
-export class BasePickView {
-  private readonly band: Phaser.GameObjects.Graphics;
-  private readonly cells: Phaser.GameObjects.Graphics;
-  private ghost?: Phaser.GameObjects.Image;
-  private echo?: Phaser.GameObjects.Image;
-  private label?: Phaser.GameObjects.Text;
-  private bandKey = "";
-
-  constructor(private readonly scene: Phaser.Scene, private readonly deps: { reducedMotion: () => boolean }) {
-    this.band = scene.add.graphics().setDepth(PLAYER_BASE_DEPTHS.forbidden).setVisible(false);
-    this.cells = scene.add.graphics().setDepth(PLAYER_BASE_DEPTHS.ghostCells).setVisible(false);
-  }
-
-  /** Kenar kusagi; olcu degismedikce yeniden cizilmiyor. */
-  showBand(geometry: ArenaGeometry, margin: number) {
-    const key = `${geometry.cols}x${geometry.rows}|${geometry.cellSize}|${geometry.origin.x},${geometry.origin.y}|${margin}`;
-    if (key !== this.bandKey) {
-      this.bandKey = key;
-      this.band.clear();
-      drawBaseForbiddenBand(this.band, geometry, margin);
-    }
-    this.band.setVisible(true);
-  }
-
-  showGhost(input: BaseGhostInput) {
-    const { preview, cellSize } = input;
-    const valid = !preview.issue;
-    const size = cellSize * PLAYER_BASE_DISPLAY_CELLS;
-    const ghost = this.ghost ?? this.scene.add.image(preview.center.x, preview.center.y, PLAYER_BASE_TEXTURE).setDepth(PLAYER_BASE_DEPTHS.ghost).setAlpha(0.78);
-    this.ghost = ghost;
-    ghost.setVisible(true).setPosition(preview.center.x, preview.center.y).setDisplaySize(size, size)
-      .setTint(valid ? PLAYER_BASE_COLORS.ghostValid : PLAYER_BASE_COLORS.ghostInvalid);
-    const rect = preview.rect;
-    this.cells.clear().setVisible(true);
-    this.cells.fillStyle(valid ? PLAYER_BASE_COLORS.ghostCellValid : PLAYER_BASE_COLORS.ghostCellInvalid, 0.26);
-    this.cells.fillRect(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
-    this.cells.lineStyle(1, valid ? PLAYER_BASE_COLORS.ghostLineValid : PLAYER_BASE_COLORS.ghostLineInvalid, 0.92);
-    for (let index = 0; index < BASE_SIZE_CELLS; index += 1) {
-      for (let other = 0; other < BASE_SIZE_CELLS; other += 1) {
-        this.cells.strokeRect(rect.left + index * cellSize, rect.top + other * cellSize, cellSize, cellSize);
-      }
-    }
-    const reason = valid ? "" : input.reason ?? "";
-    if (!reason) {
-      this.label?.setVisible(false);
-      return;
-    }
-    const fontSize = Math.max(11, Math.round(cellSize * 0.36));
-    const label = this.label ?? this.scene.add.text(0, 0, "", {
-      fontFamily: "Rajdhani, \"Exo 2\", Arial, sans-serif",
-      fontSize: `${fontSize}px`,
-      fontStyle: "bold",
-      color: "#fca5a5",
-      backgroundColor: "rgba(8, 10, 14, 0.88)",
-      padding: { x: 5, y: 2 }
-    }).setOrigin(0.5, 0).setDepth(PLAYER_BASE_DEPTHS.ghostLabel);
-    this.label = label;
-    label.setText(reason).setFontSize(fontSize).setVisible(true).setPosition(preview.center.x, preview.rect.bottom + cellSize * 0.2);
-  }
-
-  hideGhost() {
-    this.ghost?.setVisible(false);
-    this.label?.setVisible(false);
-    this.cells.clear().setVisible(false);
-  }
-
-  /** Gonderilen istegin yankisi: soluk, nabizli; sunucu onaylayana kadar. */
-  showEcho(center: Point, cellSize: number) {
-    const size = cellSize * PLAYER_BASE_DISPLAY_CELLS;
-    const echo = this.echo ?? this.scene.add.image(center.x, center.y, PLAYER_BASE_TEXTURE).setDepth(PLAYER_BASE_DEPTHS.ghost - 0.5);
-    this.echo = echo;
-    echo.setVisible(true).setPosition(center.x, center.y).setDisplaySize(size, size).setAlpha(0.5);
-  }
-
-  hideEcho() {
-    this.echo?.setVisible(false);
-  }
-
-  tick(now: number) {
-    if (!this.echo?.visible) return;
-    this.echo.setAlpha(this.deps.reducedMotion() ? 0.45 : 0.32 + 0.2 * (0.5 + 0.5 * Math.sin(now / 140)));
-  }
-
-  /** Kip kapandi: kusak, hayalet ve yanki gidiyor. */
-  hide() {
-    this.band.setVisible(false);
-    this.hideGhost();
-    this.hideEcho();
-  }
-
-  destroy() {
-    this.band.destroy();
-    this.cells.destroy();
-    this.ghost?.destroy();
-    this.echo?.destroy();
-    this.label?.destroy();
-    this.ghost = undefined;
-    this.echo = undefined;
-    this.label = undefined;
   }
 }

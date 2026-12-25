@@ -32,11 +32,9 @@ export const SERVER_TEXT = {
   "lobby.characterTaken": "Bu karakter zaten secildi.",
   "lobby.hostOnlyStart": "Sadece oda kurucusu baslatabilir.",
   "lobby.notAllReady": "Baslatmak icin herkes hazir olmali.",
-  // `card:rejected`
-  "card.noPendingChoice": "Bekleyen kart seçimi bulunamadı. Bağlantı yenileniyor olabilir.",
-  "card.invalidChoice": "Bu kart artık geçerli bir seçenek değil.",
-  "card.nexusTooLow": "Nexusun canı bu kartın bedeline yetmiyor. Başka bir kart seç.",
-  "card.rerollUsed": "Bu seçimde yenileme hakkın kalmadı.",
+  // `shop:rejected`
+  "shop.nexusTooLow": "Nexusun canı bu eşyanın bedeline yetmiyor.",
+  "shop.depositTooLate": "Bu eşyanın vadesi artık oyun bitmeden dolmuyor.",
   // `worker:rejected`
   "worker.nodeDepleted": "Bu kaynak tükendi. Başka bir kaynak seç.",
   // `placement:rejected`
@@ -51,8 +49,6 @@ export const SERVER_TEXT = {
   "body.queueFull": "Operatör meşgul: önce sıradaki işler bitsin",
   "body.duplicate": "Bu kareye kurulum zaten sırada",
   "body.retreated": "Beden geri çekildi: görevler iptal, altın iade edildi",
-  // Dalga basladi; sirada bekleyen altinla onarim dustu (onarim yalniz kurulumda).
-  "body.repairSetupOnly": "Dalga başladı: onarım yalnız kurulumda, altın iade edildi",
   // `shop:equip-rejected` (uyumsuz kule): esyanin istedigi kule yetenegi (`ShopItemNeed`)
 "equip.incompatible.attacks": "Bu eşya bu kuleye takılamaz: yalnızca düşmana etki eden kulelere takılır.",
   "equip.incompatible.damage": "Bu eşya bu kuleye takılamaz: yalnızca hasar veren kulelere takılır.",

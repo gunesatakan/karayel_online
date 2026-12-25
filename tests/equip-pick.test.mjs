@@ -54,7 +54,7 @@ test("envanter yok: cekmece, dugme, durum ve takma mesaji kalkti", () => {
 });
 
 test("vitrinde kule esyasina dokunmak kule secmeyi baslatiyor; satin alma istegi gitmiyor", () => {
-  assert.match(caseBody("buyShopItem"), /if \(item\) this\.beginItemPurchase\(item\.id\);/);
+  assert.match(caseBody("buyShopItem"), /if \(getCardDefinition\(detail\.itemId\)\) this\.confirmGlobalPurchase\(detail\.itemId\);\n\s+else if \(getShopItem\(detail\.itemId\)\) this\.beginItemPurchase\(detail\.itemId\);/);
   const begin = method(scene, "beginItemPurchase");
   assert.match(begin, /if \(this\.countEquippableLocalTowers\(itemId\) === 0\) \{\n\s+this\.showNotice\(t\("controls\.equip\.noTarget"\)\);\n\s+return;/);
   assert.match(begin, /this\.pendingEquipItemId = itemId;/);
@@ -71,19 +71,34 @@ test("onay tek istekle alip takiyor; dugmede fiyat yaziyor", () => {
   assert.match(scene, /preview\.changed, pending\.applyLabel\);/);
 });
 
+test("genel esya kulesiz aliniyor: onay penceresi fiyati yaziyor, istek onaydan sonra gidiyor", () => {
+  const confirm = method(scene, "confirmGlobalPurchase");
+  assert.match(confirm, /openDefenseDialog\(card\.name,[\s\S]*\(\) => \{[\s\S]*this\.room\?\.send\("shop:buy", \{ itemId \}\);/);
+  assert.match(confirm, /t\("scene\.card\.buy", \{ price: this\.getLocalShopItemPrice\(itemId\) \}\)/);
+  assert.equal(confirm.split("send(").length - 1, 1, "onaydan once istek yok");
+});
+
+test("sandik: alt bardaki dugme paneli acar, para ancak Sandik ac ile gider", () => {
+  assert.match(controls, /dispatch\(\{ action: "openShop" \}\);/);
+  assert.doesNotMatch(caseBody("openShop"), /send\(/);
+  assert.match(caseBody("openChest"), /this\.room\?\.send\("chest:open"\);/);
+  assert.match(controls, /"gold-shop__open", shop\.gold >= shop\.chestPrice,/);
+  assert.match(controls, /"gold-shop__reroll", shop\.offers\.length > 0 && shop\.gold >= shop\.rerollPrice,/);
+});
+
 test("teklif vitrinden duserse secim ve onay penceresi kapaniyor", () => {
   const drop = method(scene, "dropStaleItemPurchase");
   assert.match(drop, /shopOffers\?\.some\(\(offer\) => offer\.id === itemId\)\) return;/);
   assert.match(drop, /this\.cancelItemPurchase\(\);/);
-  // Dalga baslayinca da (ogretici disinda) kapaniyor; ogreticide adimi gecmek de.
-  assert.match(drop, /this\.latestPerfSnapshot\.setupPhase \|\| this\.tutorialMode/);
+  // Sandik oyun surerken de acik: dalga ilerleyince secim kapanmiyor.
+  assert.doesNotMatch(drop, /setupPhase/);
   assert.match(method(scene, "handleTutorialCommand"), /case "closeShop":[\s\S]*?this\.cancelItemPurchase\(\);/);
   assert.match(method(scene, "cancelItemPurchase"), /this\.pendingEquipItemId = undefined;/);
   assert.match(scene, /this\.localPlayerSnapshot = player;\n\s+this\.dropStaleItemPurchase\(\);/);
 });
 
 test("arayuz: secim baslayinca magaza ve cekmeceler kapaniyor, yerinde serit; baska cekmece secimi birakiyor", () => {
-  assert.match(controls, /if \(state\.goldShop && !state\.equipPick\) \{/);
+  assert.match(controls, /const shop = state\.goldShop;\n\s+if \(shop && !state\.equipPick\) \{/);
   assert.match(controls, /const equipping = Boolean\(state\.equipPick\);\n\s+if \(equipping && !equipPickActive\) openDrawer = undefined;\n\s+equipPickActive = equipping;/);
   // Serit cekmece zincirinin basinda: acik cekmece yokken.
   assert.match(controls, /if \(state\.equipPick && !openDrawer\) \{\n\s+drawerId = "equip:pick";\n\s+drawer = buildEquipPickStrip\(state\.equipPick\);/);
@@ -94,7 +109,7 @@ test("arayuz: secim baslayinca magaza ve cekmeceler kapaniyor, yerinde serit; ba
 test("takilacak kulesi olmayan esyanin dugmesi kapali ve sebebi yaziyor", () => {
   assert.match(controls, /button\.disabled = !item\.affordable \|\| item\.noTower === true;/);
   assert.match(controls, /item\.noTower \? NO_TOWER_TAG\(\) : ""/);
-  assert.match(scene, /noTower: this\.countEquippableLocalTowers\(item\.id\) === 0/);
+  assert.match(scene, /noTower: this\.countEquippableLocalTowers\(id\) === 0/);
 });
 
 test("serit: esyanin adi ve fiyati, halkali kule sayisi, Vazgec", () => {

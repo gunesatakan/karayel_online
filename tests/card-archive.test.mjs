@@ -293,20 +293,17 @@ test("kaynak: depo surumlu ve try icinde, yaratici kapisi yazmadan once, etiket 
 
   const scene = (await readFile(new URL("../apps/web/src/scenes/GameScene.ts", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
   assert.equal(scene.includes("karayel_archive_v1"), false, "sahne depoya kendisi yazmiyor");
-  const draft = scene.slice(scene.indexOf("private showCardChoices("), scene.indexOf("private scheduleCardRevealCues("));
-  assert.ok(draft.includes('markArchiveOffered(\n      "cards"'), "kart eli sunuldugu an arsive yaziliyor");
-  assert.ok(draft.includes("this.isArchiveSandbox()"), "yaratici kosu arsive yazmiyor");
-  assert.ok(draft.includes("run-card__new"), "yeni kartta etiket");
-  assert.ok(scene.includes('markArchiveOffered("items"'), "magaza vitrini de arsive yaziliyor");
-  // Magazanin kapsami dalga ve yenileme bedeli; kimlik listesi degil (satin alma etiketleri silmesin).
-  const shop = scene.slice(scene.indexOf("private resolveShopNovelty("), scene.indexOf("private", scene.indexOf("private resolveShopNovelty(") + 10));
-  assert.equal(shop.includes("ids.join"), false, "vitrin kimlikleri anahtarda degil");
-  assert.ok(shop.includes("shopRerollPrice"));
-  assert.ok(shop.includes("this.shopArchiveLatch.resolveNarrowing("));
+  // Kart de esya de ayni sandiktan: panel ekrandayken gorulmus yaziliyor.
+  const chest = scene.slice(scene.indexOf("private resolveShopNovelty("), scene.indexOf("private", scene.indexOf("private resolveShopNovelty(") + 10));
+  assert.ok(chest.includes('markArchiveOffered("cards", globals, context)'), "genel esya arsive yaziliyor");
+  assert.ok(chest.includes('markArchiveOffered("items", items, context)'), "kule esyasi arsive yaziliyor");
+  assert.ok(chest.includes("creative: this.isArchiveSandbox()"), "yaratici kosu arsive yazmiyor");
+  // Satin alinan esya listeden dusunce kalanlarin etiketi silinmiyor.
+  assert.ok(chest.includes("this.shopArchiveLatch.resolveNarrowing("));
   assert.ok(scene.includes("recordArchiveRunResult(getArchiveRun("), "kosu sonunda secim sayaci");
 
   const controls = (await readFile(new URL("../apps/web/src/game-control-ui.ts", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
-  assert.ok(controls.includes("gold-shop__new"), "magazada da ayni etiket");
+  assert.ok(controls.includes("gold-shop__new"), "sandikta etiket");
 
   // Etiket sessiz: parlama, hareket yok; nadirlik altiniyla yarismiyor.
   const css = (await readFile(new URL("../apps/web/src/style.css", import.meta.url), "utf8")).replace(/\r\n/g, "\n");

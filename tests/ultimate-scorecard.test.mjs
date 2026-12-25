@@ -116,9 +116,9 @@ test("karne metni sunucunun sayilarini oldugu gibi soyler", () => {
   assert.deepEqual(getUltimateStampText({ kind: "column", hits: 0, kills: 0, best: 0 }), { title: "SÜTUN · isabet yok" });
   assert.equal(getUltimateStampText({ kind: "drones", hits: 4, kills: 3 }).title, "DRONLAR · 4 isabet · 3 öldü");
   assert.equal(getUltimateStampText({ kind: "drones", hits: 4, kills: 3 }).grade, undefined, "derece yalnizca sutunda");
-  assert.equal(getUltimateStampText({ kind: "repair", hits: 0, kills: 0, heal: 4 }).title, "TAMİR · +4 üs canı");
-  assert.equal(getUltimateStampText({ kind: "repair", hits: 0, kills: 0, heal: 0 }).title, "TAMİR · üs canı değişmedi");
-  assert.equal(getUltimateStampText({ kind: "heal", hits: 7, kills: 0, heal: 28 }).title, "CAN DALGASI · +28 üs canı · 7 yavaşladı");
+  assert.equal(getUltimateStampText({ kind: "repair", hits: 0, kills: 0, heal: 4 }).title, "TAMİR · +4 nexus canı");
+  assert.equal(getUltimateStampText({ kind: "repair", hits: 0, kills: 0, heal: 0 }).title, "TAMİR · nexus canı değişmedi");
+  assert.equal(getUltimateStampText({ kind: "heal", hits: 7, kills: 0, heal: 28 }).title, "CAN DALGASI · +28 nexus canı · 7 yavaşladı");
   assert.equal(getUltimateStampText({ kind: "sympathy", hits: 9, kills: 4 }).title, "SEMPATİ · 9 bağlandı · 4 öldü");
   assert.equal(getUltimateStampText({ kind: "nightmare", hits: 214, kills: 23 }).title, "GOTİK KABUS · 214 isabet · 23 öldü");
   // Kesirli ya da bozuk sayi buyutulmuyor, yuvarlaniyor.
@@ -138,7 +138,7 @@ test("derece nisandan: zincir olum isabeti dusurse de en kalabalik sutun mukemme
 
 test("takim cipi tek satir: once olum, sonra can, sonra isabet", () => {
   assert.equal(getUltimateTeamChipText("Zeynep", { kind: "column", hits: 6, kills: 4 }), "Zeynep ULTİ · 4 öldü");
-  assert.equal(getUltimateTeamChipText("Atakan", { kind: "repair", hits: 0, kills: 0, heal: 9 }), "Atakan ULTİ · +9 üs canı");
+  assert.equal(getUltimateTeamChipText("Atakan", { kind: "repair", hits: 0, kills: 0, heal: 9 }), "Atakan ULTİ · +9 nexus canı");
   assert.equal(getUltimateTeamChipText("Onur", { kind: "sympathy", hits: 5, kills: 0 }), "Onur ULTİ · 5 bağlandı");
   assert.equal(getUltimateTeamChipText("Ömer", { kind: "lock", hits: 3, kills: 0 }), "Ömer ULTİ · 3 isabet");
   assert.equal(getUltimateTeamChipText("Melis", { kind: "nightmare", hits: 0, kills: 0 }), "Melis ULTİ");

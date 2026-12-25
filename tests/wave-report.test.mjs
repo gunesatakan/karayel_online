@@ -23,7 +23,6 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import {
   CLEAN_STREAK_MILESTONE_STEP,
   FINAL_WAVE,
@@ -37,6 +36,7 @@ import {
   towerCatalog
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { finishWave } from "./helpers/flow.mjs";
 
 function satir(name, damage, markAssistDamage = 0) {
   return { ...createDefenseRow(`kule-${name}`, "p1", name), damage, markAssistDamage };
@@ -260,7 +260,7 @@ test("defter: karneden sonra, kurulumda gelen ulti sonucu biten dalganin; sonrak
   assert.equal(tracker.noteUltimate({ kind: "meteor", hits: 3, kills: 1 }), false, "yeni oda kapanis araligini tasimiyor");
 });
 
-test("sunucu -> karne: ozet ve karne kart seciminden once, karne onlardan kuruluyor", () => {
+test("sunucu -> karne: ozet ve karne dalga gecisinde gidiyor, karne onlardan kuruluyor", () => {
   const room = createRoom("onur");
   const kayit = [];
   const client = { sessionId: "p1", send(type, payload) { kayit.push({ type, payload }); } };
@@ -283,23 +283,11 @@ test("sunucu -> karne: ozet ve karne kart seciminden once, karne onlardan kurulu
   Object.assign(kirilgan, { type: "grunt", hp: 5, maxHp: 5, shield: 0, maxShield: 0, armor: 0, damageResistances: {}, hitTypeResistances: {}, statusResistances: {} });
   room.damageEnemy(kirilgan, 50, 0, "skill", "p1", "true");
 
-  // Odanin kendi kapanis yolu: 2 sn'lik mola sahte saatle geciyor.
   room.enemies.clear();
-  room.waveSpawned = room.waveTarget;
-  room.waveClearedAt = 0;
-  const gercekNow = Date.now;
-  let simdi = gercekNow();
-  Date.now = () => simdi;
-  try {
-    room.updateSpawning(16);
-    simdi += 3000;
-    room.updateSpawning(16);
-  } finally {
-    Date.now = gercekNow;
-  }
+  finishWave(room);
 
-  const tipler = kayit.map((mesaj) => mesaj.type).filter((type) => ["defense:summary", "wave:report", "card:choices"].includes(type));
-  assert.deepEqual(tipler, ["defense:summary", "wave:report", "card:choices"], "karne perdeden once hazir");
+  const tipler = kayit.map((mesaj) => mesaj.type).filter((type) => ["defense:summary", "wave:report"].includes(type));
+  assert.deepEqual(tipler, ["defense:summary", "wave:report"], "ozet karneden once");
   const ozet = kayit.find((mesaj) => mesaj.type === "defense:summary").payload;
   const karne = kayit.find((mesaj) => mesaj.type === "wave:report").payload;
 
@@ -310,29 +298,4 @@ test("sunucu -> karne: ozet ve karne kart seciminden once, karne onlardan kurulu
   assert.ok(enIyi.damage > 0, "kule hasari ozete yazilmadi");
   assert.equal(cipler(card), `Kusursuz ×1 · 1 öldürme · MVP ${definition.name} ${enIyi.damage.toLocaleString("tr-TR")}`);
   assert.equal(enIyi.damage, Math.round(tower.damageDealt), "MVP sayisi kulenin gercek hasari");
-});
-
-test("kaynak: karne kart perdesinin basliginda, yeni pencere acmiyor, hareket azaltmaya uyuyor", async () => {
-  const scene = (await readFile(new URL("../apps/web/src/scenes/GameScene.ts", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
-  assert.ok(scene.includes('room.onMessage("wave:report"'), "istemci karneyi dinliyor");
-  const draft = scene.slice(scene.indexOf("private showCardChoices("), scene.indexOf("private scheduleCardRevealCues("));
-  assert.ok(draft.includes("data-wave-report-slot"), "karne kart perdesinin basliginda");
-  assert.ok(draft.includes("this.mountWaveReportCard(header, animate)"), "parilti yalnizca ilk dagitimda ve hareket azaltma kapaliyken");
-  assert.ok(draft.includes("openDefenseDialog("), "seride dokunmak Savunma Özeti'ni aciyor");
-  assert.ok(draft.includes("CARD_PICKABLE_AFTER_MS"), "haritaya yapilan son dokunus seridi basmiyor");
-  // Dalga baslangici mesajlarla ayni siradaki snapshot'tan, oynatilandan degil.
-  const queue = scene.slice(scene.indexOf("private queueSnapshot("), scene.indexOf("private hydrateSnapshot("));
-  assert.ok(queue.includes("this.waveReports.noteWaveStarted()"), "kapanis araligi gelen snapshot'la kapaniyor");
-  const ulti = scene.slice(scene.indexOf("private receiveUltimateResult("), scene.indexOf("private receiveTeamUltimate("));
-  assert.ok(ulti.includes("if (this.waveReports.noteUltimate(message)) this.refreshWaveReportCard();"), "gec gelen ulti acik seridi tazeliyor");
-
-  const ui = (await readFile(new URL("../apps/web/src/wave-report-ui.ts", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
-  assert.equal(/showModal|innerHTML/.test(ui), false, "karne kendi penceresini acmiyor, metni HTML olarak yazmiyor");
-  assert.ok(ui.includes("textContent"));
-
-  const css = (await readFile(new URL("../apps/web/src/style.css", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
-  const dar = css.slice(css.indexOf(".card-draft__header--report { margin-bottom"));
-  assert.ok(/@media \(max-width: 620px\) \{\s*\.card-draft__header--report/.test(css), "dar ekranda karne alt basligin yerini aliyor");
-  assert.ok(dar.includes(".card-draft__header--report p"), "alt baslik gorunmuyor ama okuyucuda");
-  assert.ok(/@media \(prefers-reduced-motion: reduce\) \{\s*\.card-draft \.wave-report/.test(css), "hareket azaltmada parilti yok");
 });

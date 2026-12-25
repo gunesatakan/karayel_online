@@ -26,7 +26,7 @@ import {
   createDefaultEditableMap,
   createOpenArenaMap,
   getBaseCells,
-  getBasePlacementIssue,
+  getNexusFootprint,
   getMapGridSize,
   getMapOrigin,
   gridToWorld,
@@ -417,8 +417,8 @@ test("isciler her dugume yuruyup topluyor (her olcekte)", () => {
   for (const scale of SCALES) {
     for (const seed of [3, 58]) {
       const room = arena(scale, seed * 13 + scale);
-      // Arenada ekip ussuyle iniyor: once us.
-      room.ensurePlayerBase("p1");
+      // Ekip nexustan iniyor.
+      room.placeTeamNexus();
       buildDepots(room);
       room.ensureLogisticsWorkers();
       const worker = room.drones.get("logistics-p1-crystalCollector");
@@ -437,8 +437,8 @@ test("isciler her dugume yuruyup topluyor (her olcekte)", () => {
 
 test("kule yerlesim kurallari degismedi: dolu kare ve haritadan tasan yapi reddediliyor, dugum karesi eskisi gibi serbest", () => {
   const room = arena(1, 2024);
-  // Arenada ekip ussuyle iniyor: once us (ortada; asagidaki karelere degmiyor).
-  room.ensurePlayerBase("p1");
+  // Ekip nexustan iniyor.
+  room.placeTeamNexus();
   const cells = cellsOf(room);
   const { cols, rows } = room.activeMap;
   const gridSize = getMapGridSize(room.activeMap);
@@ -568,41 +568,16 @@ test("haritanin acikca verdigi dugum konumlari aynen kaliyor ve dugum zari atilm
   }
 });
 
-test("sunucunun kurdugu us her tohumda ortaya yakin: rastgele dugumler, bolgesiz arena", () => {
-  // Eski istemcinin ve ussunu kurmadan hazir diyen oyuncunun ussunu sunucu
-  // kuruyor (`ensurePlayerBase` -> `findDefaultBaseFootprint`): haritanin
-  // ortasindan halka halka tariyor, yuva numarasi baslangici kaydiriyor.
-  // Arenada yasak bolge yok; dugumler en az uc kare aralikli oldugu icin ilk
-  // us ortadan en fazla bir kare, digerleri kendi baslangicindan en fazla iki
-  // kare kayiyor ve kenar payi hicbir tohumda gevsemiyor.
-  const offsets = [{ col: 0, row: 0 }, { col: -3, row: 2 }, { col: 3, row: -2 }, { col: 3, row: 2 }];
+test("nexus her olcekte ve tohumda sol alt kosede; hicbir dugum altinda kalmiyor", () => {
   for (const scale of SCALES) {
-    const worst = [0, 0, 0, 0];
     for (let seed = 0; seed < 150; seed += 1) {
       const room = arena(scale, seed * 7919 + scale);
-      assert.equal(room.buildZones, undefined, `${scale}x tohum ${seed}: arenada yasak bolge var`);
-      const first = room.state.players.get("p1");
-      first.slot = 0;
-      for (let slot = 1; slot < offsets.length; slot += 1) room.state.players.set(`p${slot + 1}`, { ...first, id: `p${slot + 1}`, slot });
-      const { cols, rows } = room.activeMap;
-      const nodeCells = new Set(Object.values(cellsOf(room)).map((cell) => `${cell.col}:${cell.row}`));
-      const placed = [];
-      for (let slot = 0; slot < offsets.length; slot += 1) {
-        const id = `p${slot + 1}`;
-        room.ensurePlayerBase(id);
-        const base = room.bases.get(id);
-        assert.ok(base, `${scale}x tohum ${seed}: ${slot}. yuvanin ussu kurulmadi`);
-        const footprint = { col: base.col, row: base.row };
-        // Tam kural (kenar payi dahil): son care yerlesimine hic dusulmedi.
-        const issue = getBasePlacementIssue(footprint, { cols, rows, isCellBlocked: (col, row) => nodeCells.has(`${col}:${row}`), others: placed });
-        assert.equal(issue, undefined, `${scale}x tohum ${seed}: ${slot}. yuva ${issue}`);
-        const start = { col: Math.floor(cols / 2) - 1 + offsets[slot].col, row: Math.floor(rows / 2) - 1 + offsets[slot].row };
-        worst[slot] = Math.max(worst[slot], Math.abs(base.col - start.col), Math.abs(base.row - start.row));
-        placed.push(footprint);
-      }
+      room.placeTeamNexus();
+      const base = room.bases.get("team");
+      assert.deepEqual({ col: base.col, row: base.row }, getNexusFootprint(room.activeMap.rows));
+      const under = new Set(getBaseCells(base).map((cell) => `${cell.col}:${cell.row}`));
+      for (const [id, cell] of Object.entries(cellsOf(room))) assert.ok(!under.has(`${cell.col}:${cell.row}`), `${scale}x tohum ${seed}: ${id} nexusun altinda`);
     }
-    assert.ok(worst[0] <= 1, `${scale}x: ilk us ortadan ${worst[0]} kare kaydi`);
-    for (let slot = 1; slot < offsets.length; slot += 1) assert.ok(worst[slot] <= 2, `${scale}x: ${slot}. yuva baslangicindan ${worst[slot]} kare kaydi`);
   }
 });
 
@@ -611,16 +586,16 @@ test("baslangic toplayicilari turlerinin usse en yakin dugumune gidiyor", () => 
   let sawSecondGunpowder = false;
   for (let seed = 1; seed <= 40; seed += 1) {
     const room = arena(1, seed);
-    // Arenada ekip ussuyle iniyor: once us (sunucunun kurdugu yer, ortada).
-    room.ensurePlayerBase("p1");
+    // Ekip nexustan iniyor.
+    room.placeTeamNexus();
     const cells = cellsOf(room);
     room.ensureLogisticsWorkers();
     const energy = room.drones.get("logistics-p1-crystalCollector");
     const gunpowder = room.drones.get("logistics-p1-ammoCollector");
-    // Us oyuncunun ussu (2x2): turun usse en yakin dugumu; esitlikte
+    // Takimin nexusu (2x2): turun usse en yakin dugumu; esitlikte
     // toplayicinin dogdugu kareye (ussun cevresinde) yakin olan, sonra kimlik
     // sirasi. 1x'te iki takim: alti kristal, iki barut yatagi.
-    const baseCells = getBaseCells(room.bases.get("p1"));
+    const baseCells = getBaseCells(room.bases.get("team"));
     const nearest = (kind, worker) => {
       const spawn = worldToGrid(worker.x, worker.y, room.activeMap);
       return room.getEconomyNodes()
@@ -647,7 +622,7 @@ test("baslangic toplayicilari turlerinin usse en yakin dugumune gidiyor", () => 
   assert.ok(sawSecondGunpowder, "en yakin barut her tohumda ammo-source-1: ikinci takim sinanmiyor");
 
   const room = arena(1, 7);
-  room.ensurePlayerBase("p1");
+  room.placeTeamNexus();
   room.ensureLogisticsWorkers();
   const worker = room.drones.get("logistics-p1-crystalCollector");
   room.assignWorker(client, { workerId: worker.id, nodeId: "iron-1" });

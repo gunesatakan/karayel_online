@@ -81,16 +81,13 @@ test("nexus tamiri tavani asmiyor", () => {
   assert.equal(room.teamHealth, 100);
 });
 
-test("genis arama kart secimini dorde cikariyor", () => {
-  const { room, player } = kur("genis-arama");
-  room.clients = [{ sessionId: "p1", send() {} }];
-  room.offerWaveCards();
-  assert.equal(room.pendingCardChoices.get("p1")?.length, 4);
-
-  const { room: sade } = kur(undefined);
-  sade.clients = [{ sessionId: "p1", send() {} }];
-  sade.offerWaveCards();
-  assert.equal(sade.pendingCardChoices.get("p1")?.length, 3);
+test("genis arama sandiktan dort esya cikariyor", () => {
+  for (const [cardId, count] of [["genis-arama", 4], [undefined, 3]]) {
+    const { room, player } = kur(cardId);
+    Object.assign(player, { gold: 1000, shopOffers: [], shopRerolls: 0 });
+    room.openChest(client);
+    assert.equal(player.shopOffers.length, count);
+  }
 });
 
 test("yenileme bedeli karta bagli", () => {
@@ -102,6 +99,7 @@ test("yenileme bedeli karta bagli", () => {
   // Kosum takimi oyuncusu magaza alanlarini tasimiyor; gercek Player tasiyor.
   player.shopRerolls = 0;
   player.shopOffers = [];
+  room.openChest(client);
 
   const tam = getShopRerollPrice(player.shopRerolls);
   const oncekiAltin = player.gold;

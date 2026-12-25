@@ -30,6 +30,7 @@ import {
   towerCatalog
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { finishWave } from "./helpers/flow.mjs";
 
 /** Mesajlari toplayan oda; tek oyuncu yuva 0'da. */
 function oda(characterId = "onur") {
@@ -53,26 +54,15 @@ function istemci(sessionId = "p1") {
   return { sessionId, sent, send(type, payload) { sent.push({ type, payload }); } };
 }
 
-/** Odanin kendi kapanis yolu: dusman bitti, 2 sn'lik mola sahte saatle geciyor. */
+/** Odanin kendi gecis yolu: dogumlar bitti, akis sonraki dalgaya geciyor. */
 function dalgayiKapat(room) {
   room.enemies.clear();
-  room.waveSpawned = room.waveTarget;
-  room.waveClearedAt = 0;
-  const gercekNow = Date.now;
-  let simdi = gercekNow();
-  Date.now = () => simdi;
-  try {
-    room.updateSpawning(16);
-    simdi += 3000;
-    room.updateSpawning(16);
-  } finally {
-    Date.now = gercekNow;
-  }
+  finishWave(room);
 }
 
-/** Kurulumu odanin kendi kuraliyla bitirir (herkes hazir). */
+/** Ilk dalgadan onceki kurulumu bitirir; sonraki dalgalar kendiliginden akiyor. */
 function savasaBasla(room) {
-  room.pendingCardChoices.clear();
+  if (!room.setupPhase) return;
   for (const [id, player] of room.state.players) if (player.connected) room.setupReadyPlayerIds.add(id);
   room.tryFinishSetupPhase();
   assert.equal(room.setupPhase, false, "kurulum bitmedi");

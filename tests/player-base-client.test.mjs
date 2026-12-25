@@ -1,39 +1,21 @@
 /**
- * Us duzeni, istemci tarafi (apps/web/src/vfx/player-bases.ts ve GameScene
+ * Ortak nexus, istemci tarafi (apps/web/src/vfx/player-bases.ts ve GameScene
  * baglantisi).
  *
  * Kilitlenen sozler:
- *   1. Hayaletin rengi sunucunun yerlesim kuralinin aynasi: ayni kose, ayni
- *      sebep (kenar, dolu, us, harita disi); ussun ortasi kosede.
- *   2. Tasima yalnizca kurulumda, ilk dalgadan once, ayakta ve kilitsiz us.
- *   3. Mac sonu sahnesinin noktasi: zaferde ayakta us, yenilgide yerel us,
- *      yoksa son dusen.
- *   4. Renkler yere indirilmis (sert dil): isik, can cubugu, kenar seridi,
- *      kurma kusagi; takim arkadasinin sinif rengi de.
- *   5. Kenar seridi arenanin icinde, oklar iceri bakiyor; kurma kusagi kenar
- *      payi kadar.
- *   6. Us cizimi: resim ve isik katmani, vurusta flas ve sarsinti, duseni
- *      enkaz ve tek flas; ilk gorulen kalinti an degil; hareket azaltmada
- *      flas ve sarsinti yok.
- *   7. Yeni kenar yalnizca kurulumda nabizli ve "YENİ" etiketli.
- *   8. Sahne: katilim secenegi, kurma kipi ve dokunus yolu, red ve dusus
- *      mesajlari, kule onizlemesi, eski kenar cizgileri, kilitler, mac sonu,
- *      HUD satirlari, ogretici ve metinler.
+ *   1. Renkler yere indirilmis (sert dil): isik, can cubugu, kenar seridi.
+ *   2. Kenar seridi arenanin icinde, oklar iceri bakiyor.
+ *   3. Nexus cizimi: resim ve isik katmani, vurusta flas ve sarsinti, dusen
+ *      enkaz; ilk gorulen kalinti an degil; hareket azaltmada ikisi de yok.
+ *   4. Yaklasan kenar nabizli ve etiketli.
+ *   5. Sahne: nexusu oyuncu kurmuyor ve tasimiyor, eleme yok; kule onizlemesi,
+ *      kilitler, mac sonu ve HUD ortak nexusu okuyor.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRecorder, importWebModule } from "./helpers/web-module.mjs";
-import {
-  BASE_PROTOCOL,
-  createOpenArenaMap,
-  getBaseCenter,
-  getBaseEdgeMargin,
-  getBaseFootprintAt,
-  getBasePlacementIssue,
-  getMapGridSize,
-  getMapOrigin
-} from "../packages/shared/dist/index.js";
+import { createOpenArenaMap, getMapGridSize, getMapOrigin } from "../packages/shared/dist/index.js";
 
 const bases = await importWebModule("apps/web/src/vfx/player-bases.ts");
 const ui = await importWebModule("apps/web/src/game-control-ui.ts");
@@ -69,61 +51,9 @@ const grounded = (color) => {
   return s <= 0.625;
 };
 
-test("yerlesim: hayalet sunucunun kuralinin aynasi, ussun ortasi kosede", () => {
-  const free = { ...geometry, isCellBlocked: () => false, others: [] };
-  const centre = bases.resolveBasePlacement(vertex(8, 12).x + 3, vertex(8, 12).y - 4, free);
-  assert.deepEqual(centre.footprint, { col: 7, row: 11 });
-  assert.equal(centre.issue, undefined);
-  assert.deepEqual(centre.center, getBaseCenter(centre.footprint, cellSize, origin));
-  assert.deepEqual(centre.center, vertex(8, 12), "us 2x2 kuleler gibi koseye oturuyor");
-  assert.equal(centre.rect.right - centre.rect.left, cellSize * 2);
-  assert.equal(bases.resolveBasePlacement(vertex(0, 0).x, vertex(0, 0).y, free).issue, "outside");
-  assert.equal(bases.resolveBasePlacement(vertex(2, 2).x, vertex(2, 2).y, free).issue, "edge");
-  assert.equal(bases.resolveBasePlacement(vertex(8, 12).x, vertex(8, 12).y, { ...free, isCellBlocked: (col, row) => col === 8 && row === 12 }).issue, "blocked");
-  assert.equal(bases.resolveBasePlacement(vertex(8, 12).x, vertex(8, 12).y, { ...free, others: [{ col: 9, row: 11 }] }).issue, "base");
-  // Butun koselerde paylasilan kuralla ayni sonuc.
-  const blocked = (col, row) => (col * 7 + row * 3) % 11 === 0;
-  const others = [{ col: 4, row: 5 }];
-  for (let row = 0; row <= map.rows; row += 1) {
-    for (let col = 0; col <= map.cols; col += 1) {
-      const point = vertex(col, row);
-      const preview = bases.resolveBasePlacement(point.x, point.y, { ...geometry, isCellBlocked: blocked, others });
-      const footprint = getBaseFootprintAt(point.x, point.y, cellSize, origin);
-      assert.deepEqual(preview.footprint, footprint);
-      assert.equal(preview.issue, getBasePlacementIssue(footprint, { cols: map.cols, rows: map.rows, isCellBlocked: blocked, others }), `${col},${row}`);
-    }
-  }
-  assert.equal(bases.isBasePlacementIssue("edge"), true);
-  assert.equal(bases.isBasePlacementIssue("locked"), true);
-  assert.equal(bases.isBasePlacementIssue("nope"), false);
-  assert.equal(bases.isBasePlacementIssue(3), false);
-});
-
-test("tasima: kurulumda, ilk dalgadan once, ayakta ve kilitsiz us", () => {
-  const base = { ownerId: "a", col: 7, row: 11, hp: 100, maxHp: 100 };
-  assert.equal(bases.isBaseMovable({ setupPhase: true, wave: 1, base, locked: false }), true);
-  assert.equal(bases.isBaseMovable({ setupPhase: false, wave: 1, base, locked: false }), false, "dalga suruyor");
-  assert.equal(bases.isBaseMovable({ setupPhase: true, wave: 2, base, locked: false }), false, "ikinci dalganin kurulumu");
-  assert.equal(bases.isBaseMovable({ setupPhase: true, wave: 1, base, locked: true }), false, "sunucu kilitli dedi");
-  assert.equal(bases.isBaseMovable({ setupPhase: true, wave: 1, base: undefined, locked: false }), false, "us yok");
-  assert.equal(bases.isBaseMovable({ setupPhase: true, wave: 1, base: { ...base, destroyed: true }, locked: false }), false, "us dustu");
-});
-
-test("mac sonu noktasi: zaferde ayakta us, yenilgide yerel us, yoksa son dusen", () => {
-  const local = { ownerId: "a", col: 7, row: 11, hp: 0, maxHp: 100, destroyed: true };
-  const mate = { ownerId: "b", col: 3, row: 5, hp: 40, maxHp: 100 };
-  const third = { ownerId: "c", col: 10, row: 16, hp: 0, maxHp: 100, destroyed: true };
-  assert.equal(bases.pickMatchEndBase(undefined, "a", undefined, "defeat"), undefined, "eski kural");
-  assert.equal(bases.pickMatchEndBase([], "a", undefined, "victory"), undefined);
-  assert.equal(bases.pickMatchEndBase([local, mate], "a", "b", "victory"), mate, "zafer: ayakta us");
-  assert.equal(bases.pickMatchEndBase([{ ...local, destroyed: undefined, hp: 50 }, mate], "a", undefined, "victory").ownerId, "a", "zafer: once yerel");
-  assert.equal(bases.pickMatchEndBase([local, third], "a", "c", "defeat"), local, "yenilgi: yerel us");
-  assert.equal(bases.pickMatchEndBase([mate, third], "z", "c", "defeat"), third, "ussuz izleyici: son dusen");
-});
-
-test("renkler yere indirilmis: isik, can cubugu, kenar seridi, kurma kusagi", () => {
+test("renkler yere indirilmis: isik, can cubugu, kenar seridi", () => {
   const colors = bases.PLAYER_BASE_COLORS;
-  for (const name of ["local", "wreck", "scorch", "barBack", "barFrame", "hpHigh", "hpMid", "hpLow", "hazardBase", "hazardStripe", "hazardChevron", "hazardEdge", "forbiddenFill", "forbiddenHatch", "forbiddenLine", "ember", "shock"]) {
+  for (const name of ["local", "wreck", "scorch", "barBack", "barFrame", "hpHigh", "hpMid", "hpLow", "hazardBase", "hazardStripe", "hazardChevron", "hazardEdge", "ember", "shock"]) {
     assert.ok(grounded(colors[name]), `${name}: ${colors[name].toString(16)}`);
   }
   assert.equal(bases.getBaseLightColor(true, 0xec4899), colors.local, "yerel oyuncu camgobegi");
@@ -147,7 +77,7 @@ const coordinatesOf = (recorder) => recorder.calls.flatMap(([name, ...args]) => 
   return [];
 });
 
-test("kenar seridi arenanin icinde, oklar iceri bakiyor; kurma kusagi kenar payi kadar", () => {
+test("kenar seridi arenanin icinde, oklar iceri bakiyor", () => {
   const bounds = bases.getArenaBounds(geometry);
   const thickness = bases.getEdgeBandThickness(cellSize);
   for (const edge of [0, 1, 2, 3]) {
@@ -172,15 +102,6 @@ test("kenar seridi arenanin icinde, oklar iceri bakiyor; kurma kusagi kenar payi
     // Iceri yon: ust kenarda asagi, sagda sola, altta yukari, solda saga.
     assert.deepEqual([line.nx, line.ny], [[0, 1], [-1, 0], [0, -1], [1, 0]][edge]);
   }
-  // Kurma kusagi: ic siniri kenar payi kadar iceride (1x arenada 4 kare).
-  const margin = getBaseEdgeMargin(map.cols, map.rows);
-  assert.equal(margin, 4);
-  const band = createRecorder();
-  bases.drawBaseForbiddenBand(band, geometry, margin);
-  const inner = band.calls.find(([name]) => name === "strokeRect");
-  assert.deepEqual(inner.slice(1), [origin.x + margin * cellSize, origin.y + margin * cellSize, (map.cols - 2 * margin) * cellSize, (map.rows - 2 * margin) * cellSize]);
-  const hatches = band.calls.filter(([name]) => name === "lineBetween").length;
-  assert.equal(hatches, map.cols * map.rows - (map.cols - 2 * margin) * (map.rows - 2 * margin), "kusaktaki her karede bir tarama");
 });
 
 function fakeScene() {
@@ -285,75 +206,49 @@ test("us cizimi: resim ve isik, vurusta flas ve sarsinti, duseni enkaz; ilk goru
   assert.ok(otherImages.every((image) => image.destroyed));
 });
 
-test("kenarlar: yeni kenar yalnizca kurulumda nabizli ve YENİ etiketli; ayni kenarlar yeniden cizilmiyor", () => {
+test("kenarlar: yaklasan kenar nabizli ve etiketli; ayni kenarlar yeniden cizilmiyor", () => {
   const { scene: fake, texts, graphics } = fakeScene();
   const view = new bases.ArenaEdgeView(fake, { reducedMotion: () => false });
   const [steady, fresh] = graphics;
-  view.render({ ...geometry, edges: [0, 1], newEdges: [1], setup: true, newLabel: "YENİ" });
+  // 7. dalga: ust acik, sag bir sonraki dalgada aciliyor.
+  view.render({ ...geometry, edges: [0], newEdges: [1], newLabel: "DALGA 8" });
   assert.ok(steady.calls.some(([name]) => name === "fillRect"), "ust kenar cizilmedi");
-  assert.ok(fresh.calls.some(([name]) => name === "fillRect"), "yeni kenar cizilmedi");
+  assert.ok(fresh.calls.some(([name]) => name === "fillRect"), "yaklasan kenar cizilmedi");
   assert.equal(texts.length, 1);
-  assert.equal(texts[0].value, "YENİ");
+  assert.equal(texts[0].value, "DALGA 8");
   const before = steady.calls.length;
-  view.render({ ...geometry, edges: [0, 1], newEdges: [1], setup: true, newLabel: "YENİ" });
+  view.render({ ...geometry, edges: [0], newEdges: [1], newLabel: "DALGA 8" });
   assert.equal(steady.calls.length, before, "ayni kenarlar yeniden cizildi");
   view.tick(1000);
   view.tick(1400);
   const alphas = fresh.calls.filter(([name]) => name === "setAlpha").map(([, alpha]) => alpha);
   assert.ok(alphas.length >= 2 && alphas[0] !== alphas[1], "nabiz yok");
-  // Dalga basladi: yeni kenar artik siradan, etiket yok.
-  view.render({ ...geometry, edges: [0, 1], newEdges: [1], setup: false, newLabel: "YENİ" });
+  // 8. dalga basladi: sag kenar artik siradan, etiket yok.
+  view.render({ ...geometry, edges: [0, 1], newEdges: undefined, newLabel: "DALGA 9" });
   assert.equal(texts[0].destroyed, true);
-  // Eski sunucu: kenar yok, cizim yok.
-  view.render({ ...geometry, edges: undefined, newEdges: undefined, setup: false, newLabel: "YENİ" });
+  // Eski kural: kenar yok, cizim yok.
+  view.render({ ...geometry, edges: undefined, newEdges: undefined, newLabel: "DALGA 9" });
   assert.equal(steady.calls.filter(([name]) => name === "clear").length >= 3, true);
   assert.deepEqual(bases.sanitizeArenaEdges([1, 1, 7, "2", 3, 0]), [1, 3, 0]);
 });
 
-test("sahne: katilim secenegi, kurma kipi, dokunus yolu, mesajlar ve kule onizlemesi", () => {
-  // Katilim: her giris us surumunu da bildiriyor.
-  assert.match(read("apps/web/src/online-session.ts"), /return \{ \.\.\.options, wireDelta: WIRE_DELTA_PROTOCOL, bases: BASE_PROTOCOL \};/);
-  assert.equal(BASE_PROTOCOL, 1);
-  // Dokular onyukleyicide.
+test("sahne: nexusu oyuncu kurmuyor ve tasimiyor, eleme yok; kule nexusun ustune kurulmuyor", () => {
+  for (const source of [scene, read("apps/web/src/game-control-ui.ts"), read("apps/web/src/online-session.ts"), read("apps/web/src/tutorial.ts")]) {
+    assert.doesNotMatch(source, /base:place|basePick|localEliminated|moveBase|move-base|BASE_PROTOCOL/);
+  }
   assert.match(read("apps/web/src/scenes/PreloaderScene.ts"), /for \(const \[key, path\] of Object\.entries\(PLAYER_BASE_TEXTURE_PATHS\)\) this\.load\.image\(key, assetUrl\(path\)\);/);
   assert.deepEqual({ ...bases.PLAYER_BASE_TEXTURE_PATHS }, { "player-base": "images/base/player-base.png", "player-base-lights": "images/base/player-base-lights.png" });
-  // Usler kurulum kutusundan ve HUD'dan once; kare basina nabiz.
+  // Nexus kurulum kutusundan ve HUD'dan once; kare basina nabiz.
   const payload = method("renderSnapshotPayload");
   assert.ok(payload.indexOf("this.syncPlayerBases(snapshot);") >= 0 && payload.indexOf("this.syncPlayerBases(snapshot);") < payload.indexOf("this.renderSetupPhase(snapshot);"));
   assert.match(scene, /this\.renderWorkerPickMarks\(now\);\n\s+this\.renderEquipPickMarks\(now\);\n\s+this\.tickPlayerBases\(now\);/);
-  // Kurma kipi: yalnizca us duzenindeki sunucuda (arena kurulunca kenarlar telde),
-  // ussu olmayan oyuncuda kendiliginden; kart perdesi acikken bekliyor.
-  const sync = method("syncPlayerBases");
-  assert.match(sync, /this\.baseServer = Array\.isArray\(snapshot\.team\.edges\) \|\| Array\.isArray\(bases\);/);
-  assert.match(sync, /this\.localBaseMissing = live && localPresent && !local && this\.baseServer;/);
-  assert.match(sync, /this\.localBaseMissing && !this\.basePick && !this\.cardChoiceRoot\) \{\n\s+this\.startBasePick\("place"\);/);
-  // Dokunus: kurma kipi butun dallardan once, jestler bittikten sonra.
-  const pointer = method("handleMapPointer");
-  const pick = pointer.indexOf("if (this.basePick) {");
-  assert.ok(pick > pointer.indexOf("const skillGestureConsumed = this.finishMapSkillGesture(pointer);"));
-  assert.ok(pick < pointer.indexOf("this.resolveWorkerPickTap(pointer)") && pick < pointer.indexOf("this.hitSellButton(pointer)"));
-  assert.match(method("resolveBasePickTap"), /this\.room\.send\("base:place", \{ x: preview\.center\.x, y: preview\.center\.y \}\);/);
-  assert.match(method("handleMapPointerDown"), /^  private handleMapPointerDown\(pointer: Phaser\.Input\.Pointer\) \{\n(?:\s*\/\/.*\n)*\s*if \(this\.basePick\) \{/);
-  for (const blocked of ["isShieldGestureBlocked", "isWallHandleBlocked"]) {
-    assert.match(method(blocked), /this\.basePick \|\| this\.localEliminated/, `${blocked} kipi bilmiyor`);
-  }
-  // Red ve dusus mesajlari.
-  assert.match(scene, /room\.onMessage\("base:rejected", \(message: \{ reason\?: unknown \}\) => this\.receiveBaseRejected\(message\)\);/);
-  assert.match(scene, /room\.onMessage\("base:destroyed", \(message: \{ ownerId\?: unknown \}\) => \{/);
-  assert.match(method("receiveBaseRejected"), /if \(reason === "locked"\) \{[\s\S]*this\.baseMoveLocked = true;/);
-  // Ussuz ve elenen oyuncu kule kuramiyor; kule ussun karesine kurulmuyor.
-  assert.match(method("startTowerDragAt"), /if \(this\.isBuildBlockedByBase\(\)\) \{\n\s+this\.showNotice\(t\(this\.localEliminated \? "scene\.base\.eliminatedNotice" : "scene\.base\.needed"\)\);\n\s+return;/);
+  assert.match(method("syncPlayerBases"), /this\.baseServer = Array\.isArray\(snapshot\.team\.edges\) \|\| Array\.isArray\(bases\);/);
   const preview = method("canPlaceTowerPreview");
-  assert.ok(preview.indexOf("this.isPreviewOnBase(x, y)") > preview.indexOf("this.isEdgePlacedDefinition(definitionId)"), "kenar yapilari ussun kenarina oturabiliyor");
-  assert.doesNotMatch(preview, /getMapWorldBounds\(this\.selectedMapData\)\.bottom/, "yalnizca alt kenar sinamasi kalkti");
+  assert.ok(preview.indexOf("this.isPreviewOnBase(x, y)") > preview.indexOf("this.isEdgePlacedDefinition(definitionId)"), "kenar yapilari nexusun kenarina oturabiliyor");
   assert.match(method("finishTowerDragAt"), /\} else if \(this\.isPreviewOnBase\(cell\.x, cell\.y\)\) \{\n(?:\s*\/\/.*\n)?\s*this\.showNotice\(t\("scene\.place\.onBase"\)\);/);
-  // Elenen oyuncunun becerisi ve ultisi yok.
-  for (const name of ["handleSkillButton", "handleUltimateButton"]) {
-    assert.match(method(name), /if \(this\.localEliminated\) \{\n\s+this\.showNotice\(t\("scene\.base\.eliminatedNotice"\)\);\n\s+return;/, name);
-  }
 });
 
-test("sahne: eski kenar cizgileri yalnizca ussuz, kilitler us ve kenarda, mac sonu ussun ortasinda", () => {
+test("sahne: eski kenar cizgileri yalnizca nexussuz; kilitler, mac sonu ve HUD ortak nexusta", () => {
   const map = method("drawMap");
   assert.match(map, /const baseLayout = this\.isBaseLayout\(\);/);
   const legacy = map.slice(map.indexOf("} else {"));
@@ -362,68 +257,33 @@ test("sahne: eski kenar cizgileri yalnizca ussuz, kilitler us ve kenarda, mac so
   const locks = method("renderMelisNightmareMapLocks");
   assert.match(locks, /if \(base\.destroyed\) continue;/);
   assert.match(locks, /for \(const edge of this\.waveEdges\)/);
-  assert.match(method("getMatchEndNexus"), /pickMatchEndBase\(this\.basesSnapshot, this\.localSessionId, this\.lastFallenBaseOwnerId, result\)/);
+  assert.match(method("getMatchEndNexus"), /const base = this\.getNexus\(\);\n\s+if \(base\) return getBaseCenter\(base,/);
   assert.match(method("beginMatchEnd"), /nexus: this\.getMatchEndNexus\(result\),/);
-  // Ussun enkazindan cikan kirinti her yone (eskiden nexus alt kenarda, yukari yelpaze).
   const vfx = read("apps/web/src/vfx/match-end-vfx.ts");
   assert.match(vfx, /heading: undefined, fan: 0, gravity: size \* 10,/);
-  assert.doesNotMatch(vfx, /heading: nexus \? -Math\.PI \/ 2/);
+  assert.match(method("renderHud"), /const health = this\.getHealthView\(snapshot\);/);
+  assert.match(method("getHealthView"), /return \{ health: nexus\.destroyed \? 0 : nexus\.hp, maxHealth: nexus\.maxHp \};/);
 });
 
-test("HUD: yon satiri, Üssü taşı, kendi ussunun cani; elenen oyuncuda cekmeceler kapali", () => {
+test("HUD: kurulum kutusunda yon satiri; metinler iki dilde", async () => {
   assert.deepEqual(ui.parseForecastEdges("0,1"), [0, 1]);
   assert.deepEqual(ui.parseForecastEdges("3,,9,1,1,-1"), [3, 1]);
   assert.deepEqual(ui.parseForecastEdges(undefined), []);
   assert.deepEqual(ui.parseForecastEdges(""), []);
   const hud = read("apps/web/src/game-control-ui.ts");
   assert.match(hud, /<p class="game-hud__forecast-edges" data-hud-forecast-edges hidden><\/p>/);
-  // Ayni satirda "Üssü çevrele" de var (tests/wall-rect.test.mjs).
-  assert.match(hud, /<p class="game-hud__forecast-base" data-hud-forecast-base hidden><button type="button" data-hud="move-base"><\/button><button type="button" data-hud="surround-base" hidden><\/button><\/p>/);
-  assert.match(hud, /if \(action === "move-base"\) dispatch\("moveBase"\);/);
   assert.match(hud, /root\.style\.setProperty\("--hud-forecast-drop", drop\)/);
-  assert.match(hud, /makeLaunchButton\(t\("controls\.launch\.towers"\), "towers", eliminated\)/);
-  assert.match(hud, /if \(state\.eliminated && \(openDrawer === "towers" \|\| openDrawer === "skills"\)\) openDrawer = undefined;/);
-  const css = read("apps/web/src/style.css");
-  assert.match(css, /\.game-hud__forecast:not\(\[hidden\]\) ~ \.game-hud__team-streaks \{ top: calc\(100% \+ var\(--hud-forecast-drop, 38px\)\); \}/);
-  assert.match(css, /\.map-pick-banner--base \{ --pick-color: #4fb8c8; \}/);
-  assert.match(css, /\.map-pick-banner--eliminated \{[\s\S]*pointer-events: none;/);
-  const setup = method("renderSetupPhase");
-  assert.match(setup, /forecastEdges: forecastVisible \? sanitizeArenaEdges\(snapshot\.team\.edges\)\.join\(","\) \|\| undefined : undefined,/);
-  assert.match(setup, /baseMovable: forecastVisible && this\.canMoveLocalBase\(snapshot\),/);
-  assert.match(setup, /continueVisible: active && !this\.localEliminated,/);
-  assert.match(method("renderHud"), /const health = this\.getHealthView\(snapshot\);/);
-  assert.match(method("getHealthView"), /if \(local\) return \{ health: local\.destroyed \? 0 : local\.hp, maxHealth: local\.maxHp \};/);
-  assert.match(scene, /case "moveBase":\n(?:\s*\/\/.*\n)?\s*if \(this\.canMoveLocalBase\(\)\) this\.startBasePick\("move"\);/);
-});
-
-test("ogretici ve metinler: once us adimi; TR ve EN", async () => {
-  const tutorial = await importWebModule("apps/web/src/tutorial.ts");
-  assert.equal(tutorial.TUTORIAL_STEPS[0], "base");
-  assert.equal(tutorial.isTutorialStepSatisfied("base", { definitionIds: [], upgraded: false, hired: 0, manualAssignments: 0, repairers: 0, treeUnlocks: 0, base: true }), true);
-  assert.equal(tutorial.isTutorialStepSatisfied("base", { definitionIds: ["zeynep-1"], upgraded: false, hired: 0, manualAssignments: 0, repairers: 0, treeUnlocks: 0 }), false);
-  assert.deepEqual([...tutorial.TUTORIAL_TARGETS.base], [".map-pick-banner--base"]);
-  assert.match(scene, /base: Boolean\(this\.getLocalBase\(\)\) \|\| this\.baseServer === false,/);
+  assert.match(read("apps/web/src/style.css"), /\.game-hud__forecast:not\(\[hidden\]\) ~ \.game-hud__team-streaks \{ top: calc\(100% \+ var\(--hud-forecast-drop, 38px\)\); \}/);
+  assert.match(method("renderSetupPhase"), /forecastEdges: forecastVisible \? sanitizeArenaEdges\(snapshot\.team\.edges\)\.join\(","\) \|\| undefined : undefined,/);
   const i18n = await importWebModule("tests/fixtures/i18n-entry.ts");
-  const pairs = {
-    "scene.base.pickTitle": ["Üssünü kur: haritada bir yere dokun", "Set up your base: tap a spot on the map"],
-    "scene.base.issue.edge": ["Kenara çok yakın", "Too close to the edge"],
-    "scene.base.issue.blocked": ["Burası dolu", "Something is in the way"],
-    "scene.base.issue.base": ["Başka bir üsse çok yakın", "Too close to another base"],
-    "scene.base.issue.outside": ["Harita dışı", "Outside the map"],
-    "scene.base.issue.locked": ["Üs artık taşınamaz", "The base can no longer move"],
-    "scene.base.needed": ["Önce üssünü kur", "Set up your base first"],
-    "scene.base.eliminatedTitle": ["Üssün düştü: elendin. Takımın savaşı sürdürüyor.", "Your base has fallen: you are out. Your team fights on."],
-    "scene.base.teammateLost": ["{name} üssünü kaybetti", "{name} lost their base"],
-    "scene.place.onBase": ["Üssün üstüne kurulamaz", "Can't build on a base"],
-    "hud.forecast.moveBase": ["Üssü taşı", "Move base"],
+  for (const [key, [tr, en]] of Object.entries({
+    "scene.base.edgeNew": ["DALGA {wave}", "WAVE {wave}"],
+    "scene.surround.base": ["Nexusu çevrele {cost}g", "Wall in nexus {cost}g"],
     "hud.forecast.edges": ["Geliş: {list}", "From: {list}"],
-    "tutorial.base.title": ["ÜSSÜNÜ KUR", "SET UP YOUR BASE"]
-  };
-  for (const [key, [tr, en]] of Object.entries(pairs)) {
+    "hud.forecast.edge.0": ["üstten", "top"],
+    "hud.forecast.edge.1": ["sağdan", "right"]
+  })) {
     assert.equal(i18n.tr[key], tr, key);
     assert.equal(i18n.en[key], en, key);
   }
-  assert.deepEqual([0, 1, 2, 3].map((edge) => i18n.tr[`hud.forecast.edge.${edge}`]), ["üstten", "sağdan", "alttan", "soldan"]);
-  assert.deepEqual([0, 1, 2, 3].map((edge) => i18n.en[`hud.forecast.edge.${edge}`]), ["top", "right", "bottom", "left"]);
-  assert.ok(i18n.tr["tutorial.base.body"].length <= 170 && i18n.en["tutorial.base.body"].length <= 170);
 });

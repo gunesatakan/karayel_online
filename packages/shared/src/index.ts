@@ -380,16 +380,12 @@ export type PlayerSnapshot = {
   experience: number;
   /** XP ile acilan, oyuncunun tum isci hucrelerine uygulanan global beceriler. */
   workerSkillIds?: import("./worker-skills.js").WorkerSkillId[];
-  /**
-   * Secilmis kartlar; yigilan kart her alimda bir kez yazilir. Hic kart
-   * yoksa alan gonderilmez.
-   *
-   * Kartlar bir donem tele hic cikmiyordu ve oyuncu secim ekranindan sonra
-   * ne sectigini bir daha goremiyordu.
-   */
+  /** Alinmis genel esyalar (kart katalogunun kimlikleri); yiginli esya her alimda bir kez. Hic yoksa alan gonderilmez. */
   ownedCardIds?: string[];
   ownedShopItemIds?: string[];
-  shopOffers?: import("./shop/index.js").ShopItem[];
+  /** Acik sandigin satilmamis esyalari (`chest/getChestItem`). Ad, aciklama ve fiyat istemcide katalogdan. */
+  shopOffers?: Array<{ id: string }>;
+  /** Icindekileri degistirmenin bedeli. */
   shopRerollPrice?: number;
   towersBuilt: number;
   /**
@@ -1014,11 +1010,7 @@ export type TeamSnapshot = {
    * "Zırhlı kol" yaziyor. Plan yoksa (eski sunucu, test duzenegi) alan yok.
    */
   wavePattern?: import("./waves/wave-patterns.js").WavePatternId;
-  /**
-   * `wave` dalgasinin acik kenarlari (`base/getWaveEdges`): kurulumda
-   * siradaki dalganinki, dalgada suregidenin. Yalnizca us duzeninde (us
-   * varken); eski kuralda dusman hep ust kenardan geliyordu ve alan yok.
-   */
+  /** `wave` dalgasinin acik kenarlari (`base/getWaveEdges`); yalnizca arenada. */
   edges?: import("./base/index.js").ArenaEdge[];
   /** `edges`ten bu dalgada ilk kez acilanlar; yoksa alan yok. */
   newEdges?: import("./base/index.js").ArenaEdge[];
@@ -1201,24 +1193,12 @@ export {
 } from "./feedback/resource-feel.js";
 export type { UpgradeReadyTower, UpgradeReadyWallet } from "./feedback/resource-feel.js";
 export {
-  CARD_DEAL_STAGGER_MS,
-  CARD_FLIP_FACE_UP_RATIO,
-  CARD_FLIP_MS,
-  CARD_PICKABLE_AFTER_MS,
-  CARD_PICK_STAMP_MS,
-  CARD_RARE_SHIMMER_MS,
   WAVE_CLEAR_LINE_STAGGER_MS,
   WAVE_CLEAR_STAMP_MS,
   WaveClearWatch,
-  getCardDealTiming,
-  getCardDraftTitle,
-  getCardDraftWave,
-  getCardRevealCues,
   getWaveClearStampText
 } from "./feedback/wave-reward.js";
 export type {
-  CardDealTiming,
-  CardRevealCue,
   WaveClearObservation,
   WaveClearStampLine,
   WaveClearStampText,
@@ -1592,7 +1572,6 @@ export {
   findNewBadges,
   formatBadgeNotice,
   getBadgeDefinition,
-  getBadgeNoticeMoment,
   getSignatureBadges,
   getStageOneClearOperators,
   isBadgeId,
@@ -1843,6 +1822,7 @@ export {
   cardCatalog,
   isAttackingTower,
   isCardPickAffordable,
+  isWaveEndOnlyChoice,
   NEXUS_SHIELD_CHARGES_PER_WAVE,
   FROZEN_CRIT_CHANCE,
   cardAppliesToTower,
@@ -2486,6 +2466,7 @@ export {
 } from "./navigation/sighted.js";
 export type { FieldCell, FieldStep, GoalFieldGraph } from "./navigation/sighted.js";
 export * from "./base/index.js";
+export * from "./chest/index.js";
 export * from "./defense-insights.js";
 export * from "./worker-skills.js";
 export * from "./synergy/index.js";

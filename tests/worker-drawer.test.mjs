@@ -375,7 +375,7 @@ test("egitim: isci adimlari Isci cekmecesi -> bolum -> asil dugme", () => {
   assert.equal(pickTutorialTarget(TUTORIAL_TARGETS.hire, find)?.selector, '[data-worker-tab="hire"]', "baska bolum acik: bolum dugmesi");
   visible.add(".game-controls__worker-hire");
   assert.equal(pickTutorialTarget(TUTORIAL_TARGETS.hire, find)?.selector, ".game-controls__worker-hire", "Ise Al acik: alim dugmesi");
-  assert.equal(pickTutorialTarget(TUTORIAL_TARGETS.card, find), undefined);
+  assert.equal(pickTutorialTarget(TUTORIAL_TARGETS.shop, find), undefined);
   // Hedeflerin sahipleri arayuzde gercekten var.
   assert.match(ui, /button\.dataset\.launch = id;/);
   assert.match(drawerBuilder, /button\.dataset\.workerTab = id;/);
