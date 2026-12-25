@@ -46,7 +46,7 @@ function placeTowers(room, definitionId, count) {
   return towers;
 }
 
-function enemyAt(room, x, y, hp = 30) {
+function enemyAt(room, x, y, hp = 6) {
   room.spawnEnemy();
   const enemy = [...room.enemies.values()].at(-1);
   Object.assign(enemy, { x, y, hp, maxHp: hp, shield: 0, maxShield: 0, armor: 0, movementKind: "ground", damageResistances: {}, hitTypeResistances: {}, statusResistances: {} });
@@ -55,7 +55,7 @@ function enemyAt(room, x, y, hp = 30) {
   return enemy;
 }
 
-function enemyInColumn(room, column, hp = 30) {
+function enemyInColumn(room, column, hp = 6) {
   const gridSize = getMapGridSize(room.activeMap);
   const origin = getMapOrigin(room.activeMap);
   return enemyAt(room, origin.x + column * gridSize + gridSize / 2, origin.y + gridSize * 3, hp);
@@ -101,7 +101,7 @@ test("Zeynep sutunu: ultinin oldurmesi kimseye sarj vermiyor; kule oldurmesi her
 test("Mage meteoru ve Tank kilit alani (`ultimate`): oldurme sarj vermiyor", () => {
   for (const characterId of ["mage", "tank"]) {
     const { room, owner, p1, p2 } = setup(characterId);
-    const enemies = [enemyAt(room, 100, 100, 5), enemyAt(room, 160, 120, 5)];
+    const enemies = [enemyAt(room, 100, 100, 2), enemyAt(room, 160, 120, 2)];
     p1.ultimateCharge = 100;
     room.useUltimate(owner, {});
     assert.ok(enemies.every((enemy) => !room.enemies.has(enemy.id)), `${characterId} ultisi oldurmedi`);

@@ -2,8 +2,6 @@ import {
   ISOLATION_SLOW_FRACTION_LEVEL_1,
   ISOLATION_SLOW_FRACTION_LEVEL_10,
   KIN_SLOW_FAR_FRACTION,
-  SERVER_RELAY_DAMAGE_BY_LEVEL,
-  TRACKING_MARK_DAMAGE_PER_STACK,
   ZEYNEP_PALACE_AURA_RADIUS_CELLS,
   ZEYNEP_PALACE_BOUNCE_BONUS,
   ZEYNEP_PALACE_BURN_BONUS_MS,
@@ -12,13 +10,12 @@ import {
   ZEYNEP_PALACE_PIERCE_BONUS,
   ZEYNEP_PALACE_RANGE_BONUS,
   ZEYNEP_PALACE_UPGRADE_GOLD,
-  getCriticalSlowFraction
+  getServerRelayDamageLoss,
+  getTrackingMarkDamage
 } from "@karayel/shared";
 
 /** Takip isaretinin yuzdesi; Turkce katalogla ayni hesap. */
-const trackingPercent = (stacks: number) => Math.round(TRACKING_MARK_DAMAGE_PER_STACK * stacks * 100);
-/** Sunucu'nun aktarim gucu (yuzde), seviyeye gore; Turkce katalogla ayni hesap. */
-const relayPercent = (level: number) => Math.round(SERVER_RELAY_DAMAGE_BY_LEVEL[level - 1] * 100);
+const trackingPercent = (stacks: number) => Math.round(getTrackingMarkDamage(stacks) * 100);
 
 /**
  * Kulelerin, operatorlerin, becerilerin ve asamalarin Ingilizce metinleri
@@ -41,7 +38,7 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   "warrior-2": {
     name: "Server",
     role: "Load balancing",
-    description: `Does not attack on its own; it links to two towers anywhere on the map. When a linked tower finds no target in its own range, it fires at an enemy in its partner's range: it turns to the target and the shot leaves from the partner. A relayed shot deals ${relayPercent(1)}% of the firing tower's damage (+5 points per level, ${relayPercent(10)}% at level 10); cards, items and solitude apply, and kills and gold go to the firing tower. The firing tower uses its own fire rate and spends its own ammo and heat; the partner spends nothing. Relaying drains the Server's energy fast (on every relayed shot, for the firing tower's fire interval); the Server burns no energy when idle, and if it runs short nothing is relayed. Single-target projectile towers and the Debug Laser's normal beam relay; aura towers and towers with their own cycle do not. Experience cost is doubled at levels 6–9 and quadrupled at level 10. Not affected by AttackLord's solitude passive.`
+    description: `Does not attack on its own; it links to two towers anywhere on the map. When a linked tower finds no target in its own range, it fires at an enemy in its partner's range: it turns to the target and the shot leaves from the partner. A relayed shot deals ${getServerRelayDamageLoss(1)} less damage than the firing tower's own shot (at least 1); the loss shrinks by 1 per level, and at level 10 it deals full damage. Cards, items and solitude apply, and kills and gold go to the firing tower. The firing tower uses its own fire rate and spends its own ammo and heat; the partner spends nothing. Relaying drains the Server's energy fast (on every relayed shot, for the firing tower's fire interval); the Server burns no energy when idle, and if it runs short nothing is relayed. Single-target projectile towers and the Debug Laser's normal beam relay; aura towers and towers with their own cycle do not. Experience cost is doubled at levels 6–9 and quadrupled at level 10. Not affected by AttackLord's solitude passive.`
   },
   "warrior-3": {
     name: "Isolation Tower",
@@ -51,7 +48,7 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   "warrior-4": {
     name: "Obsession Tower",
     role: "Single-target damage",
-    description: "Each consecutive hit on the same enemy raises its damage by 20%; switching targets resets the buildup. So it does not pick targets at random: it prioritizes the toughest enemy. As an impact tower, it gains damage rather than fire rate as it levels up."
+    description: "Each consecutive hit on the same enemy adds +1 damage (+2 at level 5, +3 at level 10), up to 10 times; switching targets resets the buildup. So it does not pick targets at random: it prioritizes the toughest enemy. As an impact tower, it gains damage rather than fire rate as it levels up."
   },
   "warrior-5": {
     name: "Debug Laser",
@@ -119,7 +116,7 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   "zeynep-6": {
     name: "Grudge Tower",
     role: "Distance-based slow",
-    description: `Sends a slow-moving 60-degree cone wave at long intervals. The slow increases with distance from the tower: an enemy caught at its base is not slowed, one at the edge of range is slowed ${Math.round(KIN_SLOW_FAR_FRACTION * 100)}% (${Math.round(getCriticalSlowFraction(KIN_SLOW_FAR_FRACTION) * 100)}% with an Ice Shard crit), so the edge of its range is the real effect zone. Its slow does not stack; it is recalculated on each new wave contact.`
+    description: `Sends a slow-moving 60-degree cone wave at long intervals. The slow increases with distance from the tower: an enemy caught at its base is not slowed, one at the edge of range is slowed ${Math.round(KIN_SLOW_FAR_FRACTION * 100)}%, so the edge of its range is the real effect zone. Its slow does not stack; it is recalculated on each new wave contact.`
   },
   "zeynep-7": {
     name: "Palace Archive",
@@ -197,15 +194,15 @@ export const enCharacters: Readonly<Record<string, { role: string; theme?: strin
     role: "Command and Formation",
     theme: "An order game that issues commands with Prestige and strengthens towers through pair and triad formations.",
     summary: "Building towers is not the end of it; it runs the line with commands. It spends the Prestige gathered from kills on team-wide fire rate, range or slow, and the effects grow as it chains commands. When its towers stand in an exact pair or a triangle triad they get an extra buff; if an extra tower joins the group, the buff breaks.",
-    passive: "Chain of Authority: ZentaX gathers Prestige from enemies it kills and issues commands with it. Chaining commands back to back raises Chain Quality, which increases both the strength and the duration of commands. In addition, towers in an exact pair or a triangle triad get a formation buff; the buff level is based on the lowest-level tower in the formation, and if a fourth tower joins the group the buff breaks.",
+    passive: "Chain of Authority: ZentaX gathers Prestige from enemies it kills and issues commands with it. Chaining commands back to back raises Chain Quality, which increases both the strength and the duration of commands. In addition, towers in an exact pair or a triangle triad get a formation buff: a pair deals x1.5 and a triad x1.25 damage, and both fire faster (a triad even more); if a fourth tower joins the group the buff breaks.",
     ultimate: "Founder's Decree: A column of the map is chosen and the whole column is set alight with light from top to bottom; every enemy in it takes heavy damage and is briefly slowed. Damage does not scale with waves; to grow it you must upgrade ultimate power with gold. Even upgraded, only choosing the right column at the right moment wins: waiting for the moment the line piles up in that lane matters as much as the ultimate itself."
   },
   warrior: {
     role: "Modular Strategist",
     theme: "A synergy game built on isolating, marking and linking tower placements.",
     summary: "Its towers are not strong one by one; its power comes from placement. Its passive makes towers standing alone work more efficiently, enemies marked by Tracker take more damage from the whole team, and Server links two towers: an idle tower fires at enemies in its partner's range, so the pair shares the load. A well-built modular line multiplies raw power.",
-    passive: "Solitary Productivity: If all eight tiles around it are empty, an AttackLord tower works more efficiently: range x1.5, damage x1.5, fire rate unchanged — x1.5 DPS in total. Solitude is measured by tower adjacency: any tower on an adjacent tile breaks it, regardless of whose tower it is or whether it is a Server. Walls do not break it; a wall is not a tower, and walling a tower in does not turn the passive off. Server itself does not get this bonus. Rewards spreading towers along the line instead of stacking them in one spot.",
-    ultimate: "Full Automation: On press, choose Attack or Repair mode and the energy is spent at once. Every AttackLord tower launches a mini drone. In Attack mode the drone goes to the nearest enemy and deals 250 damage — enough to one-shot the toughest enemy of the first wave; a tower with no enemy in range launches no drone. In Repair mode each drone restores 3 health to your base. Damage does not scale with waves: to grow it you must upgrade ultimate power with gold, and each tier doubles the damage. In return, AttackLord's ultimate bar fills 3 times slower, and after the drones launch every AttackLord tower stays Exhausted for 3 seconds, meaning it cannot fire."
+    passive: "Solitary Productivity: If all eight tiles around it are empty, an AttackLord tower works more efficiently: range x1.5, damage x1.25, fire rate unchanged. Solitude is measured by tower adjacency: any tower on an adjacent tile breaks it, regardless of whose tower it is or whether it is a Server. Walls do not break it; a wall is not a tower, and walling a tower in does not turn the passive off. Server itself does not get this bonus. Rewards spreading towers along the line instead of stacking them in one spot.",
+    ultimate: "Full Automation: On press, choose Attack or Repair mode and the energy is spent at once. Every AttackLord tower launches a mini drone. In Attack mode the drone goes to the nearest enemy and deals 12 damage — enough to one-shot the toughest enemy of the first wave; a tower with no enemy in range launches no drone. In Repair mode each drone restores 3 health to your base. Damage does not scale with waves: to grow it you must upgrade ultimate power with gold, and each tier doubles the damage. In return, AttackLord's ultimate bar fills 3 times slower, and after the drones launch every AttackLord tower stays Exhausted for 3 seconds, meaning it cannot fire."
   },
   archer: {
     role: "Evolution Specialist",
@@ -258,7 +255,7 @@ export const enSkills: Readonly<Record<string, { name: string; description: stri
   // ------------------------------------------------------------ AttackLord
   "warrior-skill-1": {
     name: "Redirect",
-    description: "Hold and drag to mark an area on the map. For 3 seconds, projectile towers ignore their range limit and fire at enemies in that area, and enemies in the area take 30% more damage. Used to plug a leak opening far from the line."
+    description: "Hold and drag to mark an area on the map. For 3 seconds, projectile towers ignore their range limit and fire at enemies in that area, and enemies in the area take 2 more damage from every hit. Used to plug a leak opening far from the line."
   },
   "warrior-skill-2": {
     name: "Metal Shield",
@@ -307,7 +304,7 @@ export const enSkills: Readonly<Record<string, { name: string; description: stri
 export const enUcubePerks: Readonly<Record<string, { name: string; description: string }>> = {
   chain: { name: "Chain", description: "Also jumps to the enemy behind the target it hits; jump damage grows with tower level." },
   pushback: { name: "Knockback", description: "Knocks the enemy it hits back along the path, so it stays in range longer." },
-  "damage-step": { name: "Calibration", description: "Damage increases by 20%." },
+  "damage-step": { name: "Calibration", description: "Every hit deals +1 damage." },
   "stacks-15": { name: "Wide Charge", description: "Fire rate stack cap rises from 10 to 15." },
   "range-hull": { name: "Wide Hull", description: "Range doubles, max health doubles and health refills." },
   endurance: { name: "Composure", description: "Removes the 20-second forced shutdown and gains an extra damage multiplier at high levels." },

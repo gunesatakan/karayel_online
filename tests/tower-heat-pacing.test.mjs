@@ -45,9 +45,9 @@ test("atis isisi tip ve hasar tipinden hesaplanir", () => {
       }
 
       // Ucube hızlı atış için düşük ısı çarpanı kullanır. Debug Lazer ışığa geçince de
-      // normal performansta atış başına 1,6 ısı üretir.
+      // normal performansta atış başına 2,7 ısı üretir.
       const ozel = tower.id === "warrior-6" ? 0.35
-        : tower.id === "warrior-5" ? 1.6 / TOWER_HEAT_DAMAGE_TYPE_MULTIPLIER.light : 1;
+        : tower.id === "warrior-5" ? 2.7 / TOWER_HEAT_DAMAGE_TYPE_MULTIPLIER.light : 1;
       assert.equal(tower.engine.resources.heatMultiplier ?? 1, ozel, `${tower.id}: isi carpani`);
       const beklenen = TOWER_HEAT_BY_HIT_TYPE[tower.hitType ?? "projectile"]
         * TOWER_HEAT_DAMAGE_TYPE_MULTIPLIER[tower.damageType ?? "physical"]

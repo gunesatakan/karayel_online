@@ -15,8 +15,8 @@ test("inşa menüsünde duvar ve üretim yapıları ayrı gruplarda", () => {
 });
 
 test("ırk bonusu gerçek vuruşa göre hesaplanır, saldırmayan kuleye öneri verilmez", () => {
-  assert.equal(getRaceMatch(byId("warrior-1"), "golem").bonus, 40);
-  assert.equal(getRaceMatch(byId("warrior-1"), "fourthDimensional").bonus, -40);
+  assert.equal(getRaceMatch(byId("warrior-1"), "golem").bonus, 100);
+  assert.equal(getRaceMatch(byId("warrior-1"), "fourthDimensional").bonus, -50);
   assert.equal(getRaceMatch(byId("warrior-1"), "meka").bonus, 0);
   assert.equal(getRaceMatch(byId("warrior-2"), "meka"), undefined);
   assert.equal(getRaceMatch(byId("wall-1"), "golem"), undefined);

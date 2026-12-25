@@ -17,7 +17,7 @@
  * Saf mantik: sahne, oda ya da saat yok.
  */
 import { TOWER_GRID_SIZE, getTowerGridSpan } from "../index.js";
-import { ATAKAN_ISOLATION_MULTIPLIER } from "../balance/index.js";
+import { ATAKAN_ISOLATION_RANGE_MULTIPLIER } from "../balance/index.js";
 import { countsAsTower } from "../characters/index.js";
 import type { TowerDefinition } from "../characters/common/types.js";
 import { getMapGridSize } from "../map.js";
@@ -142,7 +142,7 @@ export function getPlacementPreviewRange(args: PlacementPreviewRangeArgs): Place
   const isolated = isolationEligible && isStructureIsolated(candidate, args.structures, args.map);
   const worldScale = getMapGridSize(args.map) / TOWER_GRID_SIZE;
   const base = computeRadii(definition, level, 1);
-  const current = isolated ? computeRadii(definition, level, ATAKAN_ISOLATION_MULTIPLIER) : base;
+  const current = isolated ? computeRadii(definition, level, ATAKAN_ISOLATION_RANGE_MULTIPLIER) : base;
   return {
     kind: nonAttacking ? "aura" : "attack",
     radius: current.radius * worldScale,

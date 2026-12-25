@@ -20,6 +20,8 @@ type LayerQuad = {
   s0: number;
   s1: number;
   alpha: number;
+  /** Carpim rengi: beyaz sekil bu renge boyaniyor (0xffffff: oldugu gibi). */
+  color: number;
 };
 
 /** Ortasi uzayan cubuk: uclari `radius` yaricapli, basildigi genislik `width`. */
@@ -74,9 +76,9 @@ export class StampLayer {
   }
 
   /** Damgayi (x, y) merkezine basar; `grow` basildigi boya gore buyutme. */
-  add(stamp: ShapeStamp, x: number, y: number, alpha = 1, grow = 1) {
+  add(stamp: ShapeStamp, x: number, y: number, alpha = 1, grow = 1, color = 0xffffff) {
     const reach = stamp.half * grow;
-    this.push(stamp, x - reach, y - reach, x + reach, y + reach, 0, 1, alpha);
+    this.push(stamp, x - reach, y - reach, x + reach, y + reach, 0, 1, alpha, color);
   }
 
   /** Sol ust kosesi (x, y) olan `width` genisliginde cubuk. */
@@ -94,7 +96,7 @@ export class StampLayer {
     for (let index = 0; index < this.count; index += 1) used.add(this.quads[index].frame.texture.key);
   }
 
-  private push(stamp: ShapeStamp, x0: number, y0: number, x1: number, y1: number, s0: number, s1: number, alpha: number) {
+  private push(stamp: ShapeStamp, x0: number, y0: number, x1: number, y1: number, s0: number, s1: number, alpha: number, color = 0xffffff) {
     if (this.count === 0) this.object.setVisible(true);
     const frame = this.scene.textures.getFrame(stamp.key);
     const quad = this.quads[this.count];
@@ -107,8 +109,9 @@ export class StampLayer {
       quad.s0 = s0;
       quad.s1 = s1;
       quad.alpha = alpha;
+      quad.color = color;
     } else {
-      this.quads.push({ frame, x0, y0, x1, y1, s0, s1, alpha });
+      this.quads.push({ frame, x0, y0, x1, y1, s0, s1, alpha, color });
     }
     this.count += 1;
   }
@@ -129,8 +132,8 @@ export class StampLayer {
       const x1 = quad.x1 - scrollX;
       const y1 = quad.y1 - scrollY;
       const span = frame.u1 - frame.u0;
-      // Beyaz ton, sahnenin alfasi ust bayta (`getTintAppendFloatAlpha`).
-      const tint = ((((quad.alpha * camera.alpha * 255) & 0xff) << 24) | 0xffffff) >>> 0;
+      // Ton alt baytlarda, sahnenin alfasi ust baytta (`getTintAppendFloatAlpha`).
+      const tint = ((((quad.alpha * camera.alpha * 255) & 0xff) << 24) | quad.color) >>> 0;
       if (pipeline.shouldFlush(6)) pipeline.flush();
       const unit = pipeline.setGameObject(object, frame);
       pipeline.batchQuad(

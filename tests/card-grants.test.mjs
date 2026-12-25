@@ -14,8 +14,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   BACKUP_LINE_DURATION_MS,
-  COLD_CRIT_TEMPERATURE,
-  RUN_HOT_HEAT_LOCK_THRESHOLD,
   cardCatalog,
   getShopItem,
   resolveTowerEngine
@@ -84,39 +82,25 @@ test("genel kart kulenin calisan motoruna stack ekler", () => {
   const { room, tower } = setup();
   const before = room.getTowerEngine(tower)?.stacks?.length ?? 0;
 
-  pickCard(room, "sabir");
+  pickCard(room, "isinma-turu");
 
   const after = room.getTowerEngine(tower)?.stacks ?? [];
   assert.equal(after.length, before + 1, "stack motora girmedi");
-  assert.ok(after.some((stack) => stack.id === "card-sabir"));
-  assert.equal(tower.definition.engine?.stacks?.some((stack) => stack.id === "card-sabir") ?? false, false, "sabit tanim kirlendi");
+  assert.ok(after.some((stack) => stack.id === "card-isinma-turu"));
+  assert.equal(tower.definition.engine?.stacks?.some((stack) => stack.id === "card-isinma-turu") ?? false, false, "sabit tanim kirlendi");
 });
 
-test("ayni hedefe vurus kart stackini buyutur, hedef degisimi sifirlar", () => {
-  const { room, tower } = setup();
-  pickCard(room, "sabir");
-
-  const target = { id: "e1" };
-  room.prepareTowerShot(tower, target);
-  room.prepareTowerShot(tower, target);
-  room.prepareTowerShot(tower, target);
-  assert.equal(tower.stackStates["card-sabir"].count, 2, "ilk vurus hedefi tanitir, sonrakiler biriktirir");
-
-  room.prepareTowerShot(tower, { id: "e2" });
-  assert.equal(tower.stackStates["card-sabir"], undefined, "hedef degisince sifirlanmadi");
-});
-
-test("kart stacki kule hasarina gercekten yansir", () => {
+test("kart stacki kulenin atis hizina gercekten yansir", () => {
   // Onur kuleleri yerine Atakan: Onur pasifi her atista rastgele bir sans
   // carpani kuruyor ve olcumun uzerine biniyor.
   const { room, tower } = setup("warrior-1", "warrior");
-  const before = room.getTowerDamage(tower);
+  const before = room.getTowerFireInterval(tower);
 
-  pickCard(room, "sabir");
-  const target = { id: "e1" };
-  for (let shot = 0; shot < 6; shot += 1) room.prepareTowerShot(tower, target);
+  pickCard(room, "isinma-turu");
+  assert.equal(room.getTowerFireInterval(tower), before, "yigin birikmeden hizlandi");
+  tower.stackStates["card-isinma-turu"] = { count: 6, value: 0.18, expiresAt: 0 };
 
-  assert.ok(room.getTowerDamage(tower) > before, "biriken stack hasara yansimadi");
+  assert.ok(room.getTowerFireInterval(tower) < before, "biriken stack atis hizina yansimadi");
 });
 
 test("takili esya yalnizca kendi kulesinin motorunu degistirir", () => {
@@ -125,13 +109,13 @@ test("takili esya yalnizca kendi kulesinin motorunu degistirir", () => {
   room.placeTower({ sessionId: "p1" }, { x: second.x, y: second.y, definitionId: "onur-3" });
   const other = [...room.towers.values()].find((candidate) => candidate.id !== tower.id);
 
-  player.shopOffers = [getShopItem("sabir-modulu")];
+  player.shopOffers = [getShopItem("buz-serpintisi")];
   room.setupPhase = true;
-  room.buyShopItem(client, { itemId: "sabir-modulu" });
+  room.buyShopItem(client, { itemId: "buz-serpintisi" });
   room.setupPhase = false;
-  room.equipShopItem(client, { itemId: "sabir-modulu", towerId: tower.id });
+  room.equipShopItem(client, { itemId: "buz-serpintisi", towerId: tower.id });
 
-  const has = (candidate) => (room.getTowerEngine(candidate)?.stacks ?? []).some((stack) => stack.id === "shop-sabir");
+  const has = (candidate) => (room.getTowerEngine(candidate)?.statusEffects ?? []).some((effect) => effect.effectKey === "item:buz-serpintisi");
   assert.equal(has(tower), true, "esya takildigi kulenin motoruna girmedi");
   assert.equal(has(other), false, "esya baska kulenin motoruna sizdi");
 });
@@ -151,27 +135,12 @@ test("kart secimi cozulmus motoru tazeler", () => {
   room.getTowerEngine(tower);
   const generationBefore = tower.grantCache.generation;
 
-  pickCard(room, "kanatan-namlu");
+  pickCard(room, "zincirleme-buz");
 
   // Onbellek tembel: kart secimi sayaci artirir, tazelenme ilk erisimde olur.
   const refreshed = room.getTowerEngine(tower);
   assert.notEqual(tower.grantCache.generation, generationBefore, "onbellek tazelenmedi");
-  assert.ok((refreshed?.statusEffects ?? []).some((effect) => effect.type === "bleed"));
-});
-
-test("kizgin namlu hasari sicakliga baglar ve kilit esigini indirir", () => {
-  const { room, tower } = setup();
-  tower.temperature = 60;
-  const before = room.getTowerDamage(tower);
-  assert.equal(room.getTowerHeatLockThreshold(tower), 100);
-
-  pickCard(room, "kizgin-namlu");
-
-  assert.ok(room.getTowerDamage(tower) > before, "sicaklik hasara yansimadi");
-  assert.equal(room.getTowerHeatLockThreshold(tower), RUN_HOT_HEAT_LOCK_THRESHOLD);
-
-  tower.temperature = 0;
-  assert.equal(Math.round(room.getTowerDamage(tower)), Math.round(before), "soguk kulede bonus kalmis");
+  assert.ok((refreshed?.statusEffects ?? []).some((effect) => effect.effectKey === "card:zincirleme-buz"));
 });
 
 test("termal kutle 50 derece ustundeki atis hizi cezasini kaldirir", () => {
@@ -203,16 +172,6 @@ test("yedek hat enerji kesintisinde kuleyi ayakta tutar", () => {
 
   tower.ammo = 0;
   assert.equal(room.isTowerOnBackupLine(tower, now), false, "muhimmatsiz yedek hat calisiyor");
-});
-
-test("soguk celik yalnizca soguk kulede kritik verir", () => {
-  const { room, tower } = setup();
-  pickCard(room, "soguk-celik");
-  assert.equal(room.towerHasUnlock(tower, "heat:coldCrit"), true);
-
-  // Kilidin esigi asilinca sonmesi gerekir; sicaklik kontrolu hasar yolunda.
-  tower.temperature = COLD_CRIT_TEMPERATURE + 5;
-  assert.ok(tower.temperature > COLD_CRIT_TEMPERATURE);
 });
 
 test("ulti ve beceri kartlari oyuncu tarafinda isler", () => {

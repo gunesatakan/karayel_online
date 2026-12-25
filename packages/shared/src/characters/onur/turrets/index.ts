@@ -8,7 +8,7 @@ const towers = makeTowers("onur", 0x14b8a6, [
   ["Odak Hatti", "Sert vurus"],
   ["Iz Surucu", "Hedef takibi"],
   ["Honour Keskinligi", "Elit tek hedef"]
-], { cost: 44, range: 124, damage: 18, fireIntervalMs: 620, projectileSpeed: 390 });
+], { cost: 44, range: 124, damage: 3, fireIntervalMs: 620, projectileSpeed: 390 });
 
 export const onurTowers = towers.map((tower) => {
   if (tower.id !== "onur-1" && tower.id !== "onur-2") return tower;
@@ -24,7 +24,7 @@ export const onurTowers = towers.map((tower) => {
       classType: "damage",
       axes: ["dps"],
       range: 153,
-      damage: 60,
+      damage: 9,
       fireIntervalMs: 6000,
       projectileSpeed: 960
     });
@@ -41,7 +41,7 @@ export const onurTowers = towers.map((tower) => {
     cost: 75,
     fireIntervalMs: 450,
     range: 60,
-    damage: 24,
+    damage: 3,
     projectileSpeed: 0
   });
 });

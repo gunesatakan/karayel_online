@@ -156,14 +156,14 @@ test("dalga ortasinda yikilan kule: altin primi yok, deneyim primi dalga sonunda
     room.equipShopItem(client, { itemId: "savas-tazminati", towerId: tower.id });
     room.equipShopItem(client, { itemId: "ders-defteri", towerId: tower.id });
     assert.deepEqual([...tower.equippedShopItemIds].sort(), ["ders-defteri", "savas-tazminati"]);
-    tower.waveDamageDealt = 12_000;
+    tower.waveDamageDealt = 480;
     room.damageTower(tower, tower.maxHp * 10, { destroy: true });
     room.update(1000 / 60);
     assert.equal(room.towers.has(tower.id), false);
 
     const experience = player.experience ?? 0;
     room.awardWaveEndBonusExperience(false);
-    // Ders Defteri: her 1000 hasara +10 deneyim.
+    // Ders Defteri: her 40 hasara +10 deneyim.
     assert.equal((player.experience ?? 0) - experience, 12 * 10);
     // Ikinci dalga sonu yeniden odemiyor.
     room.awardWaveEndBonusExperience(false);

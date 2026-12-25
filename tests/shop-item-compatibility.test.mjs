@@ -15,7 +15,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  BLOOD_BANK_NEXUS_COST,
   CLEAN_WAVE_GOLD,
   GAME_SPEED_MULTIPLIER,
   INSURANCE_CLEAN_WAVE_GOLD,
@@ -31,7 +30,6 @@ import {
   getModifierAdd,
   getShopItem,
   getShopItemNeeds,
-  getShopItemTowerEffects,
   getShopItemTowerMismatch,
   getTowerItemCapabilities,
   isShopItemUsefulOnTower,
@@ -111,13 +109,6 @@ function sabitSaat(run) {
 }
 
 /** Hazirlik bitiyor, dalga basliyor (bedeller burada odeniyor). */
-function dalgayiBaslat(room) {
-  room.setupPhase = true;
-  room.setupReadyPlayerIds.add("p1");
-  room.tryFinishSetupPhase();
-  assert.equal(room.setupPhase, false, "dalga baslamadi");
-}
-
 /** Dalga temizlendi: kapanis yolu (primler, isi sifirlama, sonraki hazirlik). */
 function dalgayiKapat(room) {
   room.setupPhase = false;
@@ -181,7 +172,8 @@ test("kule yetenekleri tanimdan ve motordan turetiliyor", () => {
  * yapilar) icin esyanin takilabildigi kuleler. Belgedeki ornekler burada.
  */
 const AIMING = ["warrior-1", "warrior-4", "warrior-5", "warrior-6", "zeynep-1", "zeynep-2", "zeynep-3", "zeynep-6"];
-const DAMAGE = AIMING;
+// Kin Kulesi yalnizca yavaslatiyor: vurusa ve oldurmeye bakan esya orada olu.
+const DAMAGE = AIMING.filter((id) => id !== "zeynep-6");
 const HEAT = ["warrior-1", "warrior-3", "warrior-4", "warrior-5", "warrior-6", "zeynep-1", "zeynep-2", "zeynep-3", "zeynep-6"];
 const ATTACKS = HEAT;
 const PROJECTILES = ["warrior-1", "warrior-4", "warrior-6", "zeynep-1", "zeynep-3", "zeynep-6"];
@@ -205,9 +197,7 @@ const EXPECTED_FIT = {
   "yanki-odasi": ["warrior-3", "zeynep-6"],
   "buz-cekirdegi": ["warrior-3", "zeynep-6"],
   "koni-yayici": ["zeynep-6"],
-  "termal-funye": [],
-  "ucaksavar-kiti": DAMAGE,
-  "kan-bankasi": DAMAGE,
+  "savas-tazminati": DAMAGE,
   "avci-protokolu": ATTACKS,
   // Calisma enerjisi olmayan yapi: duvar, depo ve Sunucu (Yuk Dengeleme: bosta enerji yakmiyor).
   "dusuk-guc-modu": [...STRUCTURES.filter((id) => !["wall-1", "repair-depot-1", "warehouse-1", "warrior-2"].includes(id))],
@@ -262,7 +252,7 @@ test("statin istedigi yetenek: hicbir esya statinin is gormedigi yapiya takilmiy
   // Ates etmeyen yapilara (duvar, kaynak binalari, Saray Arsivi, Abarti, Sunucu)
   // hicbir isi, mermi, nisan ya da hasar esyasi takilmiyor.
   for (const id of ["wall-1", "repair-depot-1", "warehouse-1", "warrior-7", "warrior-8", "zeynep-7", "zeynep-8", "warrior-2"]) {
-    for (const entry of ["hafif-muhimmat", "namlu-yatagi", "sogutucu-kanatlar", "sogutma-sivisi", "hedef-kilidi", "uzun-fitil", "delici-uc", "kan-bankasi"]) {
+    for (const entry of ["hafif-muhimmat", "namlu-yatagi", "sogutucu-kanatlar", "sogutma-sivisi", "hedef-kilidi", "uzun-fitil", "delici-uc", "savas-tazminati"]) {
       assert.equal(isShopItemUsefulOnTower(item(entry), kule(id)), false, `${entry} / ${id}`);
     }
   }
@@ -356,10 +346,11 @@ function zar(seed) {
 }
 
 test("vitrin: oynanabilir operatorde hicbir kulede is gormeyen esya cikmiyor; tohumlu cekilis ayni", () => {
+  let olculen = 0;
   for (const characterId of PLAYABLE_CHARACTER_IDS) {
     const buildable = towerCatalog[characterId];
     const useless = new Set(towerItems.filter((entry) => !buildable.some((tower) => isShopItemUsefulOnTower(entry, tower))).map((entry) => entry.id));
-    assert.ok(useless.size > 0, `${characterId}: suzgecin eleyecegi esya yok, test bir sey olcmuyor`);
+    if (useless.size > 0) olculen += 1;
     let unfiltered = 0;
     for (let seed = 1; seed <= 150; seed += 1) {
       const options = { wave: 10, preferredAxes: [], towers: [], ownedItemIds: [], count: 5 };
@@ -371,8 +362,9 @@ test("vitrin: oynanabilir operatorde hicbir kulede is gormeyen esya cikmiyor; to
       // Suzgecsiz cekilis bu esyalari sunuyordu.
       unfiltered += drawShopOffers({ ...options, random: zar(seed) }).filter((offer) => useless.has(offer.id)).length;
     }
-    assert.ok(unfiltered > 0, `${characterId}: suzgecsiz cekilis de onlari hic sunmadi`);
+    if (useless.size > 0) assert.ok(unfiltered > 0, `${characterId}: suzgecsiz cekilis de onlari hic sunmadi`);
   }
+  assert.ok(olculen > 0, "suzgecin eleyecegi esya hicbir operatorde yok, test bir sey olcmuyor");
 });
 
 test("sunucu vitrini ve yenilemesi operatorun kurabildigi yapilara bakiyor", () => {
@@ -392,57 +384,6 @@ test("sunucu vitrini ve yenilemesi operatorun kurabildigi yapilara bakiyor", () 
 });
 
 // ------------------------------------------------------------ 4. Kan Bankasi
-
-test("Kan Bankasi: bedel takili her kopya icin, dalga basinda", () => {
-  const { room, client } = oda("warrior");
-  const a = kur(room, client, "warrior-1");
-  const b = kur(room, client, "warrior-4");
-  assert.ok(esyaTak(room, client, a, "kan-bankasi"));
-  assert.ok(esyaTak(room, client, b, "kan-bankasi"));
-  room.teamHealth = 100;
-  dalgayiBaslat(room);
-  assert.equal(room.teamHealth, 100 - 2 * BLOOD_BANK_NEXUS_COST, "iki kopya iki bedel");
-  near(room.getTowerHitDamageAdd(a), 0.2, "a bonusu");
-  near(room.getTowerHitDamageAdd(b), 0.2, "b bonusu");
-});
-
-test("Kan Bankasi: nexus bedeli kaldiramiyorsa kopya o dalga odenmiyor ve bonus islemiyor", () => {
-  const { room, client } = oda("warrior");
-  const a = kur(room, client, "warrior-1");
-  const b = kur(room, client, "warrior-4");
-  assert.ok(esyaTak(room, client, a, "kan-bankasi"));
-  assert.ok(esyaTak(room, client, b, "kan-bankasi"));
-  room.teamHealth = BLOOD_BANK_NEXUS_COST + 2;
-  dalgayiBaslat(room);
-  // Ilk kopya odedi (7 -> 2); ikincisi nexusu oldurecekti, odenmedi.
-  assert.equal(room.teamHealth, 2);
-  near(room.getTowerHitDamageAdd(a), 0.2, "odeyen kopya");
-  near(room.getTowerHitDamageAdd(b), 0, "odemeyen kopya bonus verdi");
-  // Hazirlikta onizleme bonusu gosteriyor; sonraki dalga ikisi de odeyemiyor.
-  room.wave += 1;
-  room.setupPhase = true;
-  near(room.getTowerHitDamageAdd(b), 0.2, "hazirlikta bonus");
-  dalgayiBaslat(room);
-  assert.equal(room.teamHealth, 2, "nexus olduruldu");
-  near(room.getTowerHitDamageAdd(a), 0, "a odemeden bonus aldi");
-  near(room.getTowerHitDamageAdd(b), 0, "b odemeden bonus aldi");
-});
-
-test("Kan Bankasi: dalga ortasinda takilan kopya bu dalganin bedelini hemen oduyor", () => {
-  const { room, client, player } = oda("warrior");
-  const a = kur(room, client, "warrior-1");
-  room.teamHealth = 50;
-  room.setupPhase = false;
-  room.equipShopItem(client, { itemId: "kan-bankasi", towerId: a.id });
-  assert.equal(room.teamHealth, 50 - BLOOD_BANK_NEXUS_COST);
-  near(room.getTowerHitDamageAdd(a), 0.2, "bonus");
-});
-
-test("Kan Bankasi metni kopya basina bedeli ve dusuk nexus kuralini soyluyor", () => {
-  const text = item("kan-bankasi").description;
-  assert.match(text, /her Kan Bankası için 5 nexus/);
-  assert.match(text, /5 ya da altındaysa bedel alınmaz ve o dalga bonus işlemez/);
-});
 
 // ------------------------------------------------------------ 5. Nexus Kalkani
 
@@ -470,7 +411,7 @@ function vurusYavaslatmasi(room, tower, enemy) {
 
 test("Buz Cekirdegi ve Agir Metabolizma Izolasyon'un vurus yavaslatmasini olcekliyor", () => {
   const level1 = getIsolationSlowFraction(1);
-  for (const [itemId, multiplier] of [[undefined, 1], ["buz-cekirdegi", 1.4], ["yanki-odasi", 1.25], ["agir-metabolizma", 0.75]]) {
+  for (const [itemId, multiplier] of [[undefined, 1], ["buz-cekirdegi", 1.5], ["yanki-odasi", 1.25], ["agir-metabolizma", 0.75]]) {
     const { room, client } = oda("warrior");
     const tower = kur(room, client, "warrior-3");
     if (itemId) assert.ok(esyaTak(room, client, tower, itemId), itemId);
@@ -490,7 +431,7 @@ test("Koni Yayici Kin yavaslatmasini olcekliyor; etki anahtari ayni (Kin kendisi
     room.applyKinSlow(enemy, tower, range, range, 1150);
     return room.getEnemySlowSpeedMultiplier(enemy, now);
   });
-  near(speed, 1 - KIN_SLOW_FAR_FRACTION * 1.45, "menzil ucunda");
+  near(speed, 1 - KIN_SLOW_FAR_FRACTION * 1.5, "menzil ucunda");
 });
 
 test("olceklenmis yavaslatma tavanli: dusman durmuyor", () => {
@@ -519,17 +460,17 @@ test("Izolasyon aurasi: guc kesri olcekliyor, sure esyasi auradan cikinca kalan 
   sabitSaat((now) => {
     room.resetAuraSlows();
     room.applyTowerEnemyAuras(tower);
-    near(enemy.auraSlowMultiplier, 1 - level1 * 1.4, "aura gucu");
+    near(enemy.auraSlowMultiplier, 1 - level1 * 1.5, "aura gucu");
     const floor = enemy.slowSpeedFloors?.[`${tower.id}:aura`];
     assert.ok(floor, "aura izi yazilmadi");
-    near(floor.expiresAt - now, getAuraSlowLingerMs(1.35) / GAME_SPEED_MULTIPLIER, "iz suresi", 1e-3);
-    near(floor.speedMultiplier, 1 - level1 * 1.4, "iz gucu");
+    near(floor.expiresAt - now, getAuraSlowLingerMs(1.5) / GAME_SPEED_MULTIPLIER, "iz suresi", 1e-3);
+    near(floor.speedMultiplier, 1 - level1 * 1.5, "iz gucu");
     // Dusman auradan cikti: aura bitti, iz suruyor; ayni etki oldugu icin carpilmiyor.
     enemy.x += 10_000;
     room.resetAuraSlows();
     room.applyTowerEnemyAuras(tower);
-    near(room.getEnemySlowSpeedMultiplier(enemy, now + 1), 1 - level1 * 1.4, "iz");
-    assert.equal(room.getEnemySlowSpeedMultiplier(enemy, now + getAuraSlowLingerMs(1.35) / GAME_SPEED_MULTIPLIER + 1), 1, "iz bitmedi");
+    near(room.getEnemySlowSpeedMultiplier(enemy, now + 1), 1 - level1 * 1.5, "iz");
+    assert.equal(room.getEnemySlowSpeedMultiplier(enemy, now + getAuraSlowLingerMs(1.5) / GAME_SPEED_MULTIPLIER + 1), 1, "iz bitmedi");
   });
   // Sure esyasi yoksa iz de yok.
   const sade = oda("warrior");
@@ -557,52 +498,11 @@ test("Uzun Fitil Takipci isaretini uzatiyor", () => {
   const sade = sure();
   const fitilli = sure("uzun-fitil");
   assert.ok(sade.iz > 0, "isaret yazilmadi");
-  near(fitilli.iz / sade.iz, 1.35, "takip yigini", 1e-3);
-  if (sade.isaret > 0) near(fitilli.isaret / sade.isaret, 1.35, "isaret durumu", 1e-3);
-});
-
-test("Termal Funye yanmasi sure ve guc carpanlarini aliyor", () => {
-  const yanma = (items) => {
-    const { room, client } = oda("warrior");
-    const tower = kur(room, client, "warrior-1");
-    // Test the fire-only item without changing the live tower catalog.
-    tower.definition = { ...tower.definition, damageType: "fire" };
-    for (const itemId of items) assert.ok(esyaTak(room, client, tower, itemId), itemId);
-    const enemy = dusman(room, tower);
-    return sabitSaat((now) => {
-      room.towerCriticalRandom = () => 1;
-      room.damageEnemyFromTower(tower, enemy, 1, 0);
-      const burn = enemy.statusEffects.burn;
-      assert.ok(burn, "yanma yazilmadi");
-      return { sure: burn.expiresAt - now, guc: burn.magnitude };
-    });
-  };
-  const sade = yanma(["termal-funye"]);
-  near(sade.guc, 0.015, "taban guc");
-  const fitilli = yanma(["termal-funye", "uzun-fitil"]);
-  near(fitilli.sure / sade.sure, 1.35, "sure", 1e-3);
-  const metabolik = yanma(["termal-funye", "agir-metabolizma"]);
-  near(metabolik.sure / sade.sure, 1.7, "sure", 1e-3);
-  near(metabolik.guc, 0.015 * 0.75, "guc");
+  near(fitilli.iz / sade.iz, 1.5, "takip yigini", 1e-3);
+  if (sade.isaret > 0) near(fitilli.isaret / sade.isaret, 1.5, "isaret durumu", 1e-3);
 });
 
 // ------------------------------------------------------------ 8. Ucaksavar Kiti
-
-test("Ucaksavar Kiti: havayi vurmayan kuleye hava atisi ve -%50, vuran kuleye +%50", () => {
-  const kit = item("ucaksavar-kiti");
-  near(getModifierAdd(getShopItemTowerEffects(kit, kule("warrior-5")), "airDamage"), -0.5, "lazer");
-  near(getModifierAdd(getShopItemTowerEffects(kit, kule("warrior-1")), "airDamage"), 0.5, "takipci");
-  const { room, client } = oda("warrior");
-  const lazer = kur(room, client, "warrior-5");
-  const takipci = kur(room, client, "warrior-1");
-  assert.ok(esyaTak(room, client, lazer, "ucaksavar-kiti"));
-  assert.ok(esyaTak(room, client, takipci, "ucaksavar-kiti"));
-  near(getModifierAdd(room.getTowerRunModifiers(lazer), "airDamage"), -0.5, "lazer kulede");
-  near(getModifierAdd(room.getTowerRunModifiers(takipci), "airDamage"), 0.5, "takipci kulede");
-  const ucan = { movementKind: "air", dominatedUntil: 0, melisUndeadUntil: 0, melisWhisperTurnedUntil: 0 };
-  assert.equal(room.canTowerTargetEnemy(lazer, ucan), true, "lazer havayi vurmuyor");
-  assert.match(kit.description, /zaten vuruyorsa hava hasarı \+%50/);
-});
 
 // ------------------------------------------------------------ 9. Altin
 
@@ -610,7 +510,7 @@ test("S kademesindeki altin esyalari yariya indi; kuresel olanlarin fiyati 4 kat
   // Odul Fermani ve Sigorta Policesi kuresel:
   // fiyatlari 2026-12-11'de 4 kat oldu (sahibin istegi).
   const table = [
-    ["artik-enerji-toplayici", "overkillGold", 0.1, 70],
+    ["artik-enerji-toplayici", "overkillGold", 2, 70],
     ["savas-tazminati", "damageGold", 20, 90],
     ["odul-fermani", "championGold", 300, 480],
     ["darphane-modulu", "waveIncome", 80, 80]

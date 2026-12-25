@@ -18,7 +18,7 @@ export function makeTowers(
     cost: base.cost + index * 18,
     upgradeCost: Math.round((base.cost + index * 18) * 0.72),
     range: base.range + index * 5,
-    damage: base.damage + index * 3,
+    damage: base.damage + Math.floor(index / 2),
     fireIntervalMs: Math.max(160, base.fireIntervalMs - index * 28),
     projectileSpeed: base.projectileSpeed + index * 18,
     aoeRadius: base.aoeRadius ?? 0,
@@ -31,7 +31,7 @@ export function makeTowers(
       statusEffects: (base.slowMs ?? 0) > 0
         ? [{ type: "slow", magnitude: 1, durationMs: base.slowMs ?? 0, stacking: "refresh" }]
         : undefined,
-      levelScaling: [{ stat: "damage", perLevel: 0.42, source: "base" }],
+      levelScaling: [{ stat: "damage", perLevel: 0.2, source: "base" }],
       resources: {
         ammoType: "bullet",
         shotFuel: "ammo",

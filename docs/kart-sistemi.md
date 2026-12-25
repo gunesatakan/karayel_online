@@ -25,15 +25,22 @@ kart mı eşya mı olduğu sunucu için fark etmez.
 ## 1. Modifier
 
 ```ts
-{ id: "namlu-asinmasi", …, effects: [effect("namlu-asinmasi", "damage", 0.25)] }
+{ id: "seri-atis", …, effects: [effect("seri-atis", "fireRate", 0.25)] }
 ```
 
 Aynı stata yazan modifierlar toplanır ve `1 + toplam` olarak çözülür. Yani iki
-ayrı `+%25 hasar` kartı `%56` değil `%50` verir. Yeni bir stat gerekiyorsa
+ayrı `+%25 saldırı hızı` kartı `%56` değil `%50` verir. Yeni bir stat gerekiyorsa
 `ModifierStat` birleşimine ekle ve **okuyucusunu da yaz** — okunmayan stat ölü
 içeriktir ve `catalog-coverage` testi bunu yakalar.
 
-Hasar kartları ve takılı eşya bonusları tek havuzda toplanır; bu havuz karakter
+Hasar ya da kritik yüzdesi veren kart ve eşya **yok** (2026-12-24, sahibin isteği:
+can ve hasar tek haneli tam sayı, vuruş kafadan hesaplanabilmeli); `catalog-coverage`
+testi geri gelmelerini yakalar. Aynı karar 2026-12-25'te öteki sayılara da uygulandı:
+can (`towerHealth`, `veteranHealth`) ve hasar azaltma (`woundedDamageReduction`) **düz
+sayı** (yapı tabanı 100 can), kalan yüzdeler yuvarlak basamakta (%5, %10, %25, %50,
+%75, %100). Bu dosyadaki tur notlarının sayıları ilk ayarlardır; güncel sayı
+katalogdadır. Hesabın okuyucuları sunucuda duruyor: hasar
+bonusları tek havuzda toplanır; bu havuz karakter
 pasifi ve motor etkileriyle hesaplanmış hasarı çarpar. Örneğin yalnız Takipçi
 36 vururken tek bir `+%40 hasar` kartı sonucu 50,4 yapar. İkinci bir `+%25`
 kartıyla toplam bonus %65 olur; kartlar birbirlerini çarpmaz. Takılı eşyanın
@@ -72,13 +79,12 @@ bonusunu okur — kart ve eşya toplamı artı o anki koşullu paylar (Av Reflek
 penceresi, soğuk namlunun isabeti) — ve hedefe `min(cap, max(0, kaynak - threshold) * ratio)`
 kadar bir modifier ekler (`resolveStatConversions`, `getTowerRunModifiers`).
 Kart kimliğine bakan bir sunucu dalı yok. Çevrimler zincirlenmez: kaynak çevrimlerden
-önce okunur. `threshold` kaynağın yalnızca eşik üstünü saydırır (Balistik
-Hesaplayıcı'da %30). Her epik kaynak statından bir taban bonus da verir (`effects`)
+önce okunur. `threshold` kaynağın yalnızca eşik üstünü saydırır (şu an katalogda örneği yok). Her epik kaynak statından bir taban bonus da verir (`effects`)
 ve çevrim onu da okur: kart tek başına işler, yatırımla tavanına büyür. Açıklama "her %10'u … +%X ekler; en fazla +%Y" diye yazılır ve test
 metni sayılarla karşılaştırır.
 
 Kazanılan altını ya da tecrübeyi yüzdeyle artıran kart yok (2026-12-22, sahibin isteği: fazla güçlüydüler).
-Ganimet Payı, Kanlı Kazanç, Paralı Asker, Savaş Hazinesi, Hızlı Öğrenme, Öğrenci Bursu ve Saha Eğitimi kalktı.
+Ganimet Payı, Kanlı Kazanç, Paralı Asker, Savaş Hazinesi, Hızlı Öğrenme, Öğrenci Bursu ve Saha Eğitimi kalktı; 2026-12-24'te Tecrübe Aktarımı da.
 
 ## 3. Motor eklentisi (`grants`)
 
@@ -182,7 +188,7 @@ patlama, dondurma, infaz, ölüm parçalanması, kronal iz, hasar bağı, kütle
 Üç kart ve üç eşya (`packages/shared/src/range-mechanics`). Hiçbiri düz
 "+%X menzil" değil; mevcut menzil içeriği (Uzun Namlu, Keskin Nişancı
 Dürbünü, Kinetik Erim, Yalnız Nişancı / Yalnız Kurt, Lazer Telemetre, Genleşme
-Odası, Gauss Bobini; bedel olarak Isı Perdesi, Takıntı, Karşı Batarya, Şans
+Odası, Gauss Bobini; bedel olarak Isı Perdesi, Karşı Batarya, Şans
 Merceği) ya düz yüzde ya da komşusuzluk. Yeniler menzili başka bir şeye bağlıyor:
 
 - **Kenetlenme** (seyrek, `focusRange` 0,05): kule aynı hedefe ateş ettiği her
@@ -250,34 +256,34 @@ Uyumluluk çevrimin iki ucunun ihtiyacını da sorar (`getShopItemNeeds`).
 
 #### Dayanıklılık turu
 
-Katalogda can uzun süre tek sayıydı (`towerHealth`, +%X azami can; Kalın Zırh,
+Katalogda can uzun süre tek sayıydı (`towerHealth`, bugün düz +X can; Kalın Zırh,
 Takviyeli Temel, Zırhlı Gövde, Çelik Döküm, Tampon Katman, Zırh Plakası). Bu
 tur ona bir yüzde daha eklemiyor; her biri yapının ayakta kalmasını sahadaki
 başka bir şeye bağlıyor. Sabitler `packages/shared/src/durability-mechanics`,
 sunucuda `damageTower`, dalga sonu (`advanceWaveGrowth`) ve `updateTowers`;
 testler `tests/durability-round.test.mjs`.
 
-- **Sertleşen Gövde** (seyrek, `veteranHealth` 0,08): dalga sonunda ayakta
-  duran her yapının azami canı +%8, en fazla 8 dalga (+%64). Sayaç yapıya ait
+- **Sertleşen Gövde** (seyrek, `veteranHealth` 10): dalga sonunda ayakta
+  duran her yapının azami canı +10, en fazla 8 dalga (+80). Sayaç yapıya ait
   (`veteranWaves`) ve kart alındıktan sonra işler; sonradan kurulan yapı
-  sıfırdan başlar. Çarpan `towerHealth` toplamından **ayrı** çarpılır, can
+  sıfırdan başlar. Puan `towerHealth` toplamına eklenir (`getStructureMaxHealth`), can
   oranlı büyür (yarım canlı yapı yarım canlı kalır); esya takma, seviye ve
-  yaratıcı yeniden kurulum çarpanı korur.
-- **İnatçı Siper** (yaygın, `woundedDamageReduction` 0,4): canı %50'nin altındaki
-  yapı %40 az hasar alır. Vuruştan önceki cana bakar, zırhtan önce uygulanır;
-  tavan %60.
+  yaratıcı yeniden kurulum sayacı korur.
+- **İnatçı Siper** (yaygın, `woundedDamageReduction` 5): canı %50'nin altındaki
+  yapı her vuruştan 5 az hasar alır (en az 1). Vuruştan önceki cana bakar,
+  zırhla birlikte düşülür.
 - **Son Nefes** (nadir, `lastStand` 3): dalga başına yapı başına bir kez öldürücü
   vuruş yapıyı 1 canla bırakır, ardından 3 oyun sn hasar almaz. Kara Kutu ve
   acil yeniden inşadan önce çalışır; enerji yiyicinin yıkımı (`destroyStructure`)
   onu atlar.
-- **Yük Dağıtıcı Kiriş** (eşya, 110 g, `damageShare` 0,35): takılı yapı
+- **Yük Dağıtıcı Kiriş** (eşya, 110 g, `damageShare` 0,5): takılı yapı
   bitişiğindeki (merkezler arası yarım kare + iki yapının yarı boyu, köşegen
-  dahil) dost yapıların (kule, duvar, kaynak binası) aldığı hasarın %35'ini
+  dahil) dost yapıların (kule, duvar, kaynak binası) aldığı hasarın %50'sini
   üstlenir. Bir vuruşu en çok bir kiriş (en yüksek paylı) paylaşır; pay kirişe
   zırhsız gider (zırh hedefte bir kez düşülür) ve yeniden paylaşılmaz; Son
   Nefes penceresindeki kiriş paylaşmaz. Tavan %50.
-- **Öz Onarım Çekirdeği** (eşya, 120 g, `idleRegen` 0,03): 4 oyun sn hasar
-  almayan yapı saniyede azami canının %3'ünü yeniler; yalnızca dalga sırasında
+- **Öz Onarım Çekirdeği** (eşya, 120 g, `idleRegen` 3): 4 oyun sn hasar
+  almayan yapı saniyede 3 can yeniler; yalnızca dalga sırasında
   (altınla onarım yalnız kurulumda; dalgada yapıları tamirciler onarıyor).
 - **Perçinli Kaplama** (eşya, 75 g, `armorFlat` 4): yapının zırhı 3 → 7. Zırh
   her vuruştan düşülür (vuruş en az 1): 12'lik piyade vuruşu 9 → 5, 96'lık
@@ -325,22 +331,49 @@ testler `tests/armor-round.test.mjs`.
   alınan kulede de: havadaki mermisi korkutmaz). Kurulumda ve dalga sonu
   duraklamasında zar yok. Yalnız düşmana gerçekten vuran kuleye takılır
   (`canTargetedCardGoToTower`): Sunucu, İzolasyon, Saray Arşivi ve Abartı'ya değil.
-- **Ağır Plaka** (eşya, 100 g, `armorFlat` 6, `repairCost` +0,3): zırh +6,
-  bedeli onarımda (altınla onarım yalnız kurulumda ve %30 pahalı).
-- **Kompozit Gövde** (eşya, 105 g, `towerHealth` 0,45, `armorFlat` 2): can ve
+- **Ağır Plaka** (eşya, 100 g, `armorFlat` 6, `repairCost` +0,25): zırh +6,
+  bedeli onarımda (altınla onarım yalnız kurulumda ve %25 pahalı).
+- **Kompozit Gövde** (eşya, 105 g, `towerHealth` 50, `armorFlat` 2): can ve
   zırh birlikte.
 - **Reaktif Zırh** (eşya, 90 g, `woundedArmor` 1): canı %50'nin altındaki
   yapının bütün zırhı iki katına çıkar (düz puanlar ve Katmanlı Zırh dahil).
   Tam Gövde ile aynı anda işlemez: biri canın üst bandında, öbürü alt yarısında.
-- **Kütle Telemetresi** (eşya, 115 g, `towerHealth` 0,4, `healthRange` 0,12):
-  azami can tabanını (seviyeli yapı canı; kart, eşya ve büyüme öncesi) her %100
-  aştığında menzil +%12, kesirli aşım kesirli pay; tavansız, koşullu tavana
+- **Kütle Telemetresi** (eşya, 115 g, `towerHealth` 40, `healthRange` 0,1):
+  azami can tabanını (seviyeli yapı canı; kart, eşya ve büyüme öncesi) her 100 can
+  aştığında menzil +%10, kesirli aşım kesirli pay; tavansız, koşullu tavana
   girmez. Kendi canı da sayılır; hasar menzili düşürmez (azami cana bakar).
   Menzili haritayı kaplayan kuleye ve duvara takılmaz. Panelin menzil dökümünde
   eşyanın kendi adıyla durur.
 
 Kataloğun yaklaşık yarısı düz stat, yarısı davranış olmalı. Düz stat tarafı
 şişerse oyuncu üç seçenek görürken kuruluşunu taşıyan kartı hiç göremez.
+
+### Vuruş turu
+
+Sahibin isteği (2026-12-25): eksik statlara öncelik veren, yalnızca düz "+stat"
+olmayan yeni kart ve eşyalar; üç zayıf cephane kartı güçlensin. 13 kart, 12
+eşya. Sabitler `packages/shared/src/hit-mechanics`, testler
+`tests/hit-round.test.mjs`.
+
+Tek haneli dengede yüzdeli hasar yok: hasar **düz tam sayı** ve bir koşula
+bağlı. Kulenin durumuna bakan puanlar `getTowerConditionalHitFlat`ta (kule
+panelinde görünür), hedefe bakanlar `getTowerTargetHitFlat`ta (vuruş anında);
+ikisi de bütün çarpanlardan sonra, yalnızca doğrudan vuruşa eklenir. Beşinci
+Mermi puanı mermi kurulurken `getTowerFlatDamage`a girer.
+
+- Kart: İlk Temas (`fullHealthHit`), Omuz Omuza (`neighborHit`), Kor Namlu
+  (`hotHit`), Beşinci Mermi (`fifthShotHit`), Uzak Atış (`farHit`), Dolu Şarjör
+  (`fullAmmoHeatRelief`), Zincirleme Tahliye (`neighborKillVent`), Savaş Çağrısı
+  (`skillVent`, oyuncudan okunur), Dikenli Siper (`thorns`). Önce yalnızca
+  eşyada olan statların kartı: Kendini Onaran Gövde, Ayaz Namlu, İkinci Rüzgâr,
+  Yüksek Kaide.
+- Eşya: Bitirici Uç (`lowHealthHit`), Av Hatırası (`killGrowthHit`), Yalnız Yuva
+  (`soloHit`), Buz İğnesi (`coldHit`), Taşan Güç (`overkillCarry`), Yedek Şarjör
+  (`reserveMagazine`), Dikenli Zırh (`thorns`). Önce yalnızca kartta olan
+  statların eşyası: Koç Başı, Soğuk Hazne, Rölanti Fanı, Kilit Merceği, Son Kale.
+- Cephane kartları: Son Atış deponun son 8 mühimmatıyla atılanı (bütün kulelerde) 2 katına çıkarır ve ısısız yapar; Boşalan
+  Şarjör kule boş kaldıkça kanamayı saniyede bir tazeler; Namlu Molası 6
+  saniye boş kalan kuleye 10 mühimmat koyar.
 
 ## Denge
 
@@ -355,7 +388,7 @@ Simülatör kilitleri ve motor eklentilerini kaba bir hasar karşılığıyla mo
 (`UNLOCK_DAMAGE_ADD`, `grantDamageAdd`). Yeni bir kilit eklerken oraya da bir
 değer yaz, yoksa bot o kartı değersiz sanır ve denge ölçümü bozulur.
 
-Band dışına çıkıldığında ayar düğmesi `PLAYER_POWER_COMPENSATION`: oyuncu
+Band dışına çıkıldığında ayar düğmesi `getWaveHpMultiplier`: oyuncu
 tarafında kazanılan güç düşman canına geri verilir. Amaç içeriği güçlendirmek
 değil ilginçleştirmek.
 

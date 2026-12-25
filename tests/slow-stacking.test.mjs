@@ -179,14 +179,14 @@ test("butun soguk kaynaklari strongest ve kendi etki anahtariyla", () => {
 
 // ------------------------------------------------------------ gercek oda
 
-test("oda: %40 vurus yavaslatmasi + %15 Zincirleme Buz -> hiz 0,51", () => {
+test("oda: %40 vurus yavaslatmasi + %10 Zincirleme Buz -> hiz 0,54", () => {
   const room = oda();
   const tower = kur(room);
   const enemy = dusmanKoy(room, tower);
   const now = Date.now();
   room.addEnemySlowFloor(enemy, 0.6, now + 4000, tower.id, now);
   room.applyEnemyStatusEffect(enemy, zincirlemeBuz(), now + 1);
-  close(hiz(room, enemy), 0.51);
+  close(hiz(room, enemy), 0.54);
 });
 
 test("oda: ayni tanimdan iki Izolasyon eklenmiyor; baska bir etki carpiliyor", () => {
@@ -215,8 +215,8 @@ test("oda: ayni kart sogugu bircok kuleden eklenmiyor", () => {
   const enemy = dusmanKoy(room, a);
   room.damageEnemyFromTower(a, enemy, 1, 0);
   room.damageEnemyFromTower(b, enemy, 1, 0);
-  close(getActiveStatusMagnitude(enemy.statusEffects.chill, Date.now()), 0.15, "iki kulenin ayni sogugu toplandi");
-  close(hiz(room, enemy), 0.85);
+  close(getActiveStatusMagnitude(enemy.statusEffects.chill, Date.now()), 0.1, "iki kulenin ayni sogugu toplandi");
+  close(hiz(room, enemy), 0.9);
 });
 
 test("oda: Buz Serpintisi ve Zincirleme Buz ayni kulede farkli etki, carpiliyor", () => {
@@ -228,10 +228,10 @@ test("oda: Buz Serpintisi ve Zincirleme Buz ayni kulede farkli etki, carpiliyor"
   const enemy = dusmanKoy(room, serpintili);
 
   room.damageEnemyFromTower(serpintili, enemy, 1, 0);
-  close(getActiveStatusMagnitude(enemy.statusEffects.chill, Date.now()), 1 - 0.8 * 0.85, "iki soguk da uygulanmadi");
-  // Yalnizca karti olan kule ayni %15'i yeniden uyguluyor: degisiklik yok.
+  close(getActiveStatusMagnitude(enemy.statusEffects.chill, Date.now()), 1 - 0.75 * 0.9, "iki soguk da uygulanmadi");
+  // Yalnizca karti olan kule ayni %10'u yeniden uyguluyor: degisiklik yok.
   room.damageEnemyFromTower(yalnizKart, enemy, 1, 0);
-  close(hiz(room, enemy), 0.68);
+  close(hiz(room, enemy), 0.675);
 });
 
 test("oda: tavan -- cok sayida farkli guclu yavaslatma hizi 0,1'de tutuyor, donma ayri", () => {
@@ -287,24 +287,6 @@ test("oda: aura yavaslatmalari da etki basina -- Izolasyon aurasi vurusuyla ayni
   close(enemy.auraSlowMultiplier, 0.4);
 });
 
-test("oda: Buz Kirigi kritigi kendi gucunu buyutup sonra carpiliyor; kritik ve kritiksiz ayni etki", () => {
-  const room = oda();
-  const tower = kur(room);
-  kartAl(room, "buz-kirigi");
-  const enemy = dusmanKoy(room, tower);
-  const now = Date.now();
-  room.towerCriticalRandom = () => 0; // her zaman kritik
-  const kesir = room.rollTowerSlowFraction(tower, undefined, tower.level, enemy, 0.4);
-  close(kesir, 0.6, "kritik yavaslatma 1,5 kat degil");
-  room.addEnemySlowFloor(enemy, 1 - kesir, now + 4000, tower.id, now);
-  // Ayni kulenin kritiksiz vurusu ayni etki: 0,4 x 0,6 degil, 0,4.
-  room.addEnemySlowFloor(enemy, 0.6, now + 4000, tower.id, now);
-  close(room.getEnemySlowSpeedMultiplier(enemy, now), 0.4, "kritik ve kritiksiz carpildi");
-  // Zincirleme Buz farkli etki: 0,4 x 0,85.
-  room.applyEnemyStatusEffect(enemy, zincirlemeBuz(), now + 1);
-  close(hiz(room, enemy), 0.4 * 0.85);
-});
-
 test("oda: Derin Dondurma birlesik hiza bakiyor -- uc farkli %30 (0,343) donduruyor", () => {
   const room = oda();
   const tower = kur(room);
@@ -328,23 +310,6 @@ test("oda: Derin Dondurma birlesik hiza bakiyor -- uc farkli %30 (0,343) donduru
   assert.equal(isStatusEffectActive(ayni.statusEffects.freeze, Date.now()), false, "ayni etki iki kez sayildi");
 });
 
-test("oda: Buz Kirigi kritigi + Zincirleme Buz Derin Dondurma'yi tetikliyor, kritiksiz tetiklemiyor", () => {
-  for (const [kritik, beklenenHiz, donmali] of [[true, 0.4 * 0.85, true], [false, 0.6 * 0.85, false]]) {
-    const room = oda();
-    const tower = kur(room);
-    kartAl(room, "buz-kirigi");
-    kartAl(room, "derin-dondurma", tower.id);
-    const enemy = dusmanKoy(room, tower);
-    const now = Date.now();
-    room.towerCriticalRandom = () => (kritik ? 0 : 1);
-    const kesir = room.rollTowerSlowFraction(tower, undefined, tower.level, enemy, 0.4);
-    room.addEnemySlowFloor(enemy, 1 - kesir, now + 4000, tower.id, now);
-    room.applyEnemyStatusEffect(enemy, zincirlemeBuz(), now + 1);
-    close(hiz(room, enemy), beklenenHiz, `kritik=${kritik}`);
-    assert.equal(isStatusEffectActive(enemy.statusEffects.freeze, Date.now()), donmali, `kritik=${kritik}`);
-  }
-});
-
 test("oda: yavaslatma direnci etkiler birlesmeden once uygulaniyor", () => {
   // %50 yavaslatma direnci (Kosucu %35, Ezici %20 tasiyor): aura gucu
   // direncle kisiliyor, sonra oteki etkilerle carpiliyor.
@@ -361,5 +326,5 @@ test("oda: yavaslatma direnci etkiler birlesmeden once uygulaniyor", () => {
   room.applyTowerEnemyAuras(tower);
   close(enemy.auraSlowMultiplier, 0.75, "direnc auraya islemedi");
   room.applyEnemyStatusEffect(enemy, zincirlemeBuz(), Date.now());
-  close(hiz(room, enemy), 0.75 * 0.85);
+  close(hiz(room, enemy), 0.75 * 0.9);
 });

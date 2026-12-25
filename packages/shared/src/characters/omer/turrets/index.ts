@@ -7,4 +7,4 @@ export const omerTowers = makeTowers("tank", 0xfacc15, [
   ["Capa Atisi", "Yuksek yavaslatma"],
   ["Kalkan Topu", "Dayanikli savunma"],
   ["Zexceed Hisari", "En guclu kontrol"]
-], { cost: 42, range: 94, damage: 10, fireIntervalMs: 780, projectileSpeed: 280, slowMs: 720 });
+], { cost: 42, range: 94, damage: 1, fireIntervalMs: 780, projectileSpeed: 280, slowMs: 720 });

@@ -25,9 +25,9 @@ export const UNLOCK_DAMAGE_ADD = {
   "heat:chillVent": 0.14,
   "heat:exchange": 0.1,
   "heat:chargedCooling": 0.12,
-  "heat:emptyVent": 0.07,
+  "heat:emptyVent": 0.1,
   "energy:backupLine": 0.06,
-  "ammo:emptyBleed": 0.05,
+  "ammo:emptyBleed": 0.1,
   "stack:kill": 0.2,
   "stack:wave": 0.2,
   "adjacencyBonus": 0.2,
@@ -56,9 +56,9 @@ export const STAT_SCORE = {
   airDamage: 1, damageVsShielded: 1, damageVsBrute: 1, markAmplification: 1.5,
   range: 1.5, accuracy: 1, turnRate: 0.6, projectileSpeed: 0.5,
   shotFuelCost: -1.5, ammoCost: -1, energyCost: -1, operatingEnergyCost: -0.8,
-  cooling: 1, heat: -0.8, towerHealth: 1, goldGain: 2,
+  cooling: 1, heat: -0.8, towerHealth: 0.01, goldGain: 2,
   statusDuration: 0.8, statusMagnitude: 0.8, armorBreak: 0.15,
-  ammoEmptyDamage: 0.3, ultimateCharge: 1, skillCooldown: -1,
+  ammoEmptyDamage: 0.4, ultimateCharge: 1, skillCooldown: -1,
   targetLockMs: 0.0002, resourceProduction: 0.5, ammoProduction: 0.5,
   workerGatherSpeed: 0.4, workerSpeed: 0.3,
   waveIncome: 0.02,
@@ -78,20 +78,26 @@ export const STAT_SCORE = {
   focusRange: 3.6, heatRange: 0.45, wallRange: 3, rangeFlat: 0.9, killRange: 5, neighborRange: 2,
   // Ikinci kisim: uzun oldurme sayaci ~8 oldurmede; pusu yalnizca menzile ilk girista.
   killRangeLong: 12, ambushRange: 0.5,
-  // Dayaniklilik turu, can puaniyla (+%100 can = 1) karsiligi: Sertlesen
-  // Govde kosu ortalamasinda ~+%32 (dalga basina 0,08 -> 4), Inatci Siper
-  // alt yarida 1/0,6 omur ~+%33 etkin can (0,4 -> 0,8), Son Nefes dalga
+  // Dayaniklilik turu, can puaniyla (+100 can = 1) karsiligi: Sertlesen
+  // Govde kosu ortalamasinda ~+%32 (dalga basina 10 -> 0,04), Inatci Siper
+  // alt yarida 1/0,6 omur ~+%33 etkin can (5 -> 0,064), Son Nefes dalga
   // basina bir vurus ve 3 sn ~+%20 (3 sn -> 0,07), Kiris komsuya ~+%35
-  // (0,35 -> 1), Oz Onarim dalga ortasi molalarinda ~+%45 (0,03 -> 15),
+  // (0,35 -> 1), Oz Onarim dalga ortasi molalarinda ~+%45 (3 -> 0,15),
   // Percinli Kaplama erken piyadede ~+%40, kusatmada ~%5: ortalama ~+%24 (4 -> 0,06).
-  veteranHealth: 4, woundedDamageReduction: 0.8, lastStand: 0.07,
-  damageShare: 1, idleRegen: 15, armorFlat: 0.06,
+  veteranHealth: 0.04, woundedDamageReduction: 0.064, lastStand: 0.07,
+  damageShare: 1, idleRegen: 0.15, armorFlat: 0.06,
   // Zirh turu, ayni olcekle: Tam Govde canin ust bandinda (puanin ~yarisi),
   // Katmanli Zirh kosu ortalamasinda ~3 puan (1 -> 0,18), Reaktif Zirh alt
   // yarida zirhi ikiye katliyor (~+3 puan, 1 -> 0,1), Dehset Zirhi ~6 sn'de
   // bir vurusun dusmanlarini zirhla 1,5 sn durduruyor (0,25 -> 0,5), Kutle
   // Telemetresi ~+%150 canla ~+%18 menzil (0,12 -> 0,27).
-  highHealthArmor: 0.03, veteranArmor: 0.18, woundedArmor: 0.1, armorFear: 2, healthRange: 2.25
+  highHealthArmor: 0.03, veteranArmor: 0.18, woundedArmor: 0.1, armorFear: 2, healthRange: 2.25,
+  // Vurus turu: duz puan. Ortalama kule vurusu ~7; +1 kosulsuz puan ~+%14
+  // (0,7), kosullu olan tuttugu oranda. Soguma ve savunma payi bir kartin yarisi.
+  fullHealthHit: 0.25, lowHealthHit: 0.35, farHit: 0.4, neighborHit: 0.8, hotHit: 0.3, coldHit: 0.25,
+  soloHit: 0.35, killGrowthHit: 0.9, fifthShotHit: 0.14, overkillCarry: 0.5, thorns: 0.12,
+  fullAmmoHeatRelief: 1.2, neighborKillVent: 0.08, skillVent: 0.02, reserveMagazine: 0.4,
+  coldSalvo: 0.08, restartShots: 0.12
 };
 
 function grantDamageAdd(grant) {

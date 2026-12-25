@@ -16,7 +16,7 @@ import type Phaser from "phaser";
  */
 export const STAMP_OVERSAMPLE = 2;
 /** Bu kadar doku birikince kullanilmayanlar birakiliyor. */
-export const STAMP_PRUNE_AT = 48;
+export const STAMP_PRUNE_AT = 64;
 
 /** `half`: dokunun yari kenari, dunya biriminde. */
 export type ShapeStamp = { key: string; scale: number; half: number };

@@ -183,14 +183,14 @@ test("surekli atis gercek savasla ayni: sade, sogutmali ve Termal Kütle'li", ()
   assert.ok(Math.abs(olculenSogutmali / beklenenSogutmali - 1) < 0.05, `beklenen ${beklenenSogutmali.toFixed(3)}/sn, olculen ${olculenSogutmali.toFixed(3)}/sn`);
 
   // Termal Kutle freni kaldiriyor ama isi tavani kalkmiyor: kule kilide
-  // kosup acilarak ayni dengeye varir. Onu "isiya takilmaz" saymak soguma
-  // cezasini gizler ve karti bedava gosterirdi.
+  // kosup acilarak ayni dengeye varir. Onu "isiya takilmaz" saymak
+  // karti oldugundan guclu gosterirdi.
   const termal = kuleliOda();
   kartAl(termal.room, "termal-kutle");
   const beklenenTermal = termal.room.getTowerHeatBudget(termal.tower);
   assert.ok(beklenenTermal.sustained < beklenenTermal.nominal * 0.5, "Termal Kutle'de isi baglamiyor gorunuyor");
   assert.ok(termal.room.getTowerStatsBlock(termal.tower, "p1").su, "Termal Kutle'li kulede panel surekli atisi gostermeli");
-  // Kilit-acilma dongusu uzun (soguma cezasi yariya inince ~30 sn): olcum
+  // Kilit-acilma dongusu uzun (~30 sn): olcum
   // penceresi birkac dongu kapsamali, yoksa sonuc dongunun evresine bagli.
   // 100 derecede kirpilan isi bedava oldugu icin olculen biraz ustte kalir.
   const olculenTermal = olculenTetiklemeHizi(termal.room, termal.tower, 600);
@@ -259,10 +259,10 @@ test("onizleme atis hizi ile sogutmayi surekli atista karsilastiriyor", () => {
   const hizliSurekli = onizlemeDegeri(hiz, "Sürekli tetikleme / sn");
   assert.equal(hizliSurekli.changed, false, `isi bagliyken atis hizi karti surekli hizi degistirdi: ${hizliSurekli.before} -> ${hizliSurekli.after}`);
 
-  // Sogutma Sivisi +%35 soguma: surekli hiz ayni oranda buyuyor.
+  // Sogutma Sivisi +%50 soguma: surekli hiz ayni oranda buyuyor.
   const soguk = onizlemeDegeri(onizle(room, { towerId: tower.id, itemId: "sogutma-sivisi" }), "Sürekli tetikleme / sn");
   assert.equal(soguk.changed, true);
-  assert.ok(Math.abs(soguk.after / soguk.before - 1.35) < 0.02, `beklenen x1.35, olculen ${soguk.before} -> ${soguk.after}`);
+  assert.ok(Math.abs(soguk.after / soguk.before - 1.5) < 0.02, `beklenen x1.5, olculen ${soguk.before} -> ${soguk.after}`);
 });
 
 test("Radyator soguk kulede de surekli tetiklemeyi buyutuyor ve savasla ayni", () => {

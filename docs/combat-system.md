@@ -9,12 +9,12 @@ Her dusman artik yalnizca HP ve hizdan olusmaz. Temel alanlar:
 | Stat | Anlam |
 |---|---|
 | HP | Dusmanin asil cani. 0'a inince dusman olur. |
-| Zirh | Alinan hasari LoL benzeri armor formuluyle azaltir veya negatifse artirir. |
+| Zirh | Her vurustan dusulen puan. Vurus en az 1 hasar verir; negatif zirh hasara eklenir. |
 | Can yenileme | Saniye basina yenilenen HP. Maksimum HP'yi gecmez. |
 | Hareket hizi | Yol uzerinde saniye basina ilerleme degeri. |
 | Kalkan | HP'den once hasar yiyen ek bariyer. |
 | Hareket tipi | `ground` veya `air`. `ground` dusmanlar yolu izler, `air` dusmanlar nexus koordinatina en uzak harita kosesinden nexusa direkt ucar. |
-| Hasar direncleri | Hasar turu bazinda gelen hasari azaltir veya zayiflik olarak artirir. |
+| Hasar direncleri | Irkin zayif oldugu tur iki kat, direncli oldugu tur yari hasar verir. |
 | Durum direncleri | Slow, fear, tracking gibi etkilerin suresini azaltir. |
 | Beceriler | Dusmanin ozel davranis etiketleri. |
 
@@ -39,39 +39,31 @@ Her dusman artik yalnizca HP ve hizdan olusmaz. Temel alanlar:
 | `focus` | Kanal/laser/tick hasari. |
 | `aura` | Alan etkisi, genellikle kontrol. |
 
-## Armor Formulu
+## Vurus Hesabi
 
-Alinan hasar LoL mantigiyla hesaplanir.
-
-Pozitif veya sifir armor:
+Tek haneli denge (2026-12-24): can, kalkan, zirh ve hasar tam sayidir; oyuncu "kac vurusta olur" sorusunu kafadan cozebilsin diye. Kod: `packages/shared/src/combat.ts`.
 
 ```txt
-carpan = 100 / (100 + armor)
-```
-
-Negatif armor:
-
-```txt
-carpan = 2 - 100 / (100 - armor)
-```
-
-Ardindan hasar turu direnci uygulanir:
-
-```txt
-direnc_carpani = 1 - hasar_direnci
+1. hasar turu: zayifsa x2, direncliyse yarisi
+2. zirh dusulur (en az 1 kalir)
+3. once kalkan, sonra can; kalkan puani bir hasara mal olur
 ```
 
 Ornekler:
 
 ```txt
-armor 50  => hasar x0.666
-armor 100 => hasar x0.5
-armor -25 => hasar x1.2
-physical direnc 0.10 => fiziksel hasar %10 azalir
-fire direnc -0.08 => fire hasari %8 artar
+5 hasar, 2 zirh           => 3
+2 hasar, 9 zirh           => 1
+4 hasar, zayif, 1 zirh    => 7
+9 hasar, 2 kalkan         => 2 kalkan + 7 can
+5 hasar, -1 zirh (kirik)  => 6
 ```
 
-Kalkan varsa hesaplanan hasar once kalkana gider. Kalkan bittikten sonra kalan hasar HP'ye uygulanir.
+`true` (gercek) hasar ture ve zirha bakmaz.
+
+Kart, esya, pasif ve isaret yuzdeleri kusurat uretebilir. Vurus yine tam sayi iner; kalan kulede birikir ve sonraki vurusa eklenir (`takeWholeDamage`), yani uzun vadede hicbir yuzde kaybolmaz.
+
+Dusmanin altinda kalan cani sayi olarak yazar: `9`, kalkanliysa `9+2`. Can 99'u asarsa (sampiyon) cubuk cubuk okunur: `52 ×3`, 52 can ve arkasinda iki tam 99'luk cubuk (`getHealthBars`).
 
 ## Max HP Oranli Hasar
 
@@ -85,14 +77,17 @@ Uygulama sirasi:
 
 ## Mevcut Dusman Tanimlari
 
-| Dusman | HP | Zirh | Regen/sn | Kalkan | Hiz | Tip | Not |
-|---|---:|---:|---:|---:|---:|---|---|
-| Grunt | 46 | 5 | 0 | 0 | 50 | ground | Standart dusman. |
-| Brute | 114 | 34 | 0.35 | 27 | 34 | ground | Fiziksele direncli, fire'a zayif, slow/fear direncli. Can ve kalkan 2026-12-09'da 1.5 kat (76, 18). |
-| Runner | 30 | 0 | 0 | 0 | 78 | ground | Hizli, slow direncli, elektrige zayif. |
-| Shooter | 42 | 10 | 0.18 | 10 | 44 | ground | Kalkanli, psychic hasara direncli, ranged-shot etiketi tasir. |
+| Dusman | HP (dalga 1 / 5 / 10 / 20) | Zirh | Kalkan (dalga 1 / 5 / 10 / 20) | Hiz | Tip |
+|---|---:|---:|---:|---:|---|
+| Runner | 4 / 9 / 16 / 40 | 0 | 0 | 90 | ground |
+| Siege | 4 / 10 / 18 / 45 | 0 | 0 | 42 | ground |
+| Shooter | 5 / 12 / 22 / 55 | 0 | 2 / 5 / 10 / 25 | 44 | ground |
+| Grunt | 6 / 13 / 24 / 60 | 0 | 0 | 50 | ground |
+| Brute | 9 / 22 / 39 / 99 | 1 | 2 / 5 / 8 / 22 | 34 | ground |
 
-HP ve kalkan dalga HP carpaniyla buyur. Zirh, direncler ve hareket tipi dusman kimligi olarak sabit kalir.
+HP ve kalkan dalga carpaniyla duz artar (`getWaveHpMultiplier`): ilk bes dalga `WAVE_HP_OPENING`, sonra 10. dalgaya kadar dalga basina +1/3, ardindan +0,6. 11. dalgadan itibaren runner disinda herkes 1 zirh daha tasir (`getWaveEnemyArmor`).
+
+Vurus turune (mermi, carpma, odak) gore direnc yoktur; yalnizca hasar turu sayilir.
 
 ## Ucan Dalga Kurallari
 

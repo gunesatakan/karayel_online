@@ -55,7 +55,7 @@ test("işçi hız geliştirmeleri hizmet ettiği binadan gelir", () => {
   fastRoom.stepWorkerToward(fastWorker, 1000, 0, 1);
 
   assert.ok(fastWorker.x > baseWorker.x);
-  assert.equal(fastRoom.getWorkerGatherSpeedMultiplier(fastWorker), 1.2);
+  assert.equal(fastRoom.getWorkerGatherSpeedMultiplier(fastWorker), 1.25);
 });
 
 test("başka binaya bağlı işçi o binanın eşyasından yararlanmaz", () => {

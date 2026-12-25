@@ -18,11 +18,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ACCURACY_CRIT_RATIO,
-  ISOLATED_CRIT_CHANCE,
   KILL_SNAP_DURATION_MS,
   KILL_SNAP_TURN_RATE,
-  MARKED_CRIT_CHANCE,
-  TOWER_BASE_CRITICAL_CHANCE,
   TOWER_TURN_RATE_RADIANS_PER_SECOND,
   canEquipShopItem,
   cardAppliesToTower,
@@ -56,10 +53,9 @@ const card = (id) => {
 };
 
 const NEW_CARD_IDS = [
-  "doner-kaide", "nisan-kertigi", "av-refleksi", "sicak-tetik", "agir-funye",
-  "ince-uc", "keskin-nisanci-durbunu", "av-izi", "goz-karari", "gozcu-yuvasi"
+  "doner-kaide", "nisan-kertigi", "av-refleksi"
 ];
-const NEW_ITEM_IDS = ["jiroskop", "nisan-durbunu", "iz-okuyucu", "mesafe-olcer", "atesleme-pimi", "yarik-mermi"];
+const NEW_ITEM_IDS = ["jiroskop", "nisan-durbunu"];
 
 // ------------------------------------------------------------------ Kurulum
 
@@ -109,25 +105,6 @@ function dusman(room, tower) {
   enemy.hitTypeResistances = {};
   enemy.statusResistances = {};
   return enemy;
-}
-
-/**
- * Tek vurusun hasari, zar sabitken. Hasar yolu dogrudan `damageEnemy`:
- * kritik orada atiliyor ve kuleye ozgu atis mekanikleri (Obsesyon yigini,
- * Takipci isareti) olcume karismiyor.
- */
-function vurus(room, tower, zar, hazirla = () => {}) {
-  const enemy = dusman(room, tower);
-  hazirla(enemy);
-  room.towerCriticalRandom = () => zar;
-  const once = enemy.hp;
-  room.damageEnemy(enemy, 100, 0, tower.definition.id, "p1", "true", 0, tower.level, tower.id);
-  return once - enemy.hp;
-}
-
-/** Bu zarla kritik geldi mi: kritiksiz (zar 1) olcumle karsilastirir. */
-function kritikMi(room, tower, zar, hazirla) {
-  return vurus(room, tower, zar, hazirla) > vurus(room, tower, 1, hazirla) + 1e-6;
 }
 
 /** Namlu 0 radyanda; hedef verilen acida. `saniye` kadar doner, hizali mi doner. */
@@ -185,25 +162,12 @@ test("kilit veren yeni icerigin sayilari sunucunun sabitleriyle ayni", () => {
     assert.deepEqual(entry.unlocks, ["aim:killSnap"]);
     assert.ok(entry.description.includes(killSnap), `${entry.id}: "${entry.description}" -> ${killSnap}`);
   }
-  for (const entry of [card("av-izi"), getShopItem("iz-okuyucu")]) {
-    assert.deepEqual(entry.unlocks, ["crit:vsMarked"]);
-    assert.match(entry.description, new RegExp(`şaretli düşmanlara kritik şansı \\+%${yuzde(MARKED_CRIT_CHANCE)}; (kulenin )?kendi koyduğu takip işareti sayılmaz\\.$`));
-  }
-  const accuracyText = `her %10'u kritik şansına +%${yuzde(0.1 * ACCURACY_CRIT_RATIO)} ekler`;
-  for (const entry of [card("goz-karari"), getShopItem("mesafe-olcer")]) {
-    assert.deepEqual(entry.unlocks, ["crit:fromAccuracy"]);
-    assert.ok(entry.description.includes(accuracyText), `${entry.id}: "${entry.description}" -> ${accuracyText}`);
-  }
-  assert.deepEqual(card("gozcu-yuvasi").unlocks, ["crit:isolated"]);
-  assert.ok(card("gozcu-yuvasi").description.includes(`kritik şansı +%${yuzde(ISOLATED_CRIT_CHANCE)}`));
 });
 
 test("yeni icerik kapsamini metninde soyluyor", () => {
   for (const id of ["doner-kaide", "nisan-kertigi", "av-refleksi"]) assert.match(card(id).description, /^Nişan alan/);
   for (const id of ["jiroskop", "nisan-durbunu"]) assert.match(getShopItem(id).description, /yalnızca nişan alan (.* )?kuleler(in)?e takılır\.$/);
   assert.match(card("nisan-kertigi").description, /mermi ve çarpma kulelerinin/);
-  assert.match(card("keskin-nisanci-durbunu").description, /^Bir kulenin/);
-  for (const id of ["sicak-tetik", "agir-funye"]) assert.match(card(id).description, /^Tüm kulelerin/);
 });
 
 // ------------------------------------------------------------- 2. Kapsam
@@ -245,12 +209,6 @@ test("isabet karti ve esyasi yalnizca namlu yonunde atan nisan kulelerine ulasiy
   assert.equal(cardAppliesToTower(card("nisan-kertigi"), allTowers.find((tower) => tower.id === "zeynep-3")), true);
 });
 
-test("Ince Uc yalnizca tek hedefe saldiran kulelere ulasiyor", () => {
-  for (const tower of allTowers) {
-    assert.equal(cardAppliesToTower(card("ince-uc"), tower), tower.engine?.attack.shape === "single" && !tower.resourceProvider, tower.id);
-  }
-});
-
 test("kapsamli esya uymayan kuleye takilamiyor", () => {
   const sunucu = allTowers.find((tower) => tower.id === "warrior-2");
   const takipci = allTowers.find((tower) => tower.id === "warrior-1");
@@ -259,11 +217,11 @@ test("kapsamli esya uymayan kuleye takilamiyor", () => {
   assert.equal(canEquipShopItem(getShopItem("nisan-durbunu"), sunucu, []).reason, "incompatibleTower");
   assert.deepEqual(canEquipShopItem(getShopItem("jiroskop"), takipci, []), { ok: true });
   assert.deepEqual(canEquipShopItem(getShopItem("nisan-durbunu"), takipci, []), { ok: true });
-  // Kritik esyalari hasar veren her kuleye takilir; duvara, hasarsiz aura
-  // binasina ve hic saldirmayan Sunucu'ya takilmaz.
+  // Oldurme ve hasar primleri hasar veren her kuleye takilir; duvara, hasarsiz
+  // aura binasina ve hic saldirmayan Sunucu'ya takilmaz.
   const duvar = allTowers.find((tower) => tower.id === "wall-1");
   const izolasyon = allTowers.find((tower) => tower.id === "warrior-3");
-  for (const id of ["iz-okuyucu", "mesafe-olcer", "atesleme-pimi", "yarik-mermi"]) {
+  for (const id of ["dusurme-primi", "savas-tazminati", "toplu-imha-primi"]) {
     assert.deepEqual(getShopItem(id).scope, { kind: "tagged", combat: true }, id);
     assert.deepEqual(canEquipShopItem(getShopItem(id), sunucu, []), { ok: false, reason: "incompatibleTower", need: "damage" }, id);
     assert.deepEqual(canEquipShopItem(getShopItem(id), takipci, []), { ok: true }, id);
@@ -277,18 +235,14 @@ test("secim ekrani donus kartini nisan almayan kuleye saymiyor", () => {
   const takipci = allTowers.find((tower) => tower.id === "warrior-1");
   assert.equal(cardReachesTower(card("doner-kaide"), sunucu), false);
   assert.equal(cardReachesTower(card("doner-kaide"), takipci), true);
-  // Kosullu kritikler genel: her savas kulesine sayiliyor.
-  assert.equal(cardReachesTower(card("gozcu-yuvasi"), sunucu), true);
 });
 
 // ------------------------------------------------------------- 3. Yigin
 
 test("yeni kartlarin nadirligi ve yigin siniri", () => {
   const expected = {
-    "doner-kaide": ["common", 2], "sicak-tetik": ["common", 2],
-    "nisan-kertigi": ["uncommon", 1], "av-refleksi": ["uncommon", 1], "agir-funye": ["uncommon", 1],
-    "ince-uc": ["uncommon", 1], "av-izi": ["uncommon", 1], "gozcu-yuvasi": ["uncommon", 1],
-    "keskin-nisanci-durbunu": ["rare", 1], "goz-karari": ["rare", 1]
+    "doner-kaide": ["common", 2],
+    "nisan-kertigi": ["uncommon", 1], "av-refleksi": ["uncommon", 1]
   };
   assert.deepEqual(Object.keys(expected).sort(), [...NEW_CARD_IDS].sort());
   for (const [id, [rarity, maxStacks]] of Object.entries(expected)) {
@@ -323,16 +277,17 @@ test("yeni esyalar tek seferlik ve fiyatlari komsulariyla ayni bantta", () => {
 });
 
 test("isarete bagli secenekler isaretsiz takimda geri cekiliyor", () => {
-  assert.equal(isMarkOnlyChoice(card("av-izi")), true);
-  assert.equal(isMarkOnlyChoice(getShopItem("iz-okuyucu")), true);
-  assert.equal(isMarkOnlyChoice(card("gozcu-yuvasi")), false);
+  // Isaretle calisan icerik kalkti (2026-12-24); kural sentetik kartla tutuluyor.
+  const sentetik = (fields) => ({ ...card("nexus-tamiri"), effects: [], unlocks: [], ...fields });
+  assert.equal(isMarkOnlyChoice(sentetik({ unlocks: ["crit:vsMarked"] })), true);
+  assert.equal(isMarkOnlyChoice(sentetik({ effects: [{ source: "card:test", scope: "player", stat: "markAmplification", add: 0.15 }] })), true);
+  assert.equal(isMarkOnlyChoice(sentetik({ unlocks: ["crit:isolated"] })), false);
   assert.equal(isMarkOnlyChoice(card("nexus-tamiri")), false, "baska kilit hala sayilmiyor");
-  assert.equal(isMarkOnlyChoice(card("isaretleme-agi")), true, "eski kural bozulmadi");
 });
 
 // ---------------------------------------------------- 4. Sunucu: donus
 
-test("Doner Kaide namluyu %45 hizli dondururken atis hizindan %5 aliyor", () => {
+test("Doner Kaide namluyu %50 hizli dondururken atis hizindan %5 aliyor", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   const sade = nisanAl(room, tower, Math.PI / 2, 0.1).donus;
@@ -341,7 +296,7 @@ test("Doner Kaide namluyu %45 hizli dondururken atis hizindan %5 aliyor", () => 
 
   kartAl(room, "doner-kaide");
   const kartli = nisanAl(room, tower, Math.PI / 2, 0.1).donus;
-  assert.ok(Math.abs(kartli - sade * 1.45) < 1e-9, `donus ${kartli} / ${sade * 1.45}`);
+  assert.ok(Math.abs(kartli - sade * 1.5) < 1e-9, `donus ${kartli} / ${sade * 1.5}`);
   assert.ok(Math.abs(room.getTowerFireInterval(tower) - sadeAralik / 0.95) < 1e-6, "atis hizi cezasi yok");
 });
 
@@ -361,7 +316,7 @@ test("Doner Kaide ikinci kez alindiginda toplaniyor", () => {
   kartAl(room, "doner-kaide");
   kartAl(room, "doner-kaide");
   const donus = nisanAl(room, tower, Math.PI / 2, 0.1).donus;
-  assert.ok(Math.abs(donus - TOWER_TURN_RATE_RADIANS_PER_SECOND * 0.1 * 1.9) < 1e-9, `donus ${donus}`);
+  assert.ok(Math.abs(donus - TOWER_TURN_RATE_RADIANS_PER_SECOND * 0.1 * 2) < 1e-9, `donus ${donus}`);
 });
 
 for (const [ad, ver] of [
@@ -403,7 +358,7 @@ test("Jiroskop baska kulenin oldurmesiyle tetiklenmiyor ve kilitsiz kule pencere
 
 // --------------------------------------------------- 4. Sunucu: isabet
 
-test("Nisan Kertigi ates konisini 20 dereceden 14 dereceye daraltiyor ve donusu %15 yavaslatiyor", () => {
+test("Nisan Kertigi ates konisini 20 dereceden 15 dereceye daraltiyor ve donusu %10 yavaslatiyor", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   const derece = (value) => value * Math.PI / 180;
@@ -412,9 +367,9 @@ test("Nisan Kertigi ates konisini 20 dereceden 14 dereceye daraltiyor ve donusu 
 
   kartAl(room, "nisan-kertigi");
   assert.equal(nisanAl(room, tower, derece(16), 0).hizali, false, "koni daralmadi");
-  assert.equal(nisanAl(room, tower, derece(13.5), 0).hizali, true, "koni 14 dereceden dar");
+  assert.equal(nisanAl(room, tower, derece(14.5), 0).hizali, true, "koni 15 dereceden dar");
   const kartli = nisanAl(room, tower, Math.PI / 2, 0.1).donus;
-  assert.ok(Math.abs(kartli - sade * 0.85) < 1e-9, `donus ${kartli}`);
+  assert.ok(Math.abs(kartli - sade * 0.9) < 1e-9, `donus ${kartli}`);
 });
 
 test("Nisan Durbunu takildigi kulede her atisi ongorulu yapiyor; koniyi daraltmiyor, bedelsiz", () => {
@@ -450,160 +405,10 @@ test("Nisan Durbunu nisan almayan kuleye takilamiyor", () => {
 
 // --------------------------------------------------- 4. Sunucu: kritik
 
-test("Sicak Tetik kritik sansini %12 artiriyor ve isiyi %7 buyutuyor (isi bedeli yariya indi)", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-4");
-  assert.equal(kritikMi(room, tower, 0.1), false, "kartsiz kritik geldi");
-  kartAl(room, "sicak-tetik");
-  assert.ok(Math.abs(room.getTowerCritChance(tower) - (TOWER_BASE_CRITICAL_CHANCE + 0.12)) < 1e-9);
-  assert.equal(kritikMi(room, tower, 0.1), true, "kartla kritik gelmedi");
-  assert.ok(Math.abs(getModifierAdd(room.getTowerRunModifiers(tower), "heat") - 0.07) < 1e-9, "isi cezasi kuleye ulasmadi");
-});
-
-test("Agir Funye kritigi kurmamis kulede kritigi siliyor, kurmus kulede buyutuyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-4");
-  // Taban %1: zar 0.005 kartsiz kritik.
-  assert.equal(kritikMi(room, tower, 0.005), true);
-  const sadeKritik = vurus(room, tower, 0.005) / vurus(room, tower, 1);
-  kartAl(room, "agir-funye");
-  assert.equal(room.getTowerCritChance(tower), 0, "kritik sansi sifira inmedi");
-  assert.equal(kritikMi(room, tower, 0.005), false, "kritik sansi eksiye cekilmedi");
-
-  // Kritik kurulmus kule: %1 + %12 - %5 = %8.
-  kartAl(room, "sicak-tetik");
-  assert.equal(kritikMi(room, tower, 0.07), true);
-  const funyeKritik = vurus(room, tower, 0.07) / vurus(room, tower, 1);
-  assert.ok(Math.abs(funyeKritik - (sadeKritik + 1.5)) < 1e-6, `kritik carpani ${funyeKritik} / ${sadeKritik + 1.5}`);
-});
-
-test("Ince Uc tek hedef kulesinin kritik hasarini %70 artiriyor, isin kulesine dokunmuyor", () => {
-  const room = oda();
-  const takipci = kur(room, "warrior-4");
-  const lazer = kur(room, "warrior-5");
-  const oran = (tower) => vurus(room, tower, 0) / vurus(room, tower, 1);
-  const takipciOnce = oran(takipci);
-  const lazerOnce = oran(lazer);
-  kartAl(room, "ince-uc");
-  assert.ok(Math.abs(oran(takipci) - (takipciOnce + 0.7)) < 1e-6, `tek hedef: ${oran(takipci)}`);
-  assert.ok(Math.abs(oran(lazer) - lazerOnce) < 1e-9, "isin kulesine isledi");
-});
-
-test("Keskin Nisanci Durbunu yalnizca secilen kuleye kritik, menzil ve atis hizi cezasi veriyor", () => {
-  const room = oda();
-  const secilen = kur(room, "warrior-4");
-  const oteki = kur(room, "warrior-1");
-  const menzil = room.getTowerRange(secilen);
-  const aralik = room.getTowerFireInterval(secilen);
-  kartAl(room, "keskin-nisanci-durbunu", secilen.id);
-  assert.ok(Math.abs(room.getTowerCritChance(secilen) - (TOWER_BASE_CRITICAL_CHANCE + 0.25)) < 1e-9);
-  assert.ok(Math.abs(room.getTowerCritChance(oteki) - TOWER_BASE_CRITICAL_CHANCE) < 1e-9, "oteki kuleye isledi");
-  assert.ok(Math.abs(room.getTowerRange(secilen) - menzil * 1.2) < 1e-6, "menzil buyumedi");
-  assert.ok(Math.abs(room.getTowerFireInterval(secilen) - aralik / 0.8) < 1e-6, "atis hizi cezasi yok");
-  assert.equal(kritikMi(room, secilen, 0.2), true);
-});
-
-for (const [ad, ver] of [
-  ["Av Izi", (room) => kartAl(room, "av-izi")],
-  ["Iz Okuyucu", (room, tower) => assert.ok(esyaTak(room, tower, "iz-okuyucu"))]
-]) {
-  test(`${ad} yalnizca isaretli dusmanda kritik sansini %20 artiriyor`, () => {
-    const room = oda();
-    const tower = kur(room, "warrior-4");
-    const isaretle = (enemy) => room.setEnemyMark(enemy, "test", 0.1, Date.now() + 5000);
-    // Zar %20'nin altinda, tabanin ustunde: fark yalnizca kosuldan.
-    assert.equal(kritikMi(room, tower, 0.15, isaretle), false, "kilitsiz isaretli hedefe kritik geldi");
-    ver(room, tower);
-    assert.equal(kritikMi(room, tower, 0.15), false, "isaretsiz hedefe kritik geldi");
-    assert.equal(kritikMi(room, tower, 0.15, isaretle), true, "isaretli hedefe kritik gelmedi");
-    assert.equal(kritikMi(room, tower, 0.22, isaretle), false, "ek sans %20'den buyuk");
-    // Suresi dolmus isaret sayilmiyor.
-    assert.equal(kritikMi(room, tower, 0.15, (enemy) => room.setEnemyMark(enemy, "test", 0.1, Date.now() - 1)), false);
-  });
-}
-
-test("Iz Okuyucu yalnizca takildigi kuleye isliyor", () => {
-  const room = oda();
-  const takili = kur(room, "warrior-4");
-  const oteki = kur(room, "warrior-6");
-  assert.ok(esyaTak(room, takili, "iz-okuyucu"));
-  const isaretle = (enemy) => room.setEnemyMark(enemy, "test", 0.1, Date.now() + 5000);
-  assert.equal(kritikMi(room, takili, 0.15, isaretle), true);
-  assert.equal(kritikMi(room, oteki, 0.15, isaretle), false);
-});
-
-for (const [ad, ver] of [
-  ["Goz Karari", (room) => kartAl(room, "goz-karari")],
-  ["Mesafe Olcer", (room, tower) => assert.ok(esyaTak(room, tower, "mesafe-olcer"))]
-]) {
-  test(`${ad} isabet bonusunun her %10'unu +%3 kritige ceviriyor, eski +%30 tavanini asiyor`, () => {
-    const room = oda();
-    const tower = kur(room, "warrior-4");
-    ver(room, tower);
-    assert.ok(Math.abs(room.getTowerCritChance(tower) - TOWER_BASE_CRITICAL_CHANCE) < 1e-9, "isabetsiz kulede kritik verdi");
-    // Isabet kaynagi: Nisan Kertigi karti (+%30). Nisangah artik oncul nisan veriyor.
-    kartAl(room, "nisan-kertigi");
-    assert.ok(Math.abs(room.getTowerCritChance(tower) - (TOWER_BASE_CRITICAL_CHANCE + 0.09)) < 1e-9, `%30 isabet: ${room.getTowerCritChance(tower)}`);
-    assert.equal(kritikMi(room, tower, 0.08), true, "hasar yolunda kritik gelmedi");
-    assert.equal(kritikMi(room, tower, 0.11), false);
-    // Isabet 1.0 ustunde de kritik bonusuna donusur.
-    tower.runModifiers.push({ source: "test", scope: "tower", stat: "accuracy", add: 2 });
-    assert.ok(Math.abs(room.getTowerCritChance(tower) - (TOWER_BASE_CRITICAL_CHANCE + 0.69)) < 1e-9, `tavan: ${room.getTowerCritChance(tower)}`);
-  });
-}
-
 test("isabetten gelen kritik saf bir fonksiyon: eksi isabet bir sey vermiyor", () => {
   assert.equal(getAccuracyCritChance(-0.5), 0);
   assert.ok(Math.abs(getAccuracyCritChance(0.5) - 0.15) < 1e-12);
   assert.ok(Math.abs(getAccuracyCritChance(3) - 3 * ACCURACY_CRIT_RATIO) < 1e-12);
-});
-
-test("Gozcu Yuvasi komsusuz kuleye +%15 kritik veriyor, komsulu kuleye vermiyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-4");
-  kartAl(room, "gozcu-yuvasi");
-  room.isTowerIsolated = () => true;
-  assert.ok(Math.abs(room.getTowerCritChance(tower) - (TOWER_BASE_CRITICAL_CHANCE + ISOLATED_CRIT_CHANCE)) < 1e-9);
-  assert.equal(kritikMi(room, tower, 0.12), true);
-  room.isTowerIsolated = () => false;
-  assert.ok(Math.abs(room.getTowerCritChance(tower) - TOWER_BASE_CRITICAL_CHANCE) < 1e-9);
-  assert.equal(kritikMi(room, tower, 0.12), false);
-});
-
-test("Gozcu Yuvasi gercek yerlesimde komsuluk kuralini kullaniyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-4");
-  kartAl(room, "gozcu-yuvasi");
-  assert.equal(room.isTowerIsolated(tower), true, "tek kule komsusuz degil");
-  assert.equal(kritikMi(room, tower, 0.12), true);
-});
-
-test("Atesleme Pimi ve Yarik Mermi takildigi kulenin kritik zarini degistiriyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-4");
-  const sadeKritik = vurus(room, tower, 0) / vurus(room, tower, 1);
-  assert.ok(esyaTak(room, tower, "atesleme-pimi"));
-  assert.ok(Math.abs(room.getTowerCritChance(tower) - (TOWER_BASE_CRITICAL_CHANCE + 0.2)) < 1e-9);
-  assert.ok(Math.abs(getModifierAdd(room.getTowerRunModifiers(tower), "heat") - 0.1) < 1e-9);
-  assert.ok(esyaTak(room, tower, "yarik-mermi"));
-  assert.ok(Math.abs(room.getTowerCritChance(tower) - (TOWER_BASE_CRITICAL_CHANCE + 0.2 - 0.06)) < 1e-9);
-  const kritik = vurus(room, tower, 0) / vurus(room, tower, 1);
-  // Yarik Mermi kritik hasari +%125 (yariya indirildi; eskiden +%250).
-  assert.ok(Math.abs(kritik - (sadeKritik + 1.25)) < 1e-6, `kritik carpani ${kritik}`);
-});
-
-test("Buz Kirigi'nin okudugu kule kritigi kulenin kendi kosullarini da iceriyor", () => {
-  // Yavaslatma zari hedefe bakmiyor; isabetten ve yalnizliktan gelen pay ise
-  // kulenin kendi degeri, o yuzden orada da sayiliyor.
-  const room = oda();
-  const tower = kur(room, "warrior-4");
-  kartAl(room, "gozcu-yuvasi");
-  kartAl(room, "buz-kirigi");
-  room.isTowerIsolated = () => true;
-  room.towerCriticalRandom = () => 0.1;
-  assert.equal(room.rollSlowCrit(tower), true);
-  room.isTowerIsolated = () => false;
-  assert.equal(room.rollSlowCrit(tower), false);
 });
 
 // ------------------------------------- 5. Kilidi zaten acik esya
@@ -614,12 +419,9 @@ test("kilidi kartlardan zaten gelen esya taninir; kilit vermeyen esya hicbir zam
   const takipci = kule("warrior-1");
   const ciftler = [
     ["jiroskop", "av-refleksi"],
-    ["iz-okuyucu", "av-izi"],
-    ["mesafe-olcer", "goz-karari"],
     // Eski ciftler ayni kuraldan geciyor.
-    ["zafer-serisi", "zafer-sarhoslugu"],
+    ["dokme-radyator", "radyator"],
     ["ganimet-avcisi", "yagmaci"],
-    ["yalniz-kurt", "yalniz-nisanci"],
     ["avci-protokolu", "avci-egitimi"]
   ];
   for (const [itemId, cardId] of ciftler) {
@@ -629,31 +431,29 @@ test("kilidi kartlardan zaten gelen esya taninir; kilit vermeyen esya hicbir zam
     assert.equal(isShopItemAlreadyUnlocked(item, [cardId], [takipci]), true, `${itemId} + ${cardId}`);
   }
   // Kilit vermeyen esya: kart ne olursa olsun.
-  assert.equal(isShopItemAlreadyUnlocked(getShopItem("atesleme-pimi"), ["sicak-tetik"], [takipci]), false);
+  assert.equal(isShopItemAlreadyUnlocked(getShopItem("peltier-plakasi"), ["seri-atis"], [takipci]), false);
   // Iki kilit veren esyanin tek kilidi acik: hala bir sey ekliyor.
   assert.equal(isShopItemAlreadyUnlocked(getShopItem("nobetci-protokolu"), ["avci-egitimi"], [takipci]), false);
 });
 
 test("etiketli kart kilidi yalnizca uydugu kulelerde sayiliyor", () => {
-  // Atesleyici yalnizca ates kulelerinde yakiyor; Termal Funye de yalnizca
-  // ates kulelerine takiliyor, yani ikisi ust uste biniyor.
-  const atesKulesi = { ...kule("warrior-1"), damageType: "fire" };
-  assert.equal(isShopItemAlreadyUnlocked(getShopItem("termal-funye"), ["atesleyici"], [atesKulesi]), true);
+  assert.equal(isShopItemAlreadyUnlocked(getShopItem("jiroskop"), ["av-refleksi"], [kule("warrior-1")]), true);
   // Jiroskop takilabilecegi kule yokken etiketli kart sayilmiyor: sonra
   // kurulacak kulenin nisan alip almayacagi belli degil.
   assert.equal(isShopItemAlreadyUnlocked(getShopItem("jiroskop"), ["av-refleksi"], [kule("warrior-2")]), false);
   // Genel kart her kulede acik: kule olmasa da sayiliyor.
-  assert.equal(isShopItemAlreadyUnlocked(getShopItem("iz-okuyucu"), ["av-izi"], []), true);
+  assert.equal(isShopItemAlreadyUnlocked(getShopItem("dokme-radyator"), ["radyator"], []), true);
 });
 
 test("hedefli kart ve takili esya kule basina sayiliyor", () => {
-  // Hava Savunma Kiti hedefli: vitrin onu saymiyor (esya baska kuleye
-  // gidebilir), ama kartin takildigi kulede Ucaksavar Kiti bir sey eklemiyor.
+  // Cifte Namlu hedefli: vitrin onu saymiyor (esya baska kuleye gidebilir), ama
+  // kartin takildigi kulede ayni kilidi veren esya bir sey eklemiyor. Katalogda
+  // boyle bir esya yok, o yuzden sentetik.
   const takipci = kule("warrior-1");
-  const ucaksavar = getShopItem("ucaksavar-kiti");
-  assert.equal(isShopItemAlreadyUnlocked(ucaksavar, ["hava-savunma-kiti"], [takipci]), false);
-  assert.equal(isShopItemUnlockRedundant(ucaksavar, getTowerGrantedUnlocks({ tower: takipci, ownedCardIds: ["hava-savunma-kiti"], targetedCardIds: ["hava-savunma-kiti"] })), true);
-  assert.equal(isShopItemUnlockRedundant(ucaksavar, getTowerGrantedUnlocks({ tower: takipci, ownedCardIds: ["hava-savunma-kiti"] })), false);
+  const esya = { ...getShopItem("dokme-radyator"), unlocks: ["attack:doubleShot"] };
+  assert.equal(isShopItemAlreadyUnlocked(esya, ["cifte-namlu"], [takipci]), false);
+  assert.equal(isShopItemUnlockRedundant(esya, getTowerGrantedUnlocks({ tower: takipci, ownedCardIds: ["cifte-namlu"], targetedCardIds: ["cifte-namlu"] })), true);
+  assert.equal(isShopItemUnlockRedundant(esya, getTowerGrantedUnlocks({ tower: takipci, ownedCardIds: ["cifte-namlu"] })), false);
   // Ayni kilidi veren bir esya kulede zaten takili.
   assert.equal(isShopItemUnlockRedundant(getShopItem("dokme-radyator"), getTowerGrantedUnlocks({ tower: takipci, ownedCardIds: [], equippedItemIds: ["dokme-radyator"] })), true);
 });
@@ -663,9 +463,9 @@ test("kule kilit hesabi sunucunun kilit kumesiyle ayni", () => {
   const takipci = kur(room, "warrior-1");
   const sunucu = kur(room, "warrior-2");
   kartAl(room, "av-refleksi");
-  kartAl(room, "av-izi");
-  kartAl(room, "hava-savunma-kiti", sunucu.id);
-  assert.ok(esyaTak(room, takipci, "mesafe-olcer"));
+  kartAl(room, "radyator");
+  kartAl(room, "cifte-namlu", sunucu.id);
+  assert.ok(esyaTak(room, takipci, "dokme-radyator"));
   const player = room.state.players.get("p1");
   for (const tower of [takipci, sunucu]) {
     const shared = getTowerGrantedUnlocks({ tower: tower.definition, ownedCardIds: player.ownedCardIds, targetedCardIds: tower.targetedCardIds, equippedItemIds: tower.equippedShopItemIds });
@@ -684,12 +484,12 @@ test("vitrin kilidi zaten acik esyayi olu agirlikla geri cekiyor", () => {
     // Gercek oran ~0,16; 6000 cekilis (~30 isabet) esige zarla takiliyordu.
     for (let index = 0; index < 15000; index += 1) {
       const offers = drawShopOffers({ wave: 5, preferredAxes: ["dps"], towers: [kule("warrior-1")], ownedItemIds: [], ownedCardIds, count: 1, random });
-      if (offers[0]?.id === "iz-okuyucu") count += 1;
+      if (offers[0]?.id === "dokme-radyator") count += 1;
     }
     return count;
   };
   const sade = say([]);
-  const acik = say(["av-izi"]);
+  const acik = say(["radyator"]);
   assert.ok(sade > 20, `ornek kucuk: ${sade}`);
   assert.ok(acik < sade * 0.3, `geri cekilmedi: ${acik} / ${sade}`);
   // Kart listesi verilmezse kural uygulanmiyor (eski cagiranlar).
@@ -727,37 +527,3 @@ test("arayuz kilidi acik esyayi vitrinde ve takarken soyluyor", async () => {
 });
 
 // ------------------------------- 6. Takipci'nin kendi isareti
-
-test("Av Izi kulenin kendi koydugu takip isaretini saymiyor, baska kulenin isaretini sayiyor", () => {
-  const room = oda();
-  const takipci = kur(room, "warrior-1");
-  const oteki = kur(room, "warrior-1");
-  kartAl(room, "av-izi");
-  const takip = (kaynak) => (enemy) => {
-    room.setEnemyMark(enemy, "tracking", 0.2, Date.now() + 5000);
-    enemy.trackingSourceTowerId = kaynak.id;
-  };
-  assert.equal(kritikMi(room, takipci, 0.15, takip(takipci)), false, "kendi isaretine kritik geldi");
-  assert.equal(kritikMi(room, takipci, 0.15, takip(oteki)), true, "baska Takipci'nin isaretine kritik gelmedi");
-  // Baska tur isaret her zaman sayiliyor.
-  assert.equal(kritikMi(room, takipci, 0.15, (enemy) => room.setEnemyMark(enemy, "underworld", 0.1, Date.now() + 5000)), true);
-});
-
-test("Takipci ayni hedefe pes pese vururken Av Izi kosulsuz kritik vermiyor", () => {
-  const room = oda();
-  const takipci = kur(room, "warrior-1");
-  kartAl(room, "av-izi");
-  const enemy = dusman(room, takipci);
-  room.towerCriticalRandom = () => 1;
-  room.damageEnemy(enemy, 100, 0, "warrior-1", "p1", "true", 0, takipci.level, takipci.id);
-  assert.equal(enemy.activeMarkId, "tracking", "ilk vurus isaretlemedi");
-  assert.equal(enemy.trackingSourceTowerId, takipci.id);
-  const olc = (zar) => {
-    room.towerCriticalRandom = () => zar;
-    const once = enemy.hp;
-    room.damageEnemy(enemy, 100, 0, "warrior-1", "p1", "true", 0, takipci.level, takipci.id);
-    return once - enemy.hp;
-  };
-  const sade = olc(1);
-  assert.ok(Math.abs(olc(0.15) - sade) < 1e-6, "kendi isaretli hedefine kritik geldi");
-});

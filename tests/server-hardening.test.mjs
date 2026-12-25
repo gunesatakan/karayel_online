@@ -635,7 +635,7 @@ test("ayrilan oyuncu dalgayi, dusman canini ve tecrube payini buyutmuyor", async
     room.spawnEnemy();
     const soloEnemy = [...room.enemies.values()].at(-1);
     assert.equal(soloEnemy.type, duoEnemy.type);
-    assert.ok(Math.abs(duoEnemy.maxHp / soloEnemy.maxHp - 1.45) < 1e-9, `can carpani: ${duoEnemy.maxHp / soloEnemy.maxHp}`);
+    assert.ok(Math.abs(duoEnemy.maxHp - soloEnemy.maxHp * 1.45) <= 1, `can carpani: ${duoEnemy.maxHp / soloEnemy.maxHp}`);
 
     // Tecrube kalanlar arasinda bolunuyor; ayrilan pay almiyor.
     const aPlayer = room.state.players.get("a");

@@ -1,5 +1,7 @@
 # Eşya güç sınıflandırması
 
+> **Güncelleme 2026-12-24:** hasar ya da kritik yüzdesi veren 45 eşya (ve 57 kart) kaldırıldı (sahibin isteği: tek haneli can ve hasar). Aşağıda bu eşyaların geçtiği satırlar ve 3.1 ile 3.2 tarihseldir.
+
 > **Güncelleme 2026-12-22:** altını ya da tecrübeyi yüzdeyle artıran beş eşya kaldırıldı (sahibin isteği, fazla güçlüydüler): Ganimet Kesesi, Altın Elek, Eğitim Kılavuzu, Eğitim Sahası, Zor Ders. Aynı gün Faiz Hesabı da kalktı. Aşağıda geçen satırları tarihseldir. Kartlar aynı kaldı.
 
 > **Güncelleme 2026-12-11:** küresel ("genel") eşyaların 20'sinden 19'unun fiyatı 4 kat oldu (sahibin isteği; Riskli Yatırım'ın altın bedeli yok). Vadeli Mevduat'ın geri ödemesi de 4 kat (440 → 1760). Aşağıdaki tablolarda bu eşyaların fiyatları ve fiyata bağlı puanları (%/100g) eski fiyatlarla.
@@ -57,7 +59,7 @@ Atış hızı ayrı bir çarpandır, ama aşağıda görüleceği gibi pratikte 
 3. **Ekonomi eşyaları oyunu kırıyor.** Yüzdeli altın kartları yarıya indi, eşyalar inmedi. Öldürme altını sabit kalırken can ve hasar katlanarak büyüdüğü için hasara ya da cana bağlı primler (Savaş Tazminatı, Artık Enerji Toplayıcı) maçın geri kalanında eşya fiyatının yüzlerce katı altın üretiyor. `cards/index.ts`teki dalga tavanları (`GOLD_INTEREST_CAP`, `CHAMPION_GOLD_WAVE_CAP`, `OVERKILL_GOLD_WAVE_CAP` …) tanımlı ama sunucu hiçbirini okumuyor.
 4. **"Durum etkisi gücü" yavaşlatmayı büyütmüyor.** Yavaşlatmanın hızı `slowFraction`tan geliyor (İzolasyon için seviye, Kin için mesafe); `statusMagnitude` yalnızca durumun `magnitude` alanını çarpıyor ve yavaşlatmada bu alan okunmuyor (`applyEnemyStatusEffect`, 6972–6984).
 5. **AttackLord'da yalnızlık her şeyden önce geliyor.** 4 komşulu bir AttackLord kulesi izole haline göre −%48…−%83 hasar verdi (ö). Kodda pasif hâlâ hem hasarı hem **menzili** ×1,5 yapıyor (`getTowerOwnRange` → `getAtakanPassiveMultiplier`; `balance/index.ts` 347–362 "menzil ve hasar"). Bu, "pasif artık yalnızca hasar ×1,5" tanımıyla çelişiyor; bilinçli değilse kontrol edilmeli. Komşu isteyen her eşya AttackLord için tuzak, komşusuzluğu ödüllendiren her eşya (Yalnız Kurt, Sessiz Mevzi) bedava sinerji.
-6. **Irk direnci aşama boyunca sabit** (`getStageRace`). Altı ırkın her biri bir hasar tipine %40 dirençli, birine %40 zayıf. Direnç Sökücü ve Zaaf Merceği bu yüzden ya tam değerli ya da sıfır. Not: `modifiers/index.ts`teki "dalga ilerledikçe ırk değişiyor" yorumu eskimiş.
+6. **Irk direnci aşama boyunca sabit** (`getStageRace`). Altı ırkın her biri bir hasar tipine dirençli (yarı hasar), birine zayıf (iki kat hasar; 2026-12-24'e kadar ±%40). Direnç Sökücü ve Zaaf Merceği bu yüzden ya tam değerli ya da sıfır. Not: `modifiers/index.ts`teki "dalga ilerledikçe ırk değişiyor" yorumu eskimiş.
 
 ---
 

@@ -230,7 +230,7 @@ function formatSeconds(ms: number) {
 }
 
 /**
- * Afisin ikinci satiri: serinin verdigi gercek guc ("+%20 hasar · 3 sn").
+ * Afisin ikinci satiri: serinin verdigi gercek guc ("+1 hasar · 3 sn").
  *
  * Sayilar sunucunun kademe tablosundan (`KILL_STREAK_RULES`), elle
  * yazilmiyor. Sure oyun saniyesiyle, kart ve beceri metinleri gibi; kulenin
@@ -243,8 +243,8 @@ export function getKillStreakBuffText(tier: KillStreakTier) {
     return "";
   }
   const parts: string[] = [];
-  if (rule.damageMultiplier > 1) {
-    parts.push(`+${ltPercent(Math.round((rule.damageMultiplier - 1) * 100))} ${lt("hasar", "damage")}`);
+  if (rule.damageBonus > 0) {
+    parts.push(`+${rule.damageBonus} ${lt("hasar", "damage")}`);
   }
   if (rule.hasteMultiplier > 1) {
     parts.push(`+${ltPercent(Math.round((rule.hasteMultiplier - 1) * 100))} ${lt("atış hızı", "fire rate")}`);

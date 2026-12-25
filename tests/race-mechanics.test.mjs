@@ -18,7 +18,6 @@ import {
   GOLEM_PETRIFY,
   MEKA_SHIELD_THROWER,
   RACE_TRAIT_CODES,
-  calculateArmorDamageMultiplier,
   countsAsGolemPetrifyHit,
   decodeRaceTrait,
   findNearestFreeCell,
@@ -198,7 +197,7 @@ test("golem: her doğrudan vuruş +1 zırh, durum tiki ve yanan zemin saymıyor;
   assert.equal(golem.golemStacks, 0);
   for (let index = 0; index < 5; index += 1) room.damageEnemy(golem, 10, 0, "warrior-1", "p1", "physical");
   assert.equal(golem.golemStacks, 5);
-  assert.equal(golem.armor, 5);
+  assert.equal(golem.armor, 0, `zirh ${GOLEM_PETRIFY.hitsPerArmor} vurusta bir artiyor`);
   room.damageEnemy(golem, 10, 0, "status:burn", "p1", "fire");
   room.damageEnemy(golem, 10, 0, "status:bleed", "p1", "physical");
   room.damageEnemy(golem, 10, 0, "zeynep-3-burn", "p1", "fire");
@@ -209,7 +208,7 @@ test("golem: her doğrudan vuruş +1 zırh, durum tiki ve yanan zemin saymıyor;
   room.damageEnemy(golem, 10, 0, "warrior-1", "p1", "physical");
   room.damageEnemy(golem, 10, 0, "warrior-1", "p1", "physical");
   assert.equal(golem.golemStacks, GOLEM_PETRIFY.maxStacks);
-  assert.equal(golem.armor, 5 + 1, "tavandan sonra zirh artti");
+  assert.equal(golem.armor, 1, "tavandan sonra zirh artti");
   // Sampiyon golem de tasiyor.
   room.spawnEnemy({ type: "brute", hpMultiple: 4, replaced: 3, gold: 30, exp: 30, leakDamage: 6, reputation: 3 });
   const sampiyon = [...room.enemies.values()].at(-1);
@@ -234,12 +233,12 @@ test("golem: hasar zırhla düşüyor; eşit DPS'te çok sık vuran kule az ve a
   let onceki = ilk.hp;
   room.damageEnemy(ilk, 100, 0, "warrior-1", "p1", "physical");
   const tazeVurus = onceki - ilk.hp;
-  ilk.armor = 100;
-  ilk.golemStacks = 100;
+  ilk.armor = 2;
+  ilk.golemStacks = GOLEM_PETRIFY.maxStacks;
   onceki = ilk.hp;
   room.damageEnemy(ilk, 100, 0, "warrior-1", "p1", "physical");
   const zirhliVurus = onceki - ilk.hp;
-  assert.ok(Math.abs(zirhliVurus / tazeVurus - calculateArmorDamageMultiplier(100)) < 1e-6);
+  assert.equal(zirhliVurus, tazeVurus - 2);
 
   // Esit DPS (saniyede 200): Debug Lazer gibi 100 kucuk vurus ve 2 agir vurus.
   const sik = dusman(room, 4, 5);
@@ -249,11 +248,14 @@ test("golem: hasar zırhla düşüyor; eşit DPS'te çok sık vuran kule az ve a
     for (let index = 0; index < hits; index += 1) room.damageEnemy(enemy, damage, 0, "warrior-5", "p1", "physical");
     return start - enemy.hp;
   };
+  verilen(sik, GOLEM_PETRIFY.maxStacks, 2);
+  verilen(agir, 2, 80);
+  // Sik vuran golemi sertlestirdi; ayni toplam hasar artik cok daha az isliyor.
   const sikToplam = verilen(sik, 100, 2);
   const agirToplam = verilen(agir, 2, 100);
   assert.ok(agirToplam > sikToplam * 1.3, `sik ${sikToplam.toFixed(1)} / agir ${agirToplam.toFixed(1)}`);
-  assert.equal(sik.golemStacks, 100);
-  assert.equal(agir.golemStacks, 2);
+  assert.equal(sik.golemStacks, GOLEM_PETRIFY.maxStacks);
+  assert.equal(agir.golemStacks, 4);
 });
 
 // --- Meka: Kalkan atici -------------------------------------------------------------

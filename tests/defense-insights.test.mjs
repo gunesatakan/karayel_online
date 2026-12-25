@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TRACKING_MARK_DAMAGE_PER_STACK, cardCatalog, deliveryScore } from "../packages/shared/dist/index.js";
+import { TRACKING_MARK_DAMAGE_BY_STACKS, cardCatalog, deliveryScore } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1", send() {} };
@@ -117,7 +117,7 @@ test("lack of targets does not masquerade as ammunition downtime", () => {
 
 test("preview uses actual card stats without mutating the tower", () => {
   const { room, towers: [tower] } = setup();
-  const card = cardCatalog.find((entry) => entry.id === "kalibre-artisi");
+  const card = cardCatalog.find((entry) => entry.id === "seri-atis");
   room.pendingCardChoices.set("p1", [card]);
   const before = JSON.stringify(tower.runModifiers);
   let preview;
@@ -126,7 +126,10 @@ test("preview uses actual card stats without mutating the tower", () => {
   assert.equal(JSON.stringify(tower.runModifiers), before);
   assert.equal(tower.targetedCardIds.length, 0);
   room.chooseCard(client, { towerId: tower.id, cardId: card.id });
-  assert.ok(preview.lines[0].endsWith(room.getTowerDamage(tower).toFixed(2)));
+  // Karttan sonraki aralik, kart gercekten takilinca kulenin araligi.
+  const interval = previewValues(preview, "Atış / etki aralığı (sn)");
+  assert.ok(interval.after < interval.before, "atis hizi onizlemede artmadi");
+  assert.ok(Math.abs(interval.after - room.getTowerFireInterval(tower) / 1000) < 0.01, `${interval.after}`);
 });
 
 /** "Etiket: once -> sonra" satirindan iki sayi. */
@@ -146,31 +149,15 @@ function requestPreview(room, change) {
   return preview;
 }
 
-test("preview includes Kan Bankası's hit-time damage and marks only changed lines", () => {
-  const { room, towers: [tower] } = setup();
-  const preview = requestPreview(room, { towerId: tower.id, itemId: "kan-bankasi" });
-  const damage = previewValues(preview, "Hasar / etki");
-  assert.ok(Math.abs(damage.after - damage.before * 1.2) < 0.02, `Kan Bankasi onizlemede gorunmuyor: ${damage.before} -> ${damage.after}`);
-  assert.equal(damage.changed, true);
-  assert.equal(preview.changed.length, preview.lines.length);
-  assert.equal(preview.changed.filter(Boolean).length, 1, "yalnizca hasar satiri degismeli");
-  assert.ok(!preview.lines.some((line) => line.startsWith("Mermi / tetikleme")), "tek mermili kulede mermi satiri gurultu");
-
-  // Onizleme ile savastaki sayi ayni: esya takilinca kulenin vurusu da +%20.
-  room.equipShopItem(client, { itemId: "kan-bankasi", towerId: tower.id });
-  assert.equal(room.getTowerHitDamageAdd(tower), 0.2);
-  assert.ok(Math.abs(room.getTowerDamage(tower) * (1 + room.getTowerHitDamageAdd(tower)) - damage.after) < 0.01);
-});
-
-test("preview doubles Çifte Namlu's ammo, energy and heat per trigger", () => {
+test("preview doubles Çifte Namlu's ammo and energy per trigger, heat grows by a quarter", () => {
   const { room, towers: [tower] } = setup();
   room.pendingCardChoices.set("p1", [cardCatalog.find((entry) => entry.id === "cifte-namlu")]);
   const preview = requestPreview(room, { towerId: tower.id, cardId: "cifte-namlu" });
   const shots = previewValues(preview, "Mermi / tetikleme");
   assert.deepEqual([shots.before, shots.after, shots.changed], [1, 2, true]);
-  for (const label of ["Mühimmat / tetikleme", "Isı / tetikleme", "Enerji / tetikleme"]) {
+  for (const [label, ratio] of [["Mühimmat / tetikleme", 2], ["Isı / tetikleme", 1.25], ["Enerji / tetikleme", 2]]) {
     const value = previewValues(preview, label);
-    assert.ok(Math.abs(value.after - value.before * 2) < 0.02, `${label} iki katina cikmadi: ${value.before} -> ${value.after}`);
+    assert.ok(Math.abs(value.after - value.before * ratio) < 0.02, `${label} x${ratio} olmadi: ${value.before} -> ${value.after}`);
   }
   assert.ok(previewValues(preview, "Mühimmat / tetikleme").before > 0, "olcum bos: kule muhimmat harcamiyor");
   assert.ok(previewValues(preview, "Isı / tetikleme").before > 0, "olcum bos: kule isinmiyor");
@@ -205,7 +192,7 @@ test("Zırhlı Gövde grows the tower's max health and keeps the damage ratio", 
   const preview = requestPreview(room, { towerId: tower.id, cardId: card.id });
   room.chooseCard(client, { towerId: tower.id, cardId: card.id });
   assert.ok(tower.targetedCardIds.includes(card.id));
-  assert.ok(Math.abs(tower.maxHp - maxHpBefore * 2.8) < 1e-9, `can tavani ${maxHpBefore} -> ${tower.maxHp}, beklenen x2.8`);
+  assert.ok(Math.abs(tower.maxHp - (maxHpBefore + 200)) < 1e-9, `can tavani ${maxHpBefore} -> ${tower.maxHp}, beklenen +200`);
   assert.ok(Math.abs(tower.hp / tower.maxHp - 0.5) < 1e-9, "hasar orani korunmadi");
   const health = previewValues(preview, "Azami can");
   assert.ok(Math.abs(health.after - tower.maxHp) < 0.01, `onizleme ${health.after}, gercek ${tower.maxHp}`);
@@ -215,7 +202,7 @@ test("Zırhlı Gövde grows the tower's max health and keeps the damage ratio", 
 test("preview rejects other players' towers and unoffered cards", () => {
   const { room, towers: [tower] } = setup();
   let preview;
-  room.sendTowerPreview({ sessionId: "p2", send: (_type, value) => { preview = value; } }, { towerId: tower.id, cardId: "kalibre-artisi", requestId: "1" });
+  room.sendTowerPreview({ sessionId: "p2", send: (_type, value) => { preview = value; } }, { towerId: tower.id, cardId: "seri-atis", requestId: "1" });
   assert.ok(preview.error);
 });
 
@@ -231,8 +218,8 @@ test("tracking assist is a subset of damage and excludes overkill", () => {
     const before = room.getDefenseRow(tracker).markAssistDamage;
     room.damageEnemy(enemy, 100, 0, "warrior-4", "p1", "true", 0, 1, attacker.id);
     const assist = room.getDefenseRow(tracker).markAssistDamage - before;
-    // Tek takip yigini +%30: 100 hasar 130 iner, 30'u isaretin payi.
-    assert.ok(Math.abs(assist - (hp === 5 ? 0 : 100 * TRACKING_MARK_DAMAGE_PER_STACK)) < 0.0001);
+    // Tek takip yigini +%15: 100 hasar 115 iner, 15'i isaretin payi.
+    assert.ok(Math.abs(assist - (hp === 5 ? 0 : 100 * TRACKING_MARK_DAMAGE_BY_STACKS[0])) < 0.0001);
     assert.equal(room.getDefenseRow(tracker).damage, 0);
   }
 });

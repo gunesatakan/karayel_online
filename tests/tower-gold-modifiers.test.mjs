@@ -74,7 +74,7 @@ test("kaynak makinesi onarimi hem ucuzlatiyor hem dugmede gorunuyor", () => {
   tower.hp = tower.maxHp / 2;
 
   const kayit = kuleKaydi(room, tower);
-  assert.equal(Math.round(kayit.repairCostMultiplier * 100) / 100, 0.4, "carpan tele yanlis gitti");
+  assert.equal(Math.round(kayit.repairCostMultiplier * 100) / 100, 0.5, "carpan tele yanlis gitti");
 
   // Arayuzun dugmeye yazacagi sayi.
   const gorunen = getStructureRepairCostWithModifiers(

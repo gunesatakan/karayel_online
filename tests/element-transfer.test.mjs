@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SHIELD_DAMAGE_TAKEN_MULTIPLIER, TRANSFERS, TRANSFER_IDS, getTransfer, towerCatalog, getMapGridSize, GAME_SPEED_MULTIPLIER, getTowerAttackProfiles } from "../packages/shared/dist/index.js";
+import { TRANSFERS, TRANSFER_IDS, getTransfer, towerCatalog, getMapGridSize, GAME_SPEED_MULTIPLIER, getTowerAttackProfiles } from "../packages/shared/dist/index.js";
 import { transferBand, transferEntry } from "../apps/server/dist/rooms/transfer-fields.js";
 import { createRoom, findBuildableSpot, syncEnemyBodies } from "./helpers/match-room-harness.mjs";
 import { createGeometryRecorder } from "./helpers/geometry-recorder.mjs";
@@ -93,9 +93,9 @@ for (const [kind, recipe] of Object.entries(TRANSFERS)) {
     assert.equal(nearby.filter(e => e.hp < e.maxHp).length, recipe.targets ?? 0);
     assert.ok(nearby.every(e => !e.reactions?.trace));
     if (recipe.targets) assert.equal(10000 - nearby[0].hp, Math.round(recipe.fraction * 100));
-    if (kind === "surge") assert.equal(target.shield, 500 - 100 * SHIELD_DAMAGE_TAKEN_MULTIPLIER * 2);
+    if (kind === "surge") assert.equal(target.shield, 500 - 100 * 2);
     if (kind === "focus") assert.equal(target.hp, 9865);
-    if (kind === "notch") assert.equal(target.armor, -10);
+    if (kind === "notch") assert.equal(target.armor, -1);
     if (kind === "drag") assert.equal(target.statusEffects.slow.magnitude, 0.3);
     if (kind === "expose") {
       let before = target.hp;
@@ -151,8 +151,10 @@ test("Inactive, delayed, unrelated or own beams and fields behind blockers are e
 test("Hyperbole preserves its own armor bonus exactly once, including a maximum level rail", () => {
   const s = scene("physical", "zeynep-1");
   s.field("rail", -55, 10, "p1");
+  s.target.armor = 5;
   s.room.updateProjectiles(0.18);
-  assert.equal(s.target.armor, -30);
+  // 3 zirh, bir kez: iki kez islese -1 tabanina inerdi.
+  assert.equal(s.target.armor, 2);
   assert.equal(s.events("contact")[0].tx, "notch");
 });
 

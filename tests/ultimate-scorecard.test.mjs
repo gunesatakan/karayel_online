@@ -57,8 +57,8 @@ function wire(room, sessionIds = ["p1", "p2"]) {
   };
 }
 
-/** Sutuna dusman koyar; `hp` 160'in altindaysa sutun ultisi tek atar. */
-function putEnemy(room, column, { hp = 50, row = 3 } = {}) {
+/** Sutuna dusman koyar; `hp` 8 ve altindaysa sutun ultisi tek atar. */
+function putEnemy(room, column, { hp = 5, row = 3 } = {}) {
   const gridSize = getMapGridSize(room.activeMap);
   const origin = getMapOrigin(room.activeMap);
   room.spawnEnemy();
@@ -201,7 +201,7 @@ test("sutun karnesi: gercek isabet, gercek olum ve atis anindaki en iyi sutun", 
   const io = wire(room);
   // Hedef sutunda uc dusman: ikisi tek atiliyor, biri dayaniyor.
   const hedef = 4;
-  const dusenler = [putEnemy(room, hedef, { hp: 50, row: 2 }), putEnemy(room, hedef, { hp: 90, row: 4 })];
+  const dusenler = [putEnemy(room, hedef, { hp: 5, row: 2 }), putEnemy(room, hedef, { hp: 7, row: 4 })];
   const dayanan = putEnemy(room, hedef, { hp: 10_000_000, row: 6 });
   // Baska sutunda bes dusman: en iyi sutun orasi.
   const kalabalik = Array.from({ length: 5 }, (_, index) => putEnemy(room, 7, { hp: 10_000_000, row: 2 + index }));
@@ -241,7 +241,7 @@ test("en kalabalik sutunu yakalayan nisan mukemmel sayilir", () => {
 test("zincir olum (lanet patlamasi) sutundaki komsuyu sirasi gelmeden oldurunce derece nisandan", () => {
   const room = createRoom("zeynep");
   const io = wire(room);
-  const ilk = putEnemy(room, 5, { hp: 50, row: 2 });
+  const ilk = putEnemy(room, 5, { hp: 5, row: 2 });
   const komsu = putEnemy(room, 5, { hp: 10_000_000, row: 3 });
   const son = putEnemy(room, 5, { hp: 10_000_000, row: 5 });
   putEnemy(room, 1, { hp: 10_000_000 });
@@ -314,7 +314,7 @@ test("gecersiz sutun sarji yakmaz ve karne yollamaz", () => {
 test("anlik ultilerde de karne var ve bos alan yazilmiyor", () => {
   const room = createRoom("mage");
   const io = wire(room);
-  const zayif = putEnemy(room, 1, { hp: 40 });
+  const zayif = putEnemy(room, 1, { hp: 3 });
   putEnemy(room, 5, { hp: 10_000_000 });
   ready(room);
 
@@ -373,7 +373,7 @@ test("Atakan drone'lari atisi bekletmez; karne son drone dusunce bir kez gider",
   const hedefler = towers.map((tower) => {
     room.spawnEnemy();
     const enemy = [...room.enemies.values()].at(-1);
-    Object.assign(enemy, { x: tower.x + 20, y: tower.y, hp: 30, maxHp: 30, shield: 0, maxShield: 0, statusResistances: {} });
+    Object.assign(enemy, { x: tower.x + 20, y: tower.y, hp: 6, maxHp: 6, shield: 0, maxShield: 0, statusResistances: {} });
     return enemy;
   });
   room.enemySpatialGrid.rebuild(room.enemies.values());
@@ -430,7 +430,7 @@ test("yeniden baglanan oyuncu havadaki drone'larin karnesini alir", () => {
   const [tower] = atakanWithDrones(room, 1);
   room.spawnEnemy();
   const enemy = [...room.enemies.values()].at(-1);
-  Object.assign(enemy, { x: tower.x + 20, y: tower.y, hp: 30, maxHp: 30, shield: 0, maxShield: 0, statusResistances: {} });
+  Object.assign(enemy, { x: tower.x + 20, y: tower.y, hp: 6, maxHp: 6, shield: 0, maxShield: 0, statusResistances: {} });
   syncEnemyBodies(room);
   ready(room);
   room.useUltimate(io.owner, { mode: "attack" });
@@ -517,7 +517,7 @@ test("oyuncu odadan ciktiysa karne sessizce birakilir", () => {
   const [tower] = atakanWithDrones(room, 1);
   room.spawnEnemy();
   const enemy = [...room.enemies.values()].at(-1);
-  Object.assign(enemy, { x: tower.x + 20, y: tower.y, hp: 30, maxHp: 30, shield: 0, maxShield: 0, statusResistances: {} });
+  Object.assign(enemy, { x: tower.x + 20, y: tower.y, hp: 6, maxHp: 6, shield: 0, maxShield: 0, statusResistances: {} });
   syncEnemyBodies(room);
   ready(room);
   room.useUltimate(io.owner, { mode: "attack" });

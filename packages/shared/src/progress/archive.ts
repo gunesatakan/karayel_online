@@ -36,7 +36,7 @@ export const MAX_ARCHIVE_IDS = 512;
  */
 export const ARCHIVE_RUN_ID_LIMIT = 30;
 
-/** Kart ve esya kimlikleri katalogda boyle yaziliyor (`namlu-asinmasi`). */
+/** Kart ve esya kimlikleri katalogda boyle yaziliyor (`seri-atis`). */
 const ARCHIVE_ID_PATTERN = /^[a-z0-9-]{1,64}$/;
 /** Kosu kimligi `createRunId` bicimi; kayit modulundeki desenle ayni. */
 const ARCHIVE_RUN_ID_PATTERN = /^[a-z0-9-]{1,40}$/i;

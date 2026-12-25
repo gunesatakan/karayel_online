@@ -13,8 +13,8 @@
  * patlamasin diye toplamlari `RANGE_CONDITIONAL_CAP` ile sinirli.
  */
 
-/** Kenetlenme: ayni hedefe ates edilen sure en fazla bu payi verir (4 oyun saniyesi). */
-export const FOCUS_RANGE_MAX = 0.4;
+/** Kenetlenme: ayni hedefe ates edilen sure en fazla bu payi verir (5 oyun saniyesi). */
+export const FOCUS_RANGE_MAX = 0.5;
 /**
  * Kenetlenme: kule ayni hedefe bu kadar oyun suresi ates etmezse (hedef
  * oldu, menzilden cikti ya da kule baska hedefe dondu) kazanc sifirlaniyor.
@@ -32,7 +32,7 @@ export const KILL_RANGE_MAX_KILLS = 5;
  * Av Kayit Defteri: ayni dalga sayaci, daha uzun tavan (oldurme basina daha
  * kucuk pay). Atis Haritasi ile ayni kuleye takilmiyor (`EXCLUSIVE_SHOP_ITEMS`).
  */
-export const KILL_RANGE_LONG_MAX_KILLS = 16;
+export const KILL_RANGE_LONG_MAX_KILLS = 10;
 /**
  * Pusu Nobeti: kule bu kadar oyun suresidir dogrudan vurmuyorsa pusuda;
  * pusudan sonraki ilk vurustan sonra pay bu kadar daha suruyor (menzilin
@@ -41,7 +41,7 @@ export const KILL_RANGE_LONG_MAX_KILLS = 16;
 export const AMBUSH_RANGE_IDLE_MS = 3000;
 export const AMBUSH_RANGE_HOLD_MS = 2000;
 /** Gozcu Diregi: bir kulenin bitisikteki direklerden alabilecegi en fazla pay (iki direk). */
-export const NEIGHBOR_RANGE_MAX = 0.4;
+export const NEIGHBOR_RANGE_MAX = 0.5;
 /**
  * Kosullu menzil paylarinin toplam tavani (Kenetlenme, Termal Mercek, Siper
  * Gozcusu, Atis Haritasi / Av Kayit Defteri, Gozcu Diregi, Pusu Nobeti).

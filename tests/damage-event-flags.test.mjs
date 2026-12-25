@@ -145,11 +145,10 @@ test("boyut kovasi hasarin toplam cana (can + kalkan) oranindan", () => {
   enemy.hp = 100;
   assert.equal(hit(room, enemy, 60).r, 2);
 
-  // Kalkan toplam cana dahil: kalkan hasarin yarisini aliyor, 80'lik vurus
-  // kalkana 40 iniyor. 200'luk havuzda %20 (kova 1); yalniz cana bakilsa %40
+  // Kalkan toplam cana dahil: 40'lik vurus kalkana iniyor. 200'luk havuzda %20 (kova 1); yalniz cana bakilsa %40
   // (kova 2) olurdu.
   const shielded = spawnPlainEnemy(room, { hp: 100, shield: 100 });
-  const shieldHit = hit(room, shielded, 80);
+  const shieldHit = hit(room, shielded, 40);
   assert.equal(shieldHit.amount, 40);
   assert.equal(shieldHit.r, 1);
 });
@@ -299,4 +298,25 @@ test("yeniden baglanan oyuncu yuvasini korur, maca sonradan katilan bos yuvayi a
 
   room.onJoin(client("c"), { characterId: "archer" });
   assert.equal(room.state.players.get("c").slot, 2);
+});
+
+test("canin yuzdesiyle isleyen tikler: kucuk canli dusmanda da isliyor, isaret tiki iki katina cikarmiyor", () => {
+  const tick = (room, enemy, amount) => {
+    const before = enemy.hp;
+    room.damageEnemy(enemy, amount, 0, "status:burn", "p1", "fire");
+    return before - enemy.hp;
+  };
+  // Yanma tepkimesi: 2,4 sn'de canin %6'si; 13 canda 0,78, yani 1 hasar.
+  const { room } = setup();
+  const kucuk = spawnPlainEnemy(room, { hp: 13 });
+  let toplam = 0;
+  for (let index = 0; index < 5; index += 1) toplam += tick(room, kucuk, 13 * 0.025 * 0.48);
+  assert.equal(toplam, 1);
+
+  // Uzun vadede yuzde ve isaret tam karsiligini veriyor (400 x 0,1 x 1,15 = 46).
+  const isaretli = spawnPlainEnemy(room, { hp: 1000 });
+  room.applyTrackingStacks(isaretli, room.runtime.now() + 60_000, 1);
+  toplam = 0;
+  for (let index = 0; index < 400; index += 1) toplam += tick(room, isaretli, 0.1);
+  assert.ok(Math.abs(toplam - 46) <= 1, `isaretli tik toplami ${toplam}`);
 });

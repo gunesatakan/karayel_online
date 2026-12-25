@@ -7,4 +7,4 @@ export const baranselTowers = makeTowers("mage", 0xa78bfa, [
   ["Enerji Topu", "Yavas ama sert"],
   ["Mana Kirilimi", "Zincir hasar"],
   ["Bioside Meteoru", "Yuksek AOE"]
-], { cost: 48, range: 98, damage: 20, fireIntervalMs: 900, projectileSpeed: 280, aoeRadius: 42 });
+], { cost: 48, range: 98, damage: 3, fireIntervalMs: 900, projectileSpeed: 280, aoeRadius: 42 });

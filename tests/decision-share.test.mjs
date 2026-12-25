@@ -17,7 +17,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ATAKAN_ISOLATION_MULTIPLIER,
+  ATAKAN_ISOLATION_DAMAGE_MULTIPLIER,
   COMBO_STAMP_GAP_MS,
   COMBO_STAMP_KINDS,
   COMBO_STAMP_MAX_LIVE,
@@ -65,23 +65,19 @@ test("pay formulu: dealt × (1 − 1/DPS carpani); carpan yoksa sifir", () => {
 });
 
 test("yalnizlik: yalniz kulede hasar ve atis hizi birlikte, degilse sifir", () => {
-  // Atis hizi bonusu yok: DPS carpani hasar carpaninin kendisi (x1,5).
-  const dps = ATAKAN_ISOLATION_MULTIPLIER;
+  // Atis hizi bonusu yok: DPS carpani hasar carpaninin kendisi (x1,25).
+  const dps = ATAKAN_ISOLATION_DAMAGE_MULTIPLIER;
   close(getAtakanIsolationShare(1000, true), 1000 * (1 - 1 / dps), "yalniz");
-  close(getAtakanIsolationShare(1000, true), 333.3333333333, "1,5 kat DPS");
+  close(getAtakanIsolationShare(1000, true), 200, "1,25 kat DPS");
   assert.equal(getAtakanIsolationShare(1000, false), 0, "yalniz degil: pay yok");
 });
 
-test("dizilim: sunucunun carpanlari ve seviye orani, dizilim yoksa sifir", () => {
+test("dizilim: sunucunun carpanlari, dizilim yoksa sifir", () => {
   const trio = ZEYNEP_FORMATION_TRIO_DAMAGE_MULTIPLIER / ZEYNEP_FORMATION_TRIO_FIRE_INTERVAL_MULTIPLIER;
-  close(getZeynepFormationShare(1000, { zeynepFormationSize: 3, zeynepFormationLevel: 10 }), 1000 * (1 - 1 / trio), "uclu");
+  close(getZeynepFormationShare(1000, { zeynepFormationSize: 3 }), 1000 * (1 - 1 / trio), "uclu");
   const pair = ZEYNEP_FORMATION_PAIR_DAMAGE_MULTIPLIER / ZEYNEP_FORMATION_PAIR_FIRE_INTERVAL_MULTIPLIER;
-  close(getZeynepFormationShare(1000, { zeynepFormationSize: 2, zeynepFormationLevel: 10 }), 1000 * (1 - 1 / pair), "ikili");
-  // Seviye 5: carpanlar yari yolda.
-  const halfDamage = 1 + (ZEYNEP_FORMATION_TRIO_DAMAGE_MULTIPLIER - 1) * 0.5;
-  const halfInterval = 1 - (1 - ZEYNEP_FORMATION_TRIO_FIRE_INTERVAL_MULTIPLIER) * 0.5;
-  close(getZeynepFormationShare(1000, { zeynepFormationSize: 3, zeynepFormationLevel: 5 }), 1000 * (1 - halfInterval / halfDamage), "seviye 5");
-  assert.equal(getZeynepFormationShare(1000, { zeynepFormationSize: 0, zeynepFormationLevel: 0 }), 0);
+  close(getZeynepFormationShare(1000, { zeynepFormationSize: 2 }), 1000 * (1 - 1 / pair), "ikili");
+  assert.equal(getZeynepFormationShare(1000, { zeynepFormationSize: 0 }), 0);
   assert.equal(getZeynepFormationShare(1000, {}), 0);
 });
 
@@ -171,7 +167,7 @@ test("sunucu: yalniz Atakan kulesinin payi ozete yaziliyor; yalnizlik kapaliyken
   room.clients = [client];
   room.broadcast = () => {};
   const tower = place(room, client, "warrior-1");
-  assert.equal(room.getAtakanPassiveMultiplier(tower), ATAKAN_ISOLATION_MULTIPLIER, "tek kule yalniz");
+  assert.equal(room.getAtakanPassiveMultiplier(tower), ATAKAN_ISOLATION_DAMAGE_MULTIPLIER, "tek kule yalniz");
   const enemy = dummy(room);
 
   const before = tower.damageDealt;
@@ -203,7 +199,6 @@ test("sunucu: dizilimdeki Zeynep kulesinin payi; dizilim yokken ve kurulumda sif
   room.damageEnemyFromTower(tower, enemy, 100, 0);
   // Kurulumda hasar sayilmiyor.
   tower.zeynepFormationSize = 3;
-  tower.zeynepFormationLevel = 10;
   room.setupPhase = true;
   room.damageEnemyFromTower(tower, enemy, 100, 0);
   room.setupPhase = false;
@@ -213,7 +208,7 @@ test("sunucu: dizilimdeki Zeynep kulesinin payi; dizilim yokken ve kurulumda sif
   const dealt = tower.damageDealt - before;
   room.finishDefenseSummary();
   const summary = room.lastDefenseSummary.get("p1");
-  close(summary.formationShare, Math.round(getZeynepFormationShare(dealt, { zeynepFormationSize: 3, zeynepFormationLevel: 10 })), "yalnizca dizilimli vurus");
+  close(summary.formationShare, Math.round(getZeynepFormationShare(dealt, { zeynepFormationSize: 3 })), "yalnizca dizilimli vurus");
   assert.equal("isolationShare" in summary, false);
 
   // Sonraki dalga sifirdan: eski dalganin payi yeni ozete tasinmiyor.

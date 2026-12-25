@@ -1,5 +1,6 @@
 import { TOWER_GRID_SIZE, getTowerGridSpan } from "../index.js";
 import type { TowerDefinition } from "../characters/common/types.js";
+import { wholeDamage } from "../combat.js";
 import { calculateTowerScaledBaseDamage } from "../tower-rules.js";
 import { ZEYNEP_PALACE_AURA_RADIUS, ZEYNEP_PALACE_ID } from "../zeynep-palace/index.js";
 
@@ -56,30 +57,8 @@ export function getTowerTier(level: number): TowerTier {
 
 const levelRatio = (level: number) => (clampLevel(level) - 1) / 9;
 
-/**
- * Obsesyon'un seviye egrisi.
- *
- * Eskiden 1.0 civarinda salinan elle yazilmis bir tabloydu ve 6->7 gecisinde
- * 1.085'ten 0.947'ye **duserek** kuleyi seviye atlayinca zayiflatiyordu. Asil
- * gucu zaten ayni hedefte biriken `obsession` stacki (vurus basina +%20, tavan
- * x3); seviye egrisinin isi tek hedef kimligini duz bir rampayla desteklemek.
- */
-export function getObsessionDamageMultiplier(level: number) {
-  return 1 + levelRatio(level) * 0.55;
-}
-
-/**
- * Debug Lazer'in seviye egrisi.
- *
- * Onceki tablo 1->10 arasinda x3.14 buyuyordu; genel egri x48 iken bu makuldu,
- * x12'ye inince kule tek basina asiri buyuk kaliyordu. Kimligi "cok sik, kucuk
- * vurus" oldugu icin egri korunuyor ama buyume orani kisiliyor.
- */
-export function getDebugLaserDamageMultiplier(level: number, overdrive: boolean) {
-  const base = overdrive ? 1.92 : 1.3333;
-  const growth = overdrive ? 0.45 : 0.74;
-  return base * (1 + levelRatio(level) * growth);
-}
+/** Debug Lazer'in asiri yuklemesi vurus basina bu kadar fazla vuruyor (ustune iki kat sik). */
+export const DEBUG_LASER_OVERDRIVE_DAMAGE_BONUS = 1;
 
 /** Debug Lazer'in asiri yuklemesi bu seviyeden itibaren tetiklenebiliyor. */
 export const DEBUG_LASER_OVERDRIVE_UNLOCK_LEVEL = 5;
@@ -138,31 +117,16 @@ export function getDebugLaserOverdriveTurn(progress: number) {
 }
 
 /**
- * Atis araligi. Asiri yuklemede de ayni: kiris normal lazerin ritminde
+ * Atis araligi (1. seviyede saniyede ~3, 10. seviyede ~4 vurus): sayilar
+ * okunabilsin diye 2026-12-24'te 1,7 kat seyreldi, hasar buna gore artti. Asiri yuklemede de ayni: kiris normal lazerin ritminde
  * vuruyor (bir donem yarisi yaziyordu ama hic uygulanmiyordu).
  */
 export function getDebugLaserFireInterval(level: number) {
   const clampedLevel = clampLevel(level);
   const realMs = clampedLevel <= 5
-    ? 200 - (clampedLevel - 1) * 10
-    : 160 - (clampedLevel - 5) * 8;
+    ? 340 - (clampedLevel - 1) * 10
+    : 300 - (clampedLevel - 5) * 12;
   return realMs * GAME_SPEED_MULTIPLIER;
-}
-
-/**
- * Ucube'nin seviye egrisi.
- *
- * Onceki tablo `[0.45, 0.4, 0.34, 0.34, 0.35, 0.42, 0.24, 0.25, 0.64, 1.05]`
- * hem monotonik degildi -- 6. seviyeden 7'ye gecmek DPS'i 59.8'den 48.5'e
- * dusuruyordu, yani oyuncu altin ve deneyim harcayip kuleyi kotulestiriyordu --
- * hem de odemenin tamamini 9. ve 10. seviyeye yigiyordu.
- *
- * Ucube'nin "buyuyerek degisir" kimligi seviye seciminde: 4, 6, 8 ve 10.
- * seviyelerde oyuncunun onune iki secenek cikiyor. Hasar egrisinin ayrica
- * geciktirmesi gereksiz; rampa dusuk basliyor ama duzgun tirmaniyor.
- */
-export function getUcubeGrowthDamageMultiplier(level: number) {
-  return 0.5 + levelRatio(level) * 0.55;
 }
 
 export function getTrackerFireInterval(level: number) {
@@ -170,16 +134,7 @@ export function getTrackerFireInterval(level: number) {
 }
 
 export function getZeynepHizaFireInterval(level: number) {
-  return 1000 - ((clampLevel(level) - 1) / 9) * 600;
-}
-
-export function getZeynepHizaDamageCompensation(level: number) {
-  const clampedLevel = clampLevel(level);
-  const oldInterval = Math.max(TOWER_MIN_FIRE_INTERVAL_MS, 330 * (1 - (clampedLevel - 1) * 0.1));
-  // Preserve the pre-nerf per-hit damage compensation. The doubled firing
-  // interval must lower DPS rather than silently doubling each projectile.
-  const compensatedInterval = 500 - ((clampedLevel - 1) / 9) * 300;
-  return compensatedInterval / oldInterval;
+  return 900 - ((clampLevel(level) - 1) / 9) * 500;
 }
 
 export function getKinFireInterval(level: number) {
@@ -226,14 +181,10 @@ export function getTowerImpactDamageCompensation(definition: TowerDefinition, le
 
 /** Damage a single shot lands with no auras, cards, shop items or streaks. */
 export function getTowerBaseLevelDamage(definition: TowerDefinition, level: number) {
-  let damage = calculateTowerScaledBaseDamage(definition, level);
-
-  if (definition.id === "warrior-4") damage *= getObsessionDamageMultiplier(level);
-  if (definition.id === "warrior-5") damage *= getDebugLaserDamageMultiplier(level, false);
-  if (definition.id === "warrior-6") damage *= getUcubeGrowthDamageMultiplier(level);
-  if (definition.id === "zeynep-1") damage *= getZeynepHizaDamageCompensation(level);
-  if (definition.hitType === "impact") damage *= getTowerImpactDamageCompensation(definition, level);
-
+  const damage = calculateTowerScaledBaseDamage(definition, level);
+  if (!definition.damageByLevel && definition.hitType === "impact") {
+    return wholeDamage(damage * getTowerImpactDamageCompensation(definition, level));
+  }
   return damage;
 }
 

@@ -61,6 +61,9 @@ function fire(room, tower, target) {
   return [...room.projectiles.values()].find((projectile) => !before.has(projectile.id));
 }
 
+/** Vurus tam sayi: iki tam sayinin orani, carpana ancak yarim hasar kadar yakin. */
+const nearWhole = (value, base, multiplier, message) => assert.ok(Math.abs(value - base * multiplier) <= 0.5 + 0.5 * multiplier + 1e-6 && value > base, `${message}: ${base} x ${multiplier} -> ${value}`);
+
 const near = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-6 * Math.max(1, Math.abs(expected)), `${message}: ${actual} != ${expected}`);
 
 /** Hedefte duran, ates edebilen kule: yiginin ritmi `seconds` boyunca. */
@@ -170,10 +173,10 @@ test("Geri Itme secilmeyen Ucube dusmani itmiyor", () => {
 test("Kalibrasyon: hasar %20 artiyor (mermide de)", () => {
   const withPerk = ucube(6, { 6: "damage-step" });
   const without = ucube(6, { 6: "stacks-15" });
-  near(withPerk.room.getTowerDamage(withPerk.tower) / without.room.getTowerDamage(without.tower), 1.2, "hasar orani");
+  nearWhole(withPerk.room.getTowerDamage(withPerk.tower), without.room.getTowerDamage(without.tower), 1.2, "hasar orani");
   const a = fire(withPerk.room, withPerk.tower, spawnAt(withPerk.room, withPerk.tower.x + 40, withPerk.tower.y));
   const b = fire(without.room, without.tower, spawnAt(without.room, without.tower.x + 40, without.tower.y));
-  near(a.damage / b.damage, 1.2, "mermi hasari orani");
+  nearWhole(a.damage, b.damage, 1.2, "mermi hasari orani");
 });
 
 test("Genis Sarj: atis hizi yigini 15'e kadar cikiyor ve araligi kisaltmaya devam ediyor; istemci tavani goruyor", () => {
@@ -213,10 +216,10 @@ test("Sogukkanlilik: 20 sn'lik zorunlu kapanma kalkiyor; seviye 8'de x1.5, 10'da
   assert.equal(calm.tower.overheatMs, 0, "Sogukkanlilik kapanmayi kaldirmadi");
   assert.equal(calm.tower.focusStacks, 10, "yigin dusmemeli");
 
-  near(ucube(8, { 8: "endurance" }).room.getTowerDamage(ucube(8, { 8: "endurance" }).tower) / ucube(8, { 8: "range-hull" }).room.getTowerDamage(ucube(8, { 8: "range-hull" }).tower), 1.5, "seviye 8 hasar");
+  nearWhole(ucube(8, { 8: "endurance" }).room.getTowerDamage(ucube(8, { 8: "endurance" }).tower), ucube(8, { 8: "range-hull" }).room.getTowerDamage(ucube(8, { 8: "range-hull" }).tower), 1.5, "seviye 8 hasar");
   const at10 = ucube(10, { 8: "endurance", 10: "stacks-20" });
   const ref10 = ucube(10, { 8: "range-hull", 10: "stacks-20" });
-  near(at10.room.getTowerDamage(at10.tower) / ref10.room.getTowerDamage(ref10.tower), 1.3, "seviye 10 hasar");
+  nearWhole(at10.room.getTowerDamage(at10.tower), ref10.room.getTowerDamage(ref10.tower), 1.3, "seviye 10 hasar");
 });
 
 /* ------------------------------------------------------------------ */
@@ -226,10 +229,10 @@ test("Sogukkanlilik: 20 sn'lik zorunlu kapanma kalkiyor; seviye 8'de x1.5, 10'da
 test("Asiri Yuk: hasar iki katina cikiyor (mermide de)", () => {
   const over = ucube(10, { 10: "damage-double" });
   const deep = ucube(10, { 10: "stacks-20" });
-  near(over.room.getTowerDamage(over.tower) / deep.room.getTowerDamage(deep.tower), 2, "hasar orani");
+  nearWhole(over.room.getTowerDamage(over.tower), deep.room.getTowerDamage(deep.tower), 2, "hasar orani");
   const a = fire(over.room, over.tower, spawnAt(over.room, over.tower.x + 40, over.tower.y));
   const b = fire(deep.room, deep.tower, spawnAt(deep.room, deep.tower.x + 40, deep.tower.y));
-  near(a.damage / b.damage, 2, "mermi hasari orani");
+  nearWhole(a.damage, b.damage, 2, "mermi hasari orani");
 });
 
 test("Derin Sarj: yigin tavani 20; 15'lik tavanla birlikte de 20", () => {

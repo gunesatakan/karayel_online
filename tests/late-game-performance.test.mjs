@@ -200,7 +200,7 @@ test("kule modifier onbellegi: tekrar kullaniliyor, liste degisince tazeleniyor,
   assert.equal(room.getTowerStaticRunModifiers(tower), first, "ayni girdi, ayni liste");
   assert.ok(Object.isFrozen(first));
 
-  const playerMod = { source: "card:namlu-asinmasi", scope: "player", stat: "damage", add: 0.25 };
+  const playerMod = { source: "card:seri-atis", scope: "player", stat: "damage", add: 0.25 };
   player.runModifiers.push(playerMod);
   const afterPush = room.getTowerStaticRunModifiers(tower);
   assert.notEqual(afterPush, first);

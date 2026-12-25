@@ -2445,7 +2445,7 @@ export function setupGameControlUi(game: Phaser.Game) {
       line.className = "build-match";
       const name = damageTypeCodex[type].name;
       line.textContent = (burst ? t("controls.build.curse") + " · " : "") + name + " · " +
-        (bonus ? t("format.signedPercent", { sign: bonus > 0 ? "+" : "−", v: Math.abs(bonus) }) : t("controls.build.neutral"));
+        (bonus > 0 ? `×${1 + bonus / 100}` : bonus < 0 ? `÷${1 / (1 + bonus / 100)}` : t("controls.build.neutral"));
       if (bonus > 0) {
         button.dataset.match = "strong";
         const badge = document.createElement("b");

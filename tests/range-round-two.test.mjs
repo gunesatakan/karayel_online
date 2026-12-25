@@ -183,11 +183,11 @@ test("Erim Pompasi: menzil bonusu mermi hizina; tavansiz", () => {
   near(room.getTowerRange(tower) / rangeBase, 1 + own, "kendi menzili", 1e-6);
   near(room.getTowerProjectileSpeedMultiplier(tower), speedBase + own * conversion.ratio, "menzilden mermi hizi", 1e-6);
   kartAl(room, "genis-ufuk");
-  near(room.getTowerProjectileSpeedMultiplier(tower), speedBase + (own + 0.16) * conversion.ratio, "kartin menzili de sayiliyor", 1e-6);
+  near(room.getTowerProjectileSpeedMultiplier(tower), speedBase + (own + 0.1) * conversion.ratio, "kartin menzili de sayiliyor", 1e-6);
   tower.runModifiers.push({ source: "test", scope: "tower", stat: "range", add: 2 });
-  near(room.getTowerProjectileSpeedMultiplier(tower), speedBase + (own + 0.16 + 2) * conversion.ratio, "tavan", 1e-6);
+  near(room.getTowerProjectileSpeedMultiplier(tower), speedBase + (own + 0.1 + 2) * conversion.ratio, "tavan", 1e-6);
   const panel = room.getTowerStatsBlock(tower, "p1").ps;
-  assert.ok(panel.s.some(([source, add]) => source === "shop:erim-pompasi" && Math.abs(add - (own + 0.16 + 2) * conversion.ratio) < 1e-3), "panel cevrimi gostermiyor");
+  assert.ok(panel.s.some(([source, add]) => source === "shop:erim-pompasi" && Math.abs(add - (own + 0.1 + 2) * conversion.ratio) < 1e-3), "panel cevrimi gostermiyor");
 });
 
 test("Kinetik Uzatici: mermi hizi bonusu menzile; tavansiz", () => {

@@ -66,15 +66,15 @@ test("kuleye dokunmayan genel kart hicbir kuleyi saymiyor", () => {
   }
 });
 
-test("hasar karti vurusu olmayan yapiyi saymiyor, can ve enkaz karti sayiyor", () => {
-  const hasar = kart("namlu-asinmasi");
-  assert.equal(getCardTowerReach(hasar), "combat");
-  assert.equal(cardReachesTower(hasar, SAVAS_KULESI), true);
+test("menzil karti vurusu olmayan yapiyi saymiyor, can ve enkaz karti sayiyor", () => {
+  const menzil = kart("genis-ufuk");
+  assert.equal(getCardTowerReach(menzil), "combat");
+  assert.equal(cardReachesTower(menzil, SAVAS_KULESI), true);
   // Sunucu genel kartin modifier'ini duvara da yaziyor ama duvar ates
   // etmedigi icin "etki eder" demek yanlis olurdu.
-  assert.equal(cardReachesTower(hasar, wallTower), false);
-  assert.equal(cardReachesTower(hasar, TAMIR_MERKEZI), false);
-  assert.equal(cardReachesTower(hasar, KAYNAK_BINASI), false);
+  assert.equal(cardReachesTower(menzil, wallTower), false);
+  assert.equal(cardReachesTower(menzil, TAMIR_MERKEZI), false);
+  assert.equal(cardReachesTower(menzil, KAYNAK_BINASI), false);
 
   // Muhimmat dusurme kilidi ("Yagmaci") oyuncu uzerinden degil, dusmani
   // olduren kulenin uzerinden isliyor; yani kuleye dokunan bir kart.
@@ -92,7 +92,7 @@ test("hasar karti vurusu olmayan yapiyi saymiyor, can ve enkaz karti sayiyor", (
 });
 
 test("etiketli kart yalnizca suzgecine uyan kuleyi sayiyor", () => {
-  const mermi = kart("avci-gozu");
+  const mermi = kart("uzun-namlu");
   assert.equal(cardReachesTower(mermi, SAVAS_KULESI), SAVAS_KULESI.hitType === "projectile");
   assert.equal(cardReachesTower(mermi, wallTower), false);
 
@@ -121,7 +121,7 @@ test("hedefli ve etiketli kartlarin hepsi kuleye dokunuyor", () => {
     assert.notEqual(getCardTowerReach(card), "none", `${card.id} kuleye dokunmuyor sayildi`);
   }
   // Hedefli kart desteden sayilmiyor: kuleyi oyuncu seciyor.
-  const hedefli = kart("kalibre-artisi");
+  const hedefli = kart("seri-atis");
   for (const tower of benzersizKuleler()) assert.equal(cardReachesTower(hedefli, tower), false);
 });
 
@@ -148,11 +148,11 @@ test("kart secimi etkilenen kuleleri istemciye bildiriyor", () => {
     return [...applied.message.towerIds].sort();
   };
 
-  assert.deepEqual(sec("namlu-asinmasi"), [ids["warrior-1"]]);
+  assert.deepEqual(sec("genis-ufuk"), [ids["warrior-1"]]);
   assert.deepEqual(sec("kalin-zirh"), [ids["warrior-1"], ids["warrior-7"], ids[REPAIR_DEPOT_TOWER_ID]].sort());
   assert.deepEqual(sec("muharebe-odenegi"), []);
   // Hedefli kartta liste yalnizca secilen kule.
-  assert.deepEqual(sec("kalibre-artisi", ids["warrior-1"]), [ids["warrior-1"]]);
+  assert.deepEqual(sec("seri-atis", ids["warrior-1"]), [ids["warrior-1"]]);
 });
 
 /** Kuleleri kurulmus oda ve kart secen yardimci; `card:applied` listesini dondurur. */
@@ -179,7 +179,7 @@ function canOdasi(definitionIds) {
 }
 
 test("can kartlarinin sonucu secim sirasina bagli degil ve yeniden kurulumla ayni", () => {
-  // Zirhli Govde +%180 kulede, Kalin Zirh +%80 oyuncuda: toplam x3.6. Genel
+  // Zirhli Govde +200 kulede, Kalin Zirh +80 oyuncuda: 100 canli kulede x3.8. Genel
   // kart bir donem oyuncu carpaninin oranini kulenin tamamina uyguluyordu ve
   // Zirhli Govde'den sonra alinan Kalin Zirh x5.04 veriyordu.
   const sonuclar = [];
@@ -188,7 +188,7 @@ test("can kartlarinin sonucu secim sirasina bagli degil ve yeniden kurulumla ayn
     const taban = tower.maxHp;
     tower.hp = taban / 2;
     for (const cardId of sira) sec(cardId, kart(cardId).scope.kind === "targeted" ? tower.id : undefined);
-    assert.ok(Math.abs(tower.maxHp / taban - 3.6) < 1e-9, `${sira.join(" > ")}: x${(tower.maxHp / taban).toFixed(3)}, beklenen x3.6`);
+    assert.ok(Math.abs(tower.maxHp / taban - 3.8) < 1e-9, `${sira.join(" > ")}: x${(tower.maxHp / taban).toFixed(3)}, beklenen x3.8`);
     assert.ok(Math.abs(tower.hp / tower.maxHp - 0.5) < 1e-9, "hasar orani korunmadi");
     const secilen = tower.maxHp;
     room.rebuildCreativeLoadout("p1");
@@ -197,14 +197,14 @@ test("can kartlarinin sonucu secim sirasina bagli degil ve yeniden kurulumla ayn
   }
   assert.ok(Math.abs(sonuclar[0] - sonuclar[1]) < 1e-9);
 
-  // Yigilan genel kart da toplaniyor: Zirhli Govde + 3 Kalin Zirh = x5.2.
+  // Yigilan genel kart da toplaniyor: Zirhli Govde + 3 Kalin Zirh = x5.4.
   const { room, towers: [tower], sec } = canOdasi(["warrior-1"]);
   const taban = tower.maxHp;
   sec("zirhli-govde", tower.id);
   for (let index = 0; index < 3; index += 1) sec("kalin-zirh");
-  assert.ok(Math.abs(tower.maxHp / taban - 5.2) < 1e-9, `x${(tower.maxHp / taban).toFixed(3)}, beklenen x5.2`);
+  assert.ok(Math.abs(tower.maxHp / taban - 5.4) < 1e-9, `x${(tower.maxHp / taban).toFixed(3)}, beklenen x5.4`);
   room.rebuildCreativeLoadout("p1");
-  assert.ok(Math.abs(tower.maxHp / taban - 5.2) < 1e-9, "yeniden kurulum ayni sonucu vermedi");
+  assert.ok(Math.abs(tower.maxHp / taban - 5.4) < 1e-9, "yeniden kurulum ayni sonucu vermedi");
 });
 
 test("etiketli can karti yalnizca bildirdigi yapilarin canini buyutuyor", () => {
@@ -217,7 +217,7 @@ test("etiketli can karti yalnizca bildirdigi yapilarin canini buyutuyor", () => 
   const bildirilen = sec("yuvarlak-temel");
   assert.deepEqual(bildirilen, [duvar.id]);
   assert.equal(takipci.maxHp, takipciTaban, "dairesel olmayan kulenin cani buyudu");
-  assert.ok(Math.abs(duvar.maxHp / duvarTaban - 1.6) < 1e-9, `duvar x${(duvar.maxHp / duvarTaban).toFixed(3)}, beklenen x1.6`);
+  assert.ok(Math.abs(duvar.maxHp - duvarTaban - 60) < 1e-9, `duvar x${(duvar.maxHp / duvarTaban).toFixed(3)}, beklenen +60`);
   const degisen = [takipci, duvar].filter((tower, index) => tower.maxHp !== [takipciTaban, duvarTaban][index]).map((tower) => tower.id);
   assert.deepEqual(degisen, bildirilen, "cani degisen yapilar bildirilenlerle ayni degil");
 
@@ -229,13 +229,13 @@ test("etiketli can karti yalnizca bildirdigi yapilarin canini buyutuyor", () => 
 
   room.rebuildCreativeLoadout("p1");
   assert.equal(takipci.maxHp, takipciTaban, "yeniden kurulum dairesel olmayan kuleye bonus verdi");
-  assert.ok(Math.abs(duvar.maxHp / duvarTaban - 1.6) < 1e-9, "yeniden kurulum duvarin bonusunu dusurdu");
+  assert.ok(Math.abs(duvar.maxHp - duvarTaban - 60) < 1e-9, "yeniden kurulum duvarin bonusunu dusurdu");
 
   // Genel can karti ise her yapiyi, kaynak binasini da buyutmeye devam ediyor.
   const genel = canOdasi(["warrior-1", "warrior-7"]);
   const tabanlar = genel.towers.map((tower) => tower.maxHp);
   genel.sec("kalin-zirh");
   genel.towers.forEach((tower, index) => {
-    assert.ok(Math.abs(tower.maxHp / tabanlar[index] - 1.8) < 1e-9, `${tower.definition.id} x${(tower.maxHp / tabanlar[index]).toFixed(3)}`);
+    assert.ok(Math.abs(tower.maxHp - tabanlar[index] - 80) < 1e-9, `${tower.definition.id} x${(tower.maxHp / tabanlar[index]).toFixed(3)}`);
   });
 });

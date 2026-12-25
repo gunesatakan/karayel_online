@@ -3,7 +3,7 @@
  *
  * 1. Saf yardimci (`getPlacementPreviewRange`): AttackLord kulesi komsusuz
  *    karede yalnizlik carpaniyla buyuyor, komsulu karede normal; carpan
- *    `ATAKAN_ISOLATION_MULTIPLIER`dan okunuyor (denge gecisi sayiyi
+ *    `ATAKAN_ISOLATION_RANGE_MULTIPLIER`dan okunuyor (denge gecisi sayiyi
  *    degistirirse test de onu izliyor).
  * 2. Ayni sayi sunucunun gercekten uyguladigi menzil: gercek MatchRoom'a
  *    kurulan kulenin `getTowerRange` / `getTowerMinimumRange` degeri.
@@ -15,7 +15,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ATAKAN_ISOLATION_MULTIPLIER,
+  ATAKAN_ISOLATION_RANGE_MULTIPLIER,
   createDefaultEditableMap,
   getMapGridSize,
   getPlacementPreviewRange,
@@ -44,7 +44,7 @@ test("AttackLord kulesi: komsusuz karede halka yalnizlik carpaniyla buyuk, komsu
   assert.equal(alone.kind, "attack");
   assert.equal(alone.isolationEligible, true);
   assert.equal(alone.isolated, true);
-  near(alone.radius, alone.baseRadius * ATAKAN_ISOLATION_MULTIPLIER, "yalniz halka");
+  near(alone.radius, alone.baseRadius * ATAKAN_ISOLATION_RANGE_MULTIPLIER, "yalniz halka");
   const scale = getMapGridSize(map) / 34;
   near(alone.baseRadius, getTowerBaseLevelRange(def("warrior-1"), 1) * scale, "taban halka tower-stats'tan");
 

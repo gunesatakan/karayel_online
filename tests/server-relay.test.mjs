@@ -7,7 +7,7 @@
  *   dusmanlar arasindan seciyor. A hedefe donuyor, atis B'nin govde
  *   merkezinden cikiyor. A kendi araligi ve kendi mermi/enerji/isisiyla
  *   atiyor; B hicbir sey harcamiyor.
- * - Hasar A'nin hasari x aktarim gucu (Sunucu seviyesine gore %33 ... %73,
+ * - Hasar A'nin hasari eksi aktarim kaybi (10 - Sunucu seviyesi, en az 1 hasar;
  *   10. seviyede %100); birden cok Sunucu ayni cifti bagliyorsa en yuksek
  *   seviyelisi. Oldurme A'nin.
  * - Aktaranlar yalnizca standart tek hedef atis ve Debug Lazer'in normal
@@ -23,13 +23,13 @@ import assert from "node:assert/strict";
 import { createRoom } from "./helpers/match-room-harness.mjs";
 import {
   SERVER_LINK_LIMIT,
-  SERVER_RELAY_DAMAGE_BY_LEVEL,
   SERVER_RELAY_ENERGY_PER_SECOND,
   TOWER_FIRE_ALIGNMENT_TOLERANCE_RADIANS,
   canTowerHostServerRelay,
   canTowerRelayThroughServer,
   getServerLevelExpMultiplier,
-  getServerRelayDamageFraction,
+  getServerRelayDamage,
+  getServerRelayDamageLoss,
   getServerRelayShotEnergy,
   getTowerLevelExpCost,
   cardCatalog,
@@ -41,12 +41,15 @@ const client = { sessionId: "p1", send() {} };
 const definitions = new Map(Object.values(towerCatalog).flat().map((definition) => [definition.id, definition]));
 const definition = (id) => definitions.get(id);
 
-test("aktarim gucu seviyeye gore %33 -> %73, 10. seviyede %100; tasan seviye kirpiliyor", () => {
-  assert.deepEqual([...SERVER_RELAY_DAMAGE_BY_LEVEL], [0.33, 0.38, 0.43, 0.48, 0.53, 0.58, 0.63, 0.68, 0.73, 1]);
-  for (let level = 1; level <= 10; level += 1) assert.equal(getServerRelayDamageFraction(level), SERVER_RELAY_DAMAGE_BY_LEVEL[level - 1]);
-  assert.equal(getServerRelayDamageFraction(0), 0.33);
-  assert.equal(getServerRelayDamageFraction(14), 1);
-  assert.equal(getServerRelayDamageFraction(Number.NaN), 0.33);
+test("aktarim kaybi seviyeye gore 9 -> 0; tasan seviye kirpiliyor, atis en az 1 hasar", () => {
+  for (let level = 1; level <= 10; level += 1) assert.equal(getServerRelayDamageLoss(level), 10 - level);
+  assert.equal(getServerRelayDamageLoss(0), 9);
+  assert.equal(getServerRelayDamageLoss(14), 0);
+  assert.equal(getServerRelayDamageLoss(Number.NaN), 9);
+  assert.equal(getServerRelayDamage(12, 9), 3);
+  assert.equal(getServerRelayDamage(5, 9), 1, "en az 1");
+  assert.equal(getServerRelayDamage(12, 0), 12);
+  assert.equal(getServerRelayDamage(0, 9), 0, "hasarsiz atis hasar kazanmiyor");
   assert.equal(SERVER_LINK_LIMIT, 2);
 });
 
@@ -161,7 +164,7 @@ function tick(room, ms = 50) {
 
 const spawns = (messages) => messages.filter((message) => message.type === "projectile:spawn").map((message) => message.payload);
 
-test("bosta kalan bagli kule ortaginin alanindaki dusmana ates ediyor: namlu doner, mermi ortagin merkezinden, hasar x%33, oldurme A'nin", () => {
+test("bosta kalan bagli kule ortaginin alanindaki dusmana ates ediyor: namlu doner, mermi ortagin merkezinden, hasar eksi 9, oldurme A'nin", () => {
   const { room, messages, server, shooter, host, born } = setup();
   const enemy = spawnAt(room, host.x + 6, host.y + 4);
   assert.ok(Math.hypot(enemy.x - shooter.x, enemy.y - shooter.y) > room.getTowerRange(shooter) + 20, "dusman A'nin menzilinde: test bir sey olcmez");
@@ -190,7 +193,7 @@ test("bosta kalan bagli kule ortaginin alanindaki dusmana ates ediyor: namlu don
   const projectile = born.get(relayed.id);
   assert.ok(projectile, "merminin kaydi yok");
   assert.equal(projectile.towerId, shooter.id);
-  assert.ok(Math.abs(projectile.damage - damageOf * 0.33) < 1e-6, `hasar ${projectile.damage} != ${damageOf} x 0,33`);
+  assert.ok(Math.abs(projectile.damage - getServerRelayDamage(damageOf, 9)) < 1e-6, `hasar ${projectile.damage} != ${damageOf} - 9`);
   // Mermi B'den hedefe gidiyor.
   const heading = Math.atan2(projectile.vy, projectile.vx);
   assert.ok(Math.abs(Math.atan2(enemy.y - host.y, enemy.x - host.x) - heading) < 0.05, "mermi hedefe gitmiyor");
@@ -291,11 +294,13 @@ test("Debug Lazer'in normal isini aktariliyor (B'nin merkezinden, x guc); aktari
     beam = [...room.beams.values()].find((candidate) => candidate.relay);
   }
   assert.ok(beam, "lazer aktarmadi");
+  // Aktarilan kusurat kulede birikiyor (vurus tam sayi): birkac isinda bir 1 hasar iniyor.
+  for (let index = 0; index < 120 && !enemy.reactions?.trace; index += 1) tick(room);
   assert.equal(enemy.reactions?.trace?.type, "light");
   assert.deepEqual(beam.relay, { serverId: server.id, towerId: shooter.id, partnerId: host.id });
   assert.equal(beam.id, `beam-${shooter.id}`);
   assert.ok(Math.abs(beam.x1 - host.x) < 1e-6 && Math.abs(beam.y1 - host.y) < 1e-6, "isin B'nin merkezinden cikmiyor");
-  assert.ok(hits.length > 0 && Math.abs(hits[0] - damageOf * 0.33) < 1e-6, `isin hasari ${hits[0]} != ${damageOf} x 0,33`);
+  assert.ok(hits.length > 0 && Math.abs(hits[0] - getServerRelayDamage(damageOf, 9)) < 1e-6, `isin hasari ${hits[0]} != ${damageOf} - 9`);
   const wire = room.getSnapshot().beams.find((candidate) => candidate.id === beam.id);
   assert.deepEqual(wire.relay, beam.relay, "telde aktarim alani yok");
   // Isaretli ve cani bitmek uzere: aktarilan isin olduruyor, asiri yukleme acilmiyor.
@@ -341,7 +346,7 @@ test("ayni cifti birden cok Sunucu bagliyorsa en yuksek seviyelisi: gucu o, ener
   }
   assert.ok(relayed);
   assert.equal(relayed.relay.serverId, second.id);
-  assert.ok(Math.abs(born.get(relayed.id).damage - damageOf * getServerRelayDamageFraction(5)) < 1e-6);
+  assert.ok(Math.abs(born.get(relayed.id).damage - getServerRelayDamage(damageOf, getServerRelayDamageLoss(5))) < 1e-6);
   assert.equal(server.energy, 100, "dusuk seviyeli Sunucu enerji verdi");
   assert.ok(second.energy < 100);
 });

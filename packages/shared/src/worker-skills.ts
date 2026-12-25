@@ -117,7 +117,7 @@ export const CRYSTAL_WORKER_SKILL_TIERS: readonly WorkerSkillPair[] = [
 
 export const AMMO_COLLECTOR_WORKER_SKILL_TIERS: readonly WorkerSkillPair[] = [
   [
-    { id: "ammo-refiner", name: "Saflaştırıcı", description: "Sonraki üretilen mühimmat partisi zırha karşı %25 daha etkilidir." },
+    { id: "ammo-refiner", name: "Saflaştırıcı", description: "Sonraki üretilen mühimmat partisini alan kulenin 6 atışı vuruş başına +1 hasar verir." },
     { id: "ammo-emergency-refinery", name: "Acil Rafineri", description: "Fabrikanın enerjisi bittiğinde ilk hammadde teslimatı bir mühimmat partisini enerji harcamadan hazırlar." }
   ],
   [
@@ -126,13 +126,13 @@ export const AMMO_COLLECTOR_WORKER_SKILL_TIERS: readonly WorkerSkillPair[] = [
   ],
   [
     { id: "ammo-black-box", name: "Kara Kutu", description: "Fabrika dalga başına bir kez ölümcül darbeden 1 canla kurtulur ve 5 sn kapanır." },
-    { id: "ammo-wave-stock", name: "Dalga Stoğu", description: "Dalga sonunda fabrikanın mevcut hammaddesinin %30'u bonus olarak yeniden stoğa eklenir." }
+    { id: "ammo-wave-stock", name: "Dalga Stoğu", description: "Dalga sonunda fabrikanın mevcut hammaddesinin %25'i bonus olarak yeniden stoğa eklenir." }
   ]
 ];
 
 export const AMMO_TRANSPORT_WORKER_SKILL_TIERS: readonly WorkerSkillPair[] = [
   [
-    { id: "ammo-special-payload", name: "Özel Mühimmat", description: "Teslim edilen kulenin sonraki 6 atışı zırh delici mühimmat kullanır." },
+    { id: "ammo-special-payload", name: "Özel Mühimmat", description: "Teslim edilen kulenin sonraki 6 atışı vuruş başına +1 hasar verir." },
     { id: "ammo-emergency-magazine", name: "Acil Şarjör", description: "Mühimmatı bitmiş kule teslimat sonrası 3 ücretsiz atış yapar." }
   ],
   [
@@ -140,14 +140,14 @@ export const AMMO_TRANSPORT_WORKER_SKILL_TIERS: readonly WorkerSkillPair[] = [
     { id: "ammo-lost-convoy", name: "Kayıp Konvoy", description: "İşçi taşıdığı yükle ölürse yük fabrikaya geri kaydedilir; sevkiyat tamamen kaybolmaz." }
   ],
   [
-    { id: "ammo-assault-convoy", name: "Saldırı Kervanı", description: "Aynı kuleye 20 sn içinde iki teslimat yapılırsa 5 sn salvo modu açılır; atış aralığı %35 kısalır." },
+    { id: "ammo-assault-convoy", name: "Saldırı Kervanı", description: "Aynı kuleye 20 sn içinde iki teslimat yapılırsa 5 sn salvo modu açılır; atış hızı +%50." },
     { id: "ammo-evacuation-convoy", name: "Tahliye Kervanı", description: "Canı %35'in altındaki kuleye teslimat, sonraki düşman darbesini %50 azaltır." }
   ]
 ];
 
 export const REPAIR_WORKER_SKILL_TIERS: readonly WorkerSkillPair[] = [
   [
-    { id: "repair-bulwark", name: "Siper Ustası", description: "Tamir edilen kule tamir sürerken %30 daha az hasar alır." },
+    { id: "repair-bulwark", name: "Siper Ustası", description: "Tamir edilen kule tamir sürerken her vuruştan 4 daha az hasar alır (en az 1)." },
     { id: "repair-thermal-welder", name: "Termal Kaynakçı", description: "Tamir edilen kule ısı kilidine giremez ve saniyede %30 daha hızlı soğur." }
   ],
   [
@@ -192,18 +192,18 @@ export type WorkerDevelopmentEffect = {
 
 export const WORKER_DEVELOPMENT_EFFECTS: Readonly<Record<WorkerDevelopmentSkillId, WorkerDevelopmentEffect>> = {
   "energy-high-voltage": { value: 0.25, unit: "%", durationMs: 8_000 },
-  "energy-superconductor": { value: 0.4, unit: "%", durationMs: 12_000 },
+  "energy-superconductor": { value: 0.5, unit: "%", durationMs: 12_000 },
   "energy-cooling-coil": { value: 12, unit: "°" },
   "energy-cryo-coil": { value: 20, unit: "°" },
   "energy-mark-guard": { durationMs: 6_000 },
   "energy-lasting-trace": { durationMs: 10_000 },
   "energy-target-lock": { durationMs: 6_000 },
   "energy-fixation-lock": { durationMs: 10_000 },
-  "energy-long-line": { value: 0.15, unit: "%", durationMs: 8_000 },
+  "energy-long-line": { value: 0.1, unit: "%", durationMs: 8_000 },
   "energy-far-line": { value: 0.25, unit: "%", durationMs: 12_000 },
-  "energy-full-tank": { value: 0.15, unit: "%", durationMs: 10_000 },
-  "energy-brimming-tank": { value: 0.25, unit: "%", durationMs: 10_000 },
-  "crystal-overload": { value: 0.15, unit: "%", durationMs: 6_000 },
+  "energy-full-tank": { value: 1, unit: "", durationMs: 10_000 },
+  "energy-brimming-tank": { value: 2, unit: "", durationMs: 10_000 },
+  "crystal-overload": { value: 0.1, unit: "%", durationMs: 6_000 },
   "crystal-deep-overload": { value: 0.25, unit: "%", durationMs: 10_000 },
   "crystal-heat-vent": { value: 15, unit: "°", count: 2 },
   "crystal-heat-purge": { value: 20, unit: "°", count: 3 },
@@ -211,41 +211,41 @@ export const WORKER_DEVELOPMENT_EFFECTS: Readonly<Record<WorkerDevelopmentSkillI
   "crystal-burst-surge": { durationMs: 6_000, cooldownMs: 15_000 },
   "crystal-steady-flow": { durationMs: 10_000 },
   "crystal-steady-current": { durationMs: 15_000 },
-  "crystal-near-field": { value: 0.12, unit: "%", durationMs: 8_000, radiusCells: 2 },
-  "crystal-wide-field": { value: 0.2, unit: "%", durationMs: 8_000, radiusCells: 3 },
+  "crystal-near-field": { value: 1, unit: "", durationMs: 8_000, radiusCells: 2 },
+  "crystal-wide-field": { value: 1, unit: "", durationMs: 8_000, radiusCells: 3 },
   "crystal-far-link": { value: 15, unit: "", count: 2 },
   "crystal-far-grid": { value: 20, unit: "", count: 3 },
-  "ammo-heavy-cast": { value: 0.2, unit: "%", shots: 4 },
-  "ammo-dense-cast": { value: 0.3, unit: "%", shots: 6 },
+  "ammo-heavy-cast": { value: 1, unit: "", shots: 4 },
+  "ammo-dense-cast": { value: 2, unit: "", shots: 6 },
   "ammo-light-cast": { value: 0.25, unit: "%", durationMs: 10_000 },
-  "ammo-feather-cast": { value: 0.4, unit: "%", durationMs: 15_000 },
-  "ammo-heat-sink-casing": { value: 0.3, unit: "%", durationMs: 10_000 },
-  "ammo-cryo-casing": { value: 0.45, unit: "%", durationMs: 10_000 },
+  "ammo-feather-cast": { value: 0.5, unit: "%", durationMs: 15_000 },
+  "ammo-heat-sink-casing": { value: 0.25, unit: "%", durationMs: 10_000 },
+  "ammo-cryo-casing": { value: 0.5, unit: "%", durationMs: 10_000 },
   "ammo-piercing-core": { value: 1, unit: "", durationMs: 10_000 },
   "ammo-tungsten-core": { value: 2, unit: "", durationMs: 10_000 },
-  "ammo-armored-crate": { value: 0.2, unit: "%", durationMs: 8_000 },
-  "ammo-reinforced-crate": { value: 0.35, unit: "%", durationMs: 8_000 },
-  "ammo-long-barrel": { value: 0.12, unit: "%", durationMs: 10_000 },
-  "ammo-rifled-barrel": { value: 0.2, unit: "%", durationMs: 10_000 },
-  "ammo-heat-jacket": { value: 0.4, unit: "%", durationMs: 8_000 },
-  "ammo-cryo-jacket": { value: 0.7, unit: "%", durationMs: 12_000 },
-  "ammo-fast-feed": { value: 0.2, unit: "%", durationMs: 6_000 },
-  "ammo-belt-feed": { value: 0.3, unit: "%", durationMs: 8_000 },
+  "ammo-armored-crate": { value: 3, unit: "", durationMs: 8_000 },
+  "ammo-reinforced-crate": { value: 5, unit: "", durationMs: 8_000 },
+  "ammo-long-barrel": { value: 0.1, unit: "%", durationMs: 10_000 },
+  "ammo-rifled-barrel": { value: 0.25, unit: "%", durationMs: 10_000 },
+  "ammo-heat-jacket": { value: 0.5, unit: "%", durationMs: 8_000 },
+  "ammo-cryo-jacket": { value: 0.75, unit: "%", durationMs: 12_000 },
+  "ammo-fast-feed": { value: 0.25, unit: "%", durationMs: 6_000 },
+  "ammo-belt-feed": { value: 0.25, unit: "%", durationMs: 12_000 },
   "ammo-trace-rounds": { shots: 5, durationMs: 6_000 },
   "ammo-deep-trace": { shots: 8, durationMs: 6_000 },
   "ammo-concussion-rounds": { shots: 5, durationMs: 400 },
   "ammo-shock-rounds": { shots: 8, durationMs: 600 },
   "ammo-shared-crate": { value: 2, unit: "" },
   "ammo-shared-depot": { value: 4, unit: "" },
-  "ammo-lone-courier": { value: 0.15, unit: "%", durationMs: 8_000 },
-  "ammo-lone-runner": { value: 0.25, unit: "%", durationMs: 12_000 },
+  "ammo-lone-courier": { value: 1, unit: "", durationMs: 8_000 },
+  "ammo-lone-runner": { value: 2, unit: "", durationMs: 12_000 },
   "repair-tune-up": { value: 0.25, unit: "%", durationMs: 15_000 },
-  "repair-fine-tune": { value: 0.4, unit: "%", durationMs: 20_000 },
-  "repair-coolant": { value: 0.3, unit: "%", durationMs: 15_000 },
-  "repair-deep-coolant": { value: 0.6, unit: "%", durationMs: 20_000 },
-  "repair-armor-plating": { value: 0.2, unit: "%", durationMs: 12_000 },
-  "repair-heavy-plating": { value: 0.3, unit: "%", durationMs: 12_000 },
-  "repair-sight-tuning": { value: 0.15, unit: "%", durationMs: 12_000 },
+  "repair-fine-tune": { value: 0.5, unit: "%", durationMs: 20_000 },
+  "repair-coolant": { value: 0.25, unit: "%", durationMs: 15_000 },
+  "repair-deep-coolant": { value: 0.5, unit: "%", durationMs: 20_000 },
+  "repair-armor-plating": { value: 3, unit: "", durationMs: 12_000 },
+  "repair-heavy-plating": { value: 5, unit: "", durationMs: 12_000 },
+  "repair-sight-tuning": { value: 0.1, unit: "%", durationMs: 12_000 },
   "repair-long-sight": { value: 0.25, unit: "%", durationMs: 12_000 },
   "repair-spare-parts": { value: 0.25, unit: "%" },
   "repair-full-kit": { value: 0.5, unit: "%" },
@@ -282,7 +282,7 @@ export const WORKER_DEVELOPMENT_ROWS: Readonly<Record<HirableWorkerRole, readonl
         { id: "energy-cooling-coil", name: "Soğutma Bobini", description: "Teslimat, teslim alan kulenin ısısını 12° düşürür." }
       ],
       [
-        { id: "energy-superconductor", name: "Süper İletken", description: "Yüksek Gerilim güçlenir: teslim alan kule 12 sn boyunca atış başına %40 daha az enerji harcar." },
+        { id: "energy-superconductor", name: "Süper İletken", description: "Yüksek Gerilim güçlenir: teslim alan kule 12 sn boyunca atış başına %50 daha az enerji harcar." },
         { id: "energy-cryo-coil", name: "Kriyo Bobini", description: "Soğutma Bobini güçlenir: teslimat kulenin ısısını 20° düşürür ve ısı kilidini açar." }
       ]
     ),
@@ -298,19 +298,19 @@ export const WORKER_DEVELOPMENT_ROWS: Readonly<Record<HirableWorkerRole, readonl
     ),
     developmentRow(
       [
-        { id: "energy-long-line", name: "Uzun Hat", description: "Teslim alan kulenin menzili 8 sn boyunca %15 artar." },
-        { id: "energy-full-tank", name: "Tam Depo", description: "Teslim alan kule 10 sn boyunca, enerjisi %90'ın üstündeyken %15 fazla hasar verir." }
+        { id: "energy-long-line", name: "Uzun Hat", description: "Teslim alan kulenin menzili 8 sn boyunca %10 artar." },
+        { id: "energy-full-tank", name: "Tam Depo", description: "Teslim alan kule 10 sn boyunca, enerjisi %90'ın üstündeyken her vuruşta +1 hasar verir." }
       ],
       [
         { id: "energy-far-line", name: "Uzak Hat", description: "Uzun Hat güçlenir: menzil 12 sn boyunca %25 artar." },
-        { id: "energy-brimming-tank", name: "Taşan Depo", description: "Tam Depo güçlenir: enerjisi %90'ın üstündeyken 10 sn boyunca %25 fazla hasar." }
+        { id: "energy-brimming-tank", name: "Taşan Depo", description: "Tam Depo güçlenir: enerjisi %90'ın üstündeyken 10 sn boyunca her vuruşta +2 hasar." }
       ]
     )
   ],
   crystalCollector: [
     developmentRow(
       [
-        { id: "crystal-overload", name: "Aşırı Yük", description: "Her reaktör teslimatından sonra kulelerin 6 sn boyunca atış başına %15 daha az enerji harcar." },
+        { id: "crystal-overload", name: "Aşırı Yük", description: "Her reaktör teslimatından sonra kulelerin 6 sn boyunca atış başına %10 daha az enerji harcar." },
         { id: "crystal-heat-vent", name: "Isı Tahliyesi", description: "Her reaktör teslimatı en sıcak 2 kulenin ısısını 15° düşürür." }
       ],
       [
@@ -330,11 +330,11 @@ export const WORKER_DEVELOPMENT_ROWS: Readonly<Record<HirableWorkerRole, readonl
     ),
     developmentRow(
       [
-        { id: "crystal-near-field", name: "Yakın Alan", description: "Her reaktör teslimatından sonra reaktörün 2 kare çevresindeki kuleler 8 sn boyunca %12 fazla hasar verir." },
+        { id: "crystal-near-field", name: "Yakın Alan", description: "Her reaktör teslimatından sonra reaktörün 2 kare çevresindeki kuleler 8 sn boyunca her vuruşta +1 hasar verir." },
         { id: "crystal-far-link", name: "Uzak İletim", description: "Her reaktör teslimatı, reaktöre en uzak 2 kuleye 15 enerji gönderir." }
       ],
       [
-        { id: "crystal-wide-field", name: "Geniş Alan", description: "Yakın Alan güçlenir: 3 kare çevredeki kuleler 8 sn boyunca %20 fazla hasar verir." },
+        { id: "crystal-wide-field", name: "Geniş Alan", description: "Yakın Alan güçlenir: 3 kare çevredeki kuleler 8 sn boyunca her vuruşta +1 hasar verir." },
         { id: "crystal-far-grid", name: "Uzak Şebeke", description: "Uzak İletim güçlenir: en uzak 3 kuleye 20 enerji." }
       ]
     )
@@ -342,44 +342,44 @@ export const WORKER_DEVELOPMENT_ROWS: Readonly<Record<HirableWorkerRole, readonl
   ammoCollector: [
     developmentRow(
       [
-        { id: "ammo-heavy-cast", name: "Ağır Döküm", description: "Fabrikadan teslim edilen her mühimmat partisi, kulenin sonraki 4 atışına %20 fazla hasar verir." },
+        { id: "ammo-heavy-cast", name: "Ağır Döküm", description: "Fabrikadan teslim edilen her mühimmat partisi, kulenin sonraki 4 atışına vuruş başına +1 hasar verir." },
         { id: "ammo-light-cast", name: "Hafif Döküm", description: "Mühimmat teslim alan kule 10 sn boyunca atış başına %25 daha az mühimmat harcar." }
       ],
       [
-        { id: "ammo-dense-cast", name: "Yoğun Döküm", description: "Ağır Döküm güçlenir: sonraki 6 atış %30 fazla hasar verir." },
-        { id: "ammo-feather-cast", name: "Tüy Döküm", description: "Hafif Döküm güçlenir: 15 sn boyunca atış başına %40 daha az mühimmat." }
+        { id: "ammo-dense-cast", name: "Yoğun Döküm", description: "Ağır Döküm güçlenir: sonraki 6 atış vuruş başına +2 hasar verir." },
+        { id: "ammo-feather-cast", name: "Tüy Döküm", description: "Hafif Döküm güçlenir: 15 sn boyunca atış başına %50 daha az mühimmat." }
       ]
     ),
     developmentRow(
       [
-        { id: "ammo-heat-sink-casing", name: "Isı Emici Kovan", description: "Mühimmat teslim alan kulenin atışları 10 sn boyunca %30 daha az ısı üretir." },
+        { id: "ammo-heat-sink-casing", name: "Isı Emici Kovan", description: "Mühimmat teslim alan kulenin atışları 10 sn boyunca %25 daha az ısı üretir." },
         { id: "ammo-piercing-core", name: "Delici Çekirdek", description: "Mühimmat teslim alan kulenin mermileri 10 sn boyunca 1 düşmanı fazladan deler." }
       ],
       [
-        { id: "ammo-cryo-casing", name: "Kriyo Kovan", description: "Isı Emici Kovan güçlenir: atışlar 10 sn boyunca %45 daha az ısı üretir." },
+        { id: "ammo-cryo-casing", name: "Kriyo Kovan", description: "Isı Emici Kovan güçlenir: atışlar 10 sn boyunca %50 daha az ısı üretir." },
         { id: "ammo-tungsten-core", name: "Tungsten Çekirdek", description: "Delici Çekirdek güçlenir: mermiler 10 sn boyunca 2 düşmanı fazladan deler." }
       ]
     ),
     developmentRow(
       [
-        { id: "ammo-armored-crate", name: "Zırhlı Kasa", description: "Mühimmat teslim alan kule 8 sn boyunca %20 daha az hasar alır." },
-        { id: "ammo-long-barrel", name: "Uzun Namlu", description: "Mühimmat teslim alan kulenin menzili 10 sn boyunca %12 artar." }
+        { id: "ammo-armored-crate", name: "Zırhlı Kasa", description: "Mühimmat teslim alan kule 8 sn boyunca her vuruştan 3 daha az hasar alır (en az 1)." },
+        { id: "ammo-long-barrel", name: "Uzun Namlu", description: "Mühimmat teslim alan kulenin menzili 10 sn boyunca %10 artar." }
       ],
       [
-        { id: "ammo-reinforced-crate", name: "Takviyeli Kasa", description: "Zırhlı Kasa güçlenir: kule 8 sn boyunca %35 daha az hasar alır." },
-        { id: "ammo-rifled-barrel", name: "Yivli Namlu", description: "Uzun Namlu güçlenir: menzil 10 sn boyunca %20 artar." }
+        { id: "ammo-reinforced-crate", name: "Takviyeli Kasa", description: "Zırhlı Kasa güçlenir: kule 8 sn boyunca her vuruştan 5 daha az hasar alır." },
+        { id: "ammo-rifled-barrel", name: "Yivli Namlu", description: "Uzun Namlu güçlenir: menzil 10 sn boyunca %25 artar." }
       ]
     )
   ],
   ammoTransport: [
     developmentRow(
       [
-        { id: "ammo-heat-jacket", name: "Isı Ceketi", description: "Teslim alan kule 8 sn boyunca %40 daha hızlı soğur." },
-        { id: "ammo-fast-feed", name: "Hızlı Besleme", description: "Teslim alan kule 6 sn boyunca %20 daha hızlı ateş eder." }
+        { id: "ammo-heat-jacket", name: "Isı Ceketi", description: "Teslim alan kule 8 sn boyunca %50 daha hızlı soğur." },
+        { id: "ammo-fast-feed", name: "Hızlı Besleme", description: "Teslim alan kule 6 sn boyunca %25 daha hızlı ateş eder." }
       ],
       [
-        { id: "ammo-cryo-jacket", name: "Kriyo Ceket", description: "Isı Ceketi güçlenir: kule 12 sn boyunca %70 daha hızlı soğur." },
-        { id: "ammo-belt-feed", name: "Şerit Besleme", description: "Hızlı Besleme güçlenir: kule 8 sn boyunca %30 daha hızlı ateş eder." }
+        { id: "ammo-cryo-jacket", name: "Kriyo Ceket", description: "Isı Ceketi güçlenir: kule 12 sn boyunca %75 daha hızlı soğur." },
+        { id: "ammo-belt-feed", name: "Şerit Besleme", description: "Hızlı Besleme güçlenir: kule 12 sn boyunca %25 daha hızlı ateş eder." }
       ]
     ),
     developmentRow(
@@ -395,11 +395,11 @@ export const WORKER_DEVELOPMENT_ROWS: Readonly<Record<HirableWorkerRole, readonl
     developmentRow(
       [
         { id: "ammo-shared-crate", name: "Paylaşılan Kasa", description: "Teslimat, hedefin yanındaki aynı mühimmatı kullanan her kuleye 2 mühimmat bırakır." },
-        { id: "ammo-lone-courier", name: "Yalnız Kurye", description: "Komşu karelerinde kule olmayan kuleye teslimat, ona 8 sn boyunca %15 fazla hasar verdirir." }
+        { id: "ammo-lone-courier", name: "Yalnız Kurye", description: "Komşu karelerinde kule olmayan kuleye teslimat, ona 8 sn boyunca her vuruşta +1 hasar verdirir." }
       ],
       [
         { id: "ammo-shared-depot", name: "Paylaşılan Depo", description: "Paylaşılan Kasa güçlenir: yandaki her kuleye 4 mühimmat." },
-        { id: "ammo-lone-runner", name: "Yalnız Koşucu", description: "Yalnız Kurye güçlenir: 12 sn boyunca %25 fazla hasar." }
+        { id: "ammo-lone-runner", name: "Yalnız Koşucu", description: "Yalnız Kurye güçlenir: 12 sn boyunca her vuruşta +2 hasar." }
       ]
     )
   ],
@@ -407,20 +407,20 @@ export const WORKER_DEVELOPMENT_ROWS: Readonly<Record<HirableWorkerRole, readonl
     developmentRow(
       [
         { id: "repair-tune-up", name: "Ayar Bakımı", description: "Onarımı biten kule 15 sn boyunca atış başına %25 daha az enerji harcar." },
-        { id: "repair-coolant", name: "Soğutma Sıvısı", description: "Onarımı biten kulenin ısısı sıfırlanır ve kule 15 sn boyunca %30 daha hızlı soğur." }
+        { id: "repair-coolant", name: "Soğutma Sıvısı", description: "Onarımı biten kulenin ısısı sıfırlanır ve kule 15 sn boyunca %25 daha hızlı soğur." }
       ],
       [
-        { id: "repair-fine-tune", name: "İnce Ayar", description: "Ayar Bakımı güçlenir: 20 sn boyunca atış başına %40 daha az enerji." },
-        { id: "repair-deep-coolant", name: "Derin Soğutma", description: "Soğutma Sıvısı güçlenir: ısı sıfırlanır, kule 20 sn boyunca %60 daha hızlı soğur." }
+        { id: "repair-fine-tune", name: "İnce Ayar", description: "Ayar Bakımı güçlenir: 20 sn boyunca atış başına %50 daha az enerji." },
+        { id: "repair-deep-coolant", name: "Derin Soğutma", description: "Soğutma Sıvısı güçlenir: ısı sıfırlanır, kule 20 sn boyunca %50 daha hızlı soğur." }
       ]
     ),
     developmentRow(
       [
-        { id: "repair-armor-plating", name: "Zırh Kaplama", description: "Onarımı biten kule 12 sn boyunca %20 daha az hasar alır." },
-        { id: "repair-sight-tuning", name: "Nişan Ayarı", description: "Onarımı biten kulenin menzili 12 sn boyunca %15 artar." }
+        { id: "repair-armor-plating", name: "Zırh Kaplama", description: "Onarımı biten kule 12 sn boyunca her vuruştan 3 daha az hasar alır (en az 1)." },
+        { id: "repair-sight-tuning", name: "Nişan Ayarı", description: "Onarımı biten kulenin menzili 12 sn boyunca %10 artar." }
       ],
       [
-        { id: "repair-heavy-plating", name: "Ağır Kaplama", description: "Zırh Kaplama güçlenir: kule 12 sn boyunca %30 daha az hasar alır." },
+        { id: "repair-heavy-plating", name: "Ağır Kaplama", description: "Zırh Kaplama güçlenir: kule 12 sn boyunca her vuruştan 5 daha az hasar alır." },
         { id: "repair-long-sight", name: "Uzun Nişan", description: "Nişan Ayarı güçlenir: menzil 12 sn boyunca %25 artar." }
       ]
     ),
@@ -463,10 +463,10 @@ function economyCells(role: "gather" | "transport"): WorkerDevelopmentCell[] {
     const second = role === "gather" ? "gatherLoad" : "transportSpeed";
     return { tier, options: [
       { id: `${role}-${kind}-${rank}`, name: `${name}: ${role === "gather" ? "Hızlı çıkarım" : "Büyük yük"} ${rank}`,
-        description: `${name} için ${role === "gather" ? "toplama hızı" : "taşıma kapasitesi"} %${rank === 1 ? 30 : 60} artar.`,
+        description: `${name} için ${role === "gather" ? "toplama hızı" : "taşıma kapasitesi"} %${rank === 1 ? 25 : 50} artar.`,
         ...(rank === 2 ? { requires: `${role}-${kind}-1` as WorkerSkillId } : {}) },
       { id: `${second}-${kind}-${rank}`, name: `${name}: ${role === "gather" ? "Geniş sepet" : "Hızlı sevkiyat"} ${rank}`,
-        description: `${name} için ${role === "gather" ? "toplama kapasitesi" : "yürüme hızı"} %${rank === 1 ? 30 : 60} artar.`,
+        description: `${name} için ${role === "gather" ? "toplama kapasitesi" : "yürüme hızı"} %${rank === 1 ? 25 : 50} artar.`,
         ...(rank === 2 ? { requires: `${second}-${kind}-1` as WorkerSkillId } : {}) }
     ] };
   });

@@ -291,7 +291,7 @@ test("geri bildirim: onay, ulti, seri, asist, takim ve sinerji metinleri", () =>
   const streak = inBoth(() => getKillStreakBuffText("rampage"));
   assert.ok(streak.tr.includes("%") && streak.tr.endsWith(" sn"), streak.tr);
   assertEnglish(streak.en, "seri");
-  assert.match(streak.en, /^\+\d+% damage/);
+  assert.match(streak.en, /^\+\d+ damage · \+\d+% fire rate/);
 
   const misc = inBoth(() => [
     getComboStampText({ kind: "markOverdrive" }),

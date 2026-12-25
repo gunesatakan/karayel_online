@@ -389,11 +389,11 @@ test("isci pazarligi bedeli hem dusuruyor hem cekmecede gorunuyor", () => {
   pazarlikKartiniAl(room);
 
   const carpan = room.getWorkerHireCostMultiplier(player);
-  assert.equal(Math.round(carpan * 100) / 100, 0.7, "kart carpani islemedi");
+  assert.equal(Math.round(carpan * 100) / 100, 0.75, "kart carpani islemedi");
 
   // Arayuzun yazacagi sayi.
   const gorunen = getWorkerHireCostWithModifiers(player.hiredWorkers.length, false, carpan);
-  assert.equal(gorunen, Math.ceil(WORKER_HIRE_BASE_COST * 0.7));
+  assert.equal(gorunen, Math.ceil(WORKER_HIRE_BASE_COST * 0.75));
 
   const oncekiAltin = player.gold;
   room.hireWorker({ sessionId: "p1", send() {} }, {});
@@ -439,5 +439,5 @@ test("carpan anlik goruntuye yaziliyor, indirim yokken yazilmiyor", () => {
   assert.equal(oyuncuKaydi().workerHireCostMultiplier, undefined, "indirim yokken carpan gonderilmis");
 
   pazarlikKartiniAl(room);
-  assert.equal(Math.round(oyuncuKaydi().workerHireCostMultiplier * 100) / 100, 0.7);
+  assert.equal(Math.round(oyuncuKaydi().workerHireCostMultiplier * 100) / 100, 0.75);
 });
