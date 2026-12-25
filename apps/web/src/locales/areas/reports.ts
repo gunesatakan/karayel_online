@@ -15,9 +15,9 @@ export const trReports = {
   "report.run.playersAria": "Oyuncular",
   "report.run.team": "Ekip",
   "report.run.deck": "Deste",
-  "report.run.deck.none": "Kart seçilmedi",
-  "report.run.deck.countOne": "{n} kart",
-  "report.run.deck.count": "{n} kart",
+  "report.run.deck.none": "Genel eşya alınmadı",
+  "report.run.deck.countOne": "{n} genel eşya",
+  "report.run.deck.count": "{n} genel eşya",
   "report.run.deck.rarity": "{n} {rarity}",
   "report.run.card.times": "{n} kez",
   "report.run.mvp": "Koşunun kulesi",
@@ -30,7 +30,6 @@ export const trReports = {
   "report.run.defenseLink": "Son dalganın savunma özeti",
 
   // ------------------------------------------------------------ Dalga karnesi
-  "report.wave.openAria": "{label}. Savunma özetini aç",
 
   // ------------------------------------------------------------ Savunma penceresi
   "report.dialog.close": "Kapat",
@@ -53,9 +52,9 @@ export const enReports: Readonly<Record<keyof typeof trReports, string>> = {
   "report.run.playersAria": "Players",
   "report.run.team": "Team",
   "report.run.deck": "Deck",
-  "report.run.deck.none": "No cards picked",
-  "report.run.deck.countOne": "{n} card",
-  "report.run.deck.count": "{n} cards",
+  "report.run.deck.none": "No general items",
+  "report.run.deck.countOne": "{n} general item",
+  "report.run.deck.count": "{n} general items",
   "report.run.deck.rarity": "{n} {rarity}",
   "report.run.card.times": "{n} times",
   "report.run.mvp": "Tower of the run",
@@ -67,7 +66,6 @@ export const enReports: Readonly<Record<keyof typeof trReports, string>> = {
   "report.run.menu": "Main menu",
   "report.run.defenseLink": "Defense summary of the last wave",
 
-  "report.wave.openAria": "{label}. Open defense summary",
 
   "report.dialog.close": "Close",
   "report.dialog.apply": "Apply",

@@ -26,6 +26,7 @@ import {
   towerCatalog
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const GENEL = "genis-ufuk";
@@ -48,9 +49,8 @@ function kuleliOda() {
 }
 
 function sec(room, cardId) {
-  room.pendingCardChoices.set("p1", [kart(cardId)]);
-  room.chooseCard(client, { cardId });
-  assert.equal(room.pendingCardChoices.has("p1"), false, `${cardId} secimi islenmedi`);
+  buyGlobal(room, client, cardId);
+  assert.ok(room.state.players.get("p1").ownedCardIds.includes(cardId), `${cardId} alinamadi`);
 }
 
 const oyuncuKaydi = (room) => JSON.parse(JSON.stringify(room.getSnapshot())).players.find((player) => player.id === "p1");

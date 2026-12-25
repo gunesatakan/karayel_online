@@ -57,7 +57,6 @@ import {
   findNewCosmetics,
   formatBadgeNotice,
   formatBannerSecondLine,
-  getBadgeNoticeMoment,
   getKillStreakBuffText,
   getMapGridSize,
   getMapOrigin,
@@ -670,29 +669,19 @@ test("bildirim kuyrugu: dalga ortasinda hicbir sey vermiyor, molada bir kez, rap
 });
 
 test("bildirim ani: dusman sahadayken dalga ortasi; temizlenme, kurulum ve kart perdesi mola; sonuc rapor", () => {
-  assert.equal(getBadgeNoticeMoment({ over: false, setupPhase: false, enemiesLeft: 4 }), "combat");
-  assert.equal(getBadgeNoticeMoment({ over: false, setupPhase: false, enemiesLeft: 0 }), "waveClear");
-  assert.equal(getBadgeNoticeMoment({ over: false, setupPhase: true, enemiesLeft: 0 }), "waveClear");
-  assert.equal(getBadgeNoticeMoment({ over: false, setupPhase: false, enemiesLeft: 3, draftOpen: true }), "waveClear");
-  assert.equal(getBadgeNoticeMoment({ over: true, setupPhase: false, enemiesLeft: 5 }), "report");
   assert.equal(formatBadgeNotice(["hava-sahasi", "kesintisiz"]), "Yeni nişan: Hava Sahası +1");
   assert.equal(formatBadgeNotice([]), undefined);
 });
 
-test("sahne: bildirim yalnizca temizleme damgasinda, kart perdesinde ve raporda; modal yok", () => {
+test("sahne: bildirim yalnizca dalga damgasinda ve raporda; modal yok", () => {
   const scene = readSource("apps/web/src/scenes/GameScene.ts");
   const takes = [...scene.matchAll(/badgeNotices\.take\(([^)]*)\)/g)].map((match) => match[1]);
-  assert.deepEqual(takes.sort(), ["\"report\"", "moment", "moment"], "kuyruk yalnizca uc yerde okunuyor");
-  // Damga: temizlenme aninda (`watchWaveClear`), an sahadaki dusmandan; dalga ortasinda bos.
-  assert.match(scene, /private watchWaveClear[\s\S]*?const moment = getBadgeNoticeMoment\(\{ over: false, setupPhase: Boolean\(snapshot\.setupPhase\), enemiesLeft: snapshot\.team\.enemiesLeft \}\);\n\s+const notice = formatBadgeNotice\(this\.badgeNotices\.take\(moment\)\);[\s\S]*?game:hud-wave-clear/);
-  // Kart perdesi: dagitim aninda, perde acik (dalga molasi).
-  assert.match(scene, /if \(deal\) \{[\s\S]*?const moment = getBadgeNoticeMoment\(\{ over: this\.matchResultShown, setupPhase: true, enemiesLeft: 0, draftOpen: true \}\);\n\s+this\.cardDraftBadgeNotice = formatBadgeNotice\(this\.badgeNotices\.take\(moment\)\);/);
+  assert.deepEqual(takes.sort(), ["\"report\"", "\"waveClear\""], "kuyruk yalnizca iki yerde okunuyor");
+  assert.match(scene, /private watchWaveClear[\s\S]*?formatBadgeNotice\(this\.badgeNotices\.take\("waveClear"\)\);[\s\S]*?game:hud-wave-clear/);
   // Karne dalga sonunda geliyor; nisan orada yaziliyor, dalga ortasinda yalnizca not.
   assert.match(scene, /if \(this\.badgeWatch\.noteWave\(record\)\) this\.recordWaveBadges\(\);/);
   assert.match(scene, /this\.badgeWatch\.noteUltimate\(message\);/);
   assert.ok(!/openChoiceDialog\([^)]*nişan/i.test(scene), "nisan icin pencere acilmiyor");
-  // Kart perdesinde `p` 375 px'te gizleniyor; satir `span`.
-  assert.match(scene, /const notice = document\.createElement\("span"\);\n\s+notice\.className = `card-draft__badge/);
 });
 
 test("menu: Nişanlar ekrani, operator secimindeki ustalik, lobide yalnizca kendi unvanin", () => {

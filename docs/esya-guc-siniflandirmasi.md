@@ -1,5 +1,7 @@
 # Eşya güç sınıflandırması
 
+> **Güncelleme 2026-12-25 (ikinci):** kart seçimi kalktı, eski kartlar pahalı genel eşya olarak altınla açılan sandıktan çıkıyor (`docs/kart-sistemi.md`). Bir alttaki notun "herkese etki eden kart" kuralı bununla değişti.
+
 > **Güncelleme 2026-12-25:** mağazada küresel eşya kalmadı (kalıcı kural: herkese etki eden kart, tek kuleye etki eden eşya). Aşağıda geçen küresel eşyalar artık kart ya da kaldırıldı; tek kulelik kartlar eşya oldu. Kritik ihtimali yüzde puanı, kritik ve patlama hasarı düz puan olarak geri geldi (`docs/kart-sistemi.md`).
 
 > **Güncelleme 2026-12-24:** hasar ya da kritik yüzdesi veren 45 eşya (ve 57 kart) kaldırıldı (sahibin isteği: tek haneli can ve hasar). Aşağıda bu eşyaların geçtiği satırlar ve 3.1 ile 3.2 tarihseldir.

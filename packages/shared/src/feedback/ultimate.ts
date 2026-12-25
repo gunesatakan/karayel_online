@@ -182,9 +182,9 @@ export function getUltimateStampText(result: UltimateResultMessage): UltimateSta
 
   const killed = lt(`${kills} öldü`, `${kills} killed`);
   if (result.kind === "repair") {
-    parts.push(heal > 0 ? lt(`+${heal} üs canı`, `+${heal} base HP`) : lt("üs canı değişmedi", "base HP unchanged"));
+    parts.push(heal > 0 ? lt(`+${heal} nexus canı`, `+${heal} nexus HP`) : lt("nexus canı değişmedi", "nexus HP unchanged"));
   } else if (result.kind === "heal") {
-    if (heal > 0) parts.push(lt(`+${heal} üs canı`, `+${heal} base HP`));
+    if (heal > 0) parts.push(lt(`+${heal} nexus canı`, `+${heal} nexus HP`));
     parts.push(hits > 0 ? lt(`${hits} yavaşladı`, `${hits} slowed`) : lt("yavaşlayan yok", "none slowed"));
   } else if (result.kind === "sympathy") {
     parts.push(hits > 0 ? `${lt(`${hits} bağlandı`, `${hits} linked`)} · ${killed}` : lt("bağa takılan yok", "none linked"));
@@ -223,7 +223,7 @@ export function getUltimateTeamChipText(name: string, cast: Pick<UltimateCastMes
   const hits = toCount(cast.hits);
   const heal = toCount(cast.heal);
   if (kills > 0) return `${head} · ${lt(`${kills} öldü`, `${kills} killed`)}`;
-  if (heal > 0) return `${head} · ${lt(`+${heal} üs canı`, `+${heal} base HP`)}`;
+  if (heal > 0) return `${head} · ${lt(`+${heal} nexus canı`, `+${heal} nexus HP`)}`;
   if (hits > 0) {
     const unit = cast.kind === "sympathy"
       ? lt("bağlandı", "linked")

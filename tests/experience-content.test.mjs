@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { cardCatalog, getTowerLevelExpCost, shopCatalog } from "../packages/shared/dist/index.js";
 import { importWebModule } from "./helpers/web-module.mjs";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const { enCards } = await importWebModule("apps/web/src/locales/catalog/en-cards.ts");
 const { enShopItems } = await importWebModule("apps/web/src/locales/catalog/en-shop.ts");
@@ -35,8 +36,7 @@ function kur(room, definitionId = "warrior-1") {
 }
 
 function kartAl(room, cardId) {
-  room.pendingCardChoices = new Map([[client.sessionId, [card(cardId)]]]);
-  room.chooseCard(client, { cardId });
+  buyGlobal(room, client, cardId);
 }
 
 function satinAl(room, itemId) {

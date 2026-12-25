@@ -40,7 +40,8 @@ const EDGE_TRAVEL: Readonly<Record<ArenaEdge, CounterSurgeTravel>> = { 0: "down"
 /** Us duzeni: kenarin iki kosesinden karsi koseye capraz yollar. */
 const EDGE_DIAGONALS: Readonly<Record<ArenaEdge, readonly [CounterSurgeTravel, CounterSurgeTravel]>> = {
   0: ["downRight", "downLeft"],
-  1: ["downLeft", "upLeft"],
+  // Sag kenarda yalniz ust kose: alttan hicbir sey gelmiyor (sahibin karari).
+  1: ["downLeft", "downLeft"],
   2: ["upRight", "upLeft"],
   3: ["downRight", "upRight"]
 };

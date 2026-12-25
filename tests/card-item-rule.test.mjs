@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { canEquipShopItem, cardCatalog, getMapGridSize, getShopItem, shopCatalog, towerCatalog } from "../packages/shared/dist/index.js";
 import { importWebModule } from "./helpers/web-module.mjs";
 import { clearBuildZones, createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const { enCards } = await importWebModule("apps/web/src/locales/catalog/en-cards.ts");
 const { enShopItems } = await importWebModule("apps/web/src/locales/catalog/en-shop.ts");
@@ -45,8 +46,7 @@ function oda() {
   return { room, client, sent, player: room.state.players.get("p1") };
 }
 const sec = (room, client, cardId) => {
-  room.pendingCardChoices.set("p1", [cardCatalog.find(({ id }) => id === cardId)]);
-  room.chooseCard(client, { cardId });
+  buyGlobal(room, client, cardId);
 };
 
 test("kulesiz alim reddediliyor: altin gitmiyor, esya sahiplenilmiyor", () => {

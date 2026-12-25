@@ -44,6 +44,7 @@ import {
   towerCatalog
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const CONFIRMATIONS = [
   "shop:purchased",
@@ -177,8 +178,7 @@ test("Bariyer karti: secim onayi once, yer secme istegi sonra; her karede kalan 
   const client = recordingClient();
   room.setupPhase = true;
   const card = cardCatalog.find((entry) => entry.id === "bariyer");
-  room.pendingCardChoices.set(client.sessionId, [card]);
-  room.chooseCard(client, { cardId: card.id });
+  buyGlobal(room, client, card.id);
   assert.deepEqual(client.sent.filter(({ type }) => type.startsWith("card:")).map(({ type, payload }) => [type, payload.left]), [["card:applied", undefined], ["card:tile-required", 2]]);
 });
 

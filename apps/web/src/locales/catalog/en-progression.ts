@@ -207,7 +207,7 @@ export const enBadges: Readonly<Record<string, { name: string; condition: string
   "her-cephede": { name: "On Every Front", condition: `Clear stage 1 with all ${OPERATOR_COUNT} operators.` },
   "son-kale": { name: "Last Bastion", condition: `Clear stage ${STAGE_COUNT}.` },
   // --- Kesif ---
-  arsivci: { name: "Archivist", condition: `See ${ARCHIVIST_CARD_TARGET} different cards in the Card Archive.` },
+  arsivci: { name: "Archivist", condition: `See ${ARCHIVIST_CARD_TARGET} different general items in the Item Archive.` },
   // --- Operator imzalari ---
   "tam-dizilim": { name: "Full Formation", condition: "ZentaX: place three towers in a triangle (three corners of a 2×2 tile square) to form a trio formation." },
   "mukemmel-sutun": { name: "Perfect Column", condition: "ZentaX: drop the Column ultimate on the most crowded column (at least 3 enemies)." },
@@ -221,7 +221,7 @@ export const enBadges: Readonly<Record<string, { name: string; condition: string
   "kilit-alan": { name: "Lock the Crowd", condition: `Zexceed: catch ${LOCK_CROWD_HITS} enemies at once with the Lock Field ultimate.` },
   "tam-dalga": {
     name: "No Wasted Wave",
-    condition: `Boosty: have all ${FULL_HEAL_WAVE_HP} HP of Healing Wave return to the base (cast it while the base is missing at least ${FULL_HEAL_WAVE_HP} HP).`
+    condition: `Boosty: have all ${FULL_HEAL_WAVE_HP} HP of Healing Wave return to the nexus (cast it while the nexus is missing at least ${FULL_HEAL_WAVE_HP} HP).`
   },
   "meteor-yagmuru": { name: "Meteor Shower", condition: `Bioside: kill ${METEOR_KILLS} enemies with a single meteor.` }
 };
@@ -271,7 +271,8 @@ export const enShopCategoryLabels: Readonly<Record<ShopItemCategory, string>> = 
   power: "Power",
   class: "Class",
   utility: "Utility",
-  map: "Map"
+  map: "Map",
+  global: "General"
 };
 
 export const enRoleTitleLabels: Readonly<Record<RoleTitleKind, string>> = {

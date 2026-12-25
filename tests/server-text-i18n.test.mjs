@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { SERVER_FULL_MESSAGE, SERVER_TEXT, activityLabels, cardCatalog, getRoomRejectionKey, getShopItem } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 import { importWebModule } from "./helpers/web-module.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const web = await importWebModule("tests/fixtures/i18n-entry.ts");
 web.installCatalogLocale();
@@ -37,11 +38,9 @@ const FORMER_TURKISH = {
   "lobby.characterTaken": "Bu karakter zaten secildi.",
   "lobby.hostOnlyStart": "Sadece oda kurucusu baslatabilir.",
   "lobby.notAllReady": "Baslatmak icin herkes hazir olmali.",
-  "card.noPendingChoice": "Bekleyen kart seçimi bulunamadı. Bağlantı yenileniyor olabilir.",
-  "card.invalidChoice": "Bu kart artık geçerli bir seçenek değil.",
-  "card.nexusTooLow": SERVER_TEXT["card.nexusTooLow"],
-  // Yeni metin (kart yenileme reddi); eskisi yok.
-  "card.rerollUsed": "Bu seçimde yenileme hakkın kalmadı.",
+  // Genel esya alimi redleri (`shop:rejected`).
+  "shop.nexusTooLow": SERVER_TEXT["shop.nexusTooLow"],
+  "shop.depositTooLate": SERVER_TEXT["shop.depositTooLate"],
   // Yeni metin (isci atama reddi, `worker:rejected`); eskisi yok.
   "worker.nodeDepleted": "Bu kaynak tükendi. Başka bir kaynak seç.",
   // Yeni metin (kurulum yasak bolge reddi, `placement:rejected`); eskisi yok.
@@ -55,8 +54,6 @@ const FORMER_TURKISH = {
   "body.queueFull": "Operatör meşgul: önce sıradaki işler bitsin",
   "body.duplicate": "Bu kareye kurulum zaten sırada",
   "body.retreated": "Beden geri çekildi: görevler iptal, altın iade edildi",
-  // Yeni metin (kurulumda verilip dalgada dusen onarim, `body:task-failed`); eskisi yok.
-  "body.repairSetupOnly": "Dalga başladı: onarım yalnız kurulumda, altın iade edildi",
   // Yeni metinler (uyumsuz kuleye esya takma reddi, `shop:equip-rejected`); eskisi yok.
 "equip.incompatible.attacks": "Bu eşya bu kuleye takılamaz: yalnızca düşmana etki eden kulelere takılır.",
   "equip.incompatible.damage": "Bu eşya bu kuleye takılamaz: yalnızca hasar veren kulelere takılır.",
@@ -129,24 +126,21 @@ test("lobi redleri anahtar tasiyor", () => {
   ]);
 });
 
-test("kart redleri anahtar tasiyor; Turkce gerekce ayni", () => {
+test("genel esya redleri anahtar tasiyor; altin kesilmiyor, esya sandikta kaliyor", () => {
   const room = createRoom("warrior");
   const { sent, client } = capture();
-  room.chooseCard(client, { cardId: "yok" });
-  room.pendingCardChoices.set("p1", []);
-  room.chooseCard(client, { cardId: "yok" });
-  // Bedeli nexustan odenen kart: can yetmiyorsa secim reddediliyor, secenekler duruyor.
+  const player = room.state.players.get("p1");
+  const gold = player.gold;
+  // Bedeli nexustan odenen esya: can yetmiyorsa alim reddediliyor.
   const riskli = cardCatalog.find((card) => card.id === "riskli-yatirim");
   room.teamHealth = riskli.onPick.nexusCost;
-  room.pendingCardChoices.set("p1", [riskli]);
-  room.chooseCard(client, { cardId: riskli.id });
-  assert.equal(room.pendingCardChoices.has("p1"), true);
-  const rejected = sent.filter(({ type }) => type === "card:rejected").map(({ payload }) => payload);
-  assert.deepEqual(rejected, [
-    { reason: FORMER_TURKISH["card.noPendingChoice"], key: "card.noPendingChoice" },
-    { reason: FORMER_TURKISH["card.invalidChoice"], key: "card.invalidChoice" },
-    { reason: FORMER_TURKISH["card.nexusTooLow"], key: "card.nexusTooLow" }
-  ]);
+  assert.equal(buyGlobal(room, client, riskli.id), false);
+  // Vadesi oyun bitmeden dolmayan mevduat.
+  room.wave = 20;
+  assert.equal(buyGlobal(room, client, "vadeli-mevduat"), false);
+  assert.equal(player.gold, gold);
+  assert.deepEqual(sent.filter(({ type }) => type === "shop:rejected").map(({ payload }) => payload.key), ["shop.nexusTooLow", "shop.depositTooLate"]);
+  assert.equal(sent.some(({ type }) => type === "shop:purchased"), false);
 });
 
 test("oda katilim redleri bilinen metinle; istemci metinden anahtari cozuyor", () => {

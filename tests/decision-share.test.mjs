@@ -220,14 +220,11 @@ test("sunucu: dizilimdeki Zeynep kulesinin payi; dizilim yokken ve kurulumda sif
   assert.equal("formationShare" in room.lastDefenseSummary.get("p1"), false);
 });
 
-test("sunucu -> karne: pay ozetle kart seciminden once gidiyor, tick'te ayrica mesaj yok", () => {
+test("pay yalnizca ozetle gidiyor, tick'te ayrica mesaj yok", () => {
   const server = readSource("apps/server/src/rooms/MatchRoom.ts");
   assert.equal((server.match(/isolationShare/g) ?? []).length > 0, true);
   // Pay yalnizca ozetin icinde: kendi mesaj tipi yok.
   assert.equal(/send\("synergy:share"|broadcast\("synergy:share"/.test(server), false);
-  const scene = readSource("apps/web/src/scenes/GameScene.ts");
-  // Ozet kule adlari secili dilde olsun diye `localizeDefenseSummary`den geciyor.
-  assert.ok(/defense: (localizeDefenseSummary\()?this\.latestDefenseSummary/.test(scene), "karne ozetten kuruluyor");
 });
 
 // --- kombo damgalari: saf kurallar -------------------------------------------
@@ -411,6 +408,4 @@ test("istemci: mesaj dinleniyor, yonetmenden geciyor, alt cubugun ustunde ve kap
   assert.ok(/kind === "luckyWindow" && !own/.test(scene), "sans penceresi yalnizca sahibinde");
   const labels = readSource("apps/web/src/vfx/world-labels.ts");
   assert.ok(labels.includes("spec.bounds.bottom"), "etiket alt sinira uyuyor");
-  const css = readSource("apps/web/src/style.css");
-  assert.ok(css.includes(".wave-report__highlight--synergyShare"));
 });

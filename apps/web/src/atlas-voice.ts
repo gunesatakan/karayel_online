@@ -232,7 +232,6 @@ export class AtlasVoice {
   private criticalPlayed = false;
   private lastNexusHealth?: number;
   private rolledStartWave?: number;
-  private rolledClearWave?: number;
   private destroyed = false;
 
   constructor(options: AtlasVoiceOptions) {
@@ -300,14 +299,13 @@ export class AtlasVoice {
     this.criticalPlayed = false;
     this.lastNexusHealth = undefined;
     this.rolledStartWave = undefined;
-    this.rolledClearWave = undefined;
     // Macin basinda lazim olanlar hemen: karsilama, dalga basi ve nexus.
     this.prefetch(["welcome", "wave-start", "nexus-damage-lvl1", "nexus-damage-lvl2", "nexus-damage-lvl3"]);
   }
 
   /** Geri kalan kategoriler; ilk dalga basladiktan sonra arka planda. */
   prefetchRest() {
-    this.prefetch(["wave-clear", "tower-destroyed", "praising", "death", "ending"]);
+    this.prefetch(["tower-destroyed", "praising", "death", "ending"]);
   }
 
   /** Konusma dosyalarini onceden indir (asamanin konusmalari, macin basinda). */
@@ -388,14 +386,6 @@ export class AtlasVoice {
     this.rolledStartWave = wave;
     if (this.random() >= ATLAS_RULES.waveChance) return false;
     return this.say("wave-start");
-  }
-
-  /** Dalga temizlendi: dalga basina tek zar, %33. */
-  waveCleared(wave: number) {
-    if (this.rolledClearWave === wave) return false;
-    this.rolledClearWave = wave;
-    if (this.random() >= ATLAS_RULES.waveChance) return false;
-    return this.say("wave-clear");
   }
 
   /**
@@ -721,31 +711,29 @@ export class AtlasTowerWatch {
 }
 
 /**
- * Dalga basi: kurulumdan savasa gecis. Kurulum gorulmeden (dalga ortasinda
- * katilma, yeniden baglanma) gecis sayilmiyor. Dalga basina bir kez.
+ * Dalga basi: kurulumdan savasa gecis, sonra sayinin her artisi (oyun dalga
+ * aralarinda durmuyor). Ilk gorulen dalga gecis sayilmiyor: dalga ortasinda
+ * katilma ya da yeniden baglanma.
  */
 export class AtlasWaveWatch {
-  private sawSetup = false;
-  private startedWave?: number;
+  private lastWave?: number;
 
   observe(state: { wave: number; setupPhase: boolean; over: boolean }): number | undefined {
     if (state.over) {
-      this.sawSetup = false;
+      this.lastWave = undefined;
       return undefined;
     }
     if (state.setupPhase) {
-      this.sawSetup = true;
+      this.lastWave = state.wave - 1;
       return undefined;
     }
-    if (!this.sawSetup || this.startedWave === state.wave) return undefined;
-    this.sawSetup = false;
-    this.startedWave = state.wave;
-    return state.wave;
+    const last = this.lastWave;
+    this.lastWave = state.wave;
+    return last !== undefined && state.wave > last ? state.wave : undefined;
   }
 
   reset() {
-    this.sawSetup = false;
-    this.startedWave = undefined;
+    this.lastWave = undefined;
   }
 }
 

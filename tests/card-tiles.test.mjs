@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MatchRoom } from "../apps/server/dist/rooms/MatchRoom.js";
 import "./helpers/match-room-harness.mjs";
-import { BASE_PROTOCOL, getMapGridSize, gridToWorld, normalizeMapData, worldToGrid } from "../packages/shared/dist/index.js";
+import { getMapGridSize, gridToWorld, normalizeMapData, worldToGrid } from "../packages/shared/dist/index.js";
 import { createRecorder, importWebModule } from "./helpers/web-module.mjs";
 
 MatchRoom.maxConcurrentRooms = 1000;
@@ -23,12 +23,10 @@ async function oda() {
   await room.onCreate({ roomName: "Kare", mapScale: 1, autoStart: true });
   const client = { sessionId: "solo", ref: { bufferedAmount: 0 }, sent: [], send(type, payload) { this.sent.push({ type, payload }); } };
   room.clients.push(client);
-  room.onJoin(client, { playerName: "solo", characterId: "warrior", autoStart: true, bases: BASE_PROTOCOL });
+  room.onJoin(client, { playerName: "solo", characterId: "warrior", autoStart: true });
   room.resourceNodesSolid = false;
-  const corner = gridToWorld(7, 11, room.activeMap);
-  const half = getMapGridSize(room.activeMap) / 2;
-  room.placeBase(client, { x: corner.x + half, y: corner.y + half });
-  assert.equal(room.bases.size, 1);
+  // Yollar ve halkalar ortadaki bir nexusa gore yazili; koseden bagimsiz kurallar sinaniyor.
+  room.setNexus({ col: 7, row: 11 });
   room.setupPhase = true;
   const koy = (kind, col, row) => {
     room.cardTileCharges.set("solo", { bariyer: 0, "ziftli-zemin": 0, [kind]: 1 });
@@ -94,9 +92,8 @@ test("Bariyer kristalin cevresini kapatamiyor, kenar sutununa konmuyor; ziplayan
   assert.equal(room.isRaceLandingFree(3, 4), false);
   assert.equal(room.isRaceLandingFree(3, 5), false);
   assert.equal(room.isRaceLandingFree(3, 6), true);
-  // Us kurulmadan once de (yaratici mod) kenar dogum yeri.
-  room.bases.clear();
-  assert.equal(koy("bariyer", 0, 5), false);
+  // Dogum yeri olan sag sutuna konmuyor.
+  assert.equal(koy("bariyer", room.activeMap.cols - 1, 5), false);
 });
 
 test("Bariyerin ustune kule kurulmuyor; ziftin ustune kuruluyor", async () => {

@@ -358,7 +358,6 @@ test("konusma surerken ATLAS satirlari (oncelikliler dahil) dusuyor, ara soz bas
   voice.nexusHealth(100, 100);
   voice.playDialogue(byId("conv-1"));
   assert.equal(voice.waveStarted(9), false);
-  assert.equal(voice.waveCleared(9), false);
   assert.equal(voice.towerDestroyed(), false);
   assert.equal(voice.praise(), false);
   assert.equal(voice.nexusHealth(15, 100), false, "seviye 3 de dusuyor");

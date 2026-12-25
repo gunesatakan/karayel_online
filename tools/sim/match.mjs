@@ -48,14 +48,9 @@ function createBotClient(sessionId, inbox) {
   };
 }
 
-/**
- * Botun katilim secenekleri (`onJoin`). `bases`: ussu bilen istemci
- * (`BASE_PROTOCOL`): sunucu onun ussunu kurmuyor, bot ilk kurulumda
- * `base:place` ile kendisi kuruyor. `bases: false` eski istemci gibi katilir
- * (ussunu giriste sunucu kurar).
- */
-export function getJoinOptions({ stage = 1, mapScale = 1, bases = true } = {}) {
-  return { stage, mapScale, wireDelta: shared.WIRE_DELTA_PROTOCOL ?? 2, ...(bases ? { bases: shared.BASE_PROTOCOL } : {}) };
+/** Botun katilim secenekleri (`onJoin`). */
+export function getJoinOptions({ stage = 1, mapScale = 1 } = {}) {
+  return { stage, mapScale, wireDelta: shared.WIRE_DELTA_PROTOCOL ?? 2 };
 }
 
 /**
@@ -64,13 +59,13 @@ export function getJoinOptions({ stage = 1, mapScale = 1, bases = true } = {}) {
  * `operators`: oyuncu basina operator. Tek oyuncu solo yolundan
  * (`autoStart`), birden fazlasi lobi yolundan baslar.
  */
-export function openRoom({ operators, stage = 1, mapScale = 1, snapshots = false, bases = true }) {
+export function openRoom({ operators, stage = 1, mapScale = 1, snapshots = false }) {
   const room = new MatchRoom();
   // Gercek Colyseus saati kurulmasin: tick'i surucu cagiriyor.
   room.setSimulationInterval = () => {};
   if (!snapshots) room.broadcast = () => {};
   const solo = operators.length === 1;
-  const baseOptions = getJoinOptions({ stage, mapScale, bases });
+  const baseOptions = getJoinOptions({ stage, mapScale });
   room.setupRoom({ ...baseOptions, autoStart: solo, characterId: operators[0], playerName: "Bot1" });
   const inboxes = operators.map(() => new Map());
   const clients = operators.map((_, index) => createBotClient(`p${index + 1}`, inboxes[index]));
@@ -119,8 +114,7 @@ export function summarize(values) {
 }
 
 /**
- * Takimin cani (raporun `nexusHp`i): us duzeninde ayakta uslerin canlari
- * toplami (telde `team.health`), eski kuralda takimin tek cani.
+ * Takimin cani (raporun `nexusHp`i): nexusun cani (telde `team.health`), eski kuralda takimin tek cani.
  */
 export function getTeamHealth(room) {
   if (room.bases?.size > 0) {
@@ -158,13 +152,12 @@ export function runMatch(options) {
     tickMs = SERVER_TICK_MS,
     record = false,
     snapshots = false,
-    bases = true,
     unsafe = {},
     label = ""
   } = options;
   const startedAt = process.hrtime.bigint();
   const result = withSeededWorld(seed, (world) => {
-    const { room, clients, inboxes, dispatch } = openRoom({ operators, stage, mapScale, snapshots, bases });
+    const { room, clients, inboxes, dispatch } = openRoom({ operators, stage, mapScale, snapshots });
     const log = [];
     let tick = 0;
     const playerIds = clients.map((client) => client.sessionId);

@@ -48,7 +48,6 @@ export function parseArgs(argv) {
       case "--spacing": args.overrides.spacing = take(); break;
       case "--no-walls": args.overrides.walls = false; break;
       case "--gates": args.overrides.gates = take(); break;
-      case "--base": args.overrides.basePlacement = take(); break;
       case "--no-skills": args.overrides.skills = false; break;
       case "--no-hire": args.overrides.hireWorkers = false; break;
       case "--servers": args.overrides.servers = Number(take()); break;
@@ -68,8 +67,7 @@ export function parseArgs(argv) {
   if (!OPERATORS.includes(args.operator)) throw new Error(`--operator must be one of ${OPERATORS.join(", ")}`);
   if (!(args.stage >= 1 && args.stage <= 5)) throw new Error("--stage must be 1..5");
   if (!(args.players >= 1 && args.players <= 2)) throw new Error("--players must be 1 or 2");
-  if (args.overrides.gates !== undefined && !["corner", "facing", "away"].includes(args.overrides.gates)) throw new Error("--gates must be corner, facing or away");
-  if (args.overrides.basePlacement !== undefined && !["auto", "plan", "server"].includes(args.overrides.basePlacement)) throw new Error("--base must be auto, plan or server");
+  if (args.overrides.gates !== undefined && !["corner", "facing"].includes(args.overrides.gates)) throw new Error("--gates must be corner or facing");
   if (args.overrides.servers !== undefined && !(Number.isInteger(args.overrides.servers) && args.overrides.servers >= 0)) throw new Error("--servers must be a whole number >= 0");
   if (args.overrides.serverAt !== undefined && !(Number.isInteger(args.overrides.serverAt) && args.overrides.serverAt >= 0)) throw new Error("--server-at must be a whole number >= 0");
   if (args.unsafe.serverLevel !== undefined && !(Number.isInteger(args.unsafe.serverLevel) && args.unsafe.serverLevel >= 1 && args.unsafe.serverLevel <= 10)) throw new Error("--unsafe-server-level must be 1..10");
@@ -145,7 +143,7 @@ Kip: --mode real (varsayilan, gercek oda) | quick (YAKLASIK soyut model)
 Politikalar: ${Object.keys(POLICIES).join(", ")}
 Kuruluslar: warrior: ${Object.keys(BUILDS.warrior).join(", ")}; zeynep: ${Object.keys(BUILDS.zeynep).join(", ")}
 Secenekler: --seed N (ilk tohum), --waves N (N. dalgada dur), --cards greedy|random|worst|focus:<eksen>, --shop greedy|random|none,
-  --spacing isolated|trio|cluster, --no-walls, --gates corner|facing|away, --base auto|plan|server, --no-skills, --no-hire,
+  --spacing isolated|trio|cluster, --no-walls, --gates corner|facing, --no-skills, --no-hire,
   --partner-build <kurulus>, --workers N,
   --servers N (Atakan: N Sunucu, destek yuvasinda; bag: en cok hasar veren + ona en uzak), --server-at N (kac savas kulesinden sonra, 3),
   --unsafe-free-logistics (GUVENSIZ: mermi/enerji her tick dolar; yalnizca karsilastirma icin, raporda isaretli),

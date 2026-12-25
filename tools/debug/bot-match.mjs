@@ -122,7 +122,7 @@ export async function runRecordedBotMatch({ operators, stage = 1, seed = 1, maxW
       if (flood && tick % 120 === 7) {
         for (let index = 0; index < 60; index += 1) {
           wire(clients[clients.length - 1], "latency:ping", { sentAt: tick });
-          wire(clients[clients.length - 1], "card:sync", {});
+          wire(clients[clients.length - 1], "chest:open", {});
         }
       }
       const offline = reconnect && disconnectedAt >= 0 && tick < disconnectedAt + 90;

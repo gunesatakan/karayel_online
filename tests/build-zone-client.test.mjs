@@ -151,9 +151,9 @@ test("metinler: TR ve EN, sunucu anahtari sozlukte", () => {
   assert.match(readSource("docs/i18n-glossary.md"), /\| Kurulum yasak bölge \| No-build zone \|/);
 });
 
-test("brifing kutusu kart perdesinde Yenile dugmesini ortmuyor", () => {
-  const { pickTutorialBoxTop, TUTORIAL_CARD_AVOID_SELECTOR } = tutorial;
-  assert.equal(TUTORIAL_CARD_AVOID_SELECTOR, ".card-draft__actions");
+test("brifing kutusu sandik panelinin dugmelerini ortmuyor", () => {
+  const { pickTutorialBoxTop, TUTORIAL_SHOP_AVOID_SELECTOR } = tutorial;
+  assert.equal(TUTORIAL_SHOP_AVOID_SELECTOR, ".gold-shop__actions");
   // 375x812: kutu ~110 px; alt kenardaki yeri (690) Yenile satirinin (674-718) ustune biniyordu.
   const viewportHeight = 812;
   const boxHeight = 110;
@@ -171,11 +171,18 @@ test("brifing kutusu kart perdesinde Yenile dugmesini ortmuyor", () => {
   const tall = pickTutorialBoxTop({ viewportHeight: 1000, boxHeight, preferred: 640, avoid: [{ top: 600, bottom: 644 }] });
   assert.equal(overlaps(tall, { top: 600, bottom: 644 }), false);
 
-  // Kaynak: kart adimi Yenile satirindan kaciniyor; kutu yerlesimi onu okuyor.
+  // Kaynak: panel baska adimda acikken kutu dugme satirindan kaciniyor.
   const source = readSource("apps/web/src/tutorial.ts");
-  assert.match(source, /if \(id === "card"\) \{\n\s*\/\/[^\n]*\n\s*return \{ element: null, anchor: "bottom", avoid: document\.querySelector\(TUTORIAL_CARD_AVOID_SELECTOR\) \};/);
+  assert.match(source, /avoid: document\.querySelector\(overlayAvoid\)/);
   assert.match(source, /top = pickTutorialBoxTop\(\{ viewportHeight: viewport\.height, boxHeight, preferred: top, avoid: \[avoidRect\] \}\)/);
   assert.match(source, /place\(target, anchor, avoid\)/);
-  // Yenile satiri gercekten bu sinifta (kart perdesi).
-  assert.match(readSource("apps/web/src/scenes/GameScene.ts"), /<div class="card-draft__actions">\s*<button class="card-draft__reroll"/);
+  assert.match(readSource("apps/web/src/game-control-ui.ts"), /"gold-shop__actions"/);
+});
+
+test("brifing kutusu sol alttaki nexusu ortmuyor; cekmece acikken yerinde kaliyor", () => {
+  // 375x812: alt cubuk 705, nexus 610, kutu 133.
+  assert.equal(tutorial.keepTutorialBoxAboveNexus(558, 133, 705, 610), 471);
+  assert.equal(tutorial.keepTutorialBoxAboveNexus(300, 133, 447, 610), 300, "cekmece nexusu zaten kapatiyor");
+  assert.equal(tutorial.keepTutorialBoxAboveNexus(558, 133, 705, undefined), 558, "nexus yokken eski yer");
+  assert.equal(tutorial.keepTutorialBoxAboveNexus(200, 400, 610, 300), 8, "kisa ekranda ustten tasmiyor");
 });

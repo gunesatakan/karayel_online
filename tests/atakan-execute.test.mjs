@@ -391,7 +391,7 @@ test("dokunus takimin tarafindaki dusmani (hukmedilmis, olumsuz, cevrilmis) atli
   assert.ok(scene.includes("return pickExecuteTapTarget(candidates, x, y,"));
 });
 
-test("hedefleme kipi baska bir kip acilinca ve dalga bitince kapaniyor", () => {
+test("hedefleme kipi baska bir kip acilinca kapaniyor", () => {
   const scene = readSource("apps/web/src/scenes/GameScene.ts");
   const body = (signature) => {
     const start = scene.indexOf(signature);
@@ -401,7 +401,6 @@ test("hedefleme kipi baska bir kip acilinca ve dalga bitince kapaniyor", () => {
   assert.match(body("private cancelExecuteTargeting()"), /this\.pendingAction = undefined;\s*this\.emitControlState\(\);/);
   assert.ok(body("private handleUltimateButton()").includes("this.cancelExecuteTargeting();"), "ulti");
   assert.ok(body("private startTowerDragAt(").includes("this.cancelExecuteTargeting();"), "kule surukleme");
-  assert.ok(body("private watchWaveClear(").includes("this.cancelExecuteTargeting();"), "dalga sonu");
   assert.match(scene, /this\.pendingCardTile = message\.kind;\s*this\.pendingCardTilesLeft = message\.left \?\? 1;\s*this\.cancelExecuteTargeting\(\);/, "kart karesi yerlestirmesi");
 });
 

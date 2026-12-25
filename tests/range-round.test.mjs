@@ -26,6 +26,7 @@ import {
   worldToGrid
 } from "../packages/shared/dist/index.js";
 import { clearBuildZones, createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const near = (actual, expected, label = "", epsilon = 1e-6) => assert.ok(Math.abs(actual - expected) <= epsilon, `${label} ${actual} != ${expected}`);
@@ -93,8 +94,7 @@ function esyaTak(room, tower, itemId) {
 
 function kartAl(room, cardId) {
   const card = cardCatalog.find((entry) => entry.id === cardId);
-  room.pendingCardChoices.set("p1", [card]);
-  room.chooseCard(client, { cardId });
+  buyGlobal(room, client, cardId);
   assert.ok(room.state.players.get("p1").ownedCardIds.includes(cardId), `${cardId} secilemedi`);
 }
 

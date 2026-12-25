@@ -503,13 +503,13 @@ test("istemci: kapi kurulacak parcalardan isciye en yakini; cevrede kendi kapisi
   assert.match(draw, /t\("scene\.rect\.gate"\)/);
 });
 
-test("istemci: cevrele dugmeleri kule panelinde ve kurulum kutusunda; yaratici modda ve elenince yok", () => {
+test("istemci: cevrele dugmeleri kule panelinde ve kurulum kutusunda; yaratici modda ve mac bitince yok", () => {
   assert.match(scene, /surround: this\.getSurroundButtonState\(this\.getSelectedTowerSurroundRect\(\), "scene\.surround\.tower"\)/);
-  assert.match(scene, /this\.getSurroundButtonState\(this\.getLocalBaseSurroundRect\(\), "scene\.surround\.base"\)/);
+  assert.match(scene, /this\.getSurroundButtonState\(this\.getNexusSurroundRect\(\), "scene\.surround\.base"\)/);
   assert.match(scene, /case "surroundTower":\n(.*\n)?\s+this\.surroundSelectedTower\(\);/);
-  assert.match(scene, /case "surroundBase":\n(.*\n)?\s+this\.surroundLocalBase\(\);/);
+  assert.match(scene, /case "surroundBase":\n(.*\n)?\s+this\.surroundNexus\(\);/);
   const can = method("canSurroundWithWalls");
-  assert.match(can, /!this\.creativeMode && !this\.localEliminated/);
+  assert.match(can, /!this\.creativeMode && !this\.matchResultShown/);
   const towerRect = method("getSelectedTowerSurroundRect");
   assert.match(towerRect, /tower\.ownerId !== this\.localSessionId/);
   assert.match(towerRect, /this\.isEdgePlacedDefinition\(tower\.definitionId\)/);

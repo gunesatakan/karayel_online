@@ -127,20 +127,15 @@ test("karsilama mac (oda:asama) basina bir kez; yeniden baglanma ve yenileme tek
   assert.equal(audio.plays.length, 2);
 });
 
-test("dalga basi ve dalga sonu: dalga basina tek zar, %33", () => {
+test("dalga basi: dalga basina tek zar, %33", () => {
   const pass = setup({ random: 0.32 });
   assert.equal(pass.voice.waveStarted(1), true);
   assert.equal(categoryOf(pass.audio.last), "wave-start");
   pass.audio.last.end();
   assert.equal(pass.voice.waveStarted(1), false, "ayni dalga ikinci kez zar atmiyor");
-  assert.equal(pass.voice.waveCleared(1), true);
-  assert.equal(categoryOf(pass.audio.last), "wave-clear");
-  pass.audio.last.end();
-  assert.equal(pass.voice.waveCleared(1), false);
 
   const fail = setup({ random: 0.33 });
   assert.equal(fail.voice.waveStarted(1), false);
-  assert.equal(fail.voice.waveCleared(1), false);
   assert.equal(fail.audio.plays.length, 0);
 
   // Uzun vadede ~%33: dusuk zar calar, yuksek zar susar.
@@ -373,8 +368,10 @@ test("tembel yukleme: macta karsilama, dalga basi ve nexus; geri kalani ilk dalg
   const firstBatch = new Set(audio.prefetched.map((url) => url.split("/")[2]));
   assert.deepEqual([...firstBatch].sort(), ["nexus-damage-lvl1", "nexus-damage-lvl2", "nexus-damage-lvl3", "wave-start", "welcome"]);
   voice.prefetchRest();
+  // Dalga sonu satirlari calinmiyor: oyun dalga aralarinda durmuyor.
+  assert.equal(audio.prefetched.some((url) => url.includes("/wave-clear/")), false);
   const all = new Set(audio.prefetched.map((url) => url.split("/")[2]));
-  assert.deepEqual([...all].sort(), [...ATLAS_CATEGORIES].sort());
+  assert.deepEqual([...all].sort(), ATLAS_CATEGORIES.filter((category) => category !== "wave-clear").sort());
   for (const url of audio.prefetched) assert.match(url, /^audio\/atlas\//, "goreli adres");
 });
 
@@ -477,8 +474,7 @@ test("sahne kancalari yonetmeni cagiriyor", () => {
   assert.doesNotMatch(observe, /atlas\.towerDestroyed\(\)/);
   assert.match(observe, /surge\.cut[\s\S]*this\.atlasSurgeCuts\.first\(surge\.id\)\) atlas\.praise\(\)/);
   assert.match(observe, /snapshot\.result \|\| this\.matchResultShown\) return;/);
-  // Dalga sonu, sampiyon, ozel tehdit, mac sonu.
-  assert.match(body("watchWaveClear"), /this\.atlas\?\.waveCleared\(summary\.wave\)/);
+  // Sampiyon, ozel tehdit, mac sonu.
   assert.match(body("receiveChampionDown"), /this\.atlas\?\.praise\(\)/);
   assert.match(body("playKillConfirmation"), /if \(!trace \|\| stale\) \{\s*return;\s*\}[\s\S]*trace\.special === "hunter" \|\| trace\.special === "eater"\) \{\s*this\.atlas\?\.praise\(\);/);
   assert.match(scene, /special: mover\.specialKind/);

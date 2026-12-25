@@ -108,7 +108,6 @@ canvas {
  * indirilmis). Ilk kurulumda dugme yok (ussu olmayan oyuncu kule de
  * kuramiyor, vazgecilecek bir sey yok); tasimada "Vazgeç".
  */
-.map-pick-banner--base { --pick-color: #4fb8c8; }
 
 /*
  * Eleme: kalici, dugmesiz serit; kirmizi kenar. Dokunusu tutmuyor, alttaki
@@ -187,34 +186,6 @@ canvas {
 
 .card-draft__status--error { color: #fda4af; }
 
-/*
- * Dalga molasinda acilan nisan: kart perdesinin basliginda tek satir. `p`
- * degil `span`: 375 px'te basligin paragraflari gizleniyor (karne yerlerini
- * aliyor). Tek satirda kesiliyor; tam ad raporda da var. Parilti yalnizca ilk
- * dagitimda ve hareket azaltma kapaliyken.
- */
-.card-draft__badge {
-  display: block;
-  max-width: 100%;
-  margin: 6px auto 0;
-  overflow: hidden;
-  color: #fde68a;
-  font: 700 13px/1.3 Rajdhani, sans-serif;
-  letter-spacing: .04em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.card-draft__badge--animate { animation: card-draft-badge-in 360ms cubic-bezier(.2, 1.3, .4, 1) 200ms both; }
-
-@keyframes card-draft-badge-in {
-  from { opacity: 0; transform: scale(1.3); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card-draft__badge--animate { animation: none; }
-}
-
 .run-card:disabled {
   cursor: wait;
   opacity: .58;
@@ -280,66 +251,6 @@ canvas {
   font: 700 10px/1 "Share Tech Mono", monospace;
   letter-spacing: .12em;
   vertical-align: 1px;
-}
-
-/*
- * Eli yenile: elde bir kez. Sert cizgili bir konsol dugmesi -- parilti yok,
- * kartlarla yarismasin. 44 px dokunus hedefi; hak bitince sonuk ve kapali,
- * sayac "0" gosteriyor (oyuncu neden basamadigini gorsun).
- */
-.card-draft__actions {
-  display: flex;
-  justify-content: center;
-  margin-top: 14px;
-}
-
-.card-draft__reroll {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 152px;
-  min-height: 44px;
-  padding: 0 8px 0 14px;
-  color: #e0f2fe;
-  cursor: pointer;
-  background: rgba(2, 6, 23, .72);
-  border: 1px solid rgba(125, 211, 252, .46);
-  border-radius: 4px;
-  font: 700 13px/1 "Share Tech Mono", monospace;
-  letter-spacing: .18em;
-  transition: border-color 120ms linear, background-color 120ms linear;
-}
-
-.card-draft__reroll:hover,
-.card-draft__reroll:focus-visible {
-  background: rgba(14, 116, 144, .22);
-  border-color: #67e8f9;
-  outline: none;
-}
-
-.card-draft__reroll:active { background: rgba(14, 116, 144, .34); }
-.card-draft__reroll-glyph { color: #67e8f9; font-size: 18px; letter-spacing: 0; }
-.card-draft__reroll-label { flex: 1; text-align: left; }
-
-.card-draft__reroll-count {
-  min-width: 26px;
-  padding: 5px 0 4px;
-  color: #67e8f9;
-  border: 1px solid rgba(103, 232, 249, .5);
-  border-radius: 2px;
-  letter-spacing: 0;
-  text-align: center;
-}
-
-.card-draft__reroll:disabled {
-  cursor: default;
-  opacity: .46;
-}
-
-.card-draft__reroll.is-spent .card-draft__reroll-glyph,
-.card-draft__reroll.is-spent .card-draft__reroll-count {
-  color: #64748b;
-  border-color: rgba(100, 116, 139, .5);
 }
 
 @keyframes card-veil-in { from { opacity: 0; } }
@@ -522,130 +433,6 @@ canvas {
   .run-card__reach { margin-top: 6px; font-size: 13px; }
 }
 
-/*
- * Dalga karnesi: kart perdesinin basliginda, eyebrow'un hemen altinda bir
- * serit. Yeni bir pencere degil; dalga sonu zaten bir mola. Ilk satir
- * cipler (kusursuz seri ya da sizinti, oldurme, altin, MVP kule), ikincisi
- * tek bir one cikan satir. Dokununca Savunma Ozeti aciliyor (sagdaki ok).
- *
- * Renkler bilgi tasiyor ama tek isaret degil: "Kusursuz"/"sızıntı" yazisi da
- * var. Altin HUD'daki altin rengiyle ayni ki "bu senin altinin" diye okunsun.
- */
-.wave-report {
-  display: block;
-  width: 100%;
-  max-width: 620px;
-  margin: 0 auto 10px;
-  padding: 6px 12px 7px;
-  box-sizing: border-box;
-  color: #cbd5e1;
-  text-align: center;
-  background: rgba(2, 6, 23, 0.52);
-  border: 1px solid rgba(125, 211, 252, 0.22);
-  border-radius: 12px;
-  font: 700 15px/1.25 Rajdhani, sans-serif;
-}
-button.wave-report { cursor: pointer; }
-button.wave-report:hover,
-button.wave-report:focus-visible {
-  border-color: rgba(125, 211, 252, 0.55);
-  background: rgba(14, 116, 144, 0.16);
-  outline: none;
-}
-button.wave-report:active { transform: scale(0.99); }
-.wave-report__line { display: block; }
-.wave-report__chip { display: inline-block; white-space: nowrap; }
-.wave-report__sep { color: #64748b; }
-.wave-report__chip--clean { color: #5eead4; }
-.wave-report__chip--leak { color: #fbbf24; }
-.wave-report__chip--kills { color: #e2e8f0; }
-.wave-report__chip--gold { color: #fbbf24; }
-.wave-report__chip--mvp { color: #e0f2fe; }
-/* Co-op rol unvani: kendi rengiyle ince bir hap; sayilardan ayri okunsun. */
-.wave-report__chip--title {
-  padding: 0 6px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  color: #fde68a;
-}
-.wave-report__chip--title.is-assist { color: #a5f3fc; }
-.wave-report__chip--title.is-command { color: #c4b5fd; }
-.wave-report__chip--title.is-repair { color: #86efac; }
-.wave-report__chip--title.is-kills { color: #fca5a5; }
-.wave-report__more { color: #67e8f9; font-weight: 800; }
-.wave-report__highlight {
-  display: block;
-  margin-top: 2px;
-  overflow: hidden;
-  color: #bae6fd;
-  font-size: 13px;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wave-report__highlight--ultimate.is-perfect { color: #fde68a; }
-.wave-report__highlight--nearMiss { color: #fda4af; }
-.wave-report__highlight--assist { color: #a7f3d0; }
-/* Karar payi: sinerji damgasiyla ayni renkler (yalnizlik turkuaz, dizilim pembe). */
-.wave-report__highlight--synergyShare.is-isolation { color: #7fe5e8; }
-.wave-report__highlight--synergyShare.is-formation { color: #f9a8d4; }
-
-/*
- * Temiz seri 5/10/15/20: cip altin kenarla duruyor (hareket azaltmada da,
- * bilgi bu). Parilti yalnizca ilk dagitimda bir kez, panel indikten sonra;
- * yalnizca donusum ve golge.
- */
-.wave-report__chip--clean.is-milestone {
-  padding: 0 6px;
-  color: #fde68a;
-  background: rgba(251, 191, 36, 0.12);
-  border: 1px solid rgba(251, 191, 36, 0.7);
-  border-radius: 999px;
-}
-.wave-report--animate .wave-report__chip.is-milestone {
-  animation: wave-report-milestone 720ms cubic-bezier(.2, 1.3, .4, 1) 300ms both;
-}
-@keyframes wave-report-milestone {
-  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); }
-  40% { transform: scale(1.16); box-shadow: 0 0 14px 2px rgba(251, 191, 36, 0.55); }
-  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); }
-}
-
-/*
- * 375 px: karne alt basligin yerini aliyor ve baslik biraz kuculuyor, ki
- * perde karnesiz halinden uzun olmasin ve kartlar ekrandan asagi itilmesin.
- * Alt baslik ekran okuyucuda kaliyor. One cikan satir tek satirda kesiliyor;
- * cip satiri kirilabiliyor (bilgi kaybolmasin).
- */
-@media (max-width: 620px) {
-  .card-draft__header--report { margin-bottom: 10px; }
-  .card-draft__header--report .card-draft__eyebrow { margin-bottom: 5px; }
-  .card-draft__header--report h2 { font-size: 22px; }
-  .card-draft__header--report p {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-    border: 0;
-  }
-  .card-draft__header--report .card-draft__status { margin-top: 4px; }
-  .wave-report { margin-bottom: 7px; padding: 4px 10px 5px; border-radius: 10px; font-size: 13px; }
-  .wave-report__highlight { margin-top: 1px; font-size: 12px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card-draft .wave-report,
-  .card-draft .wave-report * {
-    animation: none !important;
-    transition: none !important;
-    transform: none !important;
-  }
-}
-
 #game {
   position: fixed;
   inset: 0;
@@ -758,7 +545,9 @@ button.wave-report:active { transform: scale(0.99); }
 .gold-shop__no-tower { color: #ffa1a9; border-color: rgba(255, 161, 169, .45); text-transform: none; letter-spacing: 0; }
 /* "zaten açık": kilidi kartlardan zaten gelen esya; YENİ ile ayni sessiz etiket, soluk. */
 .gold-shop__unlocked { color: #94a3b8; border-color: rgba(148, 163, 184, .4); text-transform: none; letter-spacing: 0; }
-.gold-shop__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gold-shop__actions { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; }
+/* Genel esya: kac kuleye etki edecegi, aciklamanin altinda. */
+.gold-shop__reach { display: block; margin-top: 4px; color: #7dd3fc; font-style: normal; font-size: .86em; }
 .game-controls__targeting { width: 100%; min-height: 30px; padding: 0 8px; border: 1px solid rgba(125, 211, 252, .35); border-radius: 7px; color: #e0f2fe; background: #111827; }
 
 .owned-cards__empty { margin: 0; padding: 10px 4px; font-size: 11px; color: #94a3b8; text-align: center; }
@@ -1167,7 +956,6 @@ button.wave-report:active { transform: scale(0.99); }
   color: #fde68a;
 }
 /* Elenen oyuncu: Kuleler ve Beceriler kapali (soluk hal `:disabled`'dan). */
-.game-controls button.game-controls__launch--locked { cursor: not-allowed; }
 .game-controls__launch.is-ult-pulse,
 .game-controls__action--ultimate.is-ult-pulse {
   animation: ult-ready-pulse 900ms ease-out;
@@ -5036,7 +4824,6 @@ button.wave-report:active { transform: scale(0.99); }
   color: #64748b;
 }
 .game-hud__wave-clear-lines .is-gold { color: #fbbf24; }
-.game-hud__wave-clear-lines .is-bonus { color: #fde68a; }
 /* Bekleyen nisan bildirimi: kendi satirinda, dalga satirlarini itmesin. */
 .game-hud__wave-clear-lines .is-badge {
   flex-basis: 100%;

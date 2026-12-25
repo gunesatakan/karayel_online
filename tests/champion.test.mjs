@@ -318,7 +318,7 @@ test("sunucu: sampiyon turunun kalin hali; direncler, zirh ve hiz turunden", () 
   assert.equal(normal.champion, undefined);
 
   const definition = getEnemyCombatDefinition("grunt");
-  const oldSpeed = room.scaleWorldSpeed((definition.speed + 8 * 2.4) * 0.5);
+  const oldSpeed = room.scaleWorldSpeed((definition.speed + 8 * 2.4) * 0.5 * 1.25);
   assert.ok(Math.abs(champion.speed - oldSpeed * 0.7) < 1e-9);
   assert.equal(champion.maxHp, getWaveEnemyMaxHp(definition.maxHp, 8, plan.hpMultiple));
   assert.equal(champion.hp, champion.maxHp);

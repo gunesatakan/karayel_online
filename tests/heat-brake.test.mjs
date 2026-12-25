@@ -26,6 +26,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { cardCatalog, mergeDynamicTowerSnapshots, getHeatFireRateMultiplier } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const client = { sessionId: "p1", send() {} };
 
@@ -48,9 +49,8 @@ function kuleliOda(definitionId = "warrior-1", characterId = "warrior") {
 }
 
 function kartAl(room, cardId) {
-  room.pendingCardChoices.set("p1", [kart(cardId)]);
-  room.chooseCard(client, { cardId });
-  assert.equal(room.pendingCardChoices.has("p1"), false, `${cardId} secimi islenmedi`);
+  buyGlobal(room, client, cardId);
+  assert.ok(room.state.players.get("p1").ownedCardIds.includes(cardId), `${cardId} alinamadi`);
 }
 
 /**

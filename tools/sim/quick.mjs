@@ -66,7 +66,7 @@ import {
   towerCatalog,
   PLAYER_TOWER_LIMIT,
   BASE_SIZE_CELLS,
-  getWaveEdgeCount,
+  getWaveEdges,
   getArenaDimensions,
   createOpenArenaMap,
   getMapGridSize
@@ -99,7 +99,7 @@ function isolationMultiplier(definition) {
  * var: halka kirilmiyor (eski tek hat modelindeki tarama + kirma bedeli yok).
  *
  * Olcu gercek arenadan: 1x arena (`getArenaDimensions`), kare boyu ve halka
- * yaricapi (16x24'te 3: halka 8x8, cevresi 32 parca). Eski model 11 sutunluk
+ * yaricapi (16x24'te 5: halka 7x7, iki yuzu 14 parca). Eski model 11 sutunluk
  * tek bir yatay hat varsayiyordu.
  *
  * Modellenmeyenler acikca soylenmeli: halkanin haritadaki yeri, yasak
@@ -110,10 +110,10 @@ function isolationMultiplier(definition) {
  */
 const ARENA = getArenaDimensions(1);
 const MAP_CELL_SIZE = getMapGridSize(createOpenArenaMap(ARENA.cols, ARENA.rows));
-const RING_RADIUS = getRingRadius(ARENA.cols, ARENA.rows);
-/** Halkanin bir yuzu (parca): us ve iki yanindaki yaricap. */
-const RING_SIDE_SEGMENTS = BASE_SIZE_CELLS + 2 * RING_RADIUS;
-const RING_SEGMENTS = 4 * RING_SIDE_SEGMENTS;
+const RING_RADIUS = getRingRadius(ARENA.cols);
+/** Halkanin bir yuzu (parca): nexus ve yaricap. Halka iki yuzlu: ust ve sag. */
+const RING_SIDE_SEGMENTS = BASE_SIZE_CELLS + RING_RADIUS;
+const RING_SEGMENTS = 2 * RING_SIDE_SEGMENTS;
 /** Grunt taban hizi; oyalama suresi bununla saniyeye cevrilir. */
 const REFERENCE_ENEMY_SPEED = 50;
 /** Bir dalgada duvarlarin ortalama ne kadarinin hasar aldigi. */
@@ -121,11 +121,11 @@ const WALL_DAMAGE_PER_WAVE = 0.45;
 
 /**
  * Dalganin halkasi kac duvar: cevre eksi acik kenar basina bir kapi
- * (`getWaveEdgeCount`: 1-4. dalga 1, 5-9 iki, 10-14 uc, sonra dort kenar).
+ * (`getWaveEdges`: 1-7. dalga bir, sonra iki kenar).
  * Yeni kenar acilinca bot o kapinin duvarlarini satiyor.
  */
 export function getRingWallTarget(wave) {
-  return RING_SEGMENTS - getWaveEdgeCount(wave) * BASE_SIZE_CELLS;
+  return RING_SEGMENTS - getWaveEdges(wave).length * BASE_SIZE_CELLS;
 }
 
 /**
@@ -143,7 +143,7 @@ function getWallDelaySeconds(wallCount, wallHp, groundRatio, wave) {
   if (wallCount <= 0 || wallHp <= 0 || groundRatio <= 0) return 0;
   const secondsPerCell = MAP_CELL_SIZE / REFERENCE_ENEMY_SPEED;
   const completeness = Math.min(1, wallCount / getRingWallTarget(wave));
-  const detourCells = (RING_SIDE_SEGMENTS / 2 + RING_SEGMENTS / getWaveEdgeCount(wave)) / 2;
+  const detourCells = (RING_SIDE_SEGMENTS / 2 + RING_SEGMENTS / getWaveEdges(wave).length) / 2;
   return groundRatio * completeness * detourCells * secondsPerCell;
 }
 

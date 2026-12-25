@@ -1,6 +1,5 @@
 import {
   PREVIEW_EQUIP_REJECTED_KEY,
-  getCardDefinition,
   getEquipRejectedCue,
   getRoomRejectionKey,
   getShopItem,

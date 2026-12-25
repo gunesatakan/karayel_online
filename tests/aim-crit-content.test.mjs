@@ -43,6 +43,7 @@ import {
   towerFiresAlongFacing
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const allTowers = Object.values(towerCatalog).flat();
@@ -78,8 +79,7 @@ function kur(room, definitionId) {
 
 /** Karti gercek secim yolundan verir: kilit ve modifier ancak oradan geliyor. */
 function kartAl(room, cardId, towerId) {
-  room.pendingCardChoices = new Map([["p1", [card(cardId)]]]);
-  room.chooseCard(client, { cardId, towerId });
+  buyGlobal(room, client, cardId);
 }
 
 /** Esyayi satin alinmis sayar ve kuleye takar. */
@@ -498,9 +498,8 @@ test("vitrin kilidi zaten acik esyayi olu agirlikla geri cekiyor", () => {
 test("sunucu vitrine oyuncunun kartlarini veriyor; takma yine serbest", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = (await readFile(new URL("../apps/server/src/rooms/MatchRoom.ts", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
-  const calls = source.match(/drawShopOffers\(\{[^\n]*\}\)/g) ?? [];
-  assert.equal(calls.length, 2);
-  for (const call of calls) assert.ok(call.includes("ownedCardIds: player.ownedCardIds"), call);
+  const fill = source.slice(source.indexOf("  private fillChest("), source.indexOf("  private buyShopItem("));
+  assert.equal(fill.split("ownedCardIds: player.ownedCardIds").length - 1, 2, "kule ve genel esya cekilisi");
 
   // Kart esyadan sonra alinsa da bir sey kirilmiyor: kilit tek kez acik.
   const room = oda();

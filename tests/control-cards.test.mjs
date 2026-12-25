@@ -23,6 +23,7 @@ import {
   isStatusEffectActive
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const client = { sessionId: "p1", send() {} };
 
@@ -44,8 +45,7 @@ function kur(room, definitionId = "warrior-1") {
 function kartAl(room, cardId, towerId) {
   const kart = cardCatalog.find((card) => card.id === cardId);
   assert.ok(kart, `${cardId} katalogda yok`);
-  room.pendingCardChoices = new Map([["p1", [kart]]]);
-  room.chooseCard(client, { cardId, towerId });
+  buyGlobal(room, client, cardId);
   return kart;
 }
 

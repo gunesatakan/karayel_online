@@ -15,26 +15,12 @@ import { formatRunCount, pickBetterUltimate, scoreUltimateMoment, type RunUltima
 import { ROLE_TITLE_LABELS, getWaveRoleFacts, pickRoleTitles, type RoleTitleKind } from "./role-titles.js";
 
 /**
- * Dalga karnesi: kart secim perdesinin basligindaki serit.
+ * Dalga karnesi: biten dalganin tek satirlik ozeti (saf mantik, DOM yok).
  *
- * Dalga sonu zaten bir duraklama: sunucu temizlenmeden sonra 2 sn bekliyor,
- * sonra kart ekrani aciliyor. Karne yeni bir pencere acmiyor, o perdenin
- * basligina oturuyor ("Kusursuz ×6 · 23 öldürme · ◆ +412 · MVP Takipçi 1.240")
- * ve altinda tek bir one cikan satir var. Dalga ortasinda hicbir sey acilmiyor.
- *
- * Her sayi zaten var olan bir olgudan: sizinti ve temiz seri sunucunun
- * `wave:report`undan (kosu defteri), en iyi kule sahibine giden savunma
- * ozetinden, altin dalga damgasinin sayisindan (`WaveClearWatch`), ulti
- * derecesi `ultimate:result`tan. Karne kendi sayacini tutmuyor; rapor ve
- * rekorlarla ayni defteri okuyor.
- *
- * Co-op'ta karne senin: oldurme senin yuvanin sayisi, kule senin kulen, altin
- * senin altinin. Takim arkadasinin sayisi yok -- yan yana konan iki sayi bir
- * yarisa donerdi. Sizinti ve temiz seri takimin ortak olgusu, o yuzden ortak.
- *
- * Saf mantik: DOM yok. Istemci (apps/web/src/wave-report-ui.ts) bunu ciziyor;
- * testler metni ve secim kurallarini dogrudan olcuyor. Karne taninma: hicbir
- * satiri oyuna guc olarak donmuyor.
+ * Oyun dalga aralarinda durmadigi icin istemci bu karti artik cizmiyor
+ * (2026-12-25). Canli kullanim `sanitizeWaveRecord`: nisanlar sunucunun
+ * `wave:report` kaydini onunla okuyor. Secim kurallari testleriyle birlikte
+ * duruyor; kosu raporu ayni defterden besleniyor.
  */
 
 /**

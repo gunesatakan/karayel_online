@@ -9,9 +9,9 @@ import { getHarvesterRaidCount } from "../packages/shared/dist/index.js";
  * Testlerin tuttugu sozler:
  *   1. Kural tek yerde (shared): 1..20 icin dogru kip, karisik dalgada
  *      ciftler ucuyor. Sunucu dusmani bu kurala gore doguruyor.
- *   2. Kurulumda takim kaydi siradaki dalganin dusman sayisini (sunucunun
+ *   2. Dalganin basinda takim kaydi o dalganin dusman sayisini (sunucunun
  *      `waveTarget`i) ve hava kipini tasiyor; ucansiz dalgada kip alani yok.
- *   3. Hava uyarisi yalnizca kurulumda, ucanli dalgadan once ve oyuncunun
+ *   3. Hava uyarisi ucanli dalga surerken ve bir dalga onceden, oyuncunun
  *      ayakta hicbir kulesi havayi vuramiyorsa geliyor. Kilitle (Ucaksavar
  *      Kiti) acilan kule sayiliyor, takim arkadasinin kulesi sayilmiyor.
  *   4. Uyari kalkiyorsa kule ucani gercekten vuruyor: kit yorunge kulesinde
@@ -21,6 +21,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { FINAL_WAVE, WAVE_PATTERN_IDS, getArenaWaveEnemyCount, getWavePatternSequence, getWaveAirMode, getWaveSpawnCount, isFlyingWaveSpawn } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { startWave } from "./helpers/flow.mjs";
 
 function oda(characterId = "onur") {
   const room = createRoom(characterId);
@@ -32,30 +33,11 @@ function oda(characterId = "onur") {
   return room;
 }
 
-/**
- * Bir onceki dalgayi odanin kendi kapanis yoluyla bitirip `wave` icin kurulumu
- * acar. Sayaclari elle yazmak testi degersiz kilardi: sinanan sey tam da
- * kurulumda `wave` ile `waveTarget`in siradaki dalgaya kurulmus olmasi.
- */
-function kurulumaGec(room, wave) {
-  room.wave = wave - 1;
-  room.waveTarget = room.getScaledWaveEnemyCount(room.wave);
-  room.setupPhase = false;
-  room.enemies.clear();
-  room.waveSpawned = room.waveTarget;
-  room.waveClearedAt = 0;
-  const gercekNow = Date.now;
-  let simdi = gercekNow();
-  Date.now = () => simdi;
-  try {
-    room.updateSpawning(16); // temizlendi damgasi
-    simdi += 3000;           // dalga sonu beklemesi gecti
-    room.updateSpawning(16); // yeni kurulum arasi
-  } finally {
-    Date.now = gercekNow;
-  }
-  assert.equal(room.setupPhase, true, "kurulum arasi acilmadi");
-  assert.equal(room.wave, wave, "kurulumda dalga siradakine gecmedi");
+/** `wave`i odanin kendi gecis yolundan baslatir; kurulum yalnizca ilk dalgadan once var. */
+function dalgayaGec(room, wave) {
+  if (wave > 1) startWave(room, wave);
+  assert.equal(room.wave, wave);
+  room.waveSpawned = 0;
 }
 
 /** Tel uzerinden gecmis hali: `undefined` alanlar JSON'da dusuyor. */
@@ -104,10 +86,10 @@ test("sunucu dusmani ayni kurala gore doguruyor", () => {
   }
 });
 
-test("kurulumda takim kaydi siradaki dalganin sayisini ve hava kipini tasiyor", () => {
+test("dalga basinda takim kaydi dalganin sayisini ve hava kipini tasiyor", () => {
   for (const [wave, mode] of [[5, "mixed"], [15, "mixed"]]) {
     const room = oda();
-    kurulumaGec(room, wave);
+    dalgayaGec(room, wave);
     const team = tel(room).team;
     assert.equal(team.wave, wave);
     assert.equal(team.waveAirMode, mode, `${wave}. dalganin kipi`);
@@ -118,7 +100,7 @@ test("kurulumda takim kaydi siradaki dalganin sayisini ve hava kipini tasiyor", 
     assert.equal(room.wavePatternPlan.wave, wave);
     assert.equal(room.wavePatternPlan.baseSlotCount, getArenaWaveEnemyCount(wave, room.mapScale, 1));
     assert.equal(team.waveEnemyCount, getWaveSpawnCount(wave, room.wavePatternPlan.slotCount) + getHarvesterRaidCount(wave));
-    // Kurulumda henuz dusman dogmadi: kalan sayaci da ayni sayiyi soyluyor.
+    // Henuz dusman dogmadi: kalan sayaci da ayni sayiyi soyluyor.
     assert.equal(team.enemiesLeft, team.waveEnemyCount);
     // Patern ongoruye gidiyor: hava dalgasinda hava paterni.
     assert.equal(team.wavePattern, room.wavePatternPlan.pattern);
@@ -126,10 +108,10 @@ test("kurulumda takim kaydi siradaki dalganin sayisini ve hava kipini tasiyor", 
   }
 });
 
-test("kurulumda takim kaydi siradaki dalganin paternini tasiyor; plan yoksa alan yok", () => {
+test("dalga basinda takim kaydi dalganin paternini tasiyor; plan yoksa alan yok", () => {
   const room = oda();
   for (let wave = 2; wave <= FINAL_WAVE; wave += 1) {
-    kurulumaGec(room, wave);
+    dalgayaGec(room, wave);
     const team = tel(room).team;
     assert.ok(WAVE_PATTERN_IDS.includes(team.wavePattern), `${wave}. dalga paterni ${team.wavePattern}`);
     assert.equal(team.wavePattern, room.wavePatternPlan.pattern);
@@ -144,14 +126,13 @@ test("kurulumda takim kaydi siradaki dalganin paternini tasiyor; plan yoksa alan
 
 test("ucansiz dalgada kip alani yok, dalga sirasinda kip su anki dalgayi anlatiyor", () => {
   const karada = oda();
-  kurulumaGec(karada, 6);
+  dalgayaGec(karada, 6);
   const team = tel(karada).team;
   assert.equal("waveAirMode" in team, false, "ucansiz dalga hava kipi tasiyor");
   assert.equal(team.waveEnemyCount, karada.waveTarget + getHarvesterRaidCount(6));
 
   const havada = oda();
-  kurulumaGec(havada, 15);
-  havada.setupPhase = false;
+  dalgayaGec(havada, 15);
   havada.spawnEnemy();
   havada.waveSpawned += 1;
   const suren = tel(havada).team;
@@ -161,9 +142,9 @@ test("ucansiz dalgada kip alani yok, dalga sirasinda kip su anki dalgayi anlatiy
   assert.equal(suren.enemiesLeft, havada.waveTarget + getHarvesterRaidCount(15), "dogan dusman kalan sayacindan dustu");
 });
 
-test("havayi vuramayan oyuncu kurulumda uyariliyor", () => {
+test("havayi vuramayan oyuncu uyariliyor", () => {
   const room = oda("onur");
-  kurulumaGec(room, 5);
+  dalgayaGec(room, 5);
   assert.equal(oyuncu(tel(room)).noAirDefense, true, "kulesiz oyuncu uyarilmadi");
 
   const tower = kur(room, "onur-3");
@@ -173,7 +154,7 @@ test("havayi vuramayan oyuncu kurulumda uyariliyor", () => {
 
 test("havayi vuran kule sayiliyor, yikik olan sayilmiyor", () => {
   const room = oda("warrior");
-  kurulumaGec(room, 10);
+  dalgayaGec(room, 10);
   assert.equal(oyuncu(tel(room)).noAirDefense, true);
 
   const tower = kur(room, "warrior-1");
@@ -183,15 +164,13 @@ test("havayi vuran kule sayiliyor, yikik olan sayilmiyor", () => {
   assert.equal(oyuncu(tel(room)).noAirDefense, true, "yikik kule havayi karsiliyor sayildi");
 });
 
-test("uyari yalnizca kurulumda ve ucanli dalgadan once geliyor", () => {
-  const karada = oda("onur");
-  kurulumaGec(karada, 6);
-  assert.equal("noAirDefense" in oyuncu(tel(karada)), false, "ucansiz dalgadan once uyari geldi");
-
-  const suren = oda("onur");
-  kurulumaGec(suren, 5);
-  suren.setupPhase = false;
-  assert.equal("noAirDefense" in oyuncu(tel(suren)), false, "dalga sirasinda uyari geldi");
+test("uyari ucanli dalgadan bir dalga once basliyor ve o dalga bitince kalkiyor", () => {
+  const warned = (wave) => {
+    const room = oda("onur");
+    dalgayaGec(room, wave);
+    return oyuncu(tel(room)).noAirDefense === true;
+  };
+  assert.deepEqual([3, 4, 5, 6, 8, 9, 10, 11, 14, 15, 16, 19, 20].filter(warned), [4, 5, 9, 10, 14, 15, 19, 20]);
 });
 
 test("takim arkadasinin hava kulesi oyuncunun uyarisini kaldirmiyor", () => {
@@ -208,7 +187,7 @@ test("takim arkadasinin hava kulesi oyuncunun uyarisini kaldirmiyor", () => {
     hiredWorkers: [],
     shopOffers: []
   });
-  kurulumaGec(room, 5);
+  dalgayaGec(room, 5);
   kur(room, "warrior-1", "p2");
 
   const snapshot = tel(room);

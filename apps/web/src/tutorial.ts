@@ -28,16 +28,12 @@ import { ammoTypeLabels } from "./codex";
  *
  * "Yapildi" bilgisi sunucudan geliyor (`tutorial:progress`): sunucu izlenen
  * istegin gercekten is yapip yapmadigini olcuyor, reddedilen istek adimi
- * gecirmiyor. Ilk adim (us) istisna: kurulan us snapshot'ta, sahne onu
- * oyunun halinde (`tutorialFacts.base`) veriyor; reddedilen yerlesim ussu
- * snapshot'a koymuyor. Sahne mesaji `game:tutorial-progress` olarak yayinliyor;
+ * gecirmiyor. Sahne mesaji `game:tutorial-progress` olarak yayinliyor;
  * motorun istekleri (`prepare`, `continue`, `complete`) `game:tutorial-command`
  * ile sahneye gidiyor. Normal maclarda motor hic gorunmuyor.
  */
 
 export const TUTORIAL_STEPS = [
-  // Us duzeni: once us (haritaya dokun); dusmanlar kenarlardan usse yuruyor.
-  "base",
   "tower",
   "wall",
   "settings",
@@ -59,7 +55,6 @@ export const TUTORIAL_STEPS = [
   "xpGold",
   "upgrade",
   "workerTree",
-  "card",
   "shop",
   "skill",
   "ultimate"
@@ -92,15 +87,10 @@ export type TutorialRun = { step: number; done: boolean; page?: number };
  * Oyunun o anki hali (sahne snapshot'tan kuruyor, `tutorialFacts`). Hedefi
  * zaten saglanmis adim (depo onceden kurulmus, tamirci zaten var...) etkin
  * olur olmaz sessizce geciliyor: oyuncu ayni seyi ikinci kez yapmak zorunda
- * kalmiyor. Yalnizca eylemle anlasilan adimlar (ayar, uretim, kart, alim,
+ * kalmiyor. Yalnizca eylemle anlasilan adimlar (ayar, uretim, alim,
  * beceri, ulti) icin durum yok.
  */
 export type TutorialFacts = {
-  /**
-   * Oyuncunun ussu kurulu mu (snapshot'taki `bases`). Us adimi bununla
-   * geciyor: sunucunun ayrica olcmesine gerek yok, us snapshot'ta.
-   */
-  base?: boolean;
   /** Oyuncunun ayakta duran yapilarinin tanim kimlikleri. */
   definitionIds: readonly string[];
   /** Seviyesi 1'in ustunde bir yapisi var mi. */
@@ -119,6 +109,8 @@ export type TutorialFacts = {
   workers?: readonly TutorialWorkerFact[];
   /** Elle atanmis bir cephane tasiyicisi bir kuleye teslimat yapti mi. */
   ammoDelivered?: boolean;
+  /** Nexusun ekrandaki ust siniri (CSS pikseli). */
+  nexusTop?: number;
 };
 
 /**
@@ -211,8 +203,6 @@ export function isTutorialStepCompletedBy(id: TutorialStepId, progress: Tutorial
       return progress.action === "upgrade";
     case "workerTree":
       return progress.action === "workerTree";
-    case "card":
-      return progress.action === "card";
     case "shop":
       return progress.action === "shop";
     case "skill":
@@ -229,8 +219,6 @@ export function isTutorialStepSatisfied(id: TutorialStepId, facts: TutorialFacts
   const build = BUILD_STEPS[id];
   if (build) return facts.definitionIds.some((definitionId) => classifyTutorialBuild(definitionId) === build);
   switch (id) {
-    case "base":
-      return facts.base === true;
     case "hire":
       return facts.hired > 0;
     case "assign":
@@ -316,8 +304,6 @@ export function advanceTutorial(run: TutorialRun, signal: TutorialSignal): Tutor
 /** Adima girerken sunucudan istenen hazirlik; her adim en az kaynak tabani ister. */
 export function getTutorialStepPrepare(id: TutorialStepId): TutorialPrepareId {
   switch (id) {
-    case "card":
-      return "cards";
     case "shop":
       return "shop";
     case "skill":
@@ -336,8 +322,6 @@ export function getTutorialStepPrepare(id: TutorialStepId): TutorialPrepareId {
  * (`data-launch`, `data-worker-tab`, sinif adlari).
  */
 export const TUTORIAL_TARGETS: Readonly<Record<TutorialStepId, readonly string[]>> = {
-  // Us kurma kipinin ustteki seridi (GameScene); kutu onun altinda.
-  base: [".map-pick-banner--base"],
   tower: ['[data-build-group="towers"][aria-pressed="false"]', ".game-controls__tower-grid", '[data-launch="towers"]'],
   wall: ['[data-build-group="wall"][aria-pressed="false"]', ".game-controls__tower-grid", '[data-launch="towers"]'],
   // Ayarlar kule panelinin "Ayarlar" bolumunde; kaydirilmadiysa panelin kendisi.
@@ -363,7 +347,6 @@ export const TUTORIAL_TARGETS: Readonly<Record<TutorialStepId, readonly string[]
   xpGold: [".game-hud__vital--xp", ".game-hud__chip--xp", ".game-hud__vital--gold"],
   upgrade: [".game-controls__action--upgrade", ".tower-sheet"],
   workerTree: [".worker-development__viewport", '[data-worker-tab="tree"]', '[data-launch="worker"]'],
-  card: [],
   // Esya secilince magaza kapanip kule secme seridi geliyor.
   shop: [".gold-shop__actions", ".equip-pick"],
   skill: [".game-controls__skills", '[data-launch="skills"]'],
@@ -402,7 +385,7 @@ function materialName(kind: ResourceKind) {
 }
 
 /**
- * Kutunun metni. `windowOpen`: kart ve magaza adiminda pencere ekranda mi;
+ * Kutunun metni. `windowOpen`: sandik adiminda panel ekranda mi;
  * kapaliysa kutu onu yeniden acan bir dugme gosteriyor. `context`: cok
  * sayfali adimin sayfasi ve muhimmat zinciri adimlarinin okudugu oyun hali
  * (uretilen muhimmat, hammaddesi, bosta tasiyici, ilk teslimat).
@@ -431,12 +414,9 @@ export function getTutorialCopy(id: TutorialStepId, windowOpen = true, context: 
     copy.body = t("tutorial.delivery.wait", params);
     delete copy.ack;
   }
-  if ((id === "card" || id === "shop") && !windowOpen) copy.reopen = t(id === "card" ? "tutorial.card.reopen" : "tutorial.shop.reopen");
+  if (id === "shop" && !windowOpen) copy.reopen = t("tutorial.shop.reopen");
   return copy;
 }
-
-/** Kart adiminda kutunun ortmemesi gereken satir: Yenile dugmesi (kart perdesi, GameScene). */
-export const TUTORIAL_CARD_AVOID_SELECTOR = ".card-draft__actions";
 
 export type TutorialSpan = { top: number; bottom: number };
 
@@ -469,6 +449,16 @@ export function pickTutorialBoxTop(options: { viewportHeight: number; boxHeight:
     }
   }
   return best;
+}
+
+/**
+ * Alt cubuktaki hedefin ustune oturan kutu sol alttaki nexusu ortmesin: yeni
+ * oyuncu neyi korudugunu gorsun. Cekmece acikken (`targetTop` nexusun ustunde)
+ * nexus zaten onun altinda; kutu yerinde kaliyor. Saf.
+ */
+export function keepTutorialBoxAboveNexus(top: number, boxHeight: number, targetTop: number, nexusTop: number | undefined) {
+  if (nexusTop === undefined || targetTop <= nexusTop || top + boxHeight <= nexusTop) return top;
+  return Math.max(8, nexusTop - boxHeight - 6);
 }
 
 /**
@@ -522,17 +512,15 @@ export type TutorialCommand =
   | { type: "closeShop" };
 
 /**
- * Kart perdesi ya da magaza acikken, adim onlarin degilse kutu yine gorunuyor:
- * cerceve yok (hedef perdenin altinda), kutu alt kenarda ve perdenin dugme
- * satirini (Yenile / Mağazayı Kapat) ortmuyor. Saf.
+ * Sandik paneli acikken, adim o degilse kutu yine gorunuyor: cerceve yok
+ * (hedef perdenin altinda), kutu alt kenarda ve panelin dugme satirini
+ * ortmuyor. Saf.
  */
-export function getTutorialOverlayAvoid(id: TutorialStepId, overlay: { cardOpen: boolean; shopOpen: boolean }): string | undefined {
-  if (overlay.cardOpen && id !== "card") return TUTORIAL_CARD_AVOID_SELECTOR;
-  if (overlay.shopOpen && id !== "shop") return TUTORIAL_SHOP_AVOID_SELECTOR;
-  return undefined;
+export function getTutorialOverlayAvoid(id: TutorialStepId, overlay: { shopOpen: boolean }): string | undefined {
+  return overlay.shopOpen && id !== "shop" ? TUTORIAL_SHOP_AVOID_SELECTOR : undefined;
 }
 
-/** Magazanin Yenile / Mağazayı Kapat satiri. */
+/** Sandik panelinin dugme satiri. */
 export const TUTORIAL_SHOP_AVOID_SELECTOR = ".gold-shop__actions";
 
 type ControlsStateLike = {
@@ -675,22 +663,14 @@ export function setupTutorial(game: Phaser.Game) {
     return true;
   };
 
-  const cardDraftOpen = () => Boolean(document.querySelector("#card-root.card-draft--visible"));
-
   /**
    * Adima gore cercevelenecek oge ve kutunun yeri.
    *
    * - Cekmece aciksa kutu cekmecenin tamamina yaslaniyor: icindeki dugmeye
    *   yaslaninca cekmecenin basligini ve kapatma dugmesini ortuyordu.
    * - HUD'daki hedefte kutu HUD'un ve ongoru satirinin altinda.
-   * - Kart perdesi ekrani kapliyor: kutu alt kenarda, cerceve yok; Yenile
-   *   satirini ortuyorsa ust kenara kaciyor (`avoid`).
    */
   const findTarget = (id: TutorialStepId): { element: HTMLElement | null; anchor?: HTMLElement | "hud" | "bottom"; avoid?: Element | null } => {
-    if (id === "card") {
-      // Cerceve yok, kutu alt kenarda; Yenile satirini ortmuyor.
-      return { element: null, anchor: "bottom", avoid: document.querySelector(TUTORIAL_CARD_AVOID_SELECTOR) };
-    }
     const picked = pickTutorialTarget(getTutorialTargets(id, controls.tutorialFacts), (selector) => {
       const element = document.querySelector<HTMLElement>(selector);
       return element && isOnScreen(element) ? element : undefined;
@@ -720,7 +700,7 @@ export function setupTutorial(game: Phaser.Game) {
     } else if (!rect) {
       top = Math.min(hudBottom() + 10, viewport.height - boxHeight - 12);
     } else if (rect.top > viewport.height - rect.bottom) {
-      top = Math.max(8, rect.top - boxHeight - 14);
+      top = keepTutorialBoxAboveNexus(Math.max(8, rect.top - boxHeight - 14), boxHeight, rect.top, controls.tutorialFacts?.nexusTop);
     } else {
       top = Math.min(viewport.height - boxHeight - 8, rect.bottom + 14);
     }
@@ -802,18 +782,16 @@ export function setupTutorial(game: Phaser.Game) {
     }
 
     const id = TUTORIAL_STEPS[run.step];
-    // Adima giris: sunucudan hazirlik (kaynak tabani, kart eli, magaza, sarj).
+    // Adima giris: sunucudan hazirlik (kaynak tabani, sandik, sarj).
     if (enteredStep !== run.step) {
       enteredStep = run.step;
       command({ type: "prepare", step: getTutorialStepPrepare(id) });
     }
 
-    const cardOpen = cardDraftOpen();
     const shopOpen = Boolean(controls.goldShop);
-    const windowOpen = id === "card" ? cardOpen : id === "shop" ? shopOpen : true;
-    // Baska adimda perde acik (kart adimi gecildi, el hala secim bekliyor):
-    // kutu kaybolmuyor, perdenin ustunde alt kenarda duruyor.
-    const overlayAvoid = getTutorialOverlayAvoid(id, { cardOpen, shopOpen });
+    const windowOpen = id === "shop" ? shopOpen : true;
+    // Baska adimda sandik acik: kutu kaybolmuyor, perdenin ustunde alt kenarda duruyor.
+    const overlayAvoid = getTutorialOverlayAvoid(id, { shopOpen });
     const target = overlayAvoid
       ? { element: null, anchor: "bottom" as const, avoid: document.querySelector(overlayAvoid) }
       : findTarget(id);

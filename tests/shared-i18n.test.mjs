@@ -26,7 +26,6 @@ import {
   findNewCosmetics,
   formatBadgeNotice,
   formatWaveHpStep,
-  getCardDraftTitle,
   getChampionDownText,
   getComboStampText,
   getExecuteRejectText,
@@ -109,7 +108,6 @@ function soloRun({ waves, leaks = {}, died = false }) {
 
 test("varsayilan dil Turkce; inBoth sonunda Turkceye donuyor", () => {
   assert.equal(getSharedLocale(), "tr");
-  inBoth(() => getCardDraftTitle(3));
   assert.equal(getSharedLocale(), "tr");
 });
 
@@ -207,17 +205,10 @@ test("dalga karnesi: ciplerin metni ve erisilebilir adi iki dilde", () => {
   assertEnglish(clean.en, "temiz karne");
 });
 
-test("kart perdesi, dalga damgasi, sampiyon ve agir dalga satiri", () => {
-  const draft = inBoth(() => [getCardDraftTitle(4), getCardDraftTitle(undefined)]);
-  assert.deepEqual(draft.tr, ["DALGA 4 ÖDÜLÜ", "DALGA ÖDÜLÜ"]);
-  assert.deepEqual(draft.en, ["WAVE 4 REWARD", "WAVE REWARD"]);
-
-  const stamp = inBoth(() => getWaveClearStampText({ wave: 4, finalWave: FINAL_WAVE, kills: 12, gold: 80, bonus: 40 }));
-  assert.deepEqual(stamp.tr, {
-    title: "DALGA 4/20 TEMİZLENDİ",
-    lines: [{ kind: "kills", text: "12 düşman" }, { kind: "gold", text: "+80 ◆" }, { kind: "bonus", text: "+40 dalga bonusu" }]
-  });
-  assert.equal(stamp.en.title, "WAVE 4/20 CLEARED");
+test("dalga damgasi, sampiyon ve agir dalga satiri", () => {
+  const stamp = inBoth(() => getWaveClearStampText({ wave: 4, nextWave: 5, finalWave: FINAL_WAVE, kills: 12, gold: 80 }));
+  assert.deepEqual(stamp.tr, { title: "DALGA 5/20", lines: [{ kind: "kills", text: "12 düşman" }, { kind: "gold", text: "+80 ◆" }] });
+  assert.equal(stamp.en.title, "WAVE 5/20");
   assertEnglish(stamp.en, "dalga damgasi");
 
   const hp = inBoth(() => formatWaveHpStep(1.4925));
@@ -286,7 +277,7 @@ test("geri bildirim: onay, ulti, seri, asist, takim ve sinerji metinleri", () =>
   assert.equal(ultimate.en[2], "Ece ULTIMATE · 3 linked");
   // Ulti adi etiket haritasindan (istemci ceviriyor); sayilar ve fiiller Ingilizce.
   assert.equal(ultimate.en[0].title.replace(/^\S+ · /, ""), "6 hits · 4 killed");
-  assert.equal(ultimate.en[1].title.replace(/^.+? · /, ""), "+30 base HP · none slowed");
+  assert.equal(ultimate.en[1].title.replace(/^.+? · /, ""), "+30 nexus HP · none slowed");
 
   const streak = inBoth(() => getKillStreakBuffText("rampage"));
   assert.ok(streak.tr.includes("%") && streak.tr.endsWith(" sn"), streak.tr);

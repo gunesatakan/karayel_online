@@ -8,25 +8,26 @@
  * `validate.mjs`in bagimsiz yeniden oynatmasi kanitliyor.
  *
  * Kararlar (her biri secenekle degistirilebilir):
- * - us: odaya `bases: 1` ile katiliyor ve ussunu ilk kurulumda kendisi
- *   kuruyor (`base:place`; `basePlacement`: yalnizken puanli yer, takim
- *   arkadasi varken sunucunun kendi kuracagi yer); us kayitlarini
+ * - nexus: takimin tek nexusu sol alt kosede (sunucu koyuyor); kaydini
  *   snapshot'taki `bases`tan okuyor;
+ * - akis: kurulum yalnizca ilk dalgadan once; sonra ayni kararlar savas
+ *   surerken birkac saniyede bir;
  * - yerlesim: ussun cevresinde duvar halkasi, acik kenarlara (`team.edges`)
  *   bakan yuzlerde kapi, yeni kenar acilinca (`team.newEdges`) o yuzun kapisi
  *   aciliyor; ya da duvarsiz yayilma. Atakan kuleleri yalniz (Chebyshev >= 2),
  *   Zeynep kuleleri ucgen uclu;
  * - insa/yukseltme: kurulus karisimindan siradaki kule, deneyim + altinla
  *   yukseltme, onarim payi;
- * - kartlar: greedy / random / worst / focus:<eksen>, elde bir yenileme;
- * - magaza: greedy / random / none; kule esyasi en iyi uygun kuleye;
+ * - sandik (`chest:open`): dalgada bir; icinden butcesine siganlari aliyor.
+ *   `shop`: greedy / random / none; `cards`: genel esyanin secimi (greedy /
+ *   random / worst / focus:<eksen>); kule esyasi en iyi uygun kuleye;
  * - isciler: baslangic dortlusu + hammadde tasiyicisi; kitlik olculup
  *   darbogaza gore ek isci; toplayicilar halkanin icindeki dugumlere;
  * - beceriler: Execute ve Metal Kalkan ussune en yakin dusmana (kalkan usse
  *   giden yola dik), Yonlendirme, Zeynep komutlari, ulti.
  */
 import { shared } from "./match.mjs";
-import { planLayout, getBlockers, getGeometry, isMapRoutable, edgeKey, edgePoint, readBases, readEdges, rankBaseFootprints, getNodeSafety } from "./layout.mjs";
+import { planLayout, getBlockers, getGeometry, isMapRoutable, edgeKey, edgePoint, readBases, readEdges, getNodeSafety } from "./layout.mjs";
 import { cardScore, shopItemScore } from "./scoring.mjs";
 
 const {
@@ -39,6 +40,10 @@ const {
   towerDealsDamage,
   canEquipShopItem,
   getShopItemPrice,
+  getGlobalItemPrice,
+  getChestPrice,
+  getCardDefinition,
+  TEAM_BASE_OWNER_ID,
   getUcubePerkTier,
   isExecuteImmune,
   calculateTowerAmmoCost,
@@ -103,20 +108,12 @@ export const POLICIES = {
 
 const DEFAULTS = {
   build: undefined,
-  // "plan": yer puanlaniyor (`rankBaseFootprints`); "server": sunucunun kendi
-  // kuracagi yer (ortaya en yakin uygun yer, yuvaya gore kaydirilmis);
-  // "auto": yalnizken plan, takim arkadasi varken server. Olculdu
-  // (docs/simulator.md): tek oyunculuda puanli yer, co-op'ta sunucunun yeri
-  // daha iyi (yakin usler savunmayi paylasiyor).
-  basePlacement: "auto",
   walls: true,
-  // Halkanin kapilari (`getGateIndices`): "corner" acik kenara bakan yuzun
-  // kosesinde; "facing" ayni yuzde ussun hizasinda; "away" acik kenarin
-  // karsisindaki yuzde (son ikisi karsilastirma icin).
+  // Halkanin kapilari (`getGateIndices`): "corner" nexusa en uzak kose;
+  // "facing" nexusun hizasinda (karsilastirma icin).
   gates: "corner",
   spacing: undefined,
   cards: "greedy",
-  reroll: true,
   shop: "greedy",
   shopShare: 0.35,
   skills: true,
@@ -179,10 +176,10 @@ export function createBot(ctx, rawOptions = {}) {
   const player = () => room.state.players.get(playerId);
   let layout;
   let layoutKey = "";
-  let setupSession = -1;
+  let bookedWave = 0;
+  let openedChestWave = 0;
   let setupTicks = 0;
   let setupFailures = new Set();
-  let rerolledThisDraft = false;
   let lastCombatSpendTick = -1;
   const starvation = { ammoTicks: 0, energyTicks: 0, towerTicks: 0 };
   const lastStarvation = { ammo: 0, energy: 0 };
@@ -191,7 +188,6 @@ export function createBot(ctx, rawOptions = {}) {
   const decisions = [];
   const starvationLog = [];
   let providerSamples = { count: 0, reactorFill: 0, bullets: 0, gunpowder: 0 };
-  let sampleWave = -1;
   let hiresThisSetup = 0;
   const enemyCells = new Map();
   const unplaceable = new Set();
@@ -207,9 +203,9 @@ export function createBot(ctx, rawOptions = {}) {
 
   // ------------------------------------------------------------ us
 
-  /** Botun ussu, snapshot'taki `bases`tan (dusmusse de). */
+  /** Takimin nexusu, snapshot'taki `bases`tan (dusmusse de). */
   function baseRecord() {
-    return readBases(room).find((base) => base.ownerId === playerId);
+    return readBases(room).find((base) => base.ownerId === TEAM_BASE_OWNER_ID);
   }
 
   function ownBase() {
@@ -221,34 +217,7 @@ export function createBot(ctx, rawOptions = {}) {
     return readBases(room).filter((base) => !base.destroyed);
   }
 
-  /**
-   * Us kurulu degilse kur (`base:place`, dunya noktasi ussun ortasi: dort
-   * karenin ortak kosesi). Adaylar `rankBaseFootprints` sirasiyla; reddedilen
-   * aday (`base:rejected`) siradakine birakir. Hicbiri tutmazsa "devam"
-   * diyen botun ussunu sunucu kuruyor.
-   */
-  function ensureBase() {
-    if (baseRecord()) return false;
-    const g = geometry();
-    const mode = options.basePlacement === "auto" ? (room.state.players.size > 1 ? "server" : "plan") : options.basePlacement;
-    const candidates = rankBaseFootprints(room, { playerId, mode, walls: options.walls, gates: options.gates });
-    for (const footprint of candidates.slice(0, 16)) {
-      send("base:place", {
-        x: g.origin.x + (footprint.col + BASE_SIZE_CELLS / 2) * g.size,
-        y: g.origin.y + (footprint.row + BASE_SIZE_CELLS / 2) * g.size
-      });
-      if (baseRecord()) {
-        decisions.push(`w${room.wave}:base@${footprint.col},${footprint.row}`);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
-   * Plan ussun yeri ve acik kenarlar degisince yeniden kuruluyor (dalga 5,
-   * 10, 15'te birer kenar aciliyor). Us yoksa plan yok.
-   */
+  /** Plan acik kenarlar degisince (8. dalga) yeniden kuruluyor. */
   function ensureLayout() {
     const base = ownBase();
     if (!base) return undefined;
@@ -560,7 +529,7 @@ export function createBot(ctx, rawOptions = {}) {
       }
       materialCarrierIds.delete(id);
     }
-    // Olen isci kurulumda geri geliyor (ayni kimlik); yeni isci ancak hic yoksa.
+    // Olen isci bir sure sonra geri geliyor (ayni kimlik); yeni isci ancak hic yoksa.
     const existing = ownWorkers().find((worker) => worker.assignment?.postKind === "warehouse");
     if (existing) { materialCarrierIds.add(existing.id); return false; }
     if (hiredExtra >= options.maxExtraWorkers) return false;
@@ -765,8 +734,8 @@ export function createBot(ctx, rawOptions = {}) {
       setupFailures.add(`build:${id}`);
       // Uc kurulum ust uste hic yer bulamayan kule kalici olarak birakilir
       // (ornegin Abarti: arena haritasinda kurulabilecek kenar yok).
-      const streak = (placementMisses.get(id) ?? 0) + (placementMissSession.get(id) === setupSession ? 0 : 1);
-      placementMissSession.set(id, setupSession);
+      const streak = (placementMisses.get(id) ?? 0) + (placementMissSession.get(id) === room.wave ? 0 : 1);
+      placementMissSession.set(id, room.wave);
       placementMisses.set(id, streak);
       if (streak >= 3 && combatTowers().every((tower) => tower.definition.id !== id)) {
         unplaceable.add(id);
@@ -888,70 +857,57 @@ export function createBot(ctx, rawOptions = {}) {
     return acted;
   }
 
-  // ------------------------------------------------------------ kartlar
+  // ------------------------------------------------------------ sandik
 
-  function chooseCard() {
-    const choices = room.pendingCardChoices.get(playerId);
-    if (!choices) return false;
-    const definitions = combatTowers().map((tower) => tower.definition);
+  /** Genel esyanin (eski kart) puani; `cards` secenegi ona bakiyor. */
+  function globalScore(card, definitions) {
+    if (SKIPPED_CARDS.has(card.id)) return -1;
     const focus = typeof options.cards === "string" && options.cards.startsWith("focus:") ? options.cards.slice(6) : undefined;
-    const usable = choices.filter((card) => !SKIPPED_CARDS.has(card.id));
-    const scored = (usable.length ? usable : choices).map((card) => ({
-      card,
-      score: cardScore(card, axes, definitions) + (focus && (card.axes ?? []).includes(focus) ? 100 : 0)
-    }));
-    if (options.cards === "greedy" && options.reroll && !rerolledThisDraft) {
-      const best = Math.max(...scored.map((entry) => entry.score));
-      if (best < 1.2) {
-        rerolledThisDraft = true;
-        const before = room.pendingCardChoices.get(playerId);
-        send("card:reroll", {});
-        if (room.pendingCardChoices.get(playerId) !== before) return true;
-      }
-    }
-    let pick;
-    if (options.cards === "random") pick = scored[Math.floor(rng() * scored.length)];
-    else if (options.cards === "worst") pick = [...scored].sort((a, b) => a.score - b.score)[0];
-    else pick = [...scored].sort((a, b) => b.score - a.score)[0];
-    send("card:choose", { cardId: pick.card.id });
-    if (!room.pendingCardChoices.has(playerId)) {
-      decisions.push(`w${room.wave}:card:${pick.card.id}`);
-      rerolledThisDraft = false;
-      return true;
-    }
-    const fallback = choices.find((card) => card.id !== pick.card.id);
-    if (fallback) send("card:choose", { cardId: fallback.id });
-    rerolledThisDraft = false;
-    return true;
+    const score = cardScore(card, axes, definitions) + (focus && (card.axes ?? []).includes(focus) ? 100 : 0);
+    if (options.cards === "random") return 0.1 + rng();
+    return options.cards === "worst" ? Math.max(0.01, 3 - score) : score;
   }
 
-  // ------------------------------------------------------------ magaza
-
+  /** Dalgada bir sandik acar; parasi yetenlerden puani en iyi olani altin basina degerine gore alir. */
   function shopping(budget) {
     if (options.shop === "none") return false;
-    let spent = 0;
+    const p = player();
+    if ((p.shopOffers ?? []).length === 0) {
+      const price = getChestPrice(room.wave);
+      if (openedChestWave === room.wave || budget < price * 2) return false;
+      openedChestWave = room.wave;
+      send("chest:open", {});
+      if (p.shopOffers.length === 0) return false;
+      budget -= price;
+      decisions.push(`w${room.wave}:chest`);
+    }
     let acted = false;
-    for (let guard = 0; guard < 8; guard += 1) {
-      const offers = player().shopOffers ?? [];
+    for (let guard = 0; guard < 5; guard += 1) {
       const loadout = room.getPlayerShopLoadout(playerId);
-      const priced = offers.map((item) => ({ item, price: getShopItemPrice(item, player().ownedShopItemIds, loadout, room.wave), score: shopItemScore(item) }))
-        .filter((entry) => entry.price <= Math.min(player().gold, budget - spent) && equipTarget(entry.item));
+      const definitions = combatTowers().map((tower) => tower.definition);
+      const priced = p.shopOffers.map((item) => {
+        const card = item.category === "global" ? getCardDefinition(item.id) : undefined;
+        return card
+          ? { item, card, price: getGlobalItemPrice(item, p.ownedCardIds, room.wave), score: globalScore(card, definitions) }
+          : { item, price: getShopItemPrice(item, p.ownedShopItemIds, loadout, room.wave), score: shopItemScore(item) };
+      }).filter((entry) => entry.price <= Math.min(p.gold, budget) && (entry.card ? entry.score > 0 : equipTarget(entry.item)));
       if (priced.length === 0) break;
       let pick;
       if (options.shop === "random") {
         if (rng() < 0.4) break;
         pick = priced[Math.floor(rng() * priced.length)];
       } else {
-        pick = priced.filter((entry) => entry.score > 0).sort((a, b) => b.score / Math.max(1, b.price) - a.score / Math.max(1, a.price))[0];
+        // Genel esya butun kulelere isliyor: puani kule sayisiyla buyuyor.
+        const worth = (entry) => entry.score * (entry.card ? Math.max(1, combatTowers().length * 0.6) : 1) / Math.max(1, entry.price);
+        pick = priced.filter((entry) => entry.score > 0).sort((a, b) => worth(b) - worth(a))[0];
       }
       if (!pick) break;
-      // Kule esyasi alinirken takiliyor (envanter yok).
-      const target = equipTarget(pick.item);
-      const changed = attempt("shop:buy", { itemId: pick.item.id, towerId: target.id }, () => player().ownedShopItemIds.length);
-      if (!changed) break;
-      spent += pick.price;
+      const target = pick.card ? undefined : equipTarget(pick.item);
+      const owned = () => p.ownedShopItemIds.length + p.ownedCardIds.length;
+      if (!attempt("shop:buy", { itemId: pick.item.id, ...(target ? { towerId: target.id } : {}) }, owned)) break;
+      budget -= pick.price;
       acted = true;
-      decisions.push(`w${room.wave}:buy:${pick.item.id}`);
+      decisions.push(`w${room.wave}:${pick.card ? "global" : "buy"}:${pick.item.id}`);
     }
     return acted;
   }
@@ -972,7 +928,7 @@ export function createBot(ctx, rawOptions = {}) {
   /**
    * Dusmanin tehdidi: en yakin ayakta usse (dunya dikdortgenine) uzaklik,
    * piksel. Odanin "ilk" hedeflemesiyle ayni olcu (`getEnemyProgress`):
-   * dusmanlar dort kenardan geldigi icin derinlik (y) yakinligi soylemiyor.
+   * dusmanlar iki kenardan geldigi icin derinlik (y) yakinligi soylemiyor.
    * Us yokken (eski harita) alt kenara uzaklik.
    */
   function threatOf(enemy, bases, g) {
@@ -1067,61 +1023,48 @@ export function createBot(ctx, rawOptions = {}) {
 
   // ------------------------------------------------------------ evreler
 
-  function setupStep() {
-    if (room.setupSession !== setupSession) {
-      setupSession = room.setupSession;
-      setupTicks = 0;
-      setupFailures = new Set();
-      hiresThisSetup = 0;
-      const total = Math.max(1, starvation.towerTicks);
-      lastStarvation.ammo = starvation.ammoTicks / total;
-      lastStarvation.energy = starvation.energyTicks / total;
-      starvationLog.push({ wave: room.wave - 1, ammo: +lastStarvation.ammo.toFixed(3), energy: +lastStarvation.energy.toFixed(3) });
-      starvation.ammoTicks = 0;
-      starvation.energyTicks = 0;
-      starvation.towerTicks = 0;
-      relinkServers();
-    }
-    setupTicks += 1;
-    if (room.pendingCardChoices.has(playerId)) return chooseCard();
-    if (setupTicks > 900) return finishSetup();
-    // 0) Us (ilk kurulum) ve acilan kenarin kapisi. Us kurulamadiysa "devam"
-    // diyen botun ussunu sunucu kuruyor.
-    if (ensureBase()) return true;
-    if (!ownBase()) return finishSetup();
-    if (openGates()) return true;
+  /** Yeni dalganin defteri: olculen kitlik kapaniyor, sayaclar sifirlaniyor. */
+  function bookWave() {
+    if (room.wave === bookedWave) return;
+    bookedWave = room.wave;
+    setupTicks = 0;
+    setupFailures = new Set();
+    hiresThisSetup = 0;
+    const total = Math.max(1, starvation.towerTicks);
+    lastStarvation.ammo = starvation.ammoTicks / total;
+    lastStarvation.energy = starvation.energyTicks / total;
+    starvationLog.push({ wave: room.wave - 1, ammo: +lastStarvation.ammo.toFixed(3), energy: +lastStarvation.energy.toFixed(3) });
+    starvation.ammoTicks = 0;
+    starvation.energyTicks = 0;
+    starvation.towerTicks = 0;
+    relinkServers();
+  }
 
-    let actions = 0;
+  /** Bir karar: yapilacak is varsa yapip `true` doner. Kurulumda ve savasta ayni sira. */
+  function decide() {
+    if (openGates()) return true;
     const reserve = repairReserve();
     // 1) Ilk kuleler + kaynak binalari + duvar halkasi (ilk dalga oncesi sira onemli).
-    if (combatTowers().length === 0) {
-      if (buildCombatTower()) return true;
-    }
-    // Yikik yapi satma adimi yok: yikilan yapi haritadan kendisi kalkiyor (2026-12-08).
+    if (combatTowers().length === 0 && buildCombatTower()) return true;
     if (missingWalls().length > 0 && buildWalls(6) > 0) return true;
-    if (ensureEconomy()) actions += 1;
-    if (actions === 0 && combatTowers().length < 2 && buildCombatTower()) return true;
-    // 2) Onarim, darbogaz iscisi.
-    if (actions === 0 && repairStructures(0.75)) actions += 1;
-    if (actions === 0 && relieveStarvation()) actions += 1;
-    if (actions === 0 && growEconomy()) actions += 1;
-    // 3) Kartla gelen magaza (her hazirlikta bir kez acik).
-    if (actions === 0 && !setupFailures.has("shop")) {
-      setupFailures.add("shop");
-      const budget = player().gold * options.shopShare;
-      if (combatTowers().length >= 3 && shopping(budget)) actions += 1;
-    }
-    // Sunucu (Atakan, `servers` > 0): destek yuvasinda.
-    if (actions === 0 && ensureServer()) actions += 1;
+    if (ensureEconomy()) return true;
+    if (combatTowers().length < 2 && buildCombatTower()) return true;
+    // 2) Onarim (bedava yenilenme yok), darbogaz iscisi.
+    if (repairStructures(0.6)) return true;
+    if (relieveStarvation()) return true;
+    if (growEconomy()) return true;
+    // 3) Sandik: dalgada bir.
+    if (!room.setupPhase && combatTowers().length >= 3 && shopping(player().gold * options.shopShare)) return true;
+    if (ensureServer()) return true;
     // 4) Yukseltme (deneyim varsa), sonra yeni kule.
-    if (actions === 0) {
-      const under = combatTowers().length < desiredTowerCount();
-      if (under && buildCombatTower()) actions += 1;
-      else if (upgradeOnce(reserve)) actions += 1;
-      else if (buildCombatTower()) actions += 1;
-    }
-    if (actions > 0) return true;
-    return finishSetup();
+    const under = combatTowers().length < desiredTowerCount();
+    return (under && buildCombatTower()) || upgradeOnce(reserve) || buildCombatTower();
+  }
+
+  function setupStep() {
+    bookWave();
+    setupTicks += 1;
+    if (setupTicks > 900 || !ownBase() || !decide()) finishSetup();
   }
 
   function finishSetup() {
@@ -1187,23 +1130,17 @@ export function createBot(ctx, rawOptions = {}) {
   }
 
   function combatStep() {
-    if (room.wave !== sampleWave) {
-      sampleWave = room.wave;
+    if (room.wave !== bookedWave) {
+      bookWave();
       providerSamples = { count: 0, reactorFill: 0, bullets: 0, gunpowder: 0 };
     }
     sampleStarvation();
     if (ctx.tick % 6 === 0) useSkills();
-    const spendEvery = Math.round(options.combatSpendEverySeconds * 60);
-    if (ownBase() && ctx.tick - lastCombatSpendTick >= spendEvery) {
-      lastCombatSpendTick = ctx.tick;
-      setupFailures = new Set();
-      answerFrozenEnemies();
-      if (missingWalls().length > 0) buildWalls(2);
-      repairStructures(0.4);
-      // Savasta yalnizca acil isler ve bol altin: ekonomi kararlari kurulumda.
-      const comfortable = player().gold > 260 + repairReserve();
-      if (comfortable && combatTowers().length < desiredTowerCount()) buildCombatTower();
-    }
+    if (!ownBase() || ctx.tick - lastCombatSpendTick < Math.round(options.combatSpendEverySeconds * 60)) return;
+    lastCombatSpendTick = ctx.tick;
+    setupFailures = new Set();
+    answerFrozenEnemies();
+    for (let step = 0; step < 3 && decide(); step += 1);
   }
 
   return {
@@ -1213,8 +1150,6 @@ export function createBot(ctx, rawOptions = {}) {
     get layout() { return layout; },
     act() {
       if (room.matchResult) return;
-      // Ussu dusen oyuncu elendi: oda mac komutlarini islemiyor.
-      if (baseRecord()?.destroyed) return;
       if (room.setupPhase) setupStep();
       else combatStep();
     }

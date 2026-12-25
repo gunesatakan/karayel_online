@@ -29,10 +29,10 @@ test("kule paneli ustteyken kurulum kutusu gizli; alttayken ve kapaliyken gorunu
   const onTop = method("isTowerSheetOnTop");
   assert.match(onTop, /Boolean\(this\.selectedPlacedTowerId\) && this\.towerSheetReport\.visible && this\.towerSheetDock === "top"/);
   const setup = method("renderSetupPhase");
-  assert.match(setup, /const forecastVisible = active && !choosingCard && !this\.isGoldShopOpen\(snapshot, localPlayer\) && !this\.basePick && !this\.localEliminated && !this\.isTowerSheetOnTop\(\);/);
+  assert.match(setup, /const forecastVisible = active && !choosingCard && !this\.isGoldShopOpen\(\) && !this\.isTowerSheetOnTop\(\);/);
   // Kutunun butun alanlari ayni bayraktan: kutu ve dugmeleri birlikte gidiyor.
   assert.match(setup, /forecastEnemyCount: forecastVisible \?/);
-  assert.match(setup, /baseMovable: forecastVisible && this\.canMoveLocalBase\(snapshot\),/);
+  assert.match(setup, /const baseSurround = forecastVisible \?/);
 });
 
 test("panel acilip kapaninca ya da kenar degistirince kutu beklemeden yenileniyor", () => {

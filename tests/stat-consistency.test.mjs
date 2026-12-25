@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { cardCatalog, applyTowerStack, getTowerStackMultiplier } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
+import { buyGlobal } from "./helpers/chest.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
@@ -13,8 +14,7 @@ function setup(characterId, definitionId) {
   return { room, tower: [...room.towers.values()][0], player: room.state.players.get("p1") };
 }
 function pick(room, id, towerId) {
-  room.pendingCardChoices.set("p1", [cardCatalog.find(card => card.id === id)]);
-  room.chooseCard(client, { cardId: id, towerId });
+  buyGlobal(room, client, id);
 }
 function warmUp(room, tower) {
   pick(room, "isinma-turu");

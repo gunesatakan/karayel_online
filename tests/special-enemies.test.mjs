@@ -56,6 +56,7 @@ import {
 } from "../packages/shared/dist/index.js";
 import { createStaticEnemySnapshot } from "../apps/server/dist/snapshot/static-data.js";
 import { clearBuildZones, createRoom } from "./helpers/match-room-harness.mjs";
+import { finishWave } from "./helpers/flow.mjs";
 
 const client = { sessionId: "p1", send() {} };
 
@@ -511,19 +512,7 @@ test("karşı atağın uyarı ve geçiş süresi oyun süresi: oyun hızı çarp
   });
 });
 
-/** Dalgayi bitirir: dusman yok, dogumlar tamam; gercek dalga kapanisi (`updateSpawning`). */
-function dalgayiBitir(room, saat) {
-  for (const id of [...room.enemies.keys()]) room.enemies.delete(id);
-  room.waveSpawned = room.waveTarget;
-  const wave = room.wave;
-  room.updateSpawning(16);
-  saat.now += 2500;
-  room.updateSpawning(16);
-  assert.equal(room.wave, wave + 1, "dalga kapanmadi");
-  assert.equal(room.setupPhase, true, "dalga arasina girilmedi");
-}
-
-test("başlamış karşı atak dalga bitse de haritayı geçiyor ve alt yarıdaki yapıları vuruyor", () => {
+test("başlamış karşı atak dalga ilerlese de haritayı geçiyor ve alt yarıdaki yapıları vuruyor", () => {
   sahteSaat((saat) => {
     const room = oda(4);
     room.wave = 6;
@@ -533,26 +522,27 @@ test("başlamış karşı atak dalga bitse de haritayı geçiyor ve alt yarıdak
     const alt = kur(room, "warrior-1", 5, room.activeMap.rows - 2);
     room.startCounterSurge(4, 3, saat.now);
     const id = room.counterSurge.id;
-    // Kalkistan biraz sonra dalga temizleniyor: serit henuz ustte.
+    // Kalkistan biraz sonra dalga ilerliyor: serit henuz ustte.
     saat.now += SURGE_UYARI_MS + SURGE_GECIS_MS * 0.2;
     room.updateEnemies(0.05);
     assert.ok(Math.abs(ust.hp - ust.maxHp * (1 - getCounterSurgeDamageRatio(6))) < 0.001, "ust kule kalkis dalgasinin oraniyla vurulmadi");
     assert.equal(alt.hp, alt.maxHp);
-    dalgayiBitir(room, saat);
-    assert.equal(ust.hp, ust.maxHp, "dalga bitiminde üst kule onarılmalı");
-    assert.equal(room.counterSurge?.id, id, "dalga kapaninca serit kalkti");
-    // Dalga arasinda (kurulum evresi) serit inmeye devam ediyor.
+    const vurulan = ust.hp;
+    finishWave(room);
+    assert.equal(ust.hp, vurulan, "dalga gecisi bedava can vermemeli");
+    assert.equal(room.counterSurge?.id, id, "dalga ilerleyince serit kalkti");
+    // Yeni dalgada serit inmeye devam ediyor.
     for (let t = 0; t < SURGE_GECIS_MS; t += 100) {
       saat.now += 100;
       room.updateEnemies(0.1);
       if (!room.counterSurge) break;
     }
     assert.ok(alt.hp < alt.maxHp, "alt yaridaki kule vurulmadi");
-    // Serit 6. dalgada kalkti, alt kuleye 7. dalganin arasinda vardi: oran
+    // Serit 6. dalgada kalkti, alt kuleye 7. dalgada vardi: oran
     // kalktigi dalganin (6) orani, vardigi dalganin (7) degil.
     assert.equal(room.wave, 7);
     assert.notEqual(getCounterSurgeDamageRatio(6), getCounterSurgeDamageRatio(7));
-    assert.equal(ust.hp, ust.maxHp, "üst kule iki kez vurulmamalı");
+    assert.equal(ust.hp, vurulan, "üst kule iki kez vurulmamalı");
     assert.ok(Math.abs(alt.hp - alt.maxHp * (1 - getCounterSurgeDamageRatio(6))) < 0.001, `alt kule kalkis dalgasinin oraniyla bir kez vurulmadi: ${alt.hp}`);
     assert.equal(room.counterSurge, undefined, "serit haritayi gecince kalkmadi");
     const hits = room.sent.filter((entry) => entry.type === "surge:hit" && entry.payload.id === id).flatMap((entry) => entry.payload.hits);
@@ -816,8 +806,8 @@ test("duvarla kapalı enerji binası için yiyici duvarı kırıyor", () => {
 
 test("işçiler yıkılan enerji binasından sonra çökmeden diğer binaya dönüyor", () => {
   const room = oda(2);
-  // Arenada ekip ussuyle iniyor: once us (ortada).
-  room.ensurePlayerBase("p1");
+  // Ekip nexustan iniyor.
+  room.placeTeamNexus();
   room.setupPhase = false;
   const ilk = kur(room, "warrior-8", 2, 9);
   const ikinci = kur(room, "warrior-8", 9, 9);

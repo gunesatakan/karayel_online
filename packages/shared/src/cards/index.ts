@@ -17,9 +17,10 @@ import { CRIT_HASTE_MS, HIT_BLAST_RADIUS_CELLS } from "../hit-mechanics/index.js
 import { FINAL_WAVE } from "../balance/index.js";
 
 /**
- * Sahibin kalici kurali (2026-12-25): herkese etki eden sey yalnizca kart,
- * tek kuleye etki eden sey yalnizca esya olur. Tek kuleye baglanan kart
- * kapsami ve kuleye takilmayan esya bu yuzden tipte bile yok; geri eklemeyin.
+ * "Kart" artik oyuncunun gordugu bir sey degil (sahibin karari, 2026-12-25):
+ * bu katalog sandiktan altinla alinan **genel esyalar** (`chest` modulu).
+ * Herkese etki eden sey burada ve pahali; tek kuleye etki eden sey
+ * `shopCatalog`da ve ucuz. Tek kuleye baglanan kapsam bu yuzden tipte yok.
  */
 export type CardScope =
   | { kind: "global" }
@@ -549,8 +550,8 @@ export const cardCatalog: CardDefinition[] = [
   // lojistigi kapatmak. Bir anahtarin iki tarafi da bir sey vermiyorsa o
   // anahtar bir karar degil, bir sustur.
   { id: "nexus-tamiri", name: "Nexus Tamiri", description: "Her dalga sonunda nexus 4 can yeniler.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["nexus:mend"] },
-  { id: "genis-arama", name: "Geniş Arama", description: "Kart seçiminde 3 yerine 4 seçenek görünür.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["card:wideSearch"] },
-  { id: "tezgah-iliskisi", name: "Tezgâh İlişkisi", description: "Mağaza yenileme bedeli -%50.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("tezgah-iliskisi", "shopRerollCost", -0.5)] },
+  { id: "genis-arama", name: "Geniş Arama", description: "Sandıktan 3 yerine 4 eşya çıkar.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["card:wideSearch"] },
+  { id: "tezgah-iliskisi", name: "Tezgâh İlişkisi", description: "Sandık yenileme bedeli -%50.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("tezgah-iliskisi", "shopRerollCost", -0.5)] },
 
   // --- Kontrol ve nisan ---
   // Hicbiri otekini gerektirmiyor: her biri sahada zaten olan bir seye
@@ -631,7 +632,7 @@ export const cardCatalog: CardDefinition[] = [
   // Ucuncu tur: atis hizi ve soguma baska bir seye -- hedefin canina, kulenin
   // bos zamanina -- baglaniyor. Sabitler `heat-mechanics`te.
   { id: "av-ritmi", name: "Av Ritmi", description: "Tüm kuleler, canı %50'nin altına inmiş bir hedefe ateş ederken atış hızı +%50 kazanır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("av-ritmi", "woundedFireRate", 0.5)] },
-  { id: "rolanti-sogutmasi", name: "Rölanti Soğutması", description: "1 saniyedir vuruş yapmayan kulelerin soğuması +%100: dalga aralarında ve hedef beklerken namlu çabuk toparlanır.", axes: ["dps", "economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("rolanti-sogutmasi", "idleCooling", 1)] },
+  { id: "rolanti-sogutmasi", name: "Rölanti Soğutması", description: "1 saniyedir vuruş yapmayan kulelerin soğuması +%100: hedef beklerken namlu çabuk toparlanır.", axes: ["dps", "economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("rolanti-sogutmasi", "idleCooling", 1)] },
   // Menzil turu: menzil duz bir yuzde degil; ayni hedefte kalma suresine,
   // namlunun sicakligina ve kulenin kenarindaki duvarlara baglaniyor.
   // Sabitler ve kosullu toplam tavani `range-mechanics`te.
@@ -647,7 +648,7 @@ export const cardCatalog: CardDefinition[] = [
   // canini hayatta kalinan dalgaya, biri yapinin o anki canina, biri
   // oldurucu vurusa bagliyor. Uc karti da her yapi aliyor: duvar ve kaynak
   // binasi da.
-  { id: "sertlesen-govde", name: "Sertleşen Gövde", description: "Dalga sonunda ayakta kalan her yapının azami canı +10 artar; en fazla 8 dalga (+80). Sayaç yapıya ait ve kart alındıktan sonra işler.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("sertlesen-govde", "veteranHealth", 10)] },
+  { id: "sertlesen-govde", name: "Sertleşen Gövde", description: "Dalga sonunda ayakta kalan her yapının azami canı +10 artar; en fazla 8 dalga (+80). Sayaç yapıya ait ve eşya alındıktan sonra işler.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("sertlesen-govde", "veteranHealth", 10)] },
   { id: "inatci-siper", name: "İnatçı Siper", description: "Canı %50'nin altına inmiş yapılar her vuruştan 5 daha az hasar alır (vuruş en az 1).", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("inatci-siper", "woundedDamageReduction", 5)] },
   { id: "son-nefes", name: "Son Nefes", description: "Bir yapıyı yıkacak vuruş, dalga başına yapı başına bir kez, onu 1 canla bırakır; yapı ardından 3 saniye hasar almaz.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("son-nefes", "lastStand", 3)] },
   // Zirh turu (`durability-mechanics`): kartlarda zirh yoktu (yalnizca
@@ -656,7 +657,7 @@ export const cardCatalog: CardDefinition[] = [
   // korkuya ceviriyor (zirh buyudukce korku uzuyor).
   { id: "takviye-levhasi", name: "Takviye Levhası", description: "Tüm yapıların zırhı +2: her vuruştan 2 hasar daha düşülür (vuruş en az 1).", axes: ["barricade"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("takviye-levhasi", "armorFlat", 2)] },
   { id: "tam-govde", name: "Tam Gövde", description: "Canı %75 ve üstündeki yapıların zırhı +4; can eşiğin altına inince zırh payı kalkar, onarılınca geri gelir.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("tam-govde", "highHealthArmor", 4)] },
-  { id: "katmanli-zirh", name: "Katmanlı Zırh", description: "Dalga sonunda ayakta kalan her yapının zırhı +1 artar; en fazla 5 dalga (+5). Sayaç yapıya ait ve kart alındıktan sonra işler.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("katmanli-zirh", "veteranArmor", 1)] },
+  { id: "katmanli-zirh", name: "Katmanlı Zırh", description: "Dalga sonunda ayakta kalan her yapının zırhı +1 artar; en fazla 5 dalga (+5). Sayaç yapıya ait ve eşya alındıktan sonra işler.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("katmanli-zirh", "veteranArmor", 1)] },
 
   // Vurus turu (`hit-mechanics`): hasar yuzdeyle degil, bir kosula bagli duz
   // puanla. Yaninda cephaneyi, sogumayi, savunmayi ve becerileri baglayanlar;
@@ -787,7 +788,7 @@ export const cardCatalog: CardDefinition[] = [
   { id: "yuksek-infilak", name: "Yüksek İnfilak", description: `Kulelerin öldürdüğü düşman patlar: ${trNumber(HIT_BLAST_RADIUS_CELLS)} kare içindeki düşmanlara 1 hasar. Kulelerinin bütün patlamaları +1 hasar verir.`, axes: ["dps"], scope: { kind: "tagged", combat: true }, stackable: true, maxStacks: 2, rarity: "rare", effects: [effect("yuksek-infilak", "killBlast", 1), effect("yuksek-infilak", "blastHit", 1)] },
 
   // --- Eskiden magazadaki genel esyalar (2026-12-25) ---
-  // Sahibin kalici kurali: herkese etki eden sey yalnizca kart, tek kuleye
+  // Sahibin kurali: herkese etki eden sey burada (genel esya), tek kuleye
   // etki eden yalnizca esya. Isciler, nexus, altin ve harita kareleri burada.
   { id: "seyyar-depo", name: "Seyyar Depo", description: "Tüm işçilerin taşıma kapasitesi +%50.", axes: ["economy"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "rare", effects: [effect("seyyar-depo", "workerCapacity", 0.5)] },
   { id: "celik-yelek", name: "Çelik Yelek", description: "Tüm işçilerin canı +%50.", axes: ["economy"], scope: { kind: "global" }, stackable: true, maxStacks: 3, rarity: "common", effects: [effect("celik-yelek", "workerHealth", 0.5)] },
@@ -1123,6 +1124,19 @@ export function isConversionCardReady(card: CardDefinition, sources: CardDrawSou
  * `excludeCardIds` (kart yenileme): az once gosterilen kartlar once disarida
  * kaliyor; havuz eli dolduramazsa eksik kalan yer onlardan, ayni kurallarla.
  */
+/** Yalnizca bir dalga kapaninca isleyen etkiler: son dalgada bir daha sira gelmiyor. */
+const WAVE_END_STATS: ReadonlySet<ModifierStat> = new Set<ModifierStat>([
+  "waveIncome", "garrisonGold", "garrisonExperience", "cleanWaveExperience", "damageGold", "damageExperience", "veteranHealth", "veteranArmor"
+]);
+const WAVE_END_UNLOCKS: ReadonlySet<string> = new Set(["nexus:mend", "gold:cleanWave", "stack:wave"]);
+
+/** Secenegin butun etkisi dalga sonuna mi bagli (son dalgada alinirsa bosa gider). */
+export function isWaveEndOnlyChoice(choice: { effects: readonly { stat: ModifierStat }[]; unlocks?: readonly string[]; onPick?: unknown }) {
+  const unlocks = choice.unlocks ?? [];
+  if (choice.onPick || choice.effects.length + unlocks.length === 0) return false;
+  return choice.effects.every((entry) => WAVE_END_STATS.has(entry.stat)) && unlocks.every((unlock) => WAVE_END_UNLOCKS.has(unlock));
+}
+
 /**
  * Secildigi anki etkisi su an yerine getirilebilir mi. Hazirlik fazindaki
  * dalga `w` ise vadeli altin `w + waves - 1`. dalganin sonunda oduyor; son
@@ -1131,6 +1145,7 @@ export function isConversionCardReady(card: CardDefinition, sources: CardDrawSou
  */
 export function isCardPickAffordable(card: CardDefinition, state: { wave?: number; nexusHp?: number }) {
   const { deposit, nexusCost } = card.onPick ?? {};
+  if (state.wave !== undefined && state.wave >= FINAL_WAVE && isWaveEndOnlyChoice(card)) return false;
   if (deposit && state.wave !== undefined && state.wave > FINAL_WAVE - deposit.waves) return false;
   return !(nexusCost && state.nexusHp !== undefined && state.nexusHp <= nexusCost);
 }

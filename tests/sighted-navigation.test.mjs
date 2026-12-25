@@ -13,7 +13,6 @@ import assert from "node:assert/strict";
 import { MatchRoom } from "../apps/server/dist/rooms/MatchRoom.js";
 import "./helpers/match-room-harness.mjs";
 import {
-  BASE_PROTOCOL,
   ENEMY_SIGHT_RADIUS_CELLS,
   ENEMY_UNSEEN_CELL_COST,
   WALL_TOWER_ID,
@@ -152,15 +151,15 @@ async function baseRoom(clock) {
   await room.onCreate({ roomName: "Gorus", mapScale: 1, autoStart: true });
   const client = { sessionId: "solo", ref: { bufferedAmount: 0 }, sent: [], send(type, payload) { this.sent.push({ type, payload }); } };
   room.clients.push(client);
-  room.onJoin(client, { playerName: "solo", characterId: "warrior", autoStart: true, bases: BASE_PROTOCOL });
+  room.onJoin(client, { playerName: "solo", characterId: "warrior", autoStart: true });
   const grid = getMapGridSize(room.activeMap);
   const origin = getMapOrigin(room.activeMap);
   // Rastgele dizilen kaynak dugumleri ve yasak bolgeler bu testlerin konusu
   // degil: ussun ve duvarlarin yerini tutmasinlar (dugum engeli ayri testte).
   room.resourceNodesSolid = false;
   room.buildZones = undefined;
-  room.placeBase(client, { x: origin.x + 8 * grid, y: origin.y + 12 * grid }); // us: (7..8, 11..12)
-  assert.equal(room.bases.size, 1, "us kurulamadi");
+  // Duvar kurgulari ortadaki bir nexusa gore yazili; yon bulma nexusun yerinden bagimsiz.
+  room.setNexus({ col: 7, row: 11 });
   const player = room.state.players.get("solo");
   player.gold = 1e7;
   player.runModifiers.push({ source: "test", scope: "player", stat: "towerCapacity", add: 400 });
@@ -251,7 +250,7 @@ test("duvarin arkasi gorunmuyor: arkadaki duvar bilinmiyor", () => withClock(asy
   assert.equal(graph.passCost(5, 3, 6, 3), 0, "arkadaki duvar biliniyor");
 }));
 
-test("hafiza dalgayla bitiyor", () => withClock(async (clock) => {
+test("hafiza dalga gecisinde silinmiyor: sahadakiler yolunu unutmuyor", () => withClock(async (clock) => {
   const { room, wall, spawn } = await baseRoom(clock);
   wall("vertical", 4, 3);
   clock.now += 1000;
@@ -260,7 +259,7 @@ test("hafiza dalgayla bitiyor", () => withClock(async (clock) => {
   assert.equal(room.getSightGraph(false).passCost(3, 3, 4, 3), Number.POSITIVE_INFINITY);
   clock.now += 1000;
   room.planWaveSpawns(room.wave + 1);
-  assert.equal(room.getSightGraph(false).passCost(3, 3, 4, 3), 0, "yeni dalga eski dalganin bildigini biliyor");
+  assert.equal(room.getSightGraph(false).passCost(3, 3, 4, 3), Number.POSITIVE_INFINITY, "gecis hafizayi sildi");
 }));
 
 test("tamamen kapali us: dusman arayip bulamayinca kirmaya basliyor", () => withClock(async (clock) => {
