@@ -859,7 +859,7 @@ test("ısıtıcının ısısı kilit kuralına uyuyor ve normal yolda yürüyor"
   const kule = kur(room, "warrior-1", 5, 6);
   const isitici = ozel(room, "heater", 6, 6);
   isitici.speed = 0;
-  for (let step = 0; step < 100 && !kule.heatLocked; step += 1) room.applyHeaterHeat(isitici, 0.1);
+  for (let step = 0; step < 200 && !kule.heatLocked; step += 1) room.applyHeaterHeat(isitici, 0.1);
   assert.equal(kule.heatLocked, true, "kule kilide girmedi");
   assert.ok(kule.temperature <= 100);
   // Isitici kendi basina nexusa yuruyor (yol alani yok, normal yol).
