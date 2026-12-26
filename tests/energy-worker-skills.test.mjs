@@ -11,7 +11,7 @@ const client = { sessionId: "p1", send(type, value) { messages.push({ type, valu
  * kendi kaydi gibi kimlik ve secimler enumerable degil.
  */
 function legacyHiredWorker(id, role) {
-  const record = { role, advanced: undefined };
+  const record = { role };
   Object.defineProperties(record, {
     id: { value: id, writable: true, configurable: true, enumerable: false },
     skillIds: { value: [], writable: true, configurable: true, enumerable: false },

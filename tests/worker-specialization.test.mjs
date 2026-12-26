@@ -30,7 +30,7 @@ test("a hired worker has no specialization step: it waits idle and its post give
   const room = createRoom("warrior");
   const messages = [];
   const choiceClient = { sessionId: "p1", send(type, value) { messages.push({ type, value }); } };
-  room.hireWorker(choiceClient, { advanced: false });
+  room.hireWorker(choiceClient);
   const player = room.state.players.get("p1");
   const worker = player.hiredWorkers.at(-1);
   // Uzmanlik penceresi de mesaji da yok: alim yalnizca bildiriliyor.
@@ -67,8 +67,8 @@ test("hiring again charges again: no worker waits on a choice", () => {
   const choiceClient = { sessionId: "p1", send(type, value) { messages.push({ type, value }); } };
   const player = room.state.players.get("p1");
   const startGold = player.gold;
-  room.hireWorker(choiceClient, { advanced: false });
-  room.hireWorker(choiceClient, { advanced: false });
+  room.hireWorker(choiceClient);
+  room.hireWorker(choiceClient);
   assert.equal(player.hiredWorkers.length, 2);
   assert.equal(startGold - player.gold, getWorkerHireCost(0) + getWorkerHireCost(1));
   assert.deepEqual(messages.map(({ type }) => type), ["worker:hired", "worker:hired"]);
@@ -78,7 +78,7 @@ test("hiring again charges again: no worker waits on a choice", () => {
 
   // Altin yetmezse ne alim ne bildirim var.
   player.gold = 0;
-  room.hireWorker(choiceClient, { advanced: true });
+  room.hireWorker(choiceClient);
   assert.equal(player.hiredWorkers.length, 2);
   assert.equal(messages.length, 2);
 });
@@ -100,17 +100,17 @@ test("worker development tree spends XP once and applies to every worker doing t
   for (const skillId of ["repair-tune-up", "repair-fine-tune", "repair-bulwark"]) room.unlockWorkerDevelopment(client, { role: "repairer", skillId });
   assert.equal(player.experience, 10);
   assert.deepEqual(player.workerSkillIds, ["repair-tune-up", "repair-fine-tune", "repair-bulwark"]);
-  room.hireWorker(client, { advanced: false });
+  room.hireWorker(client);
   const hired = player.hiredWorkers.at(-1);
   room.ensureLogisticsWorkers();
   const drone = [...room.drones.values()].find((entry) => entry.hiredWorkerId === hired.id);
-  // Agacin tamirci etkileri tamir isini yapan bir isci istiyor; henuz yok.
-  assert.equal(room.hasWorkerSkillForOwner("p1", "repairer", "repair-bulwark"), false);
+  // Agacin tamirci etkileri tamir isini yapan bir isci istiyor: baslangic tamircisi.
+  const starter = room.drones.get("logistics-p1-repairer");
   // Uzmanlik secimi yerine atama: Tamir Merkezi'ne atanan isci tamirci.
   const depot = build(room, "repair-depot-1");
   room.assignWorker(client, { workerId: drone.id, sourceTowerId: depot.id });
   const repairers = [...room.drones.values()].filter((worker) => worker.ownerId === "p1" && worker.mode === "repairer");
-  assert.deepEqual(repairers.map((worker) => worker.id), [drone.id]);
+  assert.deepEqual(repairers.map((worker) => worker.id), [starter.id, drone.id]);
   assert.ok(repairers.every((worker) => room.hasWorkerSkill(worker, "repair-bulwark") && room.hasWorkerSkill(worker, "repair-fine-tune")));
   assert.equal(room.hasWorkerSkillForOwner("p1", "repairer", "repair-bulwark"), true);
 });

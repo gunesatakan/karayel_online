@@ -37,8 +37,8 @@ export const WORKER_MAX_HP = 60;
 
 /**
  * Tamircinin saniyede onardigi can; onceki 6.75 degerinin bes kati.
- * Onarim hizi kartlari ve gelismis kademe bu tabanin uzerine biniyor.
- * Gelismis tamirci iki kati (`ADVANCED_WORKER_REPAIR_MULTIPLIER`).
+ * Iscinin kati (`ADVANCED_WORKER_REPAIR_MULTIPLIER`) ve onarim hizi kartlari
+ * bu tabanin uzerine biniyor.
  */
 export const WORKER_REPAIR_PER_SECOND = 33.75;
 
@@ -60,10 +60,9 @@ export const AMMO_FACTORY_INITIAL_ENERGY = 20;
 /**
  * Isci alimi.
  *
- * Her oyuncu dort temel isciyle basliyor: her rolden bir tane. Rol secimi asil
- * karari burada dogurur -- ikinci bir enerji tasiyicisi mi, yoksa kristal
- * toplayiciyi ikiye mi katlamak? Bedel her alimda buyur, cunku ayni rolu ust
- * uste almak lojistigi tek eksende katlar.
+ * Her oyuncu sekiz isciyle basliyor (sunucuda `STARTING_WORKERS`): dort
+ * toplayici, dort baslangic binasina birer gorevli. Bedel her alimda buyur,
+ * cunku ayni ise ust uste isci almak lojistigi tek eksende katlar.
  */
 export const HIRABLE_WORKER_ROLES = ["crystalCollector", "energyTransport", "ammoCollector", "ammoTransport", "repairer"] as const;
 
@@ -85,7 +84,8 @@ export const WORKER_ROLE_DESCRIPTIONS: Record<HirableWorkerRole, string> = {
   repairer: `Hasarlı yapıları altın harcamadan onarır: saniyede ${String(WORKER_REPAIR_PER_SECOND).replace(".", ",")} can. Yıkılan yapıyı diriltemez.`
 };
 
-export const WORKER_HIRE_BASE_COST = 100;
+/** Ilk iscinin bedeli. Tek tip isci var: eski gelismis isci, eski gelismis bedelle. */
+export const WORKER_HIRE_BASE_COST = 400;
 
 /**
  * Her alimin bir sonrakine ekledigi zam.
@@ -99,22 +99,20 @@ export const WORKER_HIRE_BASE_COST = 100;
  *
  * Sahibin istegi (2026-11-24): zam yariya, %5. Kule kotasini doldurmak
  * yerine iki kuleyi en uste cikarmak daha verimliydi; sebeplerinden biri,
- * cok kuleye kaynak yetistirecek kadronun zamla pahalilasmasi. Simdi
- * altinci isci 128, onuncu 155.
+ * cok kuleye kaynak yetistirecek kadronun zamla pahalilasmasi. Yine sahibin
+ * istegiyle (2026-12-26) bir kez daha yariya, %2,5: altinci isci 453, onuncu 500.
  */
-export const WORKER_HIRE_COST_GROWTH = 1.05;
+export const WORKER_HIRE_COST_GROWTH = 1.025;
 
 /**
- * Gelismis iscinin normal isciye gore katlari; her eksen kendi sabitinde.
+ * Iscinin taban lojistik sayilarina gore katlari; her eksen kendi sabitinde.
  *
- * Bir donem tek sayiydi (`ADVANCED_WORKER_MULTIPLIER = 3`): kapasite, can,
- * yurume, toplama ve onarim birlikte uc kat. Kapasite x3 ile yurume x3 ve
- * toplama x3 ust uste binince tikanmayan bir hatta debi x9'a yaklasiyordu.
- * Sahibinin istegiyle hiz eksenleri ayrildi: yurume 1,5 kat (once 3),
- * toplama/cikarma ve onarim 2 kat (once 3). Kapasite ve can uc katta kaldi.
+ * Bir donem iki kademe vardi: normal isci (taban sayilar) ve dort kat pahali
+ * gelismis isci (bu katlar). Sahibin istegiyle (2026-12-26) normal isci kalkti;
+ * her isci gelismis: alinanlar, baslangictakiler ve eski kayitlardakiler.
  *
  * Hepsi **hiz/kat** carpani: toplama carpani cikarma suresini boluyor
- * (7,11 sn -> 3,56 sn), onarim carpani saniyelik onarimi carpiyor (4,5 -> 9).
+ * (7,11 sn -> 3,56 sn), onarim carpani saniyelik onarimi carpiyor.
  */
 export const ADVANCED_WORKER_CAPACITY_MULTIPLIER = 3;
 export const ADVANCED_WORKER_HEALTH_MULTIPLIER = 3;
@@ -122,32 +120,12 @@ export const ADVANCED_WORKER_MOVE_SPEED_MULTIPLIER = 1.5;
 export const ADVANCED_WORKER_GATHER_SPEED_MULTIPLIER = 2;
 export const ADVANCED_WORKER_REPAIR_MULTIPLIER = 2;
 
-/**
- * Gelismis iscinin bedeli normalin dort kati: ilk gelismis isci 400 altin.
- *
- * Isten ayri bir sayi, cunku takas duz degil: gelismis isci tek bedende
- * daha cok is yapiyor ama dort iscinin parasini istiyor. Aradaki fark
- * yerin bedeli -- bir beden, bir yol, takip edilecek tek hedef. Iki sayiyi
- * tek sabitte tutmak, birini ayarlarken otekini sessizce bozmak demekti.
- */
-export const ADVANCED_WORKER_COST_MULTIPLIER = 4;
-
 /** Alinmis bir isci: uzmanligi ilk agac seciminden sonra kesinlesir. */
-export type HiredWorker = { role?: HirableWorkerRole; advanced?: boolean; id?: string; skillIds?: import("../worker-skills.js").WorkerSkillId[] };
+export type HiredWorker = { role?: HirableWorkerRole; id?: string; skillIds?: import("../worker-skills.js").WorkerSkillId[] };
 
-/**
- * Siradaki iscinin bedeli.
- *
- * Sayac **ortak**: normal ya da gelismis, alinan her isci bir sonrakinin
- * fiyatini yukseltiyor. Iki ayri sayac tutmak, gelismis isciyi normal
- * alimlarla ucuza getirmenin yolunu acardi.
- */
-export function getWorkerHireCost(hiredCount: number, advanced = false) {
-  // Yuvarlama once yapiliyor, sonra carpiliyor. Tersi olsaydi cekmecede yan
-  // yana duran iki sayi birbirini tutmazdi: 146 ve 585 gibi. Oyuncunun
-  // gordugu bedel her zaman gordugu digerinin tam kati olmali.
-  const normal = Math.round(WORKER_HIRE_BASE_COST * WORKER_HIRE_COST_GROWTH ** Math.max(0, hiredCount));
-  return advanced ? normal * ADVANCED_WORKER_COST_MULTIPLIER : normal;
+/** Siradaki iscinin bedeli; baslangic iscileri sayaca girmiyor. */
+export function getWorkerHireCost(hiredCount: number) {
+  return Math.round(WORKER_HIRE_BASE_COST * WORKER_HIRE_COST_GROWTH ** Math.max(0, hiredCount));
 }
 
 /**
@@ -159,20 +137,16 @@ export function getWorkerHireCost(hiredCount: number, advanced = false) {
  * gormek, indirimin kendisi kadar onemli -- gorulmeyen bir kartin alinmasi
  * icin bir sebep yok.
  */
-export function getWorkerHireCostWithModifiers(
-  hiredCount: number,
-  advanced = false,
-  costMultiplier = 1
-) {
-  return Math.ceil(getWorkerHireCost(hiredCount, advanced) * Math.max(0, costMultiplier));
+export function getWorkerHireCostWithModifiers(hiredCount: number, costMultiplier = 1) {
+  return Math.ceil(getWorkerHireCost(hiredCount) * Math.max(0, costMultiplier));
 }
 
 export function isHirableWorkerRole(value: unknown): value is HirableWorkerRole {
   return typeof value === "string" && (HIRABLE_WORKER_ROLES as readonly string[]).includes(value);
 }
 
-export function canHireWorker(hiredCount: number, gold: number, advanced = false) {
-  return gold >= getWorkerHireCost(hiredCount, advanced);
+export function canHireWorker(hiredCount: number, gold: number) {
+  return gold >= getWorkerHireCost(hiredCount);
 }
 
 export function advanceResourceExtraction(

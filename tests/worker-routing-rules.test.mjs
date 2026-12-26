@@ -134,14 +134,17 @@ test("kristal işçisi reaktörün karesine gerçekten giriyor", () => {
   const reaktor = kur(room, "warrior-8");
   const rc = hucre(room, reaktor);
   room.updateDrones(16, 0.016);
-  const toplayici = [...room.drones.values()].find((drone) => drone.mode === "crystalCollector");
-  assert.ok(toplayici, "kristal iscisi yok");
+  // Iki enerji toplayicisi var; ilk gelen tek yukte reaktoru dolduruyor, oteki sirada bekliyor.
+  const toplayicilar = [...room.drones.values()].filter((drone) => drone.id.includes("crystalCollector"));
+  assert.equal(toplayicilar.length, 2, "kristal iscisi yok");
 
   let binadaTick = 0;
   for (let i = 0; i < 60 * 60; i += 1) {
     room.updateDrones(16.6, 0.0166);
-    const c = worldToGrid(toplayici.x, toplayici.y, room.activeMap);
-    if (c.col === rc.col && c.row === rc.row) binadaTick += 1;
+    for (const toplayici of toplayicilar) {
+      const c = worldToGrid(toplayici.x, toplayici.y, room.activeMap);
+      if (c.col === rc.col && c.row === rc.row) binadaTick += 1;
+    }
   }
   assert.ok(binadaTick > 0, "isci bir dakikada reaktorun icine hic girmedi");
 });

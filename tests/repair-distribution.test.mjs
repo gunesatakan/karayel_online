@@ -25,7 +25,8 @@ function kur(room, definitionId) {
 /** `count` tamirci, her biri `parts` parcayla (her biri parts x 10 can onarir). */
 function tamirciler(room, count, parts) {
   const player = room.state.players.get("p1");
-  for (let index = 0; index < count; index += 1) player.hiredWorkers.push({ role: "repairer" });
+  // Biri baslangic kadrosundan geliyor.
+  for (let index = 1; index < count; index += 1) player.hiredWorkers.push({ role: "repairer" });
   room.updateDrones(16, 0.016);
   const list = [...room.drones.values()].filter((drone) => drone.mode === "repairer");
   assert.equal(list.length, count);

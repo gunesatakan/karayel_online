@@ -33,8 +33,8 @@ function oda() {
   return room;
 }
 
-function tamirciTut(room, { advanced = false } = {}) {
-  room.state.players.get("p1").hiredWorkers.push({ role: "repairer", advanced: advanced || undefined });
+/** Baslangic kadrosundaki tamirci. */
+function tamirciTut(room) {
   room.updateDrones(16, 0.016);
   const tamirci = [...room.drones.values()].find((drone) => drone.mode === "repairer");
   assert.ok(tamirci, "tamirci sahaya cikmadi");
@@ -66,18 +66,6 @@ test("tamirci hasarlı yapıya saniyede sabit can yazar", () => {
   const duvar = kur(room, "wall-1");
   duvar.hp = 1;
   const tamirci = tamirciTut(room);
-  onart(room, tamirci, duvar, 0.5);
-  assert.ok(
-    Math.abs(duvar.hp - (1 + WORKER_REPAIR_PER_SECOND * 0.5)) < 1e-6,
-    `yarim saniyede ${duvar.hp} oldu`
-  );
-});
-
-test("gelişmiş tamirci iki kat hızlı onarır", () => {
-  const room = oda();
-  const duvar = kur(room, "wall-1");
-  duvar.hp = 1;
-  const tamirci = tamirciTut(room, { advanced: true });
   onart(room, tamirci, duvar, 0.5);
   assert.ok(
     Math.abs(duvar.hp - (1 + WORKER_REPAIR_PER_SECOND * ADVANCED_WORKER_REPAIR_MULTIPLIER * 0.5)) < 1e-6,

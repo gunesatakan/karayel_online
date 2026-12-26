@@ -349,7 +349,7 @@ test("lobide gameplay mesajlari is yapmiyor", async () => {
     const a = joinClient(room, "a", { characterId: "warrior" });
     const player = room.state.players.get("a");
     const gold = player.gold;
-    handlerOf(room, "worker:hire")(a, { advanced: true });
+    handlerOf(room, "worker:hire")(a, {});
     handlerOf(room, "ultimate:upgrade")(a);
     assert.equal(player.gold, gold);
     assert.equal(player.hiredWorkers.length, 0);

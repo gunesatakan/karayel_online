@@ -16,18 +16,17 @@ Common production direction: portrait 2:3, strict top-down orthographic flat rec
 
 ## Gece ve gündüz (2026-12-26)
 
-Her bölümün günün beş saatine ayrı görseli var: `apps/web/public/images/terrain/stage-N-<saat>.webp`. Hepsini `python tools/build-terrain-hours.py` kaynak zeminden (`assets-src/terrain/stage-N.jpg`) üretiyor: ışığın yönü, gölge, renk ve parlaklık değişiyor, taşların yeri aynı kalıyor.
+Her bölümün günün dört saatine ayrı görseli var: `apps/web/public/images/terrain/stage-N-<saat>.webp`. Hepsini `python tools/build-terrain-hours.py` kaynak zeminden (`assets-src/terrain/stage-N.jpg`) üretiyor: ışığın yönü, gölge, renk ve parlaklık değişiyor, taşların yeri aynı kalıyor.
 
 | Saat | Duruyor | Sonrakine geçiş | Ortanca parlaklık (0-255) |
 |---|---|---|---|
-| Sabah (`morning`) | 25 sn | 12 sn | 60 |
-| Öğle (`noon`) | 40 sn | 12 sn | 88 |
-| Akşam (`evening`) | 18 sn | 12 sn | 50 |
-| Gece (`night`) | 15 sn | 10 sn | 17 |
-| Gecenin körü (`midnight`) | 25 sn | 11 sn | 6,5 |
+| Sabah (`morning`) | 45 sn | 12 sn | 60 |
+| Akşam (`evening`) | 35 sn | 12 sn | 50 |
+| Gece (`night`) | 25 sn | 10 sn | 17 |
+| Gecenin körü (`midnight`) | 30 sn | 11 sn | 6,5 |
 
 - Yalnızca görsel; oyun kuralı yok. Yalnızca zemin değişiyor: düşman, mermi, kule ve yazılar aynı parlaklıkta kalıyor (`apps/web/src/vfx/day-night.ts`).
 - Saat sunucudan geliyor (`team.clock`, oynanan süre): herkes aynı anı görüyor, hazırlıkta duruyor, kayıttan devam ediyor.
 - Karanlıkta tükenmemiş kaynaklar ve nexus zemini aydınlatıyor. Kulelerin çevresine ışık konmuyor (sahibin isteği): kule, ısı efektinden ve namlu neonundan belli oluyor.
 - Bellek: ön yüklemede bölümlerin yalnızca sabahı var; öteki saatler oynanan bölüm için iniyor, bölüm değişince siliniyor. Gece görselleri yarı çözünürlükte.
-- Öğle, düşmanın hâlâ ayrıldığı en parlak hâle yakın (`tests/day-night.test.mjs`); daha da açmadan önce düşman görsellerine bak.
+- Öğle vakti kaldırıldı (sahibin isteği, 2026-12-26). Her saatte düşman zeminden ayrılmalı (`tests/day-night.test.mjs`); zemini açmadan önce düşman görsellerine bak.

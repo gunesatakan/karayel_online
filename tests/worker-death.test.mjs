@@ -53,21 +53,15 @@ function tikla(room, saniye) {
   room.updateDrones(saniye * 1000, saniye);
 }
 
-test("işçiler canla sahaya çıkar, gelişmiş işçi üç katıyla", () => {
+test("işçiler taban canın üç katıyla sahaya çıkar", () => {
   const room = oda();
-  for (const isci of isciler(room)) {
-    assert.equal(isci.maxHp, WORKER_MAX_HP, `${isci.mode}: can yok`);
-    assert.equal(isci.hp, WORKER_MAX_HP);
-  }
-
-  const oyuncu = room.state.players.get("p1");
-  oyuncu.hiredWorkers.push({ role: "ammoTransport", advanced: true });
-  room.updateDrones(16, 0.016);
-  const gelismis = [...room.drones.values()].find((drone) => drone.advanced);
-  assert.ok(gelismis, "gelismis isci sahaya cikmadi");
-  // Can hiz ayarindan etkilenmedi: hala uc kat.
   assert.equal(ADVANCED_WORKER_HEALTH_MULTIPLIER, 3);
-  assert.equal(gelismis.maxHp, WORKER_MAX_HP * ADVANCED_WORKER_HEALTH_MULTIPLIER);
+  const kadro = [...room.drones.values()];
+  assert.equal(kadro.length, 8, "baslangic kadrosu sekiz isci");
+  for (const isci of kadro) {
+    assert.equal(isci.maxHp, WORKER_MAX_HP * 3, `${isci.id}: can yok`);
+    assert.equal(isci.hp, WORKER_MAX_HP * 3);
+  }
 });
 
 test("temas eden işçi düşmanın saldırı gücü kadar saniyelik hasar alır", () => {
@@ -159,7 +153,7 @@ test("ölen işçi bekleme süresi dolunca geri gelir", () => {
   tikla(room, 0.016);
   const yeni = room.drones.get(kimlik);
   assert.ok(yeni, "bekleme dolunca isci geri gelmedi");
-  assert.equal(yeni.hp, WORKER_MAX_HP, "geri gelen isci yarali geldi");
+  assert.equal(yeni.hp, WORKER_MAX_HP * ADVANCED_WORKER_HEALTH_MULTIPLIER, "geri gelen isci yarali geldi");
   assert.ok(WORKER_RESPAWN_MS > 0);
 });
 

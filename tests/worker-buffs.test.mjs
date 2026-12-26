@@ -44,10 +44,10 @@ test("isci kartlari katalogda ve isci statlarini tasiyor", () => {
   }
 });
 
-test("buff yokken carpanlar notr", () => {
+test("buff yokken yalnizca iscinin kendi toplama kati (2x)", () => {
   const room = createRoom("warrior");
   const worker = loneWorker();
-  assert.equal(room.getWorkerGatherSpeedMultiplier(worker), 1);
+  assert.equal(room.getWorkerGatherSpeedMultiplier(worker), 2);
   assert.equal(room.getWorkerCapacity(worker), 12);
 });
 
@@ -57,7 +57,7 @@ test("toplama hizi karti binaya baglanmamis isciye de isler", () => {
   grantCard(room, "vardiya-duzeni");
 
   assert.ok(
-    room.getWorkerGatherSpeedMultiplier(worker) > 1,
+    room.getWorkerGatherSpeedMultiplier(worker) > 2,
     "kart isciye islememis"
   );
 });
@@ -80,9 +80,9 @@ test("kartlar toplamsal birikir", () => {
   const cift = room.getWorkerGatherSpeedMultiplier(worker);
 
   assert.ok(cift > tek, "ikinci kart etki etmemis");
-  const beklenen = 1
+  const beklenen = 2 * (1
     + card("vardiya-duzeni").effects.find((effect) => effect.stat === "workerGatherSpeed").add
-    + card("lojistik-doktrini").effects.find((effect) => effect.stat === "workerGatherSpeed").add;
+    + card("lojistik-doktrini").effects.find((effect) => effect.stat === "workerGatherSpeed").add);
   assert.ok(Math.abs(cift - beklenen) < 1e-9, `carpan ${cift}, beklenen ${beklenen}`);
 });
 
@@ -100,8 +100,8 @@ test("binaya takili esya yalnizca o binanin iscilerine isler", () => {
   const bagli = { ...loneWorker(), targetTowerId: "t1" };
   const bagimsiz = loneWorker();
 
-  assert.ok(room.getWorkerGatherSpeedMultiplier(bagli) > 1, "binaya bagli isci esyayi gormuyor");
-  assert.equal(room.getWorkerGatherSpeedMultiplier(bagimsiz), 1, "esya baska iscilere de islemis");
+  assert.ok(room.getWorkerGatherSpeedMultiplier(bagli) > 2, "binaya bagli isci esyayi gormuyor");
+  assert.equal(room.getWorkerGatherSpeedMultiplier(bagimsiz), 2, "esya baska iscilere de islemis");
 });
 
 test("kuresel kart hem bagli hem bagimsiz isciye isler", () => {

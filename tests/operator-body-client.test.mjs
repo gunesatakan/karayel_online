@@ -21,7 +21,7 @@ const scene = read("apps/web/src/scenes/GameScene.ts");
 
 test("boy: mutlak (~19,6), iscilerin %10 kuculmesinden bagimsiz; isci hesabi GameScene'le ayni", () => {
   // GameScene: drone dokusu 30, isci olcegi 0.69 * 0.75 * WORKER_VISUAL_SCALE, gelismis govde orani 0.42.
-  assert.match(scene, /const ADVANCED_WORKER_BODY_RADIUS_RATIO = 0\.42;/);
+  assert.match(scene, /const WORKER_BODY_RADIUS_RATIO = 0\.42;/);
   assert.match(scene, /const workerScale = isLogisticsWorker \? 0\.69 \* 0\.75 \* WORKER_VISUAL_SCALE :/);
   assert.match(read("apps/web/src/scenes/PreloaderScene.ts"), /createDroneTexture\(key: string, color: number, accent: number\) \{\n\s+const graphics = this\.make\.graphics\(\{ x: 0, y: 0 \}, false\);\n\s+const size = 30;/);
   assert.ok(Math.abs(bodies.ADVANCED_WORKER_DISPLAY_DIAMETER - 30 * 0.69 * 0.75 * 0.9 * 0.42 * 2) < 1e-9);
