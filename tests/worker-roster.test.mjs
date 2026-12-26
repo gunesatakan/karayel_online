@@ -140,7 +140,7 @@ test("elle atanmamis isci Otomatik; sahte kaynak adi yok", () => {
 test("elle atanan isci hedefini okunur adla yaziyor; kule adi Ingilizcede katalogdan", () => {
   const { rows } = roster([
     drone("g1", "crystalCollector", { assignment: { nodeId: "crystal-3" }, cargo: 3.7 }),
-    drone("g2", "crystalCollector", { assignment: { nodeId: "iron-1" }, advanced: true }),
+    drone("g2", "crystalCollector", { assignment: { nodeId: "iron-1" } }),
     drone("c1", "energyTransport", { assignment: { sourceTowerId: "reactor", postKind: "energy" } }),
     drone("c2", "energyTransport", { assignment: { sourceTowerId: "warehouse", postKind: "warehouse" } }),
     drone("c3", "energyTransport", { assignment: { sourceTowerId: "factory", postKind: "factory" } }),
@@ -153,7 +153,7 @@ test("elle atanan isci hedefini okunur adla yaziyor; kule adi Ingilizcede katalo
   assert.deepEqual(rows.map((row) => row.postKind), [undefined, undefined, "energy", "warehouse", "factory", "factory", "energy", "repair"]);
   assert.deepEqual(rows.map((row) => describe(row)), [
     { title: "1. Toplama", detail: "Enerji kristali 3" },
-    { title: "2. Toplama · gelişmiş", detail: "Demir yatağı 1" },
+    { title: "2. Toplama", detail: "Demir yatağı 1" },
     { title: "3. Enerji taşıma", detail: "Enerji Reaktörü" },
     { title: "4. Hammadde taşıma", detail: "Hammadde Deposu" },
     { title: "5. Mühimmat taşıma", detail: "Mühimmat Deposu" },
@@ -164,7 +164,7 @@ test("elle atanan isci hedefini okunur adla yaziyor; kule adi Ingilizcede katalo
   inLocale("en", () => {
     assert.deepEqual(rows.map((row) => describe(row)), [
       { title: "1. Gathering", detail: "Energy crystal 3" },
-      { title: "2. Gathering · advanced", detail: "Iron deposit 1" },
+      { title: "2. Gathering", detail: "Iron deposit 1" },
       { title: "3. Energy hauling", detail: "Energy Reactor" },
       { title: "4. Material hauling", detail: "Material Warehouse" },
       { title: "5. Ammo hauling", detail: "Ammo Depot" },
@@ -185,16 +185,16 @@ test("elle atanan isci hedefini okunur adla yaziyor; kule adi Ingilizcede katalo
 
 test("is atandigi yerden: atamasiz isci Bosta, tel kipi isi belirlemiyor", () => {
   // Yeni alinan isci: sunucuda tasiyici kipinde ama atamasi yok (`getWorkerJobMode`).
-  const { rows } = roster([drone("new", "energyTransport"), drone("rich", "energyTransport", { advanced: true })]);
+  const { rows } = roster([drone("new", "energyTransport"), drone("rich", "energyTransport")]);
   assert.deepEqual(rows.map((row) => [row.role, row.auto, row.postKind, row.target]), [["idle", false, undefined, undefined], ["idle", false, undefined, undefined]]);
   assert.deepEqual(rows.map((row) => describe(row)), [
     { title: "1. Boşta", detail: "Bir kaynağa ya da binaya ata" },
-    { title: "2. Boşta · gelişmiş", detail: "Bir kaynağa ya da binaya ata" }
+    { title: "2. Boşta", detail: "Bir kaynağa ya da binaya ata" }
   ]);
   inLocale("en", () => {
     assert.deepEqual(rows.map((row) => describe(row)), [
       { title: "1. Idle", detail: "Assign it to a resource or building" },
-      { title: "2. Idle · advanced", detail: "Assign it to a resource or building" }
+      { title: "2. Idle", detail: "Assign it to a resource or building" }
     ]);
   });
   // Bostaki iscinin kalani yok, "Otomatik" de degil.
@@ -481,11 +481,11 @@ test("sunucu: alinan isci bosta doguyor; alim bildirimindeki kimlik kadroda onu 
   const room = createRoom("warrior");
   room.ensureLogisticsWorkers();
   const { sent, client: buyer } = capture();
-  // Eski istemcinin yolladigi rol yok sayiliyor: uzmanlik yok.
+  // Eski istemcinin yolladigi rol ve kademe yok sayiliyor: uzmanlik yok.
   room.hireWorker(buyer, { role: "repairer", advanced: true });
   const hired = sent.find((entry) => entry.type === "worker:hired")?.payload;
   assert.ok(hired, "alim bildirimi yok");
-  assert.equal(hired.advanced, true);
+  assert.equal("advanced" in hired, false);
   assert.equal(typeof hired.workerId, "string");
   assert.equal("role" in hired, false, "alim bildirimi uzmanlik tasiyor");
   assert.deepEqual(room.state.players.get("p1").hiredWorkers.map((worker) => worker.role), [undefined]);
@@ -499,10 +499,11 @@ test("sunucu: alinan isci bosta doguyor; alim bildirimindeki kimlik kadroda onu 
   const state = rosterFromRoom(room, { workerId: hired.workerId });
   const row = state.rows.find((entry) => entry.id === hired.workerId);
   assert.deepEqual(state.picking, { workerId: hired.workerId, order: row.order, role: "idle", postKind: undefined });
-  assert.deepEqual(describe(row), { title: `${row.order}. Boşta · gelişmiş`, detail: "Bir kaynağa ya da binaya ata" });
+  assert.deepEqual(describe(row), { title: `${row.order}. Boşta`, detail: "Bir kaynağa ya da binaya ata" });
   // Temel isciler varsayilan islerinde, otomatik.
   assert.deepEqual(state.rows.filter((entry) => entry.id !== hired.workerId).map((entry) => [entry.role, entry.postKind, entry.auto]), [
-    ["gatherer", undefined, true], ["carrier", "energy", true], ["gatherer", undefined, true], ["carrier", "factory", true]
+    ["gatherer", undefined, true], ["carrier", "energy", true], ["gatherer", undefined, true], ["carrier", "factory", true],
+    ["gatherer", undefined, true], ["carrier", "warehouse", true], ["gatherer", undefined, true], ["repairer", "repair", true]
   ]);
 });
 

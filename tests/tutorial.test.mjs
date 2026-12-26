@@ -330,7 +330,7 @@ test("perde acikken baska adim: kutu kaybolmuyor, perdenin dugme satirindan kaci
   const source = readSource("apps/web/src/tutorial.ts");
   assert.match(source, /if \(leaving === "shop" && controls\.goldShop\) command\(\{ type: "closeShop" \}\);/);
   const scene = readSource("apps/web/src/scenes/GameScene.ts");
-  assert.match(scene, /case "closeShop":\n\s*this\.chestPanelOpen = false;\n\s*this\.cancelItemPurchase\(\);/);
+  assert.match(scene, /case "closeShop":\n\s*this\.cancelItemPurchase\(\);\n\s*this\.closeChestPanel\(\);/);
 });
 
 test("ogretici etiketleri: HUD'da sayac yerine Eğitim, damga yok", () => {

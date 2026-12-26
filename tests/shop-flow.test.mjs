@@ -40,7 +40,8 @@ const ids = (items) => items.map(({ id }) => id);
 
 test("sandık savaş sırasında altınla açılıyor: 3 farklı eşya; parası yetmeyene açılmıyor", () => {
   const { room, client, player } = setup();
-  assert.deepEqual(MESSAGE_RULES["chest:open"].fields, {});
+  assert.deepEqual(MESSAGE_RULES["chest:open"].fields, { hold: "boolean" });
+  assert.deepEqual(MESSAGE_RULES["chest:close"].fields, {});
   assert.equal(MESSAGE_RULES["card:choose"], undefined, "eski kart seçimi hâlâ kayıtlı");
   assert.equal(getChestPrice(1), CHEST_PRICE);
   player.gold = getChestPrice(room.wave) - 1;

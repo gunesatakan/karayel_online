@@ -870,8 +870,6 @@ export type DroneSnapshot = {
   targetTowerId?: string;
   /** Yalnizca tamirci gercekten can onarirken gonderilir; yolculukta efekt yok. */
   repairing?: boolean;
-  /** Gelismis isci: istemci onu ayirt edilebilir cizsin diye telde. */
-  advanced?: boolean;
   /** Kalıcı işçi uzmanlık seçimleri; yalnızca sahibine gösterilir. */
   skillIds?: import("./worker-skills.js").WorkerSkillId[];
   /** Lojistik iscisinin cani. Savasci dronlarda yok. */
@@ -1097,6 +1095,8 @@ export type GameSnapshot = {
    */
   effectStats?: Record<string, number>;
   setupPhase?: boolean;
+  /** Tek kisilik macta sandik acik: oyun duruyor, `serverTime` da ilerlemiyor. */
+  frozen?: boolean;
   /** Su anki kurulum arasinin sayaci; kule iadesi bununla karsilastiriliyor. */
   setupSession?: number;
   setupReadyPlayerIds?: string[];
@@ -1939,7 +1939,6 @@ export {
   WORKER_ROLE_LABELS,
   WORKER_ROLE_DESCRIPTIONS,
   WORKER_HIRE_BASE_COST,
-  ADVANCED_WORKER_COST_MULTIPLIER,
   ADVANCED_WORKER_CAPACITY_MULTIPLIER,
   ADVANCED_WORKER_HEALTH_MULTIPLIER,
   ADVANCED_WORKER_MOVE_SPEED_MULTIPLIER,

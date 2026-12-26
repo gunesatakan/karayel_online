@@ -1,9 +1,9 @@
-"""Her bolum zemininden gunun bes saatine ayri harita gorseli uretir.
+"""Her bolum zemininden gunun dort saatine ayri harita gorseli uretir.
 
     python tools/build-terrain-hours.py [cikis klasoru]
 
 Kaynak `assets-src/terrain/stage-N.jpg`. Taslarin ve catlaklarin yeri
-bes gorselde de ayni: oyun birinden otekine gecerken zemin kaymiyor. Degisen
+dort gorselde de ayni: oyun birinden otekine gecerken zemin kaymiyor. Degisen
 isigin yonu, golge, renk ve parlaklik. Kristal, lav ve damarlar gece de yaniyor.
 """
 import sys
@@ -23,7 +23,6 @@ HALF = {"night", "midnight"}
 # geldigi yon (x, y). relief: kabartma, shadow: dusen golge (uzunluk px, koyuluk).
 HOURS = {
     "morning": dict(median=60, light=(1.10, 0.98, 0.90), sun=(1.0, -0.35), relief=0.75, shadow=(16, 0.36), glow=0.8),
-    "noon": dict(median=88, light=(1.06, 1.00, 0.88), sun=(-0.25, -0.6), relief=0.5, shadow=(3, 0.2), glow=0.8),
     "evening": dict(median=50, light=(1.26, 0.90, 0.62), sun=(-1.0, -0.2), relief=0.8, shadow=(20, 0.42), glow=0.9),
     "night": dict(median=17, light=(0.62, 0.88, 1.62), sun=(0.5, -0.9), relief=0.7, shadow=(6, 0.25), glow=1.1),
     "midnight": dict(median=6.5, light=(0.50, 0.80, 1.85), sun=(0.5, -0.9), relief=0.6, shadow=(0, 0.0), glow=0.95),

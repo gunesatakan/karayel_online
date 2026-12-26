@@ -40,7 +40,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { FixedWindowRateLimiter, ipRateKey, readClientIp } from "../rate-limit.js";
 import type { CheckpointStore } from "./checkpoint-store.js";
-import { LIVE_ROOM_RUNTIME, type RoomRuntime } from "../debug/room-runtime.js";
+import { LiveRoomRuntime, type RoomRuntime } from "../debug/room-runtime.js";
 import type { MatchRecorderHooks } from "../debug/hooks.js";
 import { DEBUG_CLIENT_SAMPLE_FIELDS } from "@karayel/shared";
 import { activityLabels, createDefenseRow, deliveryScore, type DefenseRow, type DefenseSummary, type LogisticsPriority, type TowerActivity } from "@karayel/shared";
@@ -739,6 +739,26 @@ const TOWER_BASE_AMMO = 20;
 const TOWER_BASE_ENERGY = 100;
 // Sahibinin istegiyle yarilandi (once 82): tum iscilerin yurume hizi.
 const LOGISTICS_WORKER_SPEED = 41;
+/** Her iscinin yuku ve yuruyusu (tek tip isci: eski gelismis isci). */
+const WORKER_CARRY_CAPACITY = LOGISTICS_WORKER_CAPACITY * ADVANCED_WORKER_CAPACITY_MULTIPLIER;
+const WORKER_WALK_SPEED = LOGISTICS_WORKER_SPEED * ADVANCED_WORKER_MOVE_SPEED_MULTIPLIER;
+/**
+ * Baslangic kadrosu (sahibin istegi, 2026-12-26: "8 gelismis isci"): dort
+ * toplayici ve oyuncunun ilk kurdugu dort binaya birer gorevli. `key` iscinin
+ * kimliginde; ilk dordu eski kayitlarla ayni kalmali. Ogreticide yalnizca ilk
+ * dort var: orada isci atamayi oyuncu ogreniyor.
+ */
+const STARTING_WORKERS: ReadonlyArray<{ key: string; gather?: ResourceKind; post?: WorkerPostKind }> = [
+  { key: "crystalCollector", gather: "energy" },
+  { key: "energyTransport", post: "energy" },
+  { key: "ammoCollector", gather: "gunpowder" },
+  { key: "ammoTransport", post: "factory" },
+  { key: "crystalCollector2", gather: "energy" },
+  { key: "warehouseTransport", post: "warehouse" },
+  { key: "ironCollector", gather: "iron" },
+  { key: "repairer", post: "repair" }
+];
+const TUTORIAL_STARTING_WORKER_COUNT = 4;
 /**
  * Iscinin "temas" mesafesi.
  *
@@ -1407,19 +1427,17 @@ class Player extends Schema {
   ownedShopItemIds: string[] = [];
   /** Elle tetiklenen genel esyalar: esya -> son kullanildigi dalga (dalga basina bir kez). */
   itemUses?: Record<string, number>;
-  /** Altinla alinmis ek isciler; uzmanlik ilk kalici secimde belirlenir. */
   /**
-   * Alinmis isciler; secilen uzmanligi ve kademesiyle.
-   *
-   * Tek liste tutuluyor cunku fiyat sayaci **ortak**: normal ya da gelismis,
-   * her alim bir sonrakini pahalilastiriyor. Ayri listeler tutmak gelismis
-   * isciyi normal alimlarla ucuza getirmenin yolunu acardi.
+   * Altinla alinmis isciler; sayisi bir sonrakinin fiyatini belirliyor.
+   * Baslangic iscileri (`STARTING_WORKERS`) burada degil.
    */
   hiredWorkers: HiredWorker[] = [];
   /** XP ile acilan ortak isci gelisim agaci; tum ayni rol hucrelerine uygulanir. */
   workerSkillIds: WorkerSkillId[] = [];
   shopOffers: ShopItem[] = [];
   shopRerolls = 0;
+  /** Sandik su an acik: tek kisilik macta oyun duruyor (`syncChestFreeze`). */
+  chestHold = false;
   nexusShieldCharges = 0;
   /**
    * Vadeli Mevduat (kartin `onPick.deposit` alani): her alimin odenecegi dalga ve
@@ -2686,7 +2704,6 @@ type TowerModel = EconomyStock & {
 };
 
 type RepairStructureMessage = { towerId?: string };
-type HireWorkerMessage = { role?: HirableWorkerRole; advanced?: boolean };
 type ChooseWorkerSkillMessage = { workerId?: string; skillId?: WorkerSkillId };
 type WorkerDevelopmentMessage = { role?: HirableWorkerRole; skillId?: WorkerSkillId };
 type ChooseUcubePerkMessage = { towerId?: string; perkId?: UcubePerkId };
@@ -2694,6 +2711,8 @@ type SetMelisStanceMessage = { stance?: MelisStance };
 /** `towerId`: esyanin takilacagi kule; kulesiz alim yok. */
 type BuyShopItemMessage = { itemId?: string; towerId?: string };
 type SetTowerTargetingMessage = { towerId?: string; mode?: TowerTargetingMode };
+/** Tikin bolum sureleri (ms). */
+type SimulationTimings = Record<"spawnMs" | "towersMs" | "projectilesMs" | "enemiesMs" | "cooldownsMs" | "ultimatesMs" | "snapshotMs", number>;
 /** Vurusun, sicrama ve patlamaya tasinan kimligi. */
 type TowerHitContext = { sourceDefinitionId: string; sourceOwnerId: string; damageType: DamageType; sourceTowerLevel: number; hitType?: HitType };
 
@@ -2848,13 +2867,14 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   // Elle tetiklenen esya; dalga basina bir kez, sunucu sayiyor.
   "item:activate": { phase: "match", fields: { itemId: "string", towerId: "string", enemyId: "string" }, rate: { burst: 6, perSecond: 3 } },
   // Esya sandigi acmak; bedeli sunucu hesapliyor. Kova cift dokunusa yer birakiyor.
-  "chest:open": { phase: "match", fields: {}, rate: { burst: 5, perSecond: 3 } },
+  "chest:open": { phase: "match", fields: { hold: "boolean" }, rate: { burst: 5, perSecond: 3 } },
+  "chest:close": { phase: "match", fields: {}, rate: { burst: 5, perSecond: 3 } },
   "structure:repair": { phase: "match", fields: { towerId: "string" } },
   // "Tumunu Onar": govde yok; liste ve bedel sunucuda yeniden hesaplaniyor.
   "structure:repairAll": { phase: "match", fields: {} },
   "factory:production": { phase: "match", fields: { towerId: "string", ammoType: "string" } },
   "worker:assign": { phase: "match", fields: { workerId: "string", nodeId: "string", sourceTowerId: "string", product: "string" } },
-  "worker:hire": { phase: "match", fields: { role: "string", advanced: "boolean" } },
+  "worker:hire": { phase: "match", fields: {} },
   "worker:skill": { phase: "match", fields: { workerId: "string", skillId: "string" } },
   "worker:development": { phase: "match", fields: { role: "string", skillId: "string" } },
   "ultimate:upgrade": { phase: "match", fields: {} },
@@ -3301,7 +3321,7 @@ export class MatchRoom extends Room<MatchState> {
   static createRuntime?: () => RoomRuntime;
   /** Mac kaydedicisi (`debug/recorder.ts`); kurulmazsa kayit yok. */
   static createRecorder?: (room: MatchRoom, options: unknown) => MatchRecorderHooks | undefined;
-  readonly runtime: RoomRuntime = MatchRoom.createRuntime?.() ?? LIVE_ROOM_RUNTIME;
+  readonly runtime: RoomRuntime = MatchRoom.createRuntime?.() ?? new LiveRoomRuntime();
   private recorder?: MatchRecorderHooks;
   /** Kaydedicinin ek tick bolumleri (ms); her tick yeniden yaziliyor, ayirma yok. */
   private readonly debugSections = { latestMs: 0, bodiesMs: 0, legendaryMs: 0, procsMs: 0, wireMs: 0, perfMs: 0 };
@@ -4344,6 +4364,8 @@ export class MatchRoom extends Room<MatchState> {
   /** Ust uste basarisiz tick sayisi ve simulasyonun bekleyecegi an. */
   private tickFailures = 0;
   private tickBackoffUntil = 0;
+  /** Sandik acik, oyun duruyor (`syncChestFreeze`). */
+  private chestFrozen = false;
   /** Terk edilmis oda denetimi; yalnizca gercek oda (`onCreate`) icin acik. */
   private abandonCheckEnabled = false;
   private abandonedSince = 0;
@@ -4736,6 +4758,14 @@ export class MatchRoom extends Room<MatchState> {
       this.fuseTowerItems(tower);
       this.state.players.get(tower.ownerId)?.ownedShopItemIds.push(...itemIds);
     }
+    // 2026-12-26 oncesi kayittaki normal isci gelismis oluyor; yarasi oraniyla kaliyor.
+    for (const worker of this.drones.values()) {
+      if (worker.maxHp === undefined) continue;
+      const maxHp = this.getWorkerBaseMaxHp();
+      worker.hp = (worker.hp ?? worker.maxHp) * (maxHp / worker.maxHp);
+      Object.assign(worker, { maxHp, capacity: WORKER_CARRY_CAPACITY, speed: WORKER_WALK_SPEED });
+      delete (worker as DroneModel & { advanced?: boolean }).advanced;
+    }
     for (const player of this.state.players.values()) {
       for (const id of player.ownedShopItemIds) {
         const cardId = LEGACY_GLOBAL_ITEM_CARDS[id];
@@ -4766,7 +4796,7 @@ export class MatchRoom extends Room<MatchState> {
    */
   private restorePlayer(data: ReturnType<MatchRoom["checkpointData"]>["players"][number]["data"]) {
     const { inventoryItemIds = [], ...saved } = data as typeof data & { inventoryItemIds?: string[] };
-    const player = Object.assign(new Player(), saved, { connected: false });
+    const player = Object.assign(new Player(), saved, { connected: false, chestHold: false });
     player.shopOffers = player.shopOffers.slice(0, WIDE_CHEST_OFFER_COUNT);
     for (const itemId of inventoryItemIds) {
       const item = getShopItem(itemId);
@@ -4860,7 +4890,7 @@ export class MatchRoom extends Room<MatchState> {
     this.planWaveSpawns(this.wave);
     if (options.resumeCheckpoint === true) this.restoreCheckpoint(options);
     this.abandonCheckEnabled = true;
-    this.abandonedSince = this.runtime.now();
+    this.abandonedSince = this.runtime.wall();
     // Tik paylasilan pakette (`SERVER_TICK_MS`, Colyseus'un varsayilaniyla ayni):
     // istemci yon esigini ve carpmanin anini ayni sayidan hesapliyor.
     this.setSimulationInterval((deltaTime) => this.update(deltaTime), SERVER_TICK_MS);
@@ -4982,12 +5012,13 @@ export class MatchRoom extends Room<MatchState> {
     this.onMessage("shop:buy", (client, message: BuyShopItemMessage) => this.buyShopItem(client, message));
     this.onMessage("shop:reroll", (client) => this.rerollShop(client));
     this.onMessage("item:activate", (client, message: ActivateItemMessage) => this.activateItem(client, message));
-    this.onMessage("chest:open", (client) => this.openChest(client));
+    this.onMessage("chest:open", (client, message: { hold?: boolean }) => this.openChest(client, message));
+    this.onMessage("chest:close", (client) => this.closeChest(client));
     this.onMessage("structure:repair", (client, message: RepairStructureMessage) => this.commandRepair(client, message));
     this.onMessage("structure:repairAll", (client) => this.commandRepairAll(client));
     this.onMessage("factory:production", (client, message) => this.setFactoryProduction(client, message));
     this.onMessage("worker:assign", (client, message) => this.assignWorker(client, message));
-    this.onMessage("worker:hire", (client, message: HireWorkerMessage) => this.hireWorker(client, message));
+    this.onMessage("worker:hire", (client) => this.hireWorker(client));
     this.onMessage("worker:skill", (client, message: ChooseWorkerSkillMessage) => this.chooseWorkerSkill(client, message));
     this.onMessage("worker:development", (client, message: WorkerDevelopmentMessage) => this.unlockWorkerDevelopment(client, message));
     this.onMessage("ultimate:upgrade", (client) => this.upgradeUltimatePower(client));
@@ -5175,7 +5206,7 @@ export class MatchRoom extends Room<MatchState> {
         // girmiyor, yalnizca sayiliyor. Boylece mesaj seli yeniden oynatma
         // kaydini dolduramiyor; kabul edilen ya da bekletilen her mesaj
         // govdesiyle kayitta ve yeniden oynatmada ayni kova kararini veriyor.
-        const previousNow = this.runtime.now();
+        const previousNow = this.runtime.wall();
         const at = this.runtime.beginScope("msg", client.sessionId);
         const allowed = this.consumeMessageToken(client.sessionId, type, rule?.rate ?? MESSAGE_RATE_DEFAULT);
         if (!allowed && !rule?.latestWinsBy) {
@@ -5257,7 +5288,7 @@ export class MatchRoom extends Room<MatchState> {
    * bir tur digerlerinin payini yemesin.
    */
   private consumeMessageToken(sessionId: string, type: string, rate: MessageRate) {
-    const now = this.runtime.now();
+    const now = this.runtime.wall();
     let buckets = this.messageBuckets.get(sessionId);
     if (!buckets) {
       buckets = new Map();
@@ -5417,6 +5448,9 @@ export class MatchRoom extends Room<MatchState> {
     const player = this.state.players.get(client.sessionId);
     if (this.gameStarted && player) {
       player.connected = false;
+      // Takimda oyun durmadigi icin donen oyuncunun paneli kapali aciliyor:
+      // acik sandigina bedelsiz donebilsin (`openChest`).
+      if (!this.soloRoom) player.chestHold = false;
       // Kopan oyuncunun bedeni hasar almiyor; kuyrugu da yurumesin (iade).
       this.releaseOperatorBodyFor(client.sessionId);
       this.saveCheckpoint();
@@ -6768,7 +6802,7 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
     const startedAt = performance.now();
-    recorder.tickStart(this.runtime.lastDeltaUs, this.runtime.now());
+    recorder.tickStart(this.runtime.lastDeltaUs, this.runtime.wall());
     this.debugLastFrame = undefined;
     const sections = this.debugSections;
     sections.latestMs = 0;
@@ -6791,7 +6825,7 @@ export class MatchRoom extends Room<MatchState> {
   private debugLastFrame?: ServerPerfFrame;
 
   private stepRoom(deltaTime: number) {
-    const now = this.runtime.now();
+    const now = this.runtime.wall();
     this.checkAbandoned(now);
     if (this.endedByOwner || (this.abandonCheckEnabled && this.gameStarted && this.clients.length === 0)) return;
     if (this.abandonDisposing || now < this.tickBackoffUntil) {
@@ -6909,11 +6943,10 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     const gameDeltaTime = deltaTime * GAME_SPEED_MULTIPLIER;
-    const seconds = gameDeltaTime / 1000;
     const frameStart = performance.now();
     this.synergyIsolationCache = new Map();
     this.tickLayoutCache = { isolated: new Map(), synthesisGroups: new Map() };
-    const timings = {
+    const timings: SimulationTimings = {
       spawnMs: 0,
       towersMs: 0,
       projectilesMs: 0,
@@ -6924,9 +6957,75 @@ export class MatchRoom extends Room<MatchState> {
     };
 
     this.perfCounters = this.createPerfCounters();
+    this.syncChestFreeze();
+    if (!this.chestFrozen) this.runSimulation(deltaTime, gameDeltaTime, timings);
+
+    // Yayin zamanlamasi odanin monoton saatiyle (tohumlu kipte tick toplami).
+    const now = this.runtime.mono();
+    const shouldBroadcastSnapshot = now - this.lastSnapshotBroadcastAt >= SNAPSHOT_SEND_INTERVAL_MS;
+    let snapshot: WireGameSnapshot | undefined;
+    let snapshotBytes = 0;
+    if (shouldBroadcastSnapshot) {
+      const sectionStart = performance.now();
+      snapshot = this.getSnapshot();
+      timings.snapshotMs = performance.now() - sectionStart;
+      if (SNAPSHOT_SIZE_METRICS_ENABLED && now - this.lastSnapshotSizeSampleAt >= SNAPSHOT_SIZE_SAMPLE_INTERVAL_MS) {
+        snapshotBytes = Buffer.byteLength(JSON.stringify(snapshot), "utf8");
+        this.lastSnapshotSizeSampleAt = now;
+      }
+      this.lastSnapshotBroadcastAt = now;
+
+      if ((this.chestFrozen || this.isBoardIdle()) && this.isRepeatOfLastIdleSnapshot(snapshot, now)) {
+        snapshot = undefined;
+      }
+    }
+    this.synergyIsolationCache = undefined;
+    this.tickLayoutCache = undefined;
+    const tickMs = performance.now() - frameStart;
+
+    const perfFrame: ServerPerfFrame = {
+      ...this.perfCounters,
+      ...timings,
+      tickMs,
+      snapshotBytes
+    };
+    const perfStart = performance.now();
+    this.recordPerfFrame(perfFrame);
+    this.debugLastFrame = perfFrame;
+    const wireStart = performance.now();
+    this.debugSections.perfMs = wireStart - perfStart;
+
+    if (snapshot) {
+      // Delta burada uygulaniyor, `getSnapshot` icinde degil: o yontem hem
+      // testlerden hem baska yollardan cagriliyor ve yan etkili olmasi,
+      // okuyanin tam kayit sandigi yerde delta almasina yol acardi.
+      // Tabanla ayni olmayan istemci (atlanan, kopan, tam kayit isteyen) deltayi
+      // degil tam kareyi aliyor; digerleri deltayi.
+      const { wire, towerBaseline, enemyBaseline, extraBaselines } = this.applyWireDelta(snapshot);
+      const sent = this.sendSnapshotWithBackpressure(wire, snapshot);
+      if (sent) {
+        this.commitWireBaseline(towerBaseline, enemyBaseline, extraBaselines);
+        this.recordSnapshotBroadcast(now);
+      }
+      // Govdelerin yonu istemcinin gordugu snapshot'larla: giden her karede
+      // (istemcisiz oda, tohumlu kayit ve testler: her yayinda). Kimseye
+      // gitmeyen kare (tek istemci geri basinctan atlandi) istemcinin izinde
+      // de yok; tekrarlanan bos tahta karesi hic yayinlanmadi (yukarida).
+      if (sent || this.clients.length === 0) this.noteSnapshotHeadings(snapshot.serverTime);
+    }
+    if (now - this.lastPerfBroadcastAt >= PERF_SEND_INTERVAL_MS) {
+      this.broadcast("perf:snapshot", this.getLatestPerfSnapshot());
+      this.lastPerfBroadcastAt = now;
+    }
+    this.debugSections.wireMs = performance.now() - wireStart;
+  }
+
+  /** Bir tikin oyunu; sandik acikken (`chestFrozen`) cagrilmiyor. */
+  private runSimulation(deltaTime: number, gameDeltaTime: number, timings: SimulationTimings) {
     // Yaratici oda hep kurulum evresinde: orada da gun donsun.
     if (this.creativeMode || !this.isBoardIdle()) this.dayClockMs += deltaTime;
 
+    const seconds = gameDeltaTime / 1000;
     let sectionStart = performance.now();
     this.updateSpawning(gameDeltaTime);
     this.refreshServerLinkIndex();
@@ -6986,65 +7085,6 @@ export class MatchRoom extends Room<MatchState> {
 
     // Bu tick yikilan yapilar snapshot'tan once haritadan kalkiyor: enkaz yok.
     this.clearDestroyedStructures();
-
-    // Yayin zamanlamasi odanin monoton saatiyle (tohumlu kipte tick toplami).
-    const now = this.runtime.mono();
-    const shouldBroadcastSnapshot = now - this.lastSnapshotBroadcastAt >= SNAPSHOT_SEND_INTERVAL_MS;
-    let snapshot: WireGameSnapshot | undefined;
-    let snapshotBytes = 0;
-    if (shouldBroadcastSnapshot) {
-      sectionStart = performance.now();
-      snapshot = this.getSnapshot();
-      timings.snapshotMs = performance.now() - sectionStart;
-      if (SNAPSHOT_SIZE_METRICS_ENABLED && now - this.lastSnapshotSizeSampleAt >= SNAPSHOT_SIZE_SAMPLE_INTERVAL_MS) {
-        snapshotBytes = Buffer.byteLength(JSON.stringify(snapshot), "utf8");
-        this.lastSnapshotSizeSampleAt = now;
-      }
-      this.lastSnapshotBroadcastAt = now;
-
-      if (this.isBoardIdle() && this.isRepeatOfLastIdleSnapshot(snapshot, now)) {
-        snapshot = undefined;
-      }
-    }
-    this.synergyIsolationCache = undefined;
-    this.tickLayoutCache = undefined;
-    const tickMs = performance.now() - frameStart;
-
-    const perfFrame: ServerPerfFrame = {
-      ...this.perfCounters,
-      ...timings,
-      tickMs,
-      snapshotBytes
-    };
-    const perfStart = performance.now();
-    this.recordPerfFrame(perfFrame);
-    this.debugLastFrame = perfFrame;
-    const wireStart = performance.now();
-    this.debugSections.perfMs = wireStart - perfStart;
-
-    if (snapshot) {
-      // Delta burada uygulaniyor, `getSnapshot` icinde degil: o yontem hem
-      // testlerden hem baska yollardan cagriliyor ve yan etkili olmasi,
-      // okuyanin tam kayit sandigi yerde delta almasina yol acardi.
-      // Tabanla ayni olmayan istemci (atlanan, kopan, tam kayit isteyen) deltayi
-      // degil tam kareyi aliyor; digerleri deltayi.
-      const { wire, towerBaseline, enemyBaseline, extraBaselines } = this.applyWireDelta(snapshot);
-      const sent = this.sendSnapshotWithBackpressure(wire, snapshot);
-      if (sent) {
-        this.commitWireBaseline(towerBaseline, enemyBaseline, extraBaselines);
-        this.recordSnapshotBroadcast(now);
-      }
-      // Govdelerin yonu istemcinin gordugu snapshot'larla: giden her karede
-      // (istemcisiz oda, tohumlu kayit ve testler: her yayinda). Kimseye
-      // gitmeyen kare (tek istemci geri basinctan atlandi) istemcinin izinde
-      // de yok; tekrarlanan bos tahta karesi hic yayinlanmadi (yukarida).
-      if (sent || this.clients.length === 0) this.noteSnapshotHeadings(snapshot.serverTime);
-    }
-    if (now - this.lastPerfBroadcastAt >= PERF_SEND_INTERVAL_MS) {
-      this.broadcast("perf:snapshot", this.getLatestPerfSnapshot());
-      this.lastPerfBroadcastAt = now;
-    }
-    this.debugSections.wireMs = performance.now() - wireStart;
   }
 
   /**
@@ -14127,7 +14167,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   /**
-   * Baslangic iscilerinin (ve rolle alinmis eski kayitlarin) varsayilan isi:
+   * Rolle alinmis eski kayitlarin (ve Besinci Isci'nin) varsayilan isi:
    * toplayici usse en yakin enerji kristali ya da barut yatagi, tasiyicilar
    * en yakin enerji binasi ve cephanelik. Yeni alinan isci rolsuz: bosta
    * (oyuncu bir binaya dokunarak atiyor).
@@ -14696,14 +14736,14 @@ export class MatchRoom extends Room<MatchState> {
       }
     }
     const now = this.runtime.now();
-    const baseWorkerModes: Array<DroneSnapshot["mode"]> = ["crystalCollector", "energyTransport", "ammoCollector", "ammoTransport"];
+    const starters = this.tutorialMode ? STARTING_WORKERS.slice(0, TUTORIAL_STARTING_WORKER_COUNT) : STARTING_WORKERS;
     const origin = getMapOrigin(this.activeMap);
     const { gridSize } = getMapMetrics(this.activeMap);
     for (const ownerId of this.state.players.keys()) {
       // Arenada ekip nexusla birlikte iniyor. Eski haritada (test duzenegi) eskisi gibi.
       if (this.arenaBuilt && !this.isBaseMode()) continue;
       const player = this.state.players.get(ownerId);
-      // Temel dort isciden sonrakiler: Besinci Isci kartindan gelen ve altinla
+      // Baslangic iscilerinden sonrakiler: Besinci Isci kartindan gelen ve altinla
       // alinanlar. Her birinin anahtari ayri olmali, yoksa ayni rolu iki kez
       // alan oyuncunun ikinci iscisi birincisinin uzerine yazilirdi.
       const extraWorkers: HiredWorker[] = [
@@ -14712,17 +14752,18 @@ export class MatchRoom extends Room<MatchState> {
       ];
       // Tek tip isci: altinla alinan rolsuz (kimlikte "worker"); baslangic
       // iscilerinin ve eski kayitlarin rolu yalnizca kimlik ve varsayilan is.
-      const workers: HiredWorker[] = [
-        ...baseWorkerModes.map((role) => ({ role: role as HirableWorkerRole })),
-        ...extraWorkers.filter((worker) => worker.role === undefined || isHirableWorkerRole(worker.role))
-      ];
-      for (const [index, worker] of workers.entries()) {
-        const mode = (worker.role ?? "worker") as DroneSnapshot["mode"] | "worker";
+      const extras = extraWorkers.filter((worker) => worker.role === undefined || isHirableWorkerRole(worker.role));
+      for (let index = 0; index < starters.length + extras.length; index += 1) {
+        const starter = starters[index];
+        const extraIndex = index - starters.length;
+        const worker: HiredWorker = starter ? {} : extras[extraIndex];
+        const key = starter?.key ?? worker.role ?? "worker";
         const legacySuffix = Boolean((worker as HiredWorker & { legacySuffix?: boolean }).legacySuffix);
-        const suffix = index >= baseWorkerModes.length ? `:${legacySuffix ? `extra${index - baseWorkerModes.length}` : worker.id ?? `extra${index - baseWorkerModes.length}`}` : "";
-        // Temel dort iscinin kimligi her tick ayni dizgi: tek kez kurulup
+        // Baslangic iscilerinin kimligi her tick ayni dizgi: tek kez kurulup
         // saklaniyor (bkz. `getBaseWorkerId`); icerik birebir ayni.
-        const id = suffix === "" ? this.getBaseWorkerId(ownerId, mode) : `logistics-${ownerId}-${mode}${suffix}`;
+        const id = starter
+          ? this.getBaseWorkerId(ownerId, key)
+          : `logistics-${ownerId}-${key}:${legacySuffix ? `extra${extraIndex}` : worker.id ?? `extra${extraIndex}`}`;
         if (this.drones.has(id)) {
           continue;
         }
@@ -14738,7 +14779,9 @@ export class MatchRoom extends Room<MatchState> {
         // Elle atama varsa o; yoksa varsayilan is (toplayicinin varsayilani
         // turunun usse en yakin dugumu: dugumler rastgele yerlestigi icin
         // sabit "1 numara" uzakta kalabilirdi). Yeni alinan isci bosta.
-        const assignment = this.workerAssignments.get(id) ?? this.getDefaultWorkerAssignment(worker.role, spawnX, spawnY);
+        const assignment = this.workerAssignments.get(id) ?? (starter
+          ? starter.gather ? { nodeId: this.getDefaultGatherNodeId(starter.gather, spawnX, spawnY) } : { postKind: starter.post }
+          : this.getDefaultWorkerAssignment(worker.role, spawnX, spawnY));
         this.drones.set(id, {
           id,
           assignment,
@@ -14754,19 +14797,14 @@ export class MatchRoom extends Room<MatchState> {
           ttlMs: Number.POSITIVE_INFINITY,
           logisticsPhase: "pickup",
           cargo: 0,
-          // Gelismis isci uc kat tasiyor ve bir bucuk kat hizli yuruyor.
           // Toplama hizi (iki kat) burada degil, cikarma sirasinda
           // carpiliyor (bkz. `getWorkerGatherSpeedMultiplier`).
-          capacity: LOGISTICS_WORKER_CAPACITY * (worker.advanced ? ADVANCED_WORKER_CAPACITY_MULTIPLIER : 1),
-          speed: LOGISTICS_WORKER_SPEED * (worker.advanced ? ADVANCED_WORKER_MOVE_SPEED_MULTIPLIER : 1),
-          // Can da uc kat (`ADVANCED_WORKER_HEALTH_MULTIPLIER`): dort
-          // iscinin parasini isteyen yatirim tek bir sizmayla
-          // silinmesin. Kart ve esya carpani okuma aninda
-          // biniyor (bkz. `getWorkerMaxHp`), yani kosu ortasinda alinan
-          // bir can karti sahadaki isciye de isliyor.
-          hp: this.getWorkerBaseMaxHp(worker.advanced, ownerId),
-          maxHp: this.getWorkerBaseMaxHp(worker.advanced),
-          advanced: worker.advanced,
+          capacity: WORKER_CARRY_CAPACITY,
+          speed: WORKER_WALK_SPEED,
+          // Kart ve esya carpani okuma aninda biniyor (bkz. `getWorkerMaxHp`),
+          // yani kosu ortasinda alinan bir can karti sahadaki isciye de isliyor.
+          hp: this.getWorkerBaseMaxHp(ownerId),
+          maxHp: this.getWorkerBaseMaxHp(),
           skillIds: worker.skillIds?.filter(isWorkerSkillId)
         });
       }
@@ -15433,16 +15471,53 @@ export class MatchRoom extends Room<MatchState> {
     return false;
   }
 
-  /** Esya sandigi acar: bedeli kesilir, icindekiler yenilenir. Satilmayan eskiler gider. */
-  private openChest(client: Client) {
+  /**
+   * Esya sandigi acar: bedeli kesilir, icindekiler yenilenir. Satilmayan eskiler gider.
+   *
+   * `hold`: panel acildi, `chest:close` gelene kadar tek kisilik oyun duruyor.
+   * Paneli kapatmadan kopan oyuncunun (ya da ogreticinin hediye) sandigi
+   * bedelsiz devam ediyor. `hold` yollamayan eski istemci hic kapatmadigi icin
+   * onun oyunu durmuyor.
+   */
+  private openChest(client: Client, message: { hold?: boolean } = {}) {
     const player = this.state.players.get(client.sessionId);
     if (!player || this.matchResult) return;
+    if (message.hold === true && !player.chestHold && player.shopOffers.length > 0) {
+      player.chestHold = true;
+      this.syncChestFreeze();
+      return;
+    }
     const price = getChestPrice(this.wave);
     if (player.gold < price) return;
     player.gold -= price;
     player.goldSpent += price;
     player.shopRerolls = 0;
     this.fillChest(client.sessionId, player);
+    if (message.hold === true) player.chestHold = true;
+    this.syncChestFreeze();
+  }
+
+  /** Panel kapandi: alinmayan esyalar gidiyor (ogreticinin hediyesi kaliyor), oyun yuruyor. */
+  private closeChest(client: Client) {
+    const player = this.state.players.get(client.sessionId);
+    if (!player?.chestHold) return;
+    player.chestHold = false;
+    if (!this.tutorialMode) player.shopOffers = [];
+    this.syncChestFreeze();
+  }
+
+  /**
+   * Tek kisilik macta sandik acikken oyun duruyor: saat (`runtime.setPaused`)
+   * ve similasyon. Takimda durmuyor, bir oyuncunun sandigi otekileri
+   * bekletmesin. Snapshot'lar akiyor: altin ve sandik panelde guncel kaliyor.
+   */
+  private syncChestFreeze() {
+    let frozen = false;
+    if (this.soloRoom && this.gameStarted && !this.matchResult) {
+      for (const player of this.state.players.values()) if (player.chestHold) frozen = true;
+    }
+    this.chestFrozen = frozen;
+    this.runtime.setPaused(frozen);
   }
 
   /** Acik sandiktaki satilmamis esyalari altinla degistirir; bos sandik degismiyor. */
@@ -16390,7 +16465,7 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   /**
-   * Tamircinin saniyelik onarimi; gelismis kademe iki kati.
+   * Tamircinin saniyelik onarimi.
    *
    * Carpan iscinin canindaki gibi yalnizca kuresel listeden okunuyor.
    * Tamircinin "hizmet ettigi bina" her an onardigi kule oldugu icin
@@ -16399,7 +16474,7 @@ export class MatchRoom extends Room<MatchState> {
   private getWorkerRepairPerSecond(worker: DroneModel) {
     const runModifiers = worker.ownerId ? this.state.players.get(worker.ownerId)?.runModifiers ?? [] : [];
     return WORKER_REPAIR_PER_SECOND
-      * (worker.advanced ? ADVANCED_WORKER_REPAIR_MULTIPLIER : 1)
+      * ADVANCED_WORKER_REPAIR_MULTIPLIER
       * getModifierMultiplier(runModifiers, "workerRepairRate");
   }
 
@@ -16412,13 +16487,13 @@ export class MatchRoom extends Room<MatchState> {
    * kaynak dugumune giden isci yolda birden dayaniksizlasirdi.
    */
   private getWorkerMaxHp(worker: DroneModel) {
-    return this.getWorkerBaseMaxHp(worker.advanced, worker.ownerId);
+    return this.getWorkerBaseMaxHp(worker.ownerId);
   }
 
-  private getWorkerBaseMaxHp(advanced?: boolean, ownerId?: string) {
+  private getWorkerBaseMaxHp(ownerId?: string) {
     const runModifiers = ownerId ? this.state.players.get(ownerId)?.runModifiers ?? [] : [];
     return Math.max(1, WORKER_MAX_HP
-      * (advanced ? ADVANCED_WORKER_HEALTH_MULTIPLIER : 1)
+      * ADVANCED_WORKER_HEALTH_MULTIPLIER
       * getModifierMultiplier(runModifiers, "workerHealth"));
   }
 
@@ -16431,13 +16506,12 @@ export class MatchRoom extends Room<MatchState> {
   /**
    * Iscinin toplama hizi carpani.
    *
-   * Kart ve esya carpani her isci icin ayni; gelismis isci onun uzerine kendi
-   * iki katini koyuyor. Ikisi carpiliyor, toplanmiyor: normal isciyi
-   * hizlandiran bir kart gelismis isciyi de ayni oranda hizlandirmali.
+   * Iscinin kendi kati ile kart ve esya carpani carpiliyor, toplanmiyor:
+   * karttaki oran neyse hizlanma o kadar.
    */
   private getWorkerGatherSpeedMultiplier(worker: DroneModel) {
     return getModifierMultiplier(this.getWorkerModifiers(worker), "workerGatherSpeed")
-      * (worker.advanced ? ADVANCED_WORKER_GATHER_SPEED_MULTIPLIER : 1);
+      * ADVANCED_WORKER_GATHER_SPEED_MULTIPLIER;
   }
 
   private getCrystalWorkerReactor(worker: DroneModel) {
@@ -17388,20 +17462,15 @@ export class MatchRoom extends Room<MatchState> {
   /**
    * Isci alimi.
    *
-   * Sahibin istegi (2026-11-24): tek tip isci. Alimda uzmanlik secimi yok
-   * (eskiden kalici bir pencere aciliyordu); isci bosta doguyor ve istemci
-   * onu secili getiriyor: bir binaya ya da dugume dokunmak isini veriyor.
-   * Eski istemcinin yolladigi `role` yok sayiliyor.
+   * Sahibin istekleri: tek tip isci (2026-11-24) ve hepsi gelismis
+   * (2026-12-26). Alimda uzmanlik ya da kademe secimi yok; isci bosta doguyor
+   * ve istemci onu secili getiriyor: bir binaya ya da dugume dokunmak isini
+   * veriyor. Eski istemcinin yolladigi `role` ve `advanced` yok sayiliyor.
    */
-  private hireWorker(client: Client, message: HireWorkerMessage) {
+  private hireWorker(client: Client) {
     const player = this.state.players.get(client.sessionId);
     if (!player) return;
-    const advanced = message?.advanced === true;
-    const cost = getWorkerHireCostWithModifiers(
-      player.hiredWorkers.length,
-      advanced,
-      this.getWorkerHireCostMultiplier(player)
-    );
+    const cost = getWorkerHireCostWithModifiers(player.hiredWorkers.length, this.getWorkerHireCostMultiplier(player));
     if (player.gold < cost) {
       return;
     }
@@ -17411,7 +17480,7 @@ export class MatchRoom extends Room<MatchState> {
     const hiredId = `worker-${this.nextHiredWorkerId++}`;
     // Kimlik ve secimler teldeki eski snapshot testlerini sisirmesin diye
     // enumerable degil; sunucu bunlari kalici kayit olarak yine tutuyor.
-    const hiredWorker: HiredWorker = { advanced: advanced || undefined };
+    const hiredWorker: HiredWorker = {};
     Object.defineProperties(hiredWorker, {
       id: { value: hiredId, writable: true, configurable: true, enumerable: false },
       skillIds: { value: [], writable: true, configurable: true, enumerable: false },
@@ -17421,7 +17490,7 @@ export class MatchRoom extends Room<MatchState> {
     // Isci hemen sahaya ciksin: bir sonraki dalgayi beklemek alimin etkisini
     // oyuncunun goremedigi bir yere ertelerdi.
     this.ensureLogisticsWorkers();
-    client.send("worker:hired", { advanced, cost, workerId: `logistics-${client.sessionId}-worker:${hiredId}` });
+    client.send("worker:hired", { cost, workerId: `logistics-${client.sessionId}-worker:${hiredId}` });
   }
 
   private sendWorkerSkillChoice(client: Client, workerId: string, tier: number) {
@@ -20479,7 +20548,7 @@ export class MatchRoom extends Room<MatchState> {
 
   /** Kayittan donen saha beklerken beceri ve ulti bosa giderdi: harcanmadan reddediliyor. */
   private rejectWhilePaused(client: Client, slot = -1) {
-    if (!this.isFieldPaused()) return false;
+    if (!this.isFieldPaused() && !this.chestFrozen) return false;
     const payload: SkillRejectedMessage = { slot, reason: "paused" };
     client.send("skill:rejected", payload);
     return true;
@@ -20492,6 +20561,7 @@ export class MatchRoom extends Room<MatchState> {
    */
   private activateItem(client: Client, message: ActivateItemMessage) {
     const player = this.state.players.get(client.sessionId);
+    if (this.chestFrozen) return;
     const itemId = message.itemId ?? "";
     if (!player || this.matchResult) return;
     const card = getCardDefinition(itemId);
@@ -24708,8 +24778,6 @@ export class MatchRoom extends Room<MatchState> {
         speed: drone.speed,
         targetTowerId: drone.targetTowerId,
         repairing: drone.repairing,
-        // Istemci iki kademeyi ancak buradan ayirt ediyor.
-        advanced: drone.advanced,
         // Kopya: delta tabani diziyi paylasmasin (bkz. `hiredWorkers`).
         skillIds: drone.skillIds ? [...drone.skillIds] : undefined,
         hp: drone.hp === undefined ? undefined : Math.round(drone.hp),
@@ -24748,6 +24816,7 @@ export class MatchRoom extends Room<MatchState> {
       result: this.matchResult,
       effectStats: this.getEffectStatsSnapshot(),
       setupPhase: this.setupPhase,
+      ...(this.chestFrozen ? { frozen: true } : {}),
       setupSession: this.setupSession,
       // Yalnizca yaratici odada: `undefined` degerli anahtar msgpack'te yine
       // yaziliyor ve her snapshotta her istemciye ~12 bayt demek.

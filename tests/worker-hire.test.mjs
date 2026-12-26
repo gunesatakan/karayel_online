@@ -1,9 +1,9 @@
 /**
  * Isci alimi.
  *
- * Her oyuncu dort temel isciyle basliyor: iki toplayici (enerji kristali ve
- * barut) ve iki tasiyici (enerji binasi ve cephanelik). Satin alinan isci tek
- * tip (sahibin istegi, 2026-11-24): rolu yok, alimda uzmanlik secilmiyor,
+ * Her oyuncu sekiz isciyle basliyor (sahibin istegi, 2026-12-26): dort
+ * toplayici ve ilk dort binaya birer gorevli. Isci tek tip ve hep gelismis
+ * (2026-11-24, 2026-12-26): rolu ve kademesi yok, alimda uzmanlik secilmiyor,
  * bosta doguyor; isi atandigi yerden geliyor. Testler bedelin her alimda
  * buyudugunu, sayida ust sinir olmadigini, iki alimin iki ayri isci
  * dogurdugunu ve yeni iscinin bir ise atanana kadar bekledigini sabitliyor.
@@ -11,14 +11,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  ADVANCED_WORKER_COST_MULTIPLIER,
   cardCatalog,
   getWorkerHireCostWithModifiers,
   ADVANCED_WORKER_CAPACITY_MULTIPLIER,
   ADVANCED_WORKER_GATHER_SPEED_MULTIPLIER,
   ADVANCED_WORKER_MOVE_SPEED_MULTIPLIER,
   HIRABLE_WORKER_ROLES,
-  RESOURCE_EXTRACTION_DURATION_MS,
   WORKER_HIRE_BASE_COST,
   WORKER_HIRE_COST_GROWTH,
   canHireWorker,
@@ -34,12 +32,12 @@ const client = { sessionId: "p1", send() {} };
  * Altinla bir isci alir. Sunucunun `worker:hired` bildirimi ve bildirimdeki
  * kimlikle sahaya cikan isci de donuyor (alim basarisizsa ikisi de yok).
  */
-function hire(room, { gold = 100000, advanced = false } = {}) {
+function hire(room, { gold = 100000 } = {}) {
   const player = room.state.players.get("p1");
   player.gold = gold;
   let notice;
   const listener = { sessionId: "p1", send: (type, value) => { if (type === "worker:hired") notice = value; } };
-  room.hireWorker(listener, { advanced });
+  room.hireWorker(listener);
   return { player, notice, drone: notice ? room.drones.get(notice.workerId) : undefined };
 }
 
@@ -73,6 +71,9 @@ test("isci sayisinda ust sinir yok", () => {
 });
 
 test("bedel her alimda ayni oranda artar", () => {
+  // Sahibinin sayilari: 400 altindan, alim basina %2,5 (once %5).
+  assert.equal(WORKER_HIRE_BASE_COST, 400);
+  assert.equal(WORKER_HIRE_COST_GROWTH, 1.025);
   const ilk = getWorkerHireCost(0);
   const onuncu = getWorkerHireCost(9);
   assert.equal(Math.round(ilk * WORKER_HIRE_COST_GROWTH ** 9), onuncu);
@@ -94,7 +95,7 @@ test("alinan isci rolsuz ve bosta sahaya cikar", () => {
   const oncekiSayi = workersOf(room).length;
 
   const { player, notice, drone } = hire(room);
-  assert.deepEqual(player.hiredWorkers, [{ advanced: undefined }], "kayda rol yazilmis");
+  assert.deepEqual(player.hiredWorkers, [{}], "kayda rol yazilmis");
   assert.equal(notice.workerId, `logistics-p1-worker:${player.hiredWorkers[0].id}`);
   assert.equal(workersOf(room).length, oncekiSayi + 1, "isci sahaya cikmadi");
   assert.ok(drone, "alim bildirimindeki kimlikle sahada isci yok");
@@ -144,19 +145,19 @@ test("bedel altindan dusulur ve harcama sayacina yazilir", () => {
   assert.equal(notice.cost, bedel, "bildirilen bedel tahsil edilenden farkli");
 });
 
-test("eski istemcinin yolladigi rol yok sayilir", () => {
+test("eski istemcinin yolladigi rol ve kademe yok sayilir", () => {
   // Eski paket alimda rol yolluyordu. Rol, gecerli olsun olmasin, ne kayda
   // ne iscinin isine yansiyor: alim her seferinde tek tip isci.
   const room = createRoom("warrior");
   const player = room.state.players.get("p1");
-  player.gold = 1000;
+  player.gold = 2000;
 
   room.hireWorker(client, { role: "crystalCollector" });
-  room.hireWorker(client, { role: "attack" });
+  room.hireWorker(client, { role: "attack", advanced: true });
   room.hireWorker(client, {});
 
-  assert.deepEqual(player.hiredWorkers, [{ advanced: undefined }, { advanced: undefined }, { advanced: undefined }]);
-  assert.equal(player.gold, 1000 - getWorkerHireCost(0) - getWorkerHireCost(1) - getWorkerHireCost(2));
+  assert.deepEqual(player.hiredWorkers, [{}, {}, {}]);
+  assert.equal(player.gold, 2000 - getWorkerHireCost(0) - getWorkerHireCost(1) - getWorkerHireCost(2));
   const yeniler = workersOf(room).filter((worker) => worker.id.startsWith("logistics-p1-worker:"));
   assert.equal(yeniler.length, 3);
   assert.ok(yeniler.every((worker) => worker.assignment === undefined), "rol alani isciye is vermis");
@@ -174,7 +175,7 @@ test("alinan isciler anlik goruntuye yazilir", () => {
   const player = snapshot.players.find((entry) => entry.id === "p1");
   // Sunucu kaydi rolsuz; tel eski istemci icin bir rol gosteriyor (rolsuz
   // kaydi "uzmanlik bekliyor" sayip ikinci isci aldiriyordu).
-  assert.deepEqual(player.hiredWorkers, [{ role: "energyTransport", advanced: undefined }]);
+  assert.deepEqual(player.hiredWorkers, [{ role: "energyTransport" }]);
   assert.equal(room.state.players.get("p1").hiredWorkers[0].role, undefined);
 
   // Bosta iscinin teldeki atamasi bos; temel isciler varsayilan isleriyle.
@@ -211,158 +212,50 @@ test("temel isciler ve Besinci Isci kimliklerini ve varsayilan islerini koruyor"
   );
 });
 
-/**
- * Gelismis isci.
- *
- * Her eksen kendi katinda: tasima uc kat, yurume bir bucuk kat, toplama iki
- * kat, bedel dort kat. Bir donem hepsi uc katti; kapasite ile iki hiz ust
- * uste binince hat dokuz kata yaklasiyordu, hizlar bu yuzden indi. Testler
- * her ekseni kendi sabitine bagliyor ki biri ayarlanirken oteki kaymasin.
- */
+test("baslangic kadrosu sekiz isci: dort toplayici, dort binaya birer gorevli; ogreticide ilk dort", () => {
+  const room = createRoom("warrior");
+  room.ensureLogisticsWorkers();
+  const kadro = workersOf(room);
+  assert.equal(kadro.length, 8);
+  assert.equal(new Set(kadro.map((worker) => worker.id)).size, 8);
+  const nodeKind = (worker) => room.getEconomyNodes().find((node) => node.id === worker.assignment?.nodeId)?.kind;
+  assert.deepEqual(kadro.map(nodeKind).filter(Boolean).sort(), ["energy", "energy", "gunpowder", "iron"]);
+  assert.deepEqual(kadro.map((worker) => worker.assignment?.postKind).filter(Boolean).sort(), ["energy", "factory", "repair", "warehouse"]);
 
-test("gelismis iscinin bedeli ayni sayacta normalin bedel katı", () => {
-  // Bedel ile is ayri sabitler: gelismis isci dort iscinin parasini istiyor.
-  // Test ikisini karistirmasin diye bedel sabitini okuyor.
-  assert.equal(getWorkerHireCost(0, true), 400, "ilk gelismis isci 400 altin olmali");
-  for (let count = 0; count < 15; count += 1) {
-    assert.equal(
-      getWorkerHireCost(count, true),
-      getWorkerHireCost(count) * ADVANCED_WORKER_COST_MULTIPLIER,
-      `${count}. isci: gelismis bedel normalin bedel katinda degil`
-    );
+  const ders = createRoom("warrior");
+  ders.tutorialMode = true;
+  ders.ensureLogisticsWorkers();
+  assert.deepEqual(workersOf(ders).map((worker) => worker.id), ["crystalCollector", "energyTransport", "ammoCollector", "ammoTransport"].map((key) => `logistics-p1-${key}`));
+});
+
+test("baslangic iscisi de alinan isci de ayni guctedir", () => {
+  // Sahibinin sayilari: tabanin 3 kati yuk, 1,5 kati yurume, 2 kati toplama.
+  assert.deepEqual([ADVANCED_WORKER_CAPACITY_MULTIPLIER, ADVANCED_WORKER_MOVE_SPEED_MULTIPLIER, ADVANCED_WORKER_GATHER_SPEED_MULTIPLIER], [3, 1.5, 2]);
+  const room = createRoom("warrior");
+  const player = room.state.players.get("p1");
+  const { drone } = hire(room);
+  for (const worker of workersOf(room)) {
+    assert.deepEqual([worker.capacity, worker.speed, worker.maxHp], [drone.capacity, drone.speed, drone.maxHp], worker.id);
+    assert.deepEqual([worker.capacity, worker.speed], [40.5, 61.5]);
+    assert.equal(room.getWorkerGatherSpeedMultiplier(worker), 2);
   }
-});
-
-test("sayac ortak: normal alim gelismisin bedelini de yukseltir, tersi de", () => {
-  // En kolay kacamak burada olurdu: iki ayri sayac tutmak, gelismis isciyi
-  // ucuz normal alimlarla taban fiyatta tutmanin yolunu acardi.
-  const room = createRoom("warrior");
-  const player = room.state.players.get("p1");
-  player.gold = 10_000_000;
-
-  const gelismisIlk = getWorkerHireCost(0, true);
-  room.hireWorker(client, {});
-  assert.equal(
-    getWorkerHireCost(player.hiredWorkers.length, true),
-    getWorkerHireCost(1, true),
-    "normal alim gelismisin bedelini yukseltmedi"
-  );
-  assert.ok(getWorkerHireCost(1, true) > gelismisIlk);
-
-  const oncekiAltin = player.gold;
-  room.hireWorker(client, { advanced: true });
-  assert.equal(oncekiAltin - player.gold, getWorkerHireCost(1, true), "gelismis alim yanlis bedelle gecti");
-  assert.equal(
-    getWorkerHireCost(player.hiredWorkers.length),
-    getWorkerHireCost(2),
-    "gelismis alim normalin bedelini yukseltmedi"
-  );
-});
-
-test("gelismis isci uc kat tasir ve bir bucuk kat hizli yurur", () => {
-  // Sahibinin sayilari: yurume 1,5 kat (once 3); kapasiteye dokunulmadi.
-  assert.equal(ADVANCED_WORKER_CAPACITY_MULTIPLIER, 3);
-  assert.equal(ADVANCED_WORKER_MOVE_SPEED_MULTIPLIER, 1.5);
-  const room = createRoom("warrior");
-  room.ensureLogisticsWorkers();
-  const normalIsci = room.drones.get("logistics-p1-crystalCollector");
-
-  hire(room, { advanced: true });
-  room.ensureLogisticsWorkers();
-  const gelismis = workersOf(room).filter((worker) => worker.advanced);
-  assert.equal(gelismis.length, 1, "gelismis isci sahaya cikmadi");
-  assert.equal(gelismis[0].capacity, normalIsci.capacity * ADVANCED_WORKER_CAPACITY_MULTIPLIER);
-  assert.equal(gelismis[0].speed, normalIsci.speed * ADVANCED_WORKER_MOVE_SPEED_MULTIPLIER);
-  assert.equal(gelismis[0].speed, normalIsci.speed * 1.5);
-});
-
-/**
- * Gelismis iscinin toplayici olmasi icin bir dugume atanmasi yetiyor; alimda
- * secilen bir rol yok. Normal isci, ayni dugumdeki temel kristal toplayici.
- */
-function gelismisToplayici(room) {
-  room.ensureLogisticsWorkers();
-  const normal = room.drones.get("logistics-p1-crystalCollector");
-  const { drone: gelismis } = hire(room, { advanced: true });
-  room.assignWorker(client, { workerId: gelismis.id, nodeId: normal.assignment.nodeId });
-  assert.equal(gelismis.mode, "crystalCollector", "dugume atanan isci toplayici olmadi");
-  assert.deepEqual(gelismis.assignment, { nodeId: normal.assignment.nodeId });
-  return { normal, gelismis };
-}
-
-test("toplama hizi iki kat ve kart carpaniyla carpiliyor", () => {
-  // Toplaniyor degil carpiliyor: isci hizlandiran bir kart, gelismis isciyi de
-  // ayni **oranda** hizlandirmali. Toplansaydi kartin degeri gelismis iscide
-  // yariya duserdi.
-  assert.equal(ADVANCED_WORKER_GATHER_SPEED_MULTIPLIER, 2);
-  const room = createRoom("warrior");
-  const player = room.state.players.get("p1");
-  const { normal, gelismis } = gelismisToplayici(room);
-  assert.equal(
-    room.getWorkerGatherSpeedMultiplier(gelismis),
-    room.getWorkerGatherSpeedMultiplier(normal) * ADVANCED_WORKER_GATHER_SPEED_MULTIPLIER
-  );
-  assert.equal(room.getWorkerGatherSpeedMultiplier(gelismis), 2);
-
+  // Kart carpani toplanmiyor, carpiliyor.
   player.runModifiers = [{ source: "card:test", scope: "player", stat: "workerGatherSpeed", add: 0.5 }];
-  assert.equal(room.getWorkerGatherSpeedMultiplier(normal), 1.5, "kart carpani normal isciye islemedi");
-  assert.equal(
-    room.getWorkerGatherSpeedMultiplier(gelismis),
-    1.5 * ADVANCED_WORKER_GATHER_SPEED_MULTIPLIER,
-    "kart carpani ile kademe carpani carpilmadi"
-  );
+  assert.equal(room.getWorkerGatherSpeedMultiplier(drone), 3);
 });
 
-test("gelismis iscinin cikarma suresi normalin yarisi", () => {
-  // Carpan hiz carpani: sureyi boluyor (7,11 sn -> 3,56 sn), eklemiyor.
-  // Ayni saat diliminde gelismis isci tam iki kat ilerlemeli.
+test("eski kayittaki normal isci gelismis oluyor, yarasi oraniyla kaliyor", () => {
   const room = createRoom("warrior");
-  const { normal, gelismis } = gelismisToplayici(room);
-  const sure = (worker) => RESOURCE_EXTRACTION_DURATION_MS / room.getWorkerGatherSpeedMultiplier(worker);
-  assert.equal(sure(normal), RESOURCE_EXTRACTION_DURATION_MS);
-  assert.equal(sure(gelismis), RESOURCE_EXTRACTION_DURATION_MS / 2);
-});
-
-test("kademe anlik goruntuye ve alim bildirimine yaziliyor", () => {
-  // Istemci iki kademeyi ancak telden gelen bu bayrakla ayirt edebiliyor;
-  // dusmesi halinde gelismis isci normal gibi cizilirdi.
-  const gelenler = [];
-  const dinleyen = { sessionId: "p1", send: (tip, veri) => gelenler.push([tip, veri]) };
-  const room = createRoom("warrior");
-  const player = room.state.players.get("p1");
-  player.gold = 100000;
-  room.hireWorker(dinleyen, { advanced: true });
   room.ensureLogisticsWorkers();
-
-  const bildirim = gelenler.find(([tip]) => tip === "worker:hired")?.[1];
-  assert.deepEqual(bildirim, {
-    advanced: true,
-    cost: getWorkerHireCost(0, true),
-    workerId: `logistics-p1-worker:${player.hiredWorkers[0].id}`
-  });
-  // Alimin ardindan secim penceresi (uzmanlik ya da kademe) acilmiyor.
-  assert.deepEqual(gelenler.map(([tip]) => tip), ["worker:hired"]);
-
-  const snapshot = room.getSnapshot();
-  assert.deepEqual(snapshot.players.find((entry) => entry.id === "p1").hiredWorkers, [
-    { role: "energyTransport", advanced: true }
-  ]);
-  const drone = snapshot.drones.find((entry) => entry.advanced);
-  assert.ok(drone, "gelismis isci anlik goruntude isaretlenmemis");
-  assert.equal(drone.id, bildirim.workerId);
-  assert.equal(drone.mode, "energyTransport");
-});
-
-test("gelismis istegi bedeli karsilanmiyorsa normal isciye dusmuyor", () => {
-  // Sessizce normale dusmek en kotu davranis olurdu: oyuncu gelismis istedi,
-  // parasi yetmedi, elinde normal isci bulurdu.
-  const room = createRoom("warrior");
-  const player = room.state.players.get("p1");
-  player.gold = getWorkerHireCost(0, true) - 1;
-  room.hireWorker(client, { advanced: true });
-  assert.deepEqual(player.hiredWorkers, [], "bedeli karsilanmayan gelismis isci alinmis");
-  assert.equal(canHireWorker(0, player.gold, true), false);
-  assert.equal(canHireWorker(0, player.gold), true, "normal isci hala alinabilmeliydi");
+  const worker = room.drones.get("logistics-p1-crystalCollector");
+  room.state.players.get("p1").shopOffers = [];
+  Object.assign(worker, { hp: 30, maxHp: 60, capacity: 13.5, speed: 41, advanced: undefined });
+  room.migrateLegacyLoadout();
+  assert.deepEqual([worker.hp, worker.maxHp, worker.capacity, worker.speed], [90, 180, 40.5, 61.5]);
+  assert.equal("advanced" in worker, false);
+  // Guncel kayitta degisen bir sey yok.
+  room.migrateLegacyLoadout();
+  assert.deepEqual([worker.hp, worker.maxHp], [90, 180]);
 });
 
 /**
@@ -392,26 +285,12 @@ test("isci pazarligi bedeli hem dusuruyor hem cekmecede gorunuyor", () => {
   assert.equal(Math.round(carpan * 100) / 100, 0.75, "kart carpani islemedi");
 
   // Arayuzun yazacagi sayi.
-  const gorunen = getWorkerHireCostWithModifiers(player.hiredWorkers.length, false, carpan);
+  const gorunen = getWorkerHireCostWithModifiers(player.hiredWorkers.length, carpan);
   assert.equal(gorunen, Math.ceil(WORKER_HIRE_BASE_COST * 0.75));
 
   const oncekiAltin = player.gold;
   room.hireWorker({ sessionId: "p1", send() {} }, {});
   assert.equal(oncekiAltin - player.gold, gorunen, "tahsil edilen bedel gorunenden farkli");
-});
-
-test("indirim gelismis isciye de isliyor ve iki sayi da tutuyor", () => {
-  const room = createRoom("warrior");
-  const player = room.state.players.get("p1");
-  pazarlikKartiniAl(room);
-  const carpan = room.getWorkerHireCostMultiplier(player);
-
-  const gorunen = getWorkerHireCostWithModifiers(player.hiredWorkers.length, true, carpan);
-  assert.ok(gorunen < getWorkerHireCost(0, true), "gelismis bedel indirimden etkilenmedi");
-
-  const oncekiAltin = player.gold;
-  room.hireWorker({ sessionId: "p1", send() {} }, { advanced: true });
-  assert.equal(oncekiAltin - player.gold, gorunen);
 });
 
 test("carpan sayac ilerledikce de gorunenle tahsil edileni ayni tutuyor", () => {
@@ -423,10 +302,9 @@ test("carpan sayac ilerledikce de gorunenle tahsil edileni ayni tutuyor", () => 
   const carpan = room.getWorkerHireCostMultiplier(player);
 
   for (let i = 0; i < 6; i += 1) {
-    const gelismis = i % 2 === 1;
-    const gorunen = getWorkerHireCostWithModifiers(player.hiredWorkers.length, gelismis, carpan);
+    const gorunen = getWorkerHireCostWithModifiers(player.hiredWorkers.length, carpan);
     const oncekiAltin = player.gold;
-    room.hireWorker({ sessionId: "p1", send() {} }, { advanced: gelismis });
+    room.hireWorker({ sessionId: "p1", send() {} });
     assert.equal(oncekiAltin - player.gold, gorunen, `${i}. alimda gorunen ile tahsil edilen ayrildi`);
   }
 });

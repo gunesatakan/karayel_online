@@ -406,7 +406,7 @@ test("adim olcumu: yalnizca is yapan istek sayiliyor", async () => {
 
     // Tek tip isci: eski istemcinin yolladigi rol yok sayiliyor, alim rol
     // tasimiyor; isci bosta doguyor ve kimligi istemciye gidiyor.
-    send(room, client, "worker:hire", { role: "repairer", advanced: false });
+    send(room, client, "worker:hire", {});
     assert.deepEqual(progressOf(client).at(-1), { action: "hire" });
     assert.equal(isTutorialStepCompletedBy("hire", progressOf(client).at(-1)), true);
     assert.equal(isTutorialStepCompletedBy("repairer", progressOf(client).at(-1)), false, "alim tamirci adimini gecirdi");
@@ -418,7 +418,7 @@ test("adim olcumu: yalnizca is yapan istek sayiliyor", async () => {
     // Altinsiz alim reddediliyor, sayilmiyor.
     const counted = progressOf(client).length;
     player.gold = 0;
-    send(room, client, "worker:hire", { advanced: false });
+    send(room, client, "worker:hire", {});
     assert.equal(progressOf(client).length, counted, "altinsiz alim sayildi");
     assert.equal(player.hiredWorkers.length, 1);
     player.gold = TUTORIAL_GOLD_FLOOR;
@@ -458,7 +458,7 @@ test("atama olcumu: is atandigi yerden; tamirci adimini yalnizca Tamir Merkezi'n
   const { room, client } = await tutorialRoom();
   try {
     const built = buildStructures(room, client, ["warehouse-1", "zeynep-10", "zeynep-9", "repair-depot-1", "zeynep-1"]);
-    send(room, client, "worker:hire", { advanced: false });
+    send(room, client, "worker:hire", {});
     const workerId = lastHired(client)?.workerId;
     const worker = room.drones.get(workerId);
     assert.ok(worker, "alinan isci yok");

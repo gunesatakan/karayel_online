@@ -3,7 +3,7 @@ import type Phaser from "phaser";
 /**
  * Gece ve gunduz: zeminin gorseli oyun saatiyle degisir.
  *
- * Her bolumun gunun bes saatine ayri harita gorseli var
+ * Her bolumun gunun dort saatine ayri harita gorseli var
  * (`tools/build-terrain-hours.py`). Taslarin yeri hepsinde ayni, o yuzden
  * gecis iki gorseli ust uste soldurmek. Yalnizca zemin degisiyor: dusman,
  * mermi, kule ve yazilar ayni parlaklikta kaliyor. Oyun kurali yok.
@@ -12,18 +12,17 @@ import type Phaser from "phaser";
  * de isik haritasi. Bellekte bolumlerin sabahi ve yalnizca oynanan bolumun
  * oteki saatleri duruyor.
  */
-export const TERRAIN_HOURS = ["morning", "noon", "evening", "night", "midnight"] as const;
+export const TERRAIN_HOURS = ["morning", "evening", "night", "midnight"] as const;
 export type TerrainHour = typeof TERRAIN_HOURS[number];
 /** Oyun bununla basliyor; onyuklemede her bolum icin yalnizca bu geliyor. */
 export const FIRST_HOUR: TerrainHour = "morning";
 
 /** `hold`: goruntunun tam durdugu, `fade`: sonrakine gectigi sure (saniye). `lamps`: kaynak ve nexus isigi. */
 export const DAY_PLAN: readonly { hour: TerrainHour; hold: number; fade: number; lamps: number }[] = [
-  { hour: "morning", hold: 25, fade: 12, lamps: 0 },
-  { hour: "noon", hold: 40, fade: 12, lamps: 0 },
-  { hour: "evening", hold: 18, fade: 12, lamps: 0.2 },
-  { hour: "night", hold: 15, fade: 10, lamps: 0.85 },
-  { hour: "midnight", hold: 25, fade: 11, lamps: 1 }
+  { hour: "morning", hold: 45, fade: 12, lamps: 0 },
+  { hour: "evening", hold: 35, fade: 12, lamps: 0.2 },
+  { hour: "night", hold: 25, fade: 10, lamps: 0.85 },
+  { hour: "midnight", hold: 30, fade: 11, lamps: 1 }
 ];
 export const DAY_CYCLE_SECONDS = DAY_PLAN.reduce((sum, step) => sum + step.hold + step.fade, 0);
 

@@ -12,7 +12,7 @@ import { Script } from "node:vm";
 import { gzipSync } from "node:zlib";
 import express from "express";
 import { MatchRoom } from "../apps/server/dist/rooms/MatchRoom.js";
-import { SeededRoomRuntime, LIVE_ROOM_RUNTIME, mulberry32 } from "../apps/server/dist/debug/room-runtime.js";
+import { SeededRoomRuntime, LiveRoomRuntime, mulberry32 } from "../apps/server/dist/debug/room-runtime.js";
 import { DebugRecordingStore, createRecordingId, parseIdTime } from "../apps/server/dist/debug/store.js";
 import { MatchRecorder, fingerprintHash, DEBUG_FINGERPRINT_EVERY_TICKS } from "../apps/server/dist/debug/recorder.js";
 import { ProcessSampler } from "../apps/server/dist/debug/process-sampler.js";
@@ -471,7 +471,7 @@ test("kayit kapaliyken oda eski (canli) kipte: surecin zari ve saati, davranis a
     assert.equal(MatchRoom.createRuntime, undefined);
     assert.equal(MatchRoom.createRecorder, undefined);
     const room = new MatchRoom();
-    assert.equal(room.runtime, LIVE_ROOM_RUNTIME);
+    assert.ok(room.runtime instanceof LiveRoomRuntime);
     assert.equal(room.towerDamageRandom, Math.random);
     assert.equal(room.runtime.beginTick(16.66666), 16.66666, "canli kipte deltaTime yuvarlaniyor");
   } finally {

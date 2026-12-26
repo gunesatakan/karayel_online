@@ -63,15 +63,15 @@ function room(...towers) {
   return instance;
 }
 
-test("birleşik toplama ve taşıma işçileri 13,5 kapasiteyle doğar", () => {
+test("birleşik toplama ve taşıma işçileri 40,5 kapasiteyle doğar", () => {
   const room = new MatchRoom();
   room.state = { players: new Map([["p1", { ownedShopItemIds: [], ownedCardIds: [] }]]) };
   room.ensureLogisticsWorkers();
 
   const collector = room.drones.get("logistics-p1-ammoCollector");
   const transporter = room.drones.get("logistics-p1-ammoTransport");
-  assert.equal(collector.capacity, 13.5);
-  assert.equal(transporter.capacity, 13.5);
+  assert.equal(collector.capacity, 40.5);
+  assert.equal(transporter.capacity, 40.5);
 });
 
 test("enerji binasına atanan işçi stok boşken binaya dönüp orada bekler", () => {

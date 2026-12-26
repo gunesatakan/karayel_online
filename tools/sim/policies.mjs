@@ -121,7 +121,6 @@ const DEFAULTS = {
   hireWorkers: true,
   maxExtraWorkers: 14,
   economyScale: 1,
-  advancedWorkers: true,
   airGuard: true,
   repair: true,
   combatSpendEverySeconds: 2,
@@ -501,17 +500,12 @@ export function createBot(ctx, rawOptions = {}) {
    */
   function hire(role) {
     const before = new Set(ownWorkers().map((worker) => worker.id));
-    // Gelismis isci: dort kat fiyat, uc kat yuk, 1,5 kat hiz, iki kat toplama.
-    // Alim bedeli her iscide %5 artiyor; altin yetiyorsa her alim gelismis.
-    const advancedCost = getWorkerHireCost(player().hiredWorkers.length, true);
-    const advanced = options.advancedWorkers && room.wave >= 3 && player().gold >= advancedCost + 100;
-    const cost = advanced ? advancedCost : getWorkerHireCost(player().hiredWorkers.length);
-    if (player().gold < cost) return undefined;
-    send("worker:hire", advanced ? { advanced: true } : {});
+    if (player().gold < getWorkerHireCost(player().hiredWorkers.length)) return undefined;
+    send("worker:hire", {});
     const added = ownWorkers().find((worker) => !before.has(worker.id));
     if (added) {
       hiredExtra += 1;
-      decisions.push(`w${room.wave}:hire:${role}${advanced ? "+" : ""}`);
+      decisions.push(`w${room.wave}:hire:${role}`);
     }
     return added;
   }
@@ -558,7 +552,8 @@ export function createBot(ctx, rawOptions = {}) {
     if (factory && factory.level < 4 && shared.getAmmoFactoryProductionRate(factory.level) * 0.8 < demand.ammo && upgradeProvider(factory)) return true;
     const cost = getWorkerHireCost(player().hiredWorkers.length);
     if (player().gold < cost + 80) return false;
-    const count = (predicate) => ownWorkers().filter(predicate).reduce((sum, worker) => sum + (worker.advanced ? 3 : 1), 0);
+    // Ihtiyaclar taban iscinin isiyle olculu; her isci uc kat tasiyor.
+    const count = (predicate) => ownWorkers().filter(predicate).length * 3;
     const scale = options.economyScale;
     // Tek tip isci: is atandigi yerden (kaynak, enerji binasi, depo, cephanelik).
     const roles = [

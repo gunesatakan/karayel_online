@@ -55,13 +55,14 @@ test("işçi hız geliştirmeleri hizmet ettiği binadan gelir", () => {
   fastRoom.stepWorkerToward(fastWorker, 1000, 0, 1);
 
   assert.ok(fastWorker.x > baseWorker.x);
-  assert.equal(fastRoom.getWorkerGatherSpeedMultiplier(fastWorker), 1.25);
+  // Iscinin kendi 2 kati ile esyanin %25'i carpiliyor.
+  assert.equal(fastRoom.getWorkerGatherSpeedMultiplier(fastWorker), 2 * 1.25);
 });
 
 test("başka binaya bağlı işçi o binanın eşyasından yararlanmaz", () => {
   const room = makeWorkerRoom([effectFor("madenci-eldiveni")]);
   const unboundWorker = { ownerId: "p1", x: 0, y: 0, speed: 10, targetTowerId: "" };
-  assert.equal(room.getWorkerGatherSpeedMultiplier(unboundWorker), 1);
+  assert.equal(room.getWorkerGatherSpeedMultiplier(unboundWorker), 2);
 });
 
 test("seri cephane hattı takıldığı fabrikanın üretimini hızlandırır", () => {

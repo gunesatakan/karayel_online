@@ -119,13 +119,10 @@ test("isci alimi Kartlar'da degil; tam ekran perde ve uzmanlik secimi kalkti", (
   assert.doesNotMatch(cardsBuilder, /workerHire|worker-hire|hireWorker/);
   // Alim dugmesi tek yerde, Ise Al bolumunde.
   assert.equal((ui.match(/game-controls__worker-hire\b(?!-)/g) ?? []).length, 1);
-  assert.match(hireBuilder, /`game-controls__worker-hire\$\{/);
+  assert.match(hireBuilder, /"game-controls__worker-hire",/);
   assert.match(hireBuilder, /\(\) => dispatch\(\{ action: "hireWorker" \}\)/);
-  assert.match(hireBuilder, /makeWorkerTierButton\(t\("controls\.workerHire\.tierNormal"/);
-  assert.match(hireBuilder, /makeWorkerTierButton\(t\("controls\.workerHire\.tierAdvanced"/);
-  // Tek tip isci: kademe her zaman seciliyor, dugme yalnizca bedel yetince acik;
-  // bedelsiz "uzmanligini sec" yolu yok.
-  assert.match(hireBuilder, /body\.push\(intro\);\n(?:\s*\/\/[^\n]*\n)*\s+body\.push\(makeRow\(\[\n\s+makeWorkerTierButton/);
+  // Tek kademe (2026-12-26): normal/gelismis secimi yok.
+  assert.doesNotMatch(ui + scene, /makeWorkerTierButton|setWorkerTier|workerHireAdvanced|tierAdvanced/);
   assert.match(hireBuilder, /\n\s+hire\.affordable,\n\s+\(\) => dispatch\(\{ action: "hireWorker" \}\)/);
   assert.match(hireBuilder, /intro\.textContent = t\("controls\.workerHire\.intro", \{ hired: hire\.hired \}\);/);
   assert.match(hireBuilder, /note\.textContent = t\("controls\.workerHire\.description"\);/);
@@ -147,8 +144,8 @@ test("isci alimi Kartlar'da degil; tam ekran perde ve uzmanlik secimi kalkti", (
 });
 
 test("alinan isci secili geliyor: uzmanlik penceresi yok, uygun yerler haritada halkali", () => {
-  // Alim istegi yalnizca kademe; rol yok.
-  assert.match(scene, /this\.room\?\.send\("worker:hire", \{ advanced: this\.workerHireAdvanced \}\);/);
+  // Alim istegi bos: rol de kademe de yok.
+  assert.match(scene, /this\.room\?\.send\("worker:hire"\);/);
   // Uzmanlik penceresi ve mesajlari kalkti.
   assert.equal(scene.includes("worker:specialization"), false, "uzmanlik penceresi kalmis");
   assert.equal(scene.includes("WORKER_SPECIALIZATION_CHOICES"), false);
@@ -160,8 +157,8 @@ test("alinan isci secili geliyor: uzmanlik penceresi yok, uygun yerler haritada 
   assert.match(rosterState, /pick: this\.workerPick/);
   assert.match(rosterState, /if \(this\.workerPick && !roster\.picking && performance\.now\(\) > this\.workerPickAwaitUntil\) this\.workerPick = undefined;/);
   // Metinler yeni akisi soyluyor: uzmanlik degil, dokunus.
-  assert.equal(tr["scene.worker.hired"], "{worker} alındı ({cost}g). Bir kaynağa ya da binaya dokun.");
-  assert.equal(en["scene.worker.hired"], "{worker} hired ({cost}g). Tap a resource or building.");
+  assert.equal(tr["scene.worker.hired"], "İşçi alındı ({cost}g). Bir kaynağa ya da binaya dokun.");
+  assert.equal(en["scene.worker.hired"], "Worker hired ({cost}g). Tap a resource or building.");
   assert.equal(tr["controls.workerHire.description"], "Alınan işçi seçili gelir: bir kaynağa ya da binaya dokunarak işini ver.");
   assert.equal(en["controls.workerHire.description"], "The new worker comes selected: tap a resource or building to give it a job.");
   for (const key of ["scene.worker.specializationTitle", "scene.worker.specializationBody", "scene.worker.specializationSkipped"]) {
@@ -379,7 +376,7 @@ test("egitim: isci adimlari Isci cekmecesi -> bolum -> asil dugme", () => {
   // Hedeflerin sahipleri arayuzde gercekten var.
   assert.match(ui, /button\.dataset\.launch = id;/);
   assert.match(drawerBuilder, /button\.dataset\.workerTab = id;/);
-  assert.match(hireBuilder, /`game-controls__worker-hire\$\{/);
+  assert.match(hireBuilder, /"game-controls__worker-hire",/);
   assert.match(manageBuilder, /list\.className = "worker-list";/);
   assert.match(ui, /viewport\.className = "worker-development__viewport";/);
   // Hedef secimi tabloyu okuyor; Envanter'e bakan isci hedefi yok.

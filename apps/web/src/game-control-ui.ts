@@ -228,18 +228,12 @@ type ControlState = {
    * girmiyor, yerinde yaziliyor.
    */
   workerRoster?: WorkerRosterState;
-  /** Isci alimi ("Ise Al" bolumu): tek tip isci, isi atandigi yerden; yalnizca kademe secilir. */
-  workerHire?: {
-    hired: number;
-    /** Normal iscinin bedeli. */
-    cost: number;
-    /** Gelismis iscinin bedeli; normalin uc kati. */
-    advancedCost: number;
-    /** Cekmecede su an secili kademe. */
-    advanced: boolean;
-    /** Secili kademe icin. */
-    affordable: boolean;
-  };
+  /** Isci alimi ("Ise Al" bolumu): tek tip isci, isi atandigi yerden. */
+  workerHire?: { hired: number; cost: number; affordable: boolean };
+  /** Sandik dugmesi: bedeli ve basilabilirligi. Dokununca sandik hemen aciliyor. */
+  chest?: { price: number; enabled: boolean };
+  /** Mac basinda sirayla kurdurulan bina (`starter-build.ts`); bitene kadar baslat dugmesi yok. */
+  starterBuild?: { name: string; step: number; total: number; cost: number };
   workerDevelopment?: {
     experience: number;
     selectedSkillIds: string[];
@@ -296,6 +290,8 @@ type ControlState = {
   goldShop?: {
     gold: number;
     chestPrice: number;
+    /** Yeni sandik istendi, esyalari yolda. */
+    opening?: boolean;
     rerollPrice: number;
     offers: Array<{
       id: string; name: string; description: string; price: number; category: string; affordable: boolean;
@@ -1312,8 +1308,24 @@ export function setupGameControlUi(game: Phaser.Game) {
     return strip;
   };
 
+  /** Baslangic binasi seridi: siradaki bina, bedeli ve ne yapilacagi. Vazgec yok; dokunulan kareye kuruluyor. */
+  const buildStarterStrip = (starter: NonNullable<ControlState["starterBuild"]>) => {
+    const strip = document.createElement("div");
+    strip.className = "game-controls__drawer worker-pick starter-build";
+    strip.setAttribute("role", "status");
+    const hint = document.createElement("p");
+    hint.className = "worker-pick__hint";
+    const what = document.createElement("strong");
+    what.textContent = t("controls.starter.title", { step: starter.step, total: starter.total, name: starter.name, cost: starter.cost });
+    const how = document.createElement("span");
+    how.textContent = t("controls.starter.hint");
+    hint.append(what, how);
+    strip.append(hint);
+    return strip;
+  };
+
   /**
-   * Ise Al: kademe secimi ve alim dugmesi. Eskiden ayri bir dugmenin
+   * Ise Al: alim dugmesi. Eskiden ayri bir dugmenin
    * actigi tam ekran perdeydi; artik cekmecenin bir bolumu. Tek tip isci
    * (sahibin istegi 2026-11-24): uzmanlik secimi yok; alinan isci secili
    * geliyor ve haritada bir kaynaga ya da binaya dokunmak isini veriyor.
@@ -1326,14 +1338,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     intro.className = "worker-hire__intro";
     intro.textContent = t("controls.workerHire.intro", { hired: hire.hired });
     body.push(intro);
-    // Kademe alim dugmesinin ustunde: once ne kadar harcanacagi seciliyor.
-    body.push(makeRow([
-      makeWorkerTierButton(t("controls.workerHire.tierNormal", { cost: hire.cost }), false, hire),
-      makeWorkerTierButton(t("controls.workerHire.tierAdvanced", { cost: hire.advancedCost }), true, hire)
-    ], "game-controls__underworld-mode game-controls__worker-tier"));
     body.push(makeActionButton(
-      t("controls.workerHire.button", { cost: hire.advanced ? hire.advancedCost : hire.cost }),
-      `game-controls__worker-hire${hire.advanced ? " game-controls__worker-hire--advanced" : ""}`,
+      t("controls.workerHire.button", { cost: hire.cost }),
+      "game-controls__worker-hire",
       hire.affordable,
       () => dispatch({ action: "hireWorker" })
     ));
@@ -2110,10 +2117,12 @@ export function setupGameControlUi(game: Phaser.Game) {
       skillsButton.classList.add("game-controls__launch--ult-ready");
       applyUltimateReadyPulse(skillsButton, state.ultimate.readyPulseAt);
     }
-    // Sandik her an acilabiliyor; cekmece degil, kendi paneli.
-    const chestButton = makeActionButton(t("controls.launch.chest"), "game-controls__launch", true, () => {
+    // Sandik: dokununca bedeli odenip aciliyor (sahibin istegi, 2026-12-26).
+    const chestButton = makeActionButton(t("controls.launch.chest", { price: state.chest?.price ?? 0 }), "game-controls__launch", state.chest?.enabled === true, () => {
       openDrawer = undefined;
-      dispatch({ action: "openShop" });
+      // Esya kule beklerken: sandik zaten acik, secimi birakip ona donuyor.
+      if (latestState?.equipPick) dispatch({ action: "cancelEquip" });
+      else dispatch({ action: "openShop" });
     });
     chestButton.dataset.launch = "chest";
     chestButton.prepend(makeLaunchIcon("chest"));
@@ -2250,7 +2259,7 @@ export function setupGameControlUi(game: Phaser.Game) {
         button.addEventListener("pointerup", () => dispatch({ action: "buyShopItem", itemId: item.id }));
         offers?.append(button);
       }
-      const open = makeActionButton(t("controls.shop.openChest", { price: shop.chestPrice }), "gold-shop__open", shop.gold >= shop.chestPrice, () => dispatch({ action: "openChest" }));
+      const open = makeActionButton(t("controls.shop.openChest", { price: shop.chestPrice }), "gold-shop__open", !shop.opening && shop.gold >= shop.chestPrice, () => dispatch({ action: "openChest" }));
       const reroll = makeActionButton(t("controls.shop.reroll", { price: shop.rerollPrice }), "gold-shop__reroll", shop.offers.length > 0 && shop.gold >= shop.rerollPrice, () => dispatch({ action: "rerollShop" }));
       const close = makeActionButton(t("controls.shop.close"), "gold-shop__close", true, () => dispatch({ action: "closeShop" }));
       const actions = document.createElement("div");
@@ -2281,6 +2290,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     if (state.equipPick && !openDrawer) {
       drawerId = "equip:pick";
       drawer = buildEquipPickStrip(state.equipPick);
+    } else if (state.starterBuild && !openDrawer && !state.towerSheet) {
+      drawerId = "starter:build";
+      drawer = buildStarterStrip(state.starterBuild);
     } else if (openDrawer === "creative" && state.creative) {
       drawerId = "creative:" + creativeTab;
       drawer = makeDrawer(t("controls.drawer.creative"), buildCreativeDrawer(state), () => toggleDrawer("creative"));
@@ -2314,7 +2326,7 @@ export function setupGameControlUi(game: Phaser.Game) {
       workerTreeFocus = undefined;
     }
 
-    const waveActions = state.setup === true && !state.goldShop && !state.choosingCard;
+    const waveActions = state.setup === true && !state.goldShop && !state.choosingCard && !state.starterBuild;
     panel.append(buildSupply(state));
     panel.append(buildLauncher(state));
     if (waveActions) {
@@ -2421,17 +2433,6 @@ export function setupGameControlUi(game: Phaser.Game) {
     });
     row.append(label, slider);
     return row;
-  };
-
-  const makeWorkerTierButton = (label: string, advanced: boolean, hire: NonNullable<ControlState["workerHire"]>) => {
-    const button = makeActionButton(
-      `${label}${hire.advanced === advanced ? " ✓" : ""}`,
-      `game-controls__underworld-mode-button game-controls__worker-tier-button--${advanced ? "advanced" : "normal"}`,
-      true,
-      () => dispatch({ action: "setWorkerTier", on: advanced })
-    );
-    button.classList.toggle("is-active", hire.advanced === advanced);
-    return button;
   };
 
   const makeUnderworldModeButton = (label: string, mode: "approval" | "stress", state: NonNullable<ControlState["underworldMode"]>) => {

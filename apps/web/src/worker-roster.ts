@@ -51,7 +51,6 @@ export type WorkerRosterRow = {
   /** Listedeki sira numarasi (1'den). */
   order: number;
   role: WorkerRosterRole;
-  advanced: boolean;
   /** Is oyuncunun secimi degil, sunucunun varsayilani. */
   auto: boolean;
   /** Toplayicinin cikardigi hammadde. */
@@ -126,7 +125,6 @@ export function buildWorkerRoster(input: {
       id: drone.id,
       order: rows.length + 1,
       role,
-      advanced: drone.advanced === true,
       auto: drone.autoAssigned === true,
       depleted: false,
       cargo: Math.floor(drone.cargo ?? 0)
@@ -165,7 +163,7 @@ export function getWorkerRosterStructureKey(state: WorkerRosterState | undefined
   if (!state) return "";
   const rows = state.rows.map((row) => {
     const target = !row.target ? "" : row.target.type === "node" ? `n${row.target.kind}${row.target.ordinal}` : row.target.type === "tower" ? `t${row.target.definitionId ?? ""}${row.target.name}` : "lost";
-    return `${row.id}:${row.role}:${row.advanced ? 1 : 0}${row.auto ? 1 : 0}${row.depleted ? 1 : 0}:${row.resource ?? ""}:${row.postKind ?? ""}:${target}:${row.remaining === undefined ? 0 : 1}`;
+    return `${row.id}:${row.role}:${row.auto ? 1 : 0}${row.depleted ? 1 : 0}:${row.resource ?? ""}:${row.postKind ?? ""}:${target}:${row.remaining === undefined ? 0 : 1}`;
   });
   return `${rows.join("|")}#${state.picking ? state.picking.workerId : ""}`;
 }
@@ -204,7 +202,7 @@ function formatWorkerTarget(row: WorkerRosterRow): string {
 /** Satirin sabit metni: baslik ("2. Enerji taşıma") ve hedef ("Enerji Reaktörü"). */
 export function describeWorkerRow(row: WorkerRosterRow): { title: string; detail: string } {
   const role = formatWorkerRole(row.role, row.postKind);
-  const title = t(row.advanced ? "controls.roster.titleAdvanced" : "controls.roster.title", { n: row.order, role });
+  const title = t("controls.roster.title", { n: row.order, role });
   if (row.role === "idle") return { title, detail: t("controls.roster.idleDetail") };
   const target = formatWorkerTarget(row);
   if (row.role === "gatherer") {

@@ -71,7 +71,7 @@
   margin-right: 6px;
   min-width: 0;
 }
-.game-controls :is(.worker-tabs, .game-controls__worker-tier, .creative__tabs) button,
+.game-controls :is(.worker-tabs, .creative__tabs) button,
 .game-hud__stats-tabs button {
   padding: 5px 2px;
   min-height: 44px;
@@ -83,7 +83,7 @@
   white-space: normal;
   text-transform: none;
 }
-.game-controls :is(.worker-tabs, .game-controls__worker-tier, .creative__tabs) button:is(.is-active, [aria-pressed=true], .creative__tab--active),
+.game-controls :is(.worker-tabs, .creative__tabs) button:is(.is-active, [aria-pressed=true], .creative__tab--active),
 .game-hud__stats-tabs button.is-active {
   color: #fff;
   background: #103653;
@@ -140,7 +140,7 @@
 .worker-development__detail-state { font-size: 13px; }
 .game-controls .worker-development__unlock { min-height: 40px; font-size: 14px; }
 .game-controls__drawer.game-controls__drawer--worker-tree .worker-development__viewport { flex-shrink: 1; }
-.worker-list, .game-controls__worker-tier { gap: 6px; }
+.worker-list { gap: 6px; }
 .game-controls button.worker-row {
   padding: 9px 11px;
   background: var(--panel-tile);

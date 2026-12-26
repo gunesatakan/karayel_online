@@ -149,9 +149,7 @@ export const trScene = {
   "scene.synthesis.hint": "Sentez için 3'lü üçgen dizilim kur",
 
   // ------------------------------------------------------------ Isciler
-  "scene.worker.generic": "İşçi",
-  "scene.worker.advanced": "Gelişmiş {role}",
-  "scene.worker.hired": "{worker} alındı ({cost}g). Bir kaynağa ya da binaya dokun.",
+  "scene.worker.hired": "İşçi alındı ({cost}g). Bir kaynağa ya da binaya dokun.",
   "scene.worker.wrongBuilding": "Bu binaya işçi atanmaz: kaynak, depo, enerji binası, cephanelik ya da Tamir Merkezi seç.",
   "scene.worker.skillTitle": "{role} · kalıcı uzmanlık {tier}/3",
   "scene.worker.skillBody": "Bu seçim geri alınamaz. İşçinin temel verimliliği değişmez; lojistik hattının kriz, savunma veya saldırı davranışı değişir.",
@@ -386,9 +384,7 @@ export const enScene: Readonly<Record<keyof typeof trScene, string>> = {
   "scene.link.hint": "Links {n}/2: tap a tower to link it",
   "scene.synthesis.hint": "Form a 3-tower triangle for Synthesis",
 
-  "scene.worker.generic": "Worker",
-  "scene.worker.advanced": "Advanced {role}",
-  "scene.worker.hired": "{worker} hired ({cost}g). Tap a resource or building.",
+  "scene.worker.hired": "Worker hired ({cost}g). Tap a resource or building.",
   "scene.worker.wrongBuilding": "Workers can't take this building: pick a resource, warehouse, energy building, armory or Repair Depot.",
   "scene.worker.skillTitle": "{role} · permanent specialization {tier}/3",
   "scene.worker.skillBody": "This choice can't be undone. The worker's base efficiency stays the same; the logistics line's crisis, defense or attack behavior changes.",

@@ -67,6 +67,7 @@ test("isci dusmana carpinca olur", () => {
   room.updateDrones(50, 0.05);
   assert.ok(worker.hp < worker.maxHp, "temas eden isci hasar almadi");
 
-  room.updateDrones(20_000, 20);
+  // Can tabanin uc kati: tek dusman daha uzun surede oldurur.
+  room.updateDrones(60_000, 60);
   assert.equal(room.drones.has(worker.id), false, "isci dusmanin icinde sonsuza kadar durdu");
 });

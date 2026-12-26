@@ -18,6 +18,7 @@ import { openConfirmDialog, openDefenseDialog, defenseSummaryLines } from "../de
 import { TOWER_STATS_REFRESH_MS, type TowerStatsWire } from "@karayel/shared";
 import { isTutorialPrepareId, type TutorialProgressMessage } from "@karayel/shared";
 import type { TutorialCommand, TutorialFacts } from "../tutorial";
+import { getNextStarterBuild, SingleTapTracker, type StarterBuild } from "../starter-build";
 import type { TowerSheetInput, TowerSheetNote, TowerSheetRelay } from "../tower-sheet";
 import type { TowerSheetRect, TowerSheetReport } from "../game-control-ui";
 import { placeSelectedPanel, screenRatioRectToWorld, type PlacementSide } from "../selected-panel-placement";
@@ -597,7 +598,6 @@ type ControlActionDetail = {
     | "surroundBase"
     | "toggleWorkerBanMode"
     | "toggleTowerStandby"
-    | "setWorkerTier"
     | "hireWorker"
     | "selectWorker"
     | "cancelWorkerAssign"
@@ -1075,6 +1075,9 @@ type TapLogEntry = {
  * altinda: yaniliyorsa kisa surede kendini toparliyor.
  */
 const LOCAL_ECHO_TIMEOUT_MS = 2500;
+/** `chest:close` yoldayken gelen donmus snapshot paneli yeniden acmasin. */
+const CHEST_CLOSE_GRACE_MS = 2000;
+const CHEST_REQUEST_TIMEOUT_MS = 1500;
 /**
  * Atakan ultisinde sok dalgasi drone'larin kalktigi kulelerde; kalabalik bir
  * kurulumda hepsine halka cizmek dalgayi gurultuye cevirirdi.
@@ -1141,11 +1144,9 @@ const SECOND_VALUED_EFFECT_STATS = new Set(["slowed", "stopped"]);
  * Besgenin cevrel yaricapi, gizlenen govdenin genisliginin kati.
  *
  * Yarim degil: isci dokusu kare cercevesinin icinde bosluk birakiyor, yani
- * gorunen disk cercevenin tamami degil. Yarim alinsaydi besgen normal isciden
- * gozle secilecek kadar buyuk dururdu -- oysa iki kademe ayni olcude olmali,
- * ayrimi sekil tasiyor.
+ * gorunen disk cercevenin tamami degil.
  */
-const ADVANCED_WORKER_BODY_RADIUS_RATIO = 0.42;
+const WORKER_BODY_RADIUS_RATIO = 0.42;
 const GUIDANCE_RADIUS = 78;
 // Fast enough that the muzzle is on target before the projectile leaves it,
 // slow enough to read as a sweep rather than a snap.
@@ -1364,13 +1365,13 @@ export class GameScene extends Phaser.Scene {
   private readonly projectileSinkStarts = new Map<string, number>();
   private drones = new Map<string, Phaser.Physics.Arcade.Sprite>();
   /**
-   * Gelismis iscilerin govdesi.
+   * Iscilerin govdesi.
    *
    * Isci basina bir nesne degil, hepsi icin tek bir cizim yuzeyi: her karede
    * temizlenip yeniden ciziliyor, boylece olen isciyle birlikte sekli
    * temizlemeyi unutmak diye bir hata kalmiyor.
    */
-  private advancedWorkerGraphics?: Phaser.GameObjects.Graphics;
+  private workerGraphics?: Phaser.GameObjects.Graphics;
   /** Cani eksilmis isciler; olumu harita degisiminden ayirmak icin. */
   private readonly hasarliIsciler = new Set<string>();
   private workerBanGraphics?: Phaser.GameObjects.Graphics;
@@ -1967,15 +1968,6 @@ export class GameScene extends Phaser.Scene {
   private degenerateCanvasRectCount = 0;
   /** Sahne kuruldugundan beri gecen sureyi okumak icin baslangic ani. */
   private readonly sceneStartedAt = performance.now();
-  /**
-   * Isci cekmecesinin "Ise Al" bolumunde secili kademe.
-   *
-   * Kademe rolun yanina degil ustune konuyor: dort rolun her biri icin iki
-   * ayri dugme sekiz dugme demekti ve telefonda cekmece tasiyordu. Ustelik
-   * kademe rolden bagimsiz bir karar -- once "ne kadar harcayacagim", sonra
-   * "ne is yapacak".
-   */
-  private workerHireAdvanced = false;
   /** Zeynep ultisi sutun bekliyor mu; haritaya dokunulunca cozulur. */
   private pendingUltimateColumn = false;
   private localPlayerSnapshot?: GameSnapshot["players"][number];
@@ -2007,6 +1999,7 @@ export class GameScene extends Phaser.Scene {
   private lastPerfOverlayAt = 0;
   private lastShopEventAt = 0;
   private lastRenderedSnapshotServerTime = 0;
+  private lastFrozenSnapshot?: HydratedGameSnapshot;
   /**
    * Yerel saatten sunucu saatine donusum farki (serverTime - performance.now()).
    *
@@ -2059,7 +2052,11 @@ export class GameScene extends Phaser.Scene {
   /** Isci kadrosunun okundugu son anlik goruntu (isciler ve kaynaklar). */
   private workerRosterSource?: Pick<GameSnapshot, "drones" | "crystalNodes" | "ammoNodes">;
   /** Sandik paneli acik mi (alt bardaki "Sandık"); oyun arkada akmaya devam ediyor. */
+  /** Birakilan basis kaymayan tek parmak miydi (yakinlastirma ve kaydirma bina kurmasin). */
+  private readonly mapTaps = new SingleTapTracker();
   private chestPanelOpen = false;
+  private chestClosedAt = Number.NEGATIVE_INFINITY;
+  private chestRequest?: { offers: string; until: number };
   private pendingAction: PendingAction;
   private draggedTowerDefinition?: TowerDefinition;
   /** Kac kez yarim kalmis surukleme temizlendi; tani satirinda gorunur. */
@@ -4189,6 +4186,7 @@ export class GameScene extends Phaser.Scene {
 
     switch (detail.action) {
       case "continueWave":
+        if (this.getStarterBuild()) break;
         this.room?.send("wave:continue");
         this.ignoreMapPointerUntil = performance.now() + 220;
         break;
@@ -4404,13 +4402,9 @@ export class GameScene extends Phaser.Scene {
           this.room?.send("melis:stance", { stance: detail.stance });
         }
         break;
-      case "setWorkerTier":
-        this.workerHireAdvanced = detail.on === true;
-        this.updateSelectionUi();
-        break;
       case "hireWorker":
         // Tek tip isci: uzmanlik yok; alinan isci secili geliyor (`worker:hired`).
-        this.room?.send("worker:hire", { advanced: this.workerHireAdvanced });
+        this.room?.send("worker:hire");
         this.updateSelectionUi();
         break;
       case "selectWorker": {
@@ -4455,10 +4449,16 @@ export class GameScene extends Phaser.Scene {
         this.room?.send("shop:reroll");
         break;
       case "openChest":
+        if (this.isChestRequestPending()) break;
         this.feedback?.unlockAudio();
-        this.room?.send("chest:open");
+        this.requestChest();
         break;
       case "openShop":
+        // Tek dokunus: sandik hemen aciliyor. Sunucu tek kisilik oyunu
+        // `chest:close` gelene kadar durduruyor.
+        if (this.chestPanelOpen || !this.getChestButtonState().enabled) break;
+        this.feedback?.unlockAudio();
+        this.requestChest();
         this.hideZeynepTierChoicesIfOpen();
         this.clearPlacedTowerSelection();
         this.chestPanelOpen = true;
@@ -4466,9 +4466,7 @@ export class GameScene extends Phaser.Scene {
         this.emitControlState();
         break;
       case "closeShop":
-        this.chestPanelOpen = false;
-        this.refreshSetupForecast();
-        this.emitControlState();
+        this.closeChestPanel();
         break;
       case "setTargeting":
         if (this.selectedPlacedTowerId && detail.targetingMode) this.room?.send("tower:targeting", { towerId: this.selectedPlacedTowerId, mode: detail.targetingMode });
@@ -4539,7 +4537,7 @@ export class GameScene extends Phaser.Scene {
   /** Teklif sandiktan dustu (yenilendi, baska sandik acildi): secim ve onay penceresi kapaniyor. */
   private dropStaleItemPurchase() {
     const itemId = this.pendingEquipItemId;
-    if (!itemId || this.localPlayerSnapshot?.shopOffers?.some((offer) => offer.id === itemId)) return;
+    if (!itemId || this.getChestPlayer()?.shopOffers?.some((offer) => offer.id === itemId)) return;
     this.cancelItemPurchase();
   }
 
@@ -5041,19 +5039,8 @@ export class GameScene extends Phaser.Scene {
     // Indirim carpani sunucudan geliyor: onu doguran kart listesi tele
     // cikmiyor, yani istemci indirimi kendi bulamaz. Eksikse 1.
     const costMultiplier = this.localPlayerSnapshot?.workerHireCostMultiplier ?? 1;
-    // Iki bedel de gonderiliyor: oyuncu kademeyi secmeden once ikisini de
-    // gormeli, yoksa secim ancak deneyerek ogrenilen bir sey olur.
-    const cost = getWorkerHireCostWithModifiers(hired.length, false, costMultiplier);
-    const advancedCost = getWorkerHireCostWithModifiers(hired.length, true, costMultiplier);
-    const gold = this.localPlayerSnapshot?.gold ?? 0;
-    const advanced = this.workerHireAdvanced;
-    return {
-      hired: hired.length,
-      cost,
-      advancedCost,
-      advanced,
-      affordable: gold >= (advanced ? advancedCost : cost)
-    };
+    const cost = getWorkerHireCostWithModifiers(hired.length, costMultiplier);
+    return { hired: hired.length, cost, affordable: (this.localPlayerSnapshot?.gold ?? 0) >= cost };
   }
 
   /**
@@ -7282,6 +7269,9 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
+    // Mac basinda bos kareye dokunus siradaki binayi kurar (iscilerden once: nexusun cevresi isci dolu).
+    if (!this.findTowerAt(pointer.worldX, pointer.worldY) && this.tryPlaceStarterBuild(pointer)) return;
+
     // Iscine dokunus onu secer; sonraki dokunus (kaynak ya da bina) isini verir.
     // Ozel kiplerin (sat, ulti, esya, yasak, yonlendirme, beceri) hepsinden sonra:
     // onlar acikken yoldan gecen isci dokunusu yutmasin. Yapi ustunde yapi kazanir.
@@ -7667,9 +7657,12 @@ export class GameScene extends Phaser.Scene {
       snapshot: hydratedSnapshot,
       receivedAt: performance.now()
     };
+    // Donmus oyunda `serverTime` ilerlemiyor: yeni kayit ayni anin yerine geciyor.
+    if (this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot.serverTime === hydratedSnapshot.serverTime) this.snapshotBuffer.pop();
     this.snapshotBuffer.push(bufferedSnapshot);
     this.snapshotBuffer.sort((a, b) => a.snapshot.serverTime - b.snapshot.serverTime);
-    this.playbackClock.observe(snapshot.serverTime, bufferedSnapshot.receivedAt);
+    if (snapshot.frozen) this.playbackClock.hold(snapshot.serverTime);
+    else this.playbackClock.observe(snapshot.serverTime, bufferedSnapshot.receivedAt);
 
     if (this.snapshotBuffer.length > 120) {
       this.droppedSnapshotCount += this.snapshotBuffer.length - 120;
@@ -8268,7 +8261,9 @@ export class GameScene extends Phaser.Scene {
     this.vfxFrameCost += signaturesMs;
     this.lastPlaybackAlpha = frame.alpha;
 
-    if (frame.snapshot.serverTime !== this.lastRenderedSnapshotServerTime) {
+    // Donmus oyunda saat ayni ama altin ve sandik degisebiliyor: kayit yeni mi diye bakiliyor.
+    if (frame.snapshot.serverTime !== this.lastRenderedSnapshotServerTime || (frame.snapshot.frozen && frame.snapshot !== this.lastFrozenSnapshot)) {
+      this.lastFrozenSnapshot = frame.snapshot.frozen ? frame.snapshot : undefined;
       this.renderSnapshotPayload(frame.snapshot);
       this.lastRenderedSnapshotServerTime = frame.snapshot.serverTime;
     }
@@ -8780,10 +8775,8 @@ room.onMessage("enemy:frozen", (message: { x: number; y: number }) => this.showF
 room.onMessage("slow:critical", (message: { x: number; y: number }) => this.showSlowCritBurst(message.x, message.y));
     room.onMessage("flow:shift", (message: FlowShiftMessage) => this.showFlowShift(message));
     room.onMessage("ucube:choice", (message: { towerId: string; level: number }) => this.showUcubeChoice(message));
-    room.onMessage("worker:hired", (message: { advanced?: boolean; cost: number; workerId?: string }) => {
-      const role = t("scene.worker.generic");
-      const worker = message.advanced ? t("scene.worker.advanced", { role }) : role;
-      this.showNotice(t("scene.worker.hired", { worker, cost: message.cost }));
+    room.onMessage("worker:hired", (message: { cost: number; workerId?: string }) => {
+      this.showNotice(t("scene.worker.hired", { cost: message.cost }));
       // Tek tip isci (sahibin istegi 2026-11-24): alinan isci secili geliyor,
       // uygun yerler haritada isaretli; tek dokunus isini veriyor.
       if (typeof message.workerId === "string") {
@@ -9352,9 +9345,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         room.send("tutorial:complete", {});
         return;
       case "closeShop":
-        this.chestPanelOpen = false;
         this.cancelItemPurchase();
-        this.emitControlState();
+        this.closeChestPanel();
         return;
       default:
         return;
@@ -9842,6 +9834,80 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     if (this.latestPerfSnapshot) this.renderSetupPhase(this.latestPerfSnapshot);
   }
 
+  /** Panel kapaniyor: sunucu alinmayan esyalari birakip oyunu yurutuyor. */
+  private closeChestPanel() {
+    this.chestPanelOpen = false;
+    this.chestClosedAt = performance.now();
+    this.room?.send("chest:close");
+    this.refreshSetupForecast();
+    this.emitControlState();
+  }
+
+  /**
+   * Oyun duruyor ama panel yok (sayfa yenilendi, kapatma mesaji yolda
+   * kayboldu): panel aciliyor, oyuncu donmus ekranda care aramasin.
+   */
+  private syncFrozenChest(snapshot: GameSnapshot) {
+    if (!snapshot.frozen || this.chestPanelOpen || performance.now() - this.chestClosedAt < CHEST_CLOSE_GRACE_MS) return;
+    this.chestPanelOpen = true;
+  }
+
+  /**
+   * Sandigin altini ve esyalari son gelen kayittan, oynatma gecikmesi olmadan:
+   * yarim saniye bos gorunen panelde oyuncu ikinci sandiga para odemesin.
+   */
+  private getChestPlayer() {
+    const latest = this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot;
+    return latest?.players.find((player) => player.id === this.localSessionId) ?? this.localPlayerSnapshot;
+  }
+
+  private getChestOfferIds() {
+    return (this.getChestPlayer()?.shopOffers ?? []).map((offer) => offer.id);
+  }
+
+  private requestChest() {
+    this.chestRequest = { offers: this.getChestOfferIds().join(), until: performance.now() + CHEST_REQUEST_TIMEOUT_MS };
+    this.room?.send("chest:open", { hold: true });
+  }
+
+  /** Istenen sandigin esyalari henuz gelmedi: ikinci istek ikinci kez para keserdi. */
+  private isChestRequestPending() {
+    return this.chestRequest !== undefined && performance.now() < this.chestRequest.until && this.getChestOfferIds().join() === this.chestRequest.offers;
+  }
+
+  /** Icinde esya kalmis sandik (ogretici, takimda yenilenen sayfa) bedelsiz aciliyor. */
+  private getChestButtonState() {
+    const price = getChestPrice(this.hudState.stats.wave);
+    // Kapatma yoldayken gorunen esyalar gitmek uzere, bedelsiz acilis sayilmiyor.
+    const waiting = performance.now() - this.chestClosedAt >= CHEST_CLOSE_GRACE_MS && this.getChestOfferIds().length > 0;
+    return { price, enabled: this.localPlayerSnapshot !== undefined && (waiting || (this.getChestPlayer()?.gold ?? 0) >= price) };
+  }
+
+  /**
+   * Mac basinda siradaki baslangic binasi. Yalnizca ilk dalganin hazirliginda;
+   * ogretici kendi adimlarini kullaniyor, yaratici mod serbest.
+   */
+  private getStarterBuild(): StarterBuild | undefined {
+    const snapshot = this.latestPerfSnapshot;
+    if (!snapshot?.setupPhase || snapshot.team.wave > 1 || this.creativeMode || this.isTutorialRun() || !this.localPlayerSnapshot) return undefined;
+    const built = snapshot.towers.filter((tower) => tower.ownerId === this.localSessionId && (tower.hp ?? 1) > 0).map((tower) => tower.definitionId);
+    return getNextStarterBuild(towerCatalog[this.selectedCharacter.id], [...built, ...this.pendingPlacements.map((entry) => entry.definitionId)], this.currentTeamGold);
+  }
+
+  /** Bos kareye dokunus siradaki baslangic binasini kuruyor; kural ve yanki suruklemeyle ayni. */
+  private tryPlaceStarterBuild(pointer: Phaser.Input.Pointer) {
+    if (this.pendingAction || this.pendingEquipItemId || this.selectedPlacedTowerId) return false;
+    const starter = this.getStarterBuild();
+    // Yalnizca serit ekrandayken (cekmece kapali) ve kaymayan tek parmakla.
+    if (!starter || !document.querySelector(".starter-build")) return false;
+    if (!this.mapTaps.isTap) return false;
+    const point = { x: pointer.worldX, y: pointer.worldY };
+    this.startTowerDragAt(starter.definition, point);
+    this.finishTowerDragAt(point);
+    this.emitControlState();
+    return true;
+  }
+
   /** Sandik paneli ekranda mi. */
   private isGoldShopOpen() {
     return this.chestPanelOpen && Boolean(this.localPlayerSnapshot) && !this.matchResultShown;
@@ -9854,7 +9920,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
    * (`resolveNarrowing`); depo yalnizca yeni sunumda okunuyor.
    */
   private resolveShopNovelty(): ReadonlySet<string> {
-    const ids = (this.localPlayerSnapshot?.shopOffers ?? []).map((item) => item.id);
+    const ids = this.getChestOfferIds();
     const globals = ids.filter((id) => getCardDefinition(id));
     const items = ids.filter((id) => !getCardDefinition(id));
     const context = { creative: this.isArchiveSandbox() };
@@ -10185,6 +10251,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   private renderHud(snapshot: GameSnapshot) {
     const player = snapshot.players.find((candidate) => candidate.id === this.localSessionId);
     this.localPlayerSnapshot = player;
+    this.syncFrozenChest(snapshot);
     this.dropStaleItemPurchase();
     this.refreshPurchaseDialogPrice();
     this.playerSnapshots = snapshot.players;
@@ -12093,7 +12160,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const mapEntityScale = this.getMapCellSize() / TOWER_GRID_SIZE;
     // Gizlenen govdeyle ayni derinlikte: besgen govdenin yerini aliyor, altina
     // konan bir sus degil.
-    const govdeler = this.advancedWorkerGraphics ?? (this.advancedWorkerGraphics = this.add.graphics().setDepth(42));
+    const govdeler = this.workerGraphics ?? (this.workerGraphics = this.add.graphics().setDepth(42));
     govdeler.clear();
     for (const drone of drones) {
       // Iscinin isinin dokusu (worker-look); AttackLord'un ulti dronlari eski dokularinda.
@@ -12131,16 +12198,15 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       // kendisi. AttackLord'un ulti dronlari eski parlakliginda.
       sprite.setAlpha(drone.mode === "attack" ? 1 : isLogisticsWorker ? 0.95 * WORKER_BRIGHTNESS : 0.95);
       // Doku zaten rolun renginde: tint carpimi yok (eskiden uc rolu ayni maviye
-      // dusuruyordu). Gelismis govde ayni rengi Graphics ile ciziyor.
+      // dusuruyordu). Besgen govde ayni rengi Graphics ile ciziyor.
       const tint = look?.color ?? 0xffffff;
       sprite.clearTint();
       sprite.setBlendMode(Phaser.BlendModes.ADD);
-      // Gelismis isci ayni boyutta ama baska bir sekil: yuvarlak govde
-      // yerine besgen. Ayirt edici olan olcu degil siluet oldugu icin yuk
-      // tasirken buyuyup kuculmesi kademeyi bulanistirmiyor.
-      sprite.setVisible(!drone.advanced);
-      if (drone.advanced) {
-        this.drawAdvancedWorkerBody(govdeler, drone, tint, sprite.displayWidth * ADVANCED_WORKER_BODY_RADIUS_RATIO, sprite.rotation, look?.shape);
+      // Lojistik iscinin govdesi besgen (Tamirci arti), dokunun yerine
+      // ciziliyor; AttackLord'un ulti dronlari dokularinda.
+      sprite.setVisible(!isLogisticsWorker);
+      if (isLogisticsWorker) {
+        this.drawWorkerBody(govdeler, drone, tint, sprite.displayWidth * WORKER_BODY_RADIUS_RATIO, sprite.rotation, look?.shape);
       }
       // Can cubugu yalnizca yaralida: her iscinin ustunde duran dolu bir
       // cubuk, dolu olmayan tek cubugu gorunmez kilardi.
@@ -12309,20 +12375,12 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   }
 
   /**
-   * Gelismis isciyi besgen olarak cizer.
+   * Isciyi besgen olarak cizer; yaricap gizlenen dokunun genisliginden.
    *
-   * Govdenin yerini aliyor, ustune eklenmiyor: iki kademe ayni olcude
-   * durdugu icin ayrimi tasiyan tek sey siluet. Yaricap gizlenen govdenin
-   * kendi genisliginden okunuyor, boylece iki kademe her harita olceginde
-   * ayni yeri kapliyor ve yuk nabzi ikisinde de ayni.
-   *
-   * Bir kose yurune yone bakiyor: besgen dairenin aksine yonunu
-   * gosterebilir, yani sekil hem kademeyi hem gidisi anlatiyor.
-   *
-   * Tamirci besgen degil, kendi artisinin konturlu ve biraz buyuk hali
-   * (worker-look): gelismis Tamirci de ilk bakista Tamirci okunuyor.
+   * Bir kose yurune yone bakiyor. Tamirci besgen degil, kendi artisinin
+   * konturlu hali (worker-look).
    */
-  private drawAdvancedWorkerBody(
+  private drawWorkerBody(
     graphics: Phaser.GameObjects.Graphics,
     drone: DroneSnapshot,
     tint: number,
@@ -14141,6 +14199,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     }
     // Magaza acilinca HUD'daki altin sayimi beklemeden gercek degere oturuyor:
     // magazanin basligi gercek altini yaziyor, cip bir an bile farkli okunmasin.
+    const starterBuild = this.getStarterBuild();
+    const chestPlayer = this.getChestPlayer();
     const goldShopOpen = this.isGoldShopOpen();
     if (goldShopOpen && !this.goldShopWasOpen) {
       this.game.events.emit("game:hud-gold-settle");
@@ -14262,11 +14322,17 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       targeting: selectedTower && towerOperations && definition?.engine?.attack.shape !== "orbit"
         ? { current: selectedTower.targetingMode ?? definition?.engine?.targeting ?? "first", modes: [...new Set(targetModes)] }
         : undefined,
-      goldShop: goldShopOpen && this.localPlayerSnapshot ? {
-        gold: Math.floor(this.localPlayerSnapshot.gold),
-        rerollPrice: this.localPlayerSnapshot.shopRerollPrice ?? getShopRerollPrice(0, this.hudState.stats.wave),
+      chest: this.getChestButtonState(),
+      starterBuild: starterBuild ? {
+        name: getTowerDisplayName(starterBuild.definition.id, starterBuild.definition.name),
+        step: starterBuild.step, total: starterBuild.total, cost: starterBuild.cost
+      } : undefined,
+      goldShop: goldShopOpen && chestPlayer ? {
+        gold: Math.floor(chestPlayer.gold),
+        opening: this.isChestRequestPending(),
+        rerollPrice: chestPlayer.shopRerollPrice ?? getShopRerollPrice(0, this.hudState.stats.wave),
         chestPrice: getChestPrice(this.hudState.stats.wave),
-        offers: (this.localPlayerSnapshot.shopOffers ?? []).flatMap(({ id }) => {
+        offers: (chestPlayer.shopOffers ?? []).flatMap(({ id }) => {
           const item = getChestItem(id);
           if (!item) return [];
           const price = this.getLocalShopItemPrice(id);
@@ -14274,7 +14340,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
           return [{
             id, name: item.name, description: item.description, price, category: item.category,
             legendary: item.rarity === "legendary",
-            affordable: this.localPlayerSnapshot!.gold >= price,
+            affordable: chestPlayer.gold >= price,
             fresh: shopFresh?.has(id) === true,
             ...(card
               ? { reach: this.getCardReach(card, this.getLocalTowerProfiles()).text }
@@ -14851,6 +14917,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
 
     canvas.addEventListener("pointerdown", (event) => {
       this.canvasGestureCount += 1;
+      this.mapTaps.down(event);
       // Parmagi yakala: jest tuvalin disina tasarsa bile hareket ve birakma
       // buraya gelir. Yakalanmazsa panele kayan bir parmagin birakmasi hic
       // gelmiyor ve yarim kalan surukleme kaliciyor.
@@ -14877,6 +14944,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       // Dokunmatik pointerdown kullanici etkinlestirmesi sayilmiyor; iOS
       // baglami ancak birakmada surduruyor. Arka plandan donuste de burada.
       this.feedback?.unlockAudio();
+      this.mapTaps.up(event);
       const pointer = this.createBridgePointer(event);
       if (pointer) {
         this.handleMapPointer(pointer);
@@ -14889,6 +14957,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     // Beceri jesti parmak bazinda kapaniyor: yakalama kaybi her birakistan
     // sonra da geliyor ve yalnizca o parmagin jestini kapatmali.
     const abandon = (event: PointerEvent) => {
+      this.mapTaps.cancel(event);
       this.dropMapSkillGesturePointer(event.pointerId);
       this.abandonMapGesture();
     };

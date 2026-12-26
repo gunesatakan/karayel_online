@@ -85,6 +85,8 @@
 }
 .game-controls__launch svg { width: 18px; height: 18px; color: #88c9ee; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
 .game-controls button.game-controls__launch--open, .game-controls button.build-group[aria-pressed=true] { background: #103653; color: #fff; border-color: #52bff6; }
+/* Bedel yaziyla ayni satira sigmayinca alta iner. */
+.game-controls button.game-controls__launch[data-launch=chest] { white-space: normal; line-height: 1.1; }
 .game-controls button.game-controls__launch--ult-ready { border-color: #facc66; color: #facc66; }
 .game-controls button.wave-start {
   background: #76e4c1;

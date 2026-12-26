@@ -3,8 +3,8 @@
  *
  * Sahibin istegi (2026-12-26): "Dongu halinde gece gunduz olacak. Haritanin ve
  * oyun alaninin isiklandirmasi da buna gore degismeli." Kilitlenen: oyun
- * sabah basliyor, gunun bes saatinin ayri gorseli var ("5 farkli harita gorseli
- * ile olustur. Gecenin koru bundan bile karanlik olsun"), gecisler sicramiyor,
+ * sabah basliyor, gunun dort saatinin ayri gorseli var ("5 degil 4 vakit
+ * olsun. Oglen vaktini kaldir"), gecisler sicramiyor,
  * zemin dusmandan hep koyu, saat duran sahada akmiyor ve kayittan devam ediyor.
  */
 import test from "node:test";
@@ -36,9 +36,9 @@ const luminance = (rgb) => rgb.reduce((sum, part, index) => {
   return sum + [0.2126, 0.7152, 0.0722][index] * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
 }, 0);
 
-test("bes saat sirayla: sabah, ogle, aksam, gece, gecenin koru; oyun sabah basliyor", () => {
+test("dort saat sirayla: sabah, aksam, gece, gecenin koru; oyun sabah basliyor", () => {
   assert.deepEqual(DAY_PLAN.map((step) => step.hour), [...TERRAIN_HOURS]);
-  assert.deepEqual([...TERRAIN_HOURS], ["morning", "noon", "evening", "night", "midnight"]);
+  assert.deepEqual([...TERRAIN_HOURS], ["morning", "evening", "night", "midnight"]);
   assert.equal(DAY_CYCLE_SECONDS, 180);
   assert.deepEqual(getDayLight(0), { from: FIRST_HOUR, to: FIRST_HOUR, mix: 0, lamps: 0 });
   for (const step of DAY_PLAN) assert.deepEqual(getDayLight(at(step.hour)), { from: step.hour, to: step.hour, mix: 0, lamps: step.lamps });
@@ -62,7 +62,7 @@ test("gecis hicbir anda sicramiyor", () => {
   }
 });
 
-test("her bolumun bes saati de var; ogle en aydinlik, gecenin koru geceden cok daha karanlik", () => {
+test("her bolumun dort saati de var; sabah en aydinlik, gecenin koru geceden cok daha karanlik", () => {
   for (let stage = 1; stage <= 5; stage += 1) {
     for (const hour of TERRAIN_HOURS) {
       const file = readFileSync(new URL(`../apps/web/public/${getTerrainPath(stage, hour)}`, import.meta.url));
@@ -72,14 +72,12 @@ test("her bolumun bes saati de var; ogle en aydinlik, gecenin koru geceden cok d
   const tool = read("tools/build-terrain-hours.py");
   const median = Object.fromEntries([...tool.matchAll(/"(\w+)": dict\(median=([\d.]+)/g)].map((match) => [match[1], Number(match[2])]));
   assert.deepEqual(Object.keys(median), [...TERRAIN_HOURS]);
-  assert.equal(Math.max(...Object.values(median)), median.noon);
+  assert.equal(Math.max(...Object.values(median)), median.morning);
   assert.ok(median.midnight <= median.night * 0.5);
-  // En koyu dusmanin parlakligi combat-clarity.test'in sinirindan. Sahip ogleni
-  // aydinlik istedi; dusman yine de ayrilmali, bundan parlak zemin onu yutar.
+  // En koyu dusmanin parlakligi combat-clarity.test'in sinirindan.
   const enemy = 2.5 * (0.03 + 0.05);
   const contrast = (hour) => enemy / (luminance([median[hour], median[hour], median[hour]]) + 0.05);
-  assert.ok(contrast("noon") >= 1.3, `ogle ${contrast("noon").toFixed(2)}`);
-  for (const hour of ["morning", "evening", "night", "midnight"]) assert.ok(contrast(hour) >= 2, `${hour} ${contrast(hour).toFixed(2)}`);
+  for (const hour of TERRAIN_HOURS) assert.ok(contrast(hour) >= 2, `${hour} ${contrast(hour).toFixed(2)}`);
   // Lambanin altinda da: kaynagin resminin disinda (yaricapin dortte biri).
   const share = LAMP_FALLOFF[0][1] + (LAMP_FALLOFF[1][1] - LAMP_FALLOFF[0][1]) * (0.25 / LAMP_FALLOFF[1][0]);
   const strengths = [...scene.slice(scene.indexOf("private getNightLamps(")).matchAll(/strength: (0\.\d+)/g)].slice(0, 2).map((match) => Number(match[1]));
@@ -139,7 +137,7 @@ test("gorsel inene kadar sabah kaliyor; gecisin disinda tek zemin ciziliyor", ()
   const view = new DayNightView(fake, (path) => `/${path}`);
   view.place(1, bounds);
   assert.deepEqual(fake.stats.loads.map(([key]) => key), TERRAIN_HOURS.slice(1).map((hour) => getTerrainKey(1, hour)));
-  assert.equal(fake.stats.loads[0][1], "/images/terrain/stage-1-noon.webp");
+  assert.equal(fake.stats.loads[0][1], "/images/terrain/stage-1-evening.webp");
   view.place(1, bounds);
   assert.equal(fake.stats.starts, 1, "ayni gorseller iki kez istenmiyor");
   const [ground, fade] = fake.stats.images;
@@ -150,8 +148,8 @@ test("gorsel inene kadar sabah kaliyor; gecisin disinda tek zemin ciziliyor", ()
   assert.equal(ground.texture.key, getTerrainKey(1, "midnight"));
   assert.equal(ground.size, 400, "yari cozunurluklu gorsel de arenayi dolduruyor");
   assert.equal(fade.visible, false);
-  view.tick(25 + 6, 16);
-  assert.deepEqual([ground.texture.key, fade.texture.key, fade.visible], [getTerrainKey(1, "morning"), getTerrainKey(1, "noon"), true]);
+  view.tick(DAY_PLAN[0].hold + DAY_PLAN[0].fade / 2, 16);
+  assert.deepEqual([ground.texture.key, fade.texture.key, fade.visible], [getTerrainKey(1, "morning"), getTerrainKey(1, "evening"), true]);
   assert.ok(fade.alpha > 0.45 && fade.alpha < 0.55);
   assert.ok(ground.depth < fade.depth && fade.depth < LAMP_DEPTH);
 });
@@ -161,14 +159,14 @@ test("bolum degisince eskisinin saatleri bellekten kalkiyor, gec inenler de", ()
   const view = new DayNightView(fake, (path) => path);
   view.place(1, bounds);
   fake.finishLoad();
-  view.tick(at("noon"), 16);
+  view.tick(at("evening"), 16);
   view.place(2, bounds);
-  assert.ok(!fake.store.has(getTerrainKey(1, "noon")) && fake.store.has(getTerrainKey(1, "morning")));
+  assert.ok(!fake.store.has(getTerrainKey(1, "evening")) && fake.store.has(getTerrainKey(1, "morning")));
   for (const image of fake.stats.images) assert.ok(fake.store.has(image.texture.key), "silinen doku ciziliyor");
   view.place(3, bounds);
   fake.finishLoad();
-  assert.ok(!fake.store.has(getTerrainKey(2, "noon")), "gec inen gorsel bellekte kaldi");
-  assert.ok(fake.store.has(getTerrainKey(3, "noon")));
+  assert.ok(!fake.store.has(getTerrainKey(2, "evening")), "gec inen gorsel bellekte kaldi");
+  assert.ok(fake.store.has(getTerrainKey(3, "evening")));
   view.destroy();
   assert.deepEqual([...fake.store.keys()].filter((key) => key.startsWith("terrain") && !mornings.includes(key)).filter((key) => key.includes("-3-")), []);
   assert.ok(fake.stats.images.every((image) => !image.active));
@@ -187,7 +185,7 @@ test("isik haritasi yalnizca lambalar degisince basiliyor; butun lambalar tek re
   assert.deepEqual([night.visible, night.alpha, night.depth], [true, 1, LAMP_DEPTH]);
   view.setLamps(lamps.slice(1), bounds);
   assert.equal(fake.stats.uploads, 2);
-  view.tick(at("noon"), 16);
+  view.tick(at("morning"), 16);
   assert.equal(night.visible, false);
 });
 
