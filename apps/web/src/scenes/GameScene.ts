@@ -9,6 +9,7 @@ import { buildWorkerRoster, findTappedWorker, getWorkerRosterRole, isWorkerPostT
 import { getTowerMaxLevel } from "@karayel/shared";
 import Phaser from "phaser";
 import { installAdaptiveArcs } from "../vfx/adaptive-arcs";
+import { DAY_TINT, DayNightView, NIGHT_LAMP_COLORS, type Lamp } from "../vfx/day-night";
 import { STAMP_PRUNE_AT, ShapeStamps, type ShapeStamp } from "../vfx/shape-stamps";
 import { getBarStampWidth, StampLayer, type BarStamp } from "../vfx/stamp-layer";
 import { getCardTileRenderKey, isBarrierCell, stampCardTiles } from "../vfx/card-tiles";
@@ -1378,6 +1379,9 @@ export class GameScene extends Phaser.Scene {
   /** Tepe ve cukur isaretleri (vfx/build-zones). */
   private buildZoneReliefGraphics?: Phaser.GameObjects.Graphics;
   private terrainImage?: Phaser.GameObjects.Image;
+  /** Gece ve gunduz (`vfx/day-night`): zeminin tonu ve gece lambalari. */
+  private dayNight?: DayNightView;
+  private lampsSyncedAt = 0;
   private crystalGraphics?: Phaser.GameObjects.Graphics;
   private resourceAmountLabels = new Map<string, Phaser.GameObjects.Text>();
   private resourceSprites = new Map<string, Phaser.GameObjects.Image>();
@@ -2306,6 +2310,9 @@ export class GameScene extends Phaser.Scene {
     });
     this.arenaEdgeView?.destroy();
     this.arenaEdgeView = new ArenaEdgeView(this, { reducedMotion: () => this.feedback?.reducedMotion ?? false });
+    this.dayNight?.destroy();
+    this.dayNight = new DayNightView(this);
+    this.lampsSyncedAt = 0;
     this.shieldDrawn = false;
     this.shieldGesture = undefined;
     this.shieldEcho = undefined;
@@ -2410,6 +2417,8 @@ export class GameScene extends Phaser.Scene {
       this.playerBaseView = undefined;
       this.arenaEdgeView?.destroy();
       this.arenaEdgeView = undefined;
+      this.dayNight?.destroy();
+      this.dayNight = undefined;
       this.clearPendingPlacement();
       this.shieldDrawn = false;
       this.shieldGesture = undefined;
@@ -2529,6 +2538,40 @@ export class GameScene extends Phaser.Scene {
     this.renderWorkerPickMarks(now);
     this.renderEquipPickMarks(now);
     this.tickPlayerBases(now);
+    this.tickDayNight(now, frameMs);
+  }
+
+  /** Zeminin isigi her karede; lambalarin yeri saniyede iki kez denetleniyor. */
+  private tickDayNight(now: number, frameMs: number) {
+    const view = this.dayNight;
+    const snapshot = this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot;
+    if (!view || !snapshot) return;
+    view.tick(snapshot.team.clock, frameMs, this.terrainImage);
+    if (view.lampStrength <= 0 || now - this.lampsSyncedAt < 500) return;
+    this.lampsSyncedAt = now;
+    view.setLamps(this.getNightLamps(snapshot), getMapWorldBounds(this.selectedMapData));
+  }
+
+  /** Gece isik verenler: calisan kuleler, tukenmemis kaynaklar ve nexus. Duvar isik vermiyor. */
+  private getNightLamps(snapshot: HydratedGameSnapshot): Lamp[] {
+    const cell = this.getMapCellSize();
+    const lamps: Lamp[] = [];
+    for (const tower of snapshot.towers) {
+      if (tower.disabled || (tower.hp ?? 1) <= 0 || this.isEdgePlacedDefinition(tower.definitionId)) continue;
+      const span = Math.sqrt(this.getTowerFootprintCells(tower.x, tower.y, tower.definitionId).length);
+      lamps.push({ x: tower.x, y: tower.y, radius: cell * (1.7 + span * 0.6), color: NIGHT_LAMP_COLORS.tower, strength: 0.3 });
+    }
+    const addNode = (node: { x: number; y: number; remaining?: number }, color: number) => {
+      if (node.remaining !== 0) lamps.push({ x: node.x, y: node.y, radius: cell * 1.4, color, strength: 0.28 });
+    };
+    for (const node of snapshot.crystalNodes ?? []) addNode(node, NIGHT_LAMP_COLORS.energy);
+    for (const node of snapshot.ammoNodes ?? []) addNode(node, NIGHT_LAMP_COLORS[node.kind ?? "gunpowder"]);
+    const nexus = this.getNexus();
+    if (nexus && !nexus.destroyed) {
+      const center = getBaseCenter(nexus, cell, getMapOrigin(this.selectedMapData));
+      lamps.push({ x: center.x, y: center.y, radius: cell * 4.4, color: NIGHT_LAMP_COLORS.nexus, strength: 0.34 });
+    }
+    return lamps;
   }
 
   /**
@@ -2633,7 +2676,7 @@ export class GameScene extends Phaser.Scene {
     const texture = `terrain-stage-${getStage(this.roomStage ?? this.selectedStage).id}`;
     if (!this.terrainImage?.active) this.terrainImage = this.add.image(0, 0, texture).setDepth(0.9);
     this.terrainImage.setTexture(texture).setPosition(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2)
-      .setDisplaySize(bounds.width, bounds.height).setTint(0xb8b8b8);
+      .setDisplaySize(bounds.width, bounds.height).setTint(this.dayNight?.tint ?? DAY_TINT);
     // Cover only the outside of the arena; the opaque floor stays below gameplay.
     graphics.fillStyle(0x06080c, 1);
     graphics.fillRect(sky.left, sky.top, sky.width, Math.max(0, bounds.top - sky.top));

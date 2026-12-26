@@ -1030,6 +1030,8 @@ export type TeamSnapshot = {
   /** `edges`ten bu dalgada ilk kez acilanlar; yoksa alan yok. */
   newEdges?: import("./base/index.js").ArenaEdge[];
   enemiesLeft: number;
+  /** Oynanan sure, tam saniye: gece gunduz dongusu buradan (`vfx/day-night`). Eski sunucuda yok. */
+  clock?: number;
   kills: number;
   energy: number;
   maxEnergy: number;
