@@ -53,10 +53,10 @@ test("zemin gunun hicbir aninda dusmani yutacak kadar parlak degil", () => {
     const lit = channels(light.tint).map((part, index) => part * ground[index] / 255 + channels(SUN_COLOR)[index] * SUN_STRENGTH * (1 - light.lamps));
     assert.ok(enemy / (luminance(lit) + 0.05) >= 2.2, `${clock}. saniye: ${luminance(lit).toFixed(3)}`);
   }
-  // Lambanin altinda da: kulenin govdesinin disinda (yaricapin dortte biri) dusman 2 kattan fazla ayriliyor.
+  // Lambanin altinda da: kaynagin resminin disinda (yaricapin dortte biri) dusman 2 kattan fazla ayriliyor.
   const share = LAMP_FALLOFF[0][1] + (LAMP_FALLOFF[1][1] - LAMP_FALLOFF[0][1]) * (0.25 / LAMP_FALLOFF[1][0]);
-  const strengths = [...scene.slice(scene.indexOf("private getNightLamps(")).matchAll(/strength: (0\.\d+)/g)].slice(0, 3).map((match) => Number(match[1]));
-  assert.equal(strengths.length, 3);
+  const strengths = [...scene.slice(scene.indexOf("private getNightLamps(")).matchAll(/strength: (0\.\d+)/g)].slice(0, 2).map((match) => Number(match[1]));
+  assert.equal(strengths.length, 2);
   const night = channels(NIGHT_TINT).map((part, index) => part * ground[index] / 255);
   for (const color of Object.values(NIGHT_LAMP_COLORS)) {
     const lit = channels(color).map((part, index) => part * Math.max(...strengths) * share + night[index]);
@@ -105,7 +105,7 @@ test("isik haritasi yalnizca lambalar degisince basiliyor; butun lambalar tek re
   const tinted = [];
   const terrain = { x: 200, y: 400, displayWidth: 400, displayHeight: 800, active: true, tintTopLeft: 0, setTint(tint) { this.tintTopLeft = tint; tinted.push(tint); } };
   const bounds = { left: 0, top: 0, width: 400, height: 800 };
-  const lamps = [{ x: 50, y: 50, radius: 70, color: NIGHT_LAMP_COLORS.tower, strength: 0.3 }, { x: 90, y: 50, radius: 70, color: NIGHT_LAMP_COLORS.tower, strength: 0.3 }];
+  const lamps = [{ x: 50, y: 50, radius: 70, color: NIGHT_LAMP_COLORS.energy, strength: 0.3 }, { x: 90, y: 50, radius: 70, color: NIGHT_LAMP_COLORS.energy, strength: 0.3 }];
   const midnight = DAY_SECONDS + DUSK_SECONDS + 5;
   view.tick(midnight, 16, terrain);
   for (let index = 0; index < 20; index += 1) view.setLamps(lamps.map((lamp) => ({ ...lamp })), bounds);
@@ -127,7 +127,10 @@ test("isik yalnizca zeminde: arena disini orten katmanin ve oyun nesnelerinin al
   assert.ok(LAMP_DEPTH > 0.9 && LAMP_DEPTH < 1);
   const tick = scene.slice(scene.indexOf("private tickDayNight("), scene.indexOf("private getNightLamps("));
   assert.match(tick, /view\.tick\(snapshot\.team\.clock, frameMs, this\.terrainImage\)/);
-  assert.match(scene, /tower\.disabled \|\| \(tower\.hp \?\? 1\) <= 0 \|\| this\.isEdgePlacedDefinition/);
+  // Sahibin istegi: kulelerin cevresine isik yok; isi efekti ve namlu neonu yetiyor.
+  const lamps = scene.slice(scene.indexOf("private getNightLamps("), scene.indexOf("private applyCombatClarity("));
+  assert.doesNotMatch(lamps, /snapshot\.towers/);
+  assert.ok(!("tower" in NIGHT_LAMP_COLORS));
 });
 
 test("sunucu saati oynanirken akiyor, hazirlikta duruyor, kayittan devam ediyor", async (t) => {

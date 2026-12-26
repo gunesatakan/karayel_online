@@ -20,6 +20,6 @@ Işık oyun saatiyle dönüyor: 80 sn gündüz, 20 sn akşam, 60 sn gece, 20 sn 
 
 - Yalnızca görsel; oyun kuralı yok. Yalnızca zemin değişiyor: düşman, mermi, kule ve yazılar aynı parlaklıkta kalıyor.
 - Saat sunucudan geliyor (`team.clock`, oynanan süre): herkes aynı anı görüyor, hazırlıkta duruyor, kayıttan devam ediyor.
-- Gece çalışan kuleler, tükenmemiş kaynaklar ve nexus zemini aydınlatıyor. Duvarlar ışık vermiyor.
-- Bütün lambalar tek resme basılıyor; resim yalnızca kule ya da kaynak değişince yenileniyor (telefon ısınması).
+- Gece tükenmemiş kaynaklar ve nexus zemini aydınlatıyor. Kulelerin çevresine ışık konmuyor (sahibin isteği): kule, ısı efektinden ve namlu neonundan belli oluyor.
+- Bütün lambalar tek resme basılıyor; resim yalnızca bir kaynak tükenince yenileniyor (telefon ısınması).
 - Zeminin en parlak hâli düşmandan en az 2,2 kat koyu (`tests/day-night.test.mjs`). Tonu değiştirirken bu sınıra uy.
