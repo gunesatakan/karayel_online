@@ -2552,15 +2552,13 @@ export class GameScene extends Phaser.Scene {
     view.setLamps(this.getNightLamps(snapshot), getMapWorldBounds(this.selectedMapData));
   }
 
-  /** Gece isik verenler: calisan kuleler, tukenmemis kaynaklar ve nexus. Duvar isik vermiyor. */
+  /**
+   * Gece zemini aydinlatanlar: tukenmemis kaynaklar ve nexus. Kulelerin cevresi
+   * aydinlanmiyor (sahibin istegi): kule isi efektinden ve namlu neonundan belli.
+   */
   private getNightLamps(snapshot: HydratedGameSnapshot): Lamp[] {
     const cell = this.getMapCellSize();
     const lamps: Lamp[] = [];
-    for (const tower of snapshot.towers) {
-      if (tower.disabled || (tower.hp ?? 1) <= 0 || this.isEdgePlacedDefinition(tower.definitionId)) continue;
-      const span = Math.sqrt(this.getTowerFootprintCells(tower.x, tower.y, tower.definitionId).length);
-      lamps.push({ x: tower.x, y: tower.y, radius: cell * (1.7 + span * 0.6), color: NIGHT_LAMP_COLORS.tower, strength: 0.3 });
-    }
     const addNode = (node: { x: number; y: number; remaining?: number }, color: number) => {
       if (node.remaining !== 0) lamps.push({ x: node.x, y: node.y, radius: cell * 1.4, color, strength: 0.28 });
     };

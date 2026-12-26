@@ -8,8 +8,8 @@ import type Phaser from "phaser";
  *
  * Maliyet: zeminin renk carpani (bedava), gunduz gunesin, gece lambalarin tek
  * resmi (ikisi birden yalnizca gecislerde). Butun
- * lambalar tek resme basiliyor; resim yalnizca kule ya da kaynak degisince
- * yenileniyor. "lighten" ile basildigi icin yan yana kulelerin isigi toplanip
+ * lambalar tek resme basiliyor; resim yalnizca bir kaynak tukenince
+ * yenileniyor. "lighten" ile basildigi icin yan yana kaynaklarin isigi toplanip
  * zemini beyazlatmiyor.
  */
 export const DAY_SECONDS = 80;
@@ -35,7 +35,7 @@ export const LAMP_FALLOFF: readonly (readonly [number, number])[] = [[0, 1], [0.
 
 /** Isik renkleri; kizil yalnizca dusmanin oldugu icin hicbiri kirmizi degil. */
 export const NIGHT_LAMP_COLORS = {
-  tower: 0xffb868, nexus: 0x6fc8ff,
+  nexus: 0x6fc8ff,
   energy: 0x4fd8ff, gunpowder: 0xffb050, mystic: 0xa06cff, plasma: 0xff9a4a, iron: 0xc8a888
 } as const;
 
