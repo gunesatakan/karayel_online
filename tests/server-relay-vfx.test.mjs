@@ -87,7 +87,7 @@ test("sahne: aktarilan atis A'nin namlusunu tepiyor, bagi kalinlastiriyor; Zeyne
   assert.match(scene, /const towerId = firingTowerId \?\? this\.findFiringTowerId\(getProfileDefinitionId\(definitionId\), x, y\);/, "geri tepme ates eden kulede");
   assert.match(scene, /if \(relay\) this\.atakanSignatures\?\.noteServerRelay\(relay\.serverId, relay\.towerId, relay\.partnerId, performance\.now\(\)\);/);
   assert.match(scene, /if \(beam\.relay\) this\.atakanSignatures\?\.noteServerRelay\(beam\.relay\.serverId, beam\.relay\.towerId, beam\.relay\.partnerId, performance\.now\(\)\);/);
-  assert.match(scene, /const own = relay \? this\.isOwnRelayShot\(relay\) : this\.isOwnShotFrom\(projectile\.x, projectile\.y\);/, "sahiplik A'nin");
+  assert.match(scene, /const own = projectile\.fragment \? [^\n]+\n\s*: relay \? this\.isOwnRelayShot\(relay\) : this\.isOwnShotFrom\(projectile\.x, projectile\.y\);/, "sahiplik A'nin");
   // Mermi deposu olmayan Sunucu: secili kulenin cubugu bos 0/0 degil, "kullanmiyor".
   assert.match(scene, /const usesAmmo = tower\.resourceProvider === "ammunition" \|\| \(tower\.shotFuel !== "energy" && \(tower\.maxAmmo \?\? 0\) > 0\);/);
 });

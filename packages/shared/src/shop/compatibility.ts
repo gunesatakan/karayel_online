@@ -219,7 +219,14 @@ const STAT_NEEDS: Readonly<Record<string, readonly ShopItemCapabilityNeed[]>> = 
   fullAmmoHeatRelief: ["heat", "ammo"], reserveMagazine: ["ammo"],
   // Kritik ve patlama turu; korkutma (Dehset Zirhi) dogrudan vurusla geliyor.
   critHit: ["damage"], critHaste: ["damage"], critPatience: ["damage"], switchCrit: ["damage"],
-  blastHit: ["damage"], fifthHitBlast: ["damage"], killBlast: ["damage"], armorFear: ["damage"]
+  blastHit: ["damage"], fifthHitBlast: ["damage"], killBlast: ["damage"], armorFear: ["damage"],
+  // Yeni esya turleri (`item-mechanics`). Atis bicimi ve isabet yalnizca atisi
+  // namlu yonunde giden kulede: mermi orada duz ucuyor ve iskalayabiliyor.
+  pushback: ["attacks"], lastMagazine: ["damage", "ammo"],
+  boomerang: ["alongFacing"], splitShot: ["alongFacing"], stickyCharge: ["alongFacing"], edgeBounce: ["alongFacing"],
+  missAccuracy: ["alongFacing"], tracer: ["alongFacing"], curveShot: ["alongFacing"], missGrudge: ["alongFacing"],
+  missRefund: ["alongFacing", "ammo"],
+  absoluteZero: ["damage"], singleEye: ["targeting"], endlessBelt: ["ammo"]
   // Dayaniklilik ve zirh turu (`damageShare`, `idleRegen`, `armorFlat`,
   // `woundedArmor`) bilerek yazilmadi: can gibi her yapida is goruyor, ates
   // etmeyen duvarda da. Kaynak binasini kapsam disarida birakiyor (`combatStructure`).

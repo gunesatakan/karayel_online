@@ -4,7 +4,7 @@ import { type AmmoType, ACTIVE_WORKER_ROLES, percentToPerformance } from "@karay
 import type { WavePatternId } from "@karayel/shared";
 import type Phaser from "phaser";
 import { getTowerMaxLevel, towerCatalog, getStage, type EnemyRace, type TowerDefinition } from "@karayel/shared";
-import { CountUpValue, FINAL_WAVE, GOLD_COUNT_UP_MS, GOLD_GAIN_LABEL_MS, HIRABLE_WORKER_ROLES, SHOP_CATEGORY_LABELS, ULTIMATE_READY_PULSE_MS, ULTIMATE_STAMP_MS, WAVE_CLEAR_LINE_STAGGER_MS, WAVE_CLEAR_STAMP_MS, WORKER_DEVELOPMENT_CELLS, WORKER_DEVELOPMENT_XP_COSTS, WORKER_ROLE_LABELS, getWorkerSkill, isWorkerSkillForRole, type HirableWorkerRole, type WorkerSkillChoice, type WorkerSkillId, cardCatalog, getCardDefinition, getCardRarity, getChestItem, shopCatalog, type CardDefinition, type ShopItemCategory, type ComboHudState, type UltimateStampText, type WaveClearStampText } from "@karayel/shared";
+import { CountUpValue, FINAL_WAVE, GOLD_COUNT_UP_MS, GOLD_GAIN_LABEL_MS, HIRABLE_WORKER_ROLES, SHOP_CATEGORY_LABELS, ULTIMATE_READY_PULSE_MS, ULTIMATE_STAMP_MS, WAVE_CLEAR_LINE_STAGGER_MS, WAVE_CLEAR_STAMP_MS, WORKER_DEVELOPMENT_CELLS, WORKER_DEVELOPMENT_XP_COSTS, WORKER_ROLE_LABELS, getWorkerSkill, isWorkerSkillForRole, type HirableWorkerRole, type WorkerSkillChoice, type WorkerSkillId, cardCatalog, getCardDefinition, getCardRarity, getChestItem, expandFusedItems, shopCatalog, type CardDefinition, type ShopItemCategory, type ComboHudState, type UltimateStampText, type WaveClearStampText } from "@karayel/shared";
 import { damageTypeCodex, AMMO_TYPE_ORDER, ammoTypeLabels, cardRarityLabels, towerAxisLabels } from "./codex";
 import { describeTowerAmmo, makeAmmoMarker } from "./tower-ammo";
 import { getLocale, numberLocale, onLocaleChange, t, tMaybe, upper, type MessageKey } from "./i18n";
@@ -266,6 +266,9 @@ type ControlState = {
   selectedTowerId?: string;
   /** Secili kuleye takili esyalar; "Bu kuleye etki edenler" bolumunde listelenir. */
   equippedItems?: Array<{ id: string; name: string; description: string }>;
+  /** Elle tetiklenen esyalar: secili kulede takili olanlar ve oyuncunun genel esyalari. */
+  towerActiveItems?: ActiveItemButton[];
+  globalActiveItems?: ActiveItemButton[];
   equippedCapacity?: number;
   /**
    * Oyuncunun sectigi kartlar; yigilan kart her alimda bir kez. Ad ve
@@ -320,6 +323,9 @@ type ControlState = {
     selectedTowerItemIds: string[];
   };
 };
+
+/** Elle tetiklenen esyanin dugmesi; `used` bu dalga kullanildi, `pending` haritada hedef bekliyor. */
+type ActiveItemButton = { id: string; name: string; description: string; used: boolean; pending: boolean };
 
 type ControlAction = {
   ammoType?: AmmoType;
@@ -1026,6 +1032,26 @@ export function setupGameControlUi(game: Phaser.Game) {
     return { tabs: makeRow(tabs, "build-groups"), body: [hint, grid] };
   };
 
+  /** Elle tetiklenen esyanin dugmesi: ad, ne yaptigi ve bu dalganin hakki. */
+  const makeActiveItemButton = (item: ActiveItemButton, towerId?: string) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "game-controls__skill game-controls__skill--item";
+    button.disabled = item.used;
+    const name = document.createElement("span");
+    name.className = "game-controls__skill-name";
+    name.textContent = item.name;
+    const hint = document.createElement("span");
+    hint.className = "game-controls__skill-hint";
+    hint.textContent = item.description;
+    const status = document.createElement("span");
+    status.className = "game-controls__skill-status";
+    status.textContent = item.used ? t("controls.item.used") : item.pending ? t("controls.item.cancel") : t("controls.item.use");
+    button.append(name, hint, status);
+    button.addEventListener("pointerup", () => dispatch({ action: "activateItem", itemId: item.id, ...(towerId ? { towerId } : {}) }));
+    return button;
+  };
+
   const buildSkillsDrawer = (state: ControlState) => {
     const body: HTMLElement[] = [];
 
@@ -1074,6 +1100,10 @@ export function setupGameControlUi(game: Phaser.Game) {
     });
     if (skills.length > 0) {
       body.push(makeRow(skills, "game-controls__skills"));
+    }
+
+    if (state.globalActiveItems) {
+      body.push(makeRow(state.globalActiveItems.map((item) => makeActiveItemButton(item)), "game-controls__skills"));
     }
 
     // Ulti: kip secimi ya da Zeynep kademesi acikken onun yerini aliyor.
@@ -1811,6 +1841,10 @@ export function setupGameControlUi(game: Phaser.Game) {
     // Cephaneligin uretim secimi en ustte: basligin hemen altinda, stoktan once.
     const production = buildProductionPicker(state);
     if (production) lead.unshift(production);
+    // Elle tetiklenen takili esyalar: savasta aranmasin diye sekmelerin ustunde.
+    if (state.towerActiveItems) {
+      lead.push(makeRow(state.towerActiveItems.map((item) => makeActiveItemButton(item, state.selectedTowerId)), "game-controls__skills"));
+    }
 
     // Takili esyalar da burada: takilan esya sokulemedigi icin liste salt
     // okunur, yalnizca aciklamasi acilir.
@@ -1905,8 +1939,10 @@ export function setupGameControlUi(game: Phaser.Game) {
         }));
       }
     } else if (creativeTab === "items") {
+      // Birlesen parcalar da takili gorunuyor; sokmek birlesimi bozuyor.
+      const equippedIds = expandFusedItems(creative.selectedTowerItemIds);
       for (const item of shopCatalog) {
-        const count = creative.selectedTowerItemIds.filter((id) => id === item.id).length;
+        const count = equippedIds.filter((id) => id === item.id).length;
         list.append(makeCreativeRow({
           name: item.name,
           detail: item.description,

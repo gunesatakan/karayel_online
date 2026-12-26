@@ -21,9 +21,9 @@ test("shop prices grow additively by purchase count", () => {
   assert.equal(getShopRerollPrice(2), 80);
 });
 
-test("catalog contains 129 valid, unique and numeric single-line items", () => {
-  assert.equal(shopCatalog.length, 129);
-  assert.equal(new Set(shopCatalog.map(({ id }) => id)).size, 129);
+test("catalog contains 134 valid, unique and numeric single-line items", () => {
+  assert.equal(shopCatalog.length, 134);
+  assert.equal(new Set(shopCatalog.map(({ id }) => id)).size, 134);
   for (const entry of shopCatalog) {
     assert.match(entry.description, /\d/);
     assert.equal(entry.description.includes("\n"), false);
@@ -32,8 +32,8 @@ test("catalog contains 129 valid, unique and numeric single-line items", () => {
 });
 
 for (const expectedId of [
-  "sogutucu-kanatlar", "madenci-eldiveni", "seri-cephane-hatti", "isci-botlari",
-  "namlu-yatagi", "nisangah", "hafif-muhimmat", "isi-emici", "yanki-odasi",
+  "sogutma-sivisi", "madenci-eldiveni", "seri-cephane-hatti", "isci-botlari",
+  "savurma-mili", "nisangah", "hafif-muhimmat", "isi-emici", "yanki-odasi",
   "buz-cekirdegi", "zirh-plakasi", "verim-hatti",
   "hedef-kilidi", "avci-protokolu", "nobetci-protokolu", "enkaz-alani", "kristal-rafinerisi",
   "ganimet-avcisi", "seri-atis", "zirhli-govde", "takinti", "atis-kontrol-birimi",

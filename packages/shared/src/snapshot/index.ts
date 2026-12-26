@@ -7,7 +7,8 @@ import type {
   StaticTowerSnapshot,
   TowerSnapshot,
   WireGameSnapshot,
-  ProjectileSpawnSnapshot
+  ProjectileSpawnSnapshot,
+  ProjectileTurnMessage
 } from "../index.js";
 import { GAME_SPEED_MULTIPLIER } from "../tower-stats/index.js";
 
@@ -27,6 +28,11 @@ export function getLinearProjectilePosition(projectile: ProjectileSpawnSnapshot,
     x: projectile.x + (projectile.vx ?? 0) * elapsedSeconds,
     y: projectile.y + (projectile.vy ?? 0) * elapsedSeconds
   };
+}
+
+/** Yon degistiren merminin yeni parcasi: konum ve sure o andan itibaren bu kayittan. */
+export function turnLinearProjectile(projectile: ProjectileSpawnSnapshot, turn: ProjectileTurnMessage): ProjectileSpawnSnapshot {
+  return { ...projectile, x: turn.x, y: turn.y, vx: turn.vx, vy: turn.vy, spawnedAt: turn.at };
 }
 
 export function isClientProjectileExpired(projectile: ProjectileSpawnSnapshot, serverTime: number) {

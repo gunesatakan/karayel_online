@@ -138,6 +138,11 @@ import {
   getMapWorldBounds,
   getMapPoints,
   getLinearProjectilePosition,
+  turnLinearProjectile,
+  getActiveItemKind,
+  type ItemActivatedMessage,
+  type ItemRejectReason,
+  type ProjectileTurnMessage,
   getTerminalProjectileSnapshot,
   getTowerGridSpan,
   getStage,
@@ -482,7 +487,7 @@ const WALL_PREVIEW_THICKNESS = 0.5;
 function getWallRectKey(rect: { from: WallCorner; to: WallCorner }) {
   return `${Math.min(rect.from.col, rect.to.col)}:${Math.min(rect.from.row, rect.to.row)}:${Math.max(rect.from.col, rect.to.col)}:${Math.max(rect.from.row, rect.to.row)}`;
 }
-import { SkillGestureView, type SkillWheelBounds } from "../vfx/skill-gesture";
+import { SKILL_TIER_COLORS, SkillGestureView, drawCornerReticle, type SkillWheelBounds } from "../vfx/skill-gesture";
 import { MatchEndStage } from "../vfx/match-end-stage";
 import { MATCH_END_HUSK_TINT, MATCH_END_POWERED_DOWN_TINT } from "../vfx/match-end-vfx";
 import { MATCH_END_TIMING, getAtlasLineSeconds, shouldPlayMatchEndSequence, type MatchEndStructure } from "../match-end-sequence";
@@ -567,6 +572,7 @@ type ControlActionDetail = {
     | "towerDragEnd"
     | "towerDragCancel"
     | "useSkill"
+    | "activateItem"
     | "useZeynepTier"
     | "useUltimate"
     | "useUltimateMode"
@@ -954,6 +960,8 @@ type PendingAction =
   | { type: "guidance" }
   /** AttackLord Execute: bir sonraki dokunus bir dusmani secer; bos zemin iptal. */
   | { type: "execute" }
+  /** Ortak Hedef: bir sonraki dokunus kulelerin vuracagi dusmani secer; bos zemin iptal. */
+  | { type: "focusOrder"; itemId: string }
   | undefined;
 
 /**
@@ -1499,6 +1507,9 @@ export class GameScene extends Phaser.Scene {
   private legendaryProcs?: LegendaryProcVfx;
   /** Efsanevi etkilerin dusman konumu: cizilen sprite, karede yeniden kullanilan nesne. */
   private readonly legendarySpot = { x: 0, y: 0, size: 0 };
+  /** Ortak Hedef'in haritadaki isareti; cizici ilk kullanimda kuruluyor. */
+  private focusOrderMark?: { enemyId: string; until: number };
+  private focusOrderGraphics?: Phaser.GameObjects.Graphics;
   private readonly legendaryLookup = (id: string) => {
     const view = this.enemies.get(id);
     if (!view || !view.sprite.active) return undefined;
@@ -2494,6 +2505,7 @@ export class GameScene extends Phaser.Scene {
     this.combatVfx?.render(now, this.getTowerEffectScale());
     this.attackVfx?.render(now, this.getTowerEffectScale());
     this.legendaryProcs?.render(now, this.legendaryLookup);
+    this.renderFocusOrderMark(now);
     this.updateMatchEnd(now);
     this.flashPool?.update(now);
     const eventsMs = performance.now() - vfxStart;
@@ -4231,6 +4243,9 @@ export class GameScene extends Phaser.Scene {
         break;
       case "useSkill":
         this.handleSkillButton(detail.slot ?? 0);
+        break;
+      case "activateItem":
+        if (detail.itemId) this.activateItem(detail.itemId, detail.towerId);
         break;
       case "useZeynepTier":
         if (this.pendingZeynepCommandSlot !== undefined && detail.tier) {
@@ -7218,6 +7233,10 @@ export class GameScene extends Phaser.Scene {
       this.resolveExecuteTap(pointer);
       return;
     }
+    if (this.pendingAction?.type === "focusOrder") {
+      this.resolveFocusOrderTap(pointer, this.pendingAction.itemId);
+      return;
+    }
     this.hideUltimateChoices();
     this.hideZeynepTierChoicesIfOpen();
 
@@ -7352,12 +7371,82 @@ export class GameScene extends Phaser.Scene {
    * yerlestirmesi, kule surukleme) ya da dalga bitti. Acik degilse hicbir sey.
    */
   private cancelExecuteTargeting() {
-    if (this.pendingAction?.type !== "execute") {
+    if (this.pendingAction?.type !== "execute" && this.pendingAction?.type !== "focusOrder") {
       return false;
     }
     this.pendingAction = undefined;
     this.emitControlState();
     return true;
+  }
+
+  /** Elle tetiklenen esya. Ortak Hedef once haritada dusman istiyor; ikinci basis vazgeciyor. */
+  private activateItem(itemId: string, towerId?: string) {
+    this.feedback?.unlockAudio();
+    if (getActiveItemKind(getCardDefinition(itemId) ?? getShopItem(itemId)) !== "focusOrder") {
+      this.room?.send("item:activate", towerId ? { itemId, towerId } : { itemId });
+      return;
+    }
+    if (this.pendingAction?.type === "focusOrder") {
+      this.pendingAction = undefined;
+      this.showNotice(t("scene.item.focusCancelled"));
+    } else {
+      this.pendingAction = { type: "focusOrder", itemId };
+      this.clearPlacedTowerSelection();
+      this.showNotice(t("scene.skill.executePickEnemy"));
+    }
+    this.emitControlState();
+  }
+
+  private resolveFocusOrderTap(pointer: Phaser.Input.Pointer, itemId: string) {
+    this.pendingAction = undefined;
+    const enemy = this.findEnemyAt(pointer.worldX, pointer.worldY);
+    if (enemy) this.room?.send("item:activate", { itemId, enemyId: enemy.id });
+    else this.showNotice(t("scene.item.focusCancelled"));
+    this.emitControlState();
+  }
+
+  /** Elle tetiklenen esya isledi (herkese): Geri Tepme'nin halkasi ve Ortak Hedef'in isareti; oburlerinin gorseli kendi yolundan. */
+  private receiveItemActivated(message: ItemActivatedMessage) {
+    if (!message || this.matchResultShown) return;
+    const at = performance.now() + this.playbackDelayMs;
+    const kind = getActiveItemKind(getCardDefinition(message.itemId ?? "") ?? getShopItem(message.itemId ?? ""));
+    if (kind === "pushback" && Number.isFinite(message.x) && Number.isFinite(message.y) && Number.isFinite(message.r)) {
+      this.legendaryProcs?.emit({ k: "blast", x: message.x!, y: message.y!, r: message.r! }, at);
+    }
+    if (kind === "focusOrder" && typeof message.enemyId === "string" && Number.isFinite(message.ms)) {
+      this.focusOrderMark = { enemyId: message.enemyId, until: at + message.ms! / GAME_SPEED_MULTIPLIER };
+    }
+    if (message.ownerId === this.localSessionId) this.feedback?.playSfx("cardPick");
+  }
+
+  private receiveItemRejected(message: { reason?: ItemRejectReason }) {
+    const key = ({ used: "scene.item.used", noTarget: "scene.item.noTarget", notReady: "scene.item.notReady", setup: "scene.skill.startFirst" } as const)[message?.reason ?? "noTarget"];
+    if (key) this.showNotice(t(key));
+  }
+
+  /** Ortak Hedef'in dusmani: Execute nisaniyla ayni dort kose. */
+  private renderFocusOrderMark(now: number) {
+    const mark = this.focusOrderMark;
+    const spot = mark && mark.until > now ? this.legendaryLookup(mark.enemyId) : undefined;
+    if (!spot) {
+      if (this.focusOrderGraphics?.visible) this.focusOrderGraphics.clear().setVisible(false);
+      if (mark && mark.until <= now) this.focusOrderMark = undefined;
+      return;
+    }
+    const graphics = this.focusOrderGraphics ??= this.add.graphics().setDepth(13.4);
+    graphics.clear().setVisible(true).lineStyle(2, SKILL_TIER_COLORS.big, 0.95);
+    drawCornerReticle(graphics, spot.x, spot.y, spot.size || this.getMapCellSize());
+  }
+
+  /** Elle tetiklenen esyalarin dugmeleri: ad, kullanildi mi, secim bekliyor mu. */
+  private getActiveItemButtons(itemIds: readonly string[], usedIds: readonly string[] | undefined) {
+    const buttons = itemIds.flatMap((id) => {
+      const item = getCardDefinition(id) ?? getShopItem(id);
+      if (!item || !getActiveItemKind(item)) return [];
+      const pending = this.pendingAction?.type === "focusOrder" && this.pendingAction.itemId === id;
+      return [{ id, name: item.name, description: item.description, used: usedIds?.includes(id) === true, pending }];
+    });
+    return buttons.length > 0 ? buttons : undefined;
   }
 
   private resolveExecuteTap(pointer: Phaser.Input.Pointer) {
@@ -8524,7 +8613,8 @@ export class GameScene extends Phaser.Scene {
       // kimligi, kendi mizragi) ve Abarti rayina varis. Kuleler gelen son
       // snapshot'tan. Aktarilan atis ortaktan cikiyor ama atan A: ortak Taht
       // olsa da Hiza'nin kendi mermisi; Abarti rayi A'nin sahibinden.
-      const latestTowers = this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot.towers;
+      const latestTowers = projectile.fragment ? undefined : this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot.towers;
+      if (projectile.fragment) projectile.definitionId = this.linearProjectileSnapshots.get(projectile.fragment)?.definitionId ?? projectile.definitionId;
       if (latestTowers) {
         const remapped = this.zeynepReceipt.noteProjectileSpawn(projectile, latestTowers, this.updateCourtContext(), performance.now(), relay?.towerId);
         if (remapped) projectile.definitionId = remapped;
@@ -8540,8 +8630,11 @@ export class GameScene extends Phaser.Scene {
           if (--drop <= 0) break;
         }
       }
-      const own = relay ? this.isOwnRelayShot(relay) : this.isOwnShotFrom(projectile.x, projectile.y);
+      const own = projectile.fragment ? this.projectileOwnership.get(projectile.fragment) ?? true
+        : relay ? this.isOwnRelayShot(relay) : this.isOwnShotFrom(projectile.x, projectile.y);
       this.projectileOwnership.set(projectile.id, own);
+      // Catal parcasi carpmadan cikiyor: namlu isigi, atis sesi ve geri tepme yok.
+      if (projectile.fragment) return;
       const definitionId = projectile.definitionId ?? "";
       const angle = Math.atan2(projectile.vy ?? 0, projectile.vx ?? 1);
       const recipe = getVfxTier(getVfxProfile(definitionId), projectile.tier);
@@ -8574,6 +8667,14 @@ export class GameScene extends Phaser.Scene {
       const own = this.projectileOwnership.get(message.id) ?? true;
       this.queueDelayedEffect(() => this.transferVfx?.charge(message, performance.now(), own));
     });
+    // Bumerang, sekme, kivrilma: mermi bu noktadan yeni yonuyle. Sonraki
+    // snapshot'lar kaydi buradan okuyor, yani donus oynatma gecikmesiyle yerinde.
+    room.onMessage("projectile:turn", (message: ProjectileTurnMessage) => {
+      const linear = this.linearProjectileSnapshots.get(message?.id);
+      if (linear) this.linearProjectileSnapshots.set(message.id, turnLinearProjectile(linear, message));
+    });
+    room.onMessage("item:activated", (message: ItemActivatedMessage) => this.receiveItemActivated(message));
+    room.onMessage("item:rejected", (message: { reason?: ItemRejectReason }) => this.receiveItemRejected(message));
     room.onMessage("projectile:contact", (message: ProjectileContactSnapshot) => {
       const own = this.projectileOwnership.get(message.id) ?? true;
       const key = `${message.id}@${message.x}:${message.y}`;
@@ -14067,7 +14168,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       },
       // Haritada hedef bekleyen beceri: arayuz hedefleme baslayinca cekmeceyi kapatiyor.
       mapTargeting: this.pendingAction?.type === "guidance" ? "guidance"
-        : this.pendingAction?.type === "execute" ? "execute"
+        : this.pendingAction?.type === "execute" || this.pendingAction?.type === "focusOrder" ? "execute"
           : this.pendingUltimateColumn ? "ultimateColumn"
             : undefined,
       zeynepChain: this.localPlayerSnapshot?.characterId === "zeynep" ? {
@@ -14148,6 +14249,10 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         const item = getShopItem(itemId);
         return { id: itemId, name: item?.name ?? itemId, description: item?.description ?? "" };
       }) ?? [],
+      towerActiveItems: selectedTower && selectedTower.ownerId === this.localSessionId
+        ? this.getActiveItemButtons(selectedTower.equippedShopItemIds ?? [], selectedTower.usedItemIds)
+        : undefined,
+      globalActiveItems: this.getActiveItemButtons(this.localPlayerSnapshot?.ownedCardIds ?? [], this.localPlayerSnapshot?.usedItemIds),
       equippedCapacity: MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER,
       // Kimlikler gidiyor, metin degil: ad ve aciklama arayuzun kendi
       // katalogundan okunuyor. Dizi icerigi ayni kaldikca panel anahtari da

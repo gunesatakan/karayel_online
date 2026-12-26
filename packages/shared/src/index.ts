@@ -383,6 +383,8 @@ export type PlayerSnapshot = {
   /** Alinmis genel esyalar (kart katalogunun kimlikleri); yiginli esya her alimda bir kez. Hic yoksa alan gonderilmez. */
   ownedCardIds?: string[];
   ownedShopItemIds?: string[];
+  /** Bu dalgada kullanilmis, elle tetiklenen genel esyalar; yoksa alan gonderilmez. */
+  usedItemIds?: string[];
   /** Acik sandigin satilmamis esyalari (`chest/getChestItem`). Ad, aciklama ve fiyat istemcide katalogdan. */
   shopOffers?: Array<{ id: string }>;
   /** Icindekileri degistirmenin bedeli. */
@@ -748,6 +750,8 @@ export type TowerSnapshot = import("./resource-economy.js").EconomyStock & {
   targetingMode?: import("./characters/common/types.js").TowerTargetingMode;
   /** Bu kuleye takili magaza esyalari; takilan esya sokulemez. */
   equippedShopItemIds?: string[];
+  /** Bu dalgada kullanilmis, elle tetiklenen takili esyalar; yoksa alan gonderilmez. */
+  usedItemIds?: string[];
   /**
    * Kulenin acik davranis kilitleri, bit maskesi olarak. Sunucu cozup gonderir;
    * istemci ayni cozumlemeyi tekrar yazarsa iki taraf kacinilmaz olarak ayrisir.
@@ -812,7 +816,18 @@ export type ProjectileSnapshot = {
  */
 export type ServerRelayWire = { serverId: string; towerId: string; partnerId: string };
 
-export type ProjectileSpawnSnapshot = ProjectileSnapshot & { spawnedAt: number; relay?: ServerRelayWire };
+export type ProjectileSpawnSnapshot = ProjectileSnapshot & {
+  spawnedAt: number;
+  relay?: ServerRelayWire;
+  /** Catal Mermi'nin parcasi: bolunen merminin kimligi. Namludan degil carpmadan cikiyor; atis isigi ve sesi yok. */
+  fragment?: string;
+};
+/** Ucan dogrusal mermi yon degistirdi (bumerang, sekme, kivrilma); `at` sunucu saati. */
+export type ProjectileTurnMessage = { id: string; x: number; y: number; vx: number; vy: number; at: number };
+/** Elle tetiklenen esya islemedi: bu dalga kullanildi, hedef yok, kule atesleyemiyor, mac baslamadi. */
+export type ItemRejectReason = "used" | "noTarget" | "notReady" | "setup";
+/** Elle tetiklenen esya isledi (herkese); `itemId` ve `ownerId` yayinda. */
+export type ItemActivatedMessage = { itemId?: string; ownerId?: string; towerId?: string; enemyId?: string; x?: number; y?: number; r?: number; ms?: number };
 export * from "./transfers.js";
 export type ProjectileHitSnapshot = { id: string; x: number; y: number; tier?: TowerTier };
 /**
@@ -1131,6 +1146,7 @@ export type WireGameSnapshot = Omit<GameSnapshot, "enemies" | "towers"> & {
 export {
   CLIENT_PROJECTILE_MAX_LIFETIME_MS,
   getLinearProjectilePosition,
+  turnLinearProjectile,
   getTerminalProjectileSnapshot,
   hydrateWireSnapshot,
   mergeDynamicEnemySnapshots,
@@ -1791,6 +1807,7 @@ export {
   ALL_UNLOCKS,
   BACKUP_LINE_DURATION_MS,
   CARD_RARITY_WEIGHT,
+  NEW_KIND_OFFER_WEIGHT,
   MAX_ENCODABLE_UNLOCKS,
   decodeUnlocks,
   encodeUnlocks,
@@ -1868,7 +1885,12 @@ export {
   getShopItemTowerEffects,
   SHOP_LEGENDARY_OFFER_WEIGHT,
   getShopItemOfferWeight,
-  LEGENDARY_ITEM_NAMES
+  LEGENDARY_ITEM_NAMES,
+  SHOP_FUSIONS,
+  fusedItemCatalog,
+  getFusionParts,
+  expandFusedItems,
+  findShopFusion
 } from "./shop/index.js";
 export type { EquipShopItemFailure, ShopItem, ShopItemCategory, ShopItemLoadout, ShopItemRarity, ShopState, ShopUnlock } from "./shop/index.js";
 export {
@@ -1901,6 +1923,7 @@ export * from "./heat-mechanics/index.js";
 export * from "./range-mechanics/index.js";
 export * from "./durability-mechanics/index.js";
 export * from "./hit-mechanics/index.js";
+export * from "./item-mechanics/index.js";
 export { LINEAR_BALLISTIC_HIT_TYPES, LINEAR_BALLISTIC_SPEED_MULTIPLIER, getBallisticMovementSpeed, usesLinearBallistics, getProjectileBodyContact, writeProjectileBodyContactPoint, towerFiresProjectiles, towerNeverAttacks } from "./ballistics/index.js";
 export {
   RESOURCE_EXTRACTION_DURATION_MS,

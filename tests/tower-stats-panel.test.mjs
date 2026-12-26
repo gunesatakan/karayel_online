@@ -133,7 +133,7 @@ test("nisan alan mermi kulesi: kart, esya ve Epik cevrimle blok savasin sayilari
   const tower = kur(room, "warrior-1");
   tower.level = 4;
   esyaTak(room, tower, "seri-atis"); // atis hizi
-  kartAl(room, "servo-takviyesi", tower.id); // etiketli: donus
+  kartAl(room, "doner-kaide", tower.id); // etiketli: donus
   kartAl(room, "nisan-takimi", tower.id); // genel: isabet, donus, mermi hizi
   kartAl(room, "tork-aktarimi", tower.id); // Epik: donus hizindan atis hizina
   // Kritik veren icerik kalkti; panel yine de kulenin kritik statlarini okuyor.
@@ -151,7 +151,7 @@ test("nisan alan mermi kulesi: kart, esya ve Epik cevrimle blok savasin sayilari
   // Donus hizi: namlunun 0,1 sn'de gercekten dondugu aci.
   const turned = nisanAl(room, tower, Math.PI / 2, 0.1).facing;
   close(block.tr.v, turned / 0.1 * 180 / Math.PI, "donus hizi");
-  assert.ok(block.tr.s.some(([source]) => source === "card:servo-takviyesi"), "etiketli kart donus kaynaklarinda yok");
+  assert.ok(block.tr.s.some(([source]) => source === "card:doner-kaide"), "etiketli kart donus kaynaklarinda yok");
   assert.ok(block.tr.s.some(([source]) => source === "card:nisan-takimi"));
   assert.ok(block.tr.v > block.tr.b * 2, "donus bonusu tabana yansimiyor");
   assertRelativeBreakdown(block.tr, "donus hizi");

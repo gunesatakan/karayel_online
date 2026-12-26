@@ -13,6 +13,18 @@ import { strokeDwellRing } from "./wall-line";
  * kirmizi carpi). Hareket azaltmada nabiz yok.
  */
 
+/** Dusmanin cevresine dort kose isareti; cizgi stili cagirandan. */
+export function drawCornerReticle(gfx: { lineBetween(x1: number, y1: number, x2: number, y2: number): unknown }, x: number, y: number, size: number) {
+  const half = Math.max(8, size * 0.62);
+  const arm = half * 0.45;
+  for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+    const cx = x + sx * half;
+    const cy = y + sy * half;
+    gfx.lineBetween(cx, cy, cx - sx * arm, cy);
+    gfx.lineBetween(cx, cy, cx, cy - sy * arm);
+  }
+}
+
 export const SKILL_TIER_COLORS: Readonly<Record<SkillGestureTier, number>> = {
   small: 0x3a9fd0,
   medium: 0xc28f34,
@@ -251,15 +263,8 @@ export class SkillGestureView {
   drawEnemyReticle(x: number, y: number, size: number, immune: boolean, ready: boolean) {
     this.drawn = true;
     const color = immune ? SKILL_GESTURE_DENY_COLOR : ready ? SKILL_TIER_COLORS.big : SKILL_GESTURE_IDLE_COLOR;
-    const half = Math.max(8, size * 0.62);
-    const arm = half * 0.45;
     this.gfx.lineStyle(2, color, 0.95);
-    for (const [sx, sy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
-      const cx = x + sx * half;
-      const cy = y + sy * half;
-      this.gfx.lineBetween(cx, cy, cx - sx * arm, cy);
-      this.gfx.lineBetween(cx, cy, cx, cy - sy * arm);
-    }
+    drawCornerReticle(this.gfx, x, y, size);
   }
 
   /** Parmagin ustundeki etiket; `tier` rengi verir, `warn` kirmizi (yetmiyor / beklemede). */

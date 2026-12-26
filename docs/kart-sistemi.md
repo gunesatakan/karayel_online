@@ -220,7 +220,7 @@ patlama, dondurma, infaz, ölüm parçalanması, kronal iz, hasar bağı, kütle
 Üç kart ve üç eşya (`packages/shared/src/range-mechanics`). Hiçbiri düz
 "+%X menzil" değil; mevcut menzil içeriği (Uzun Namlu, Keskin Nişancı
 Dürbünü, Kinetik Erim, Yalnız Nişancı / Yalnız Kurt, Lazer Telemetre, Genleşme
-Odası, Gauss Bobini; bedel olarak Isı Perdesi, Karşı Batarya, Şans
+Odası, Gauss Bobini; bedel olarak Karşı Batarya, Şans
 Merceği) ya düz yüzde ya da komşusuzluk. Yeniler menzili başka bir şeye bağlıyor:
 
 - **Kenetlenme** (seyrek, `focusRange` 0,05): kule aynı hedefe ateş ettiği her
@@ -228,8 +228,7 @@ Merceği) ya düz yüzde ya da komşusuzluk. Yeniler menzili başka bir şeye ba
   son atıştan beri 2,5 oyun sn geçince sıfır. Menzil büyüdükçe hedef menzilde
   daha uzun kalır (Takıntı ile uyumlu). Yalnızca hedefe ateş eden kulede.
 - **Termal Mercek** (nadir, `heatRange` 0,2): 50 derecede 0, 100 derecede +%20,
-  her 10 derece +%4 (basamaklı). Isı freninin bölgesine değer veriyor; Isı Perdesi'nin
-  (soğuma karşılığı menzil) tersi.
+  her 10 derece +%4 (basamaklı). Isı freninin bölgesine değer veriyor.
 - **Siper Gözcüsü** (yaygın, `wallRange` 0,05): kulenin kapladığı karelerin dış
   kenarlarına örülmüş ayakta her duvar +%5, en fazla 3 duvar (+%15; bir kenar
   ikmal için açık kalsın). Kimin duvarı olduğu fark etmez. Duvar komşu
@@ -422,6 +421,30 @@ kritik hasarı ve patlama hasarına kart ve eşya. Testler
   patlamaz. Aynı vuruşta kritik ve 5. vuruş çakışırsa tek patlama, puanlar toplanır.
 - Çakışan bağlantılar: dönüş hızı → kritik ihtimali (Merkezkaç, Savurma Mili),
   mermi hızı → kritik hasarı (Ses Duvarı), isabet → kritik ihtimali (Göz Kararı).
+
+### Yeni eşya türleri
+
+Sahibin isteği (2026-12-26): düz sayı vermeyen, farklı türden eşyalar ve
+isabetliliğe yönelik eşyalar. 13 düz "+stat" eşya kalktı, 15 yeni eşya geldi;
+yeniler sandıkta 3 kat sık (`NEW_KIND_OFFER_WEIGHT`). Sabitler
+`packages/shared/src/item-mechanics`, testler `tests/new-item-kinds.test.mjs`.
+
+- **Elle tetiklenenler** (`ACTIVE_ITEM_STATS`): Geri Tepme (`pushback`), Son Şarjör
+  (`lastMagazine`) kule panelinden; Ortak Hedef (`focusOrder`), Zaman Kilidi
+  (`timeLock`) Beceriler sekmesinden. Her biri dalga başına bir kez
+  (`item:activate`); boşa gidecek kullanım hakkı harcamaz.
+- **Atış biçimi:** Bumerang Namlu (`boomerang`), Çatal Mermi (`splitShot`),
+  Yapışkan Fünye (`stickyCharge`), Seken Mermi (`edgeBounce`). Yalnızca mermisi
+  namlu yönünde uçan kulelere (`towerFiresAlongFacing`). Yön değiştiren mermi
+  istemciye `projectile:turn` ile gider; çatal parçası düz hasar verir, kritik ve
+  kart etkisi taşımaz.
+- **İsabet:** Düzeltme Vidası (`missAccuracy`), İz Mermisi (`tracer`), Kıvrılan Mermi
+  (`curveShot`), Boş Kovan (`missRefund`), Biriken Hınç (`missGrudge`). Iska mermi
+  başına değil tetik başına, atışın son mermisi de boşa bitince sayılır (`TowerShot`).
+- **Gizli birleşenler** (`SHOP_FUSIONS`): aynı kulede buluşan iki eşya tek eşyaya
+  dönüşür; eski etkiler durur, bir yuva boşalır, yeni bir etki gelir. Sonuç
+  satılmaz ve arşivde görünmez. **Oyun tarifi hiçbir yerde söylemez**; yalnızca
+  birleşme olunca adı bildirilir.
 
 ## Denge
 

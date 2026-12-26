@@ -12,7 +12,7 @@ const effectFor = (id) => {
 };
 
 test("yeni ekonomik mağaza geliştirmeleri ortak modifier verisi taşır", () => {
-  assert.equal(effectFor("sogutucu-kanatlar").stat, "cooling");
+  assert.equal(effectFor("sogutma-sivisi").stat, "cooling");
   assert.equal(effectFor("madenci-eldiveni").stat, "workerGatherSpeed");
   assert.equal(effectFor("seri-cephane-hatti").stat, "ammoProduction");
   assert.equal(effectFor("isci-botlari").stat, "workerSpeed");
@@ -22,7 +22,7 @@ test("namlu geliştirmeleri tek seferlik ve güçlü kalır", () => {
   // Ucuz ve tekrarlanabilir kucuk kademeler (hassas-servo, ince-ayar,
   // balistik-itici) buyuk kardeslerinin kopyasiydi; katalogdan cikarildilar.
   const strongFor = (id) => shopCatalog.find((candidate) => candidate.id === id);
-  assert.equal(strongFor("namlu-yatagi").effects[0].stat, "turnRate");
+  assert.equal(strongFor("savurma-mili").effects[0].stat, "turnRate");
   // Nisangah isabet yerine oncul nisan veriyor: iskayi isabet degil ucus suresi uretiyordu.
   assert.equal(strongFor("nisangah").effects[0].stat, "leadTargeting");
   assert.equal(strongFor("hafif-muhimmat").effects[0].stat, "projectileSpeed");

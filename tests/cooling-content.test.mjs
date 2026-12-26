@@ -7,7 +7,7 @@
  * nasil attigin.
  *
  * Ucu de duz "soguma +%X" olsaydi ayni cumlenin uc cesitlemesi olurdu. Bu yuzden
- * yalnizca Isi Perdesi sayi buyutuyor; digerleri egrinin seklini degistiriyor.
+ * yalnizca Sogutma Sistemi sayi buyutuyor; digerleri egrinin seklini degistiriyor.
  *
  * Testler kilitlerin **davrandigini** olcer, tanimda yazili olmasini degil: bir
  * kilit tanimlanip sunucuda karsiligi olmadan durabilir ve oyunda hicbir sey
@@ -62,17 +62,17 @@ function coolOneSecond(room, tower, startTemperature) {
   return startTemperature - tower.temperature;
 }
 
-test("Isı Perdesi soğumayı hızlandırır ve menzili kısar", () => {
-  // Basit olani: sayilari buyutur, karsiliginda bir sey alir.
-  const kart = cardCatalog.find((entry) => entry.id === "isi-perdesi");
-  assert.ok(kart, "Isi Perdesi katalogda yok");
+test("Soğutma Sistemi soğumayı hızlandırır", () => {
+  // Basit olani: yalnizca sayiyi buyutur.
+  const kart = cardCatalog.find((entry) => entry.id === "sogutma-sistemi");
+  assert.ok(kart, "Sogutma Sistemi katalogda yok");
   assert.deepEqual(
     kart.effects.map((modifier) => [modifier.stat, modifier.add]),
-    [["cooling", 0.5], ["range", -0.1]]
+    [["cooling", 0.5]]
   );
 
   const sade = towerRoom();
-  const kartli = towerRoom(["isi-perdesi"]);
+  const kartli = towerRoom(["sogutma-sistemi"]);
 
   const sadeDusus = coolOneSecond(sade.room, sade.tower, 80);
   const kartliDusus = coolOneSecond(kartli.room, kartli.tower, 80);
@@ -80,11 +80,6 @@ test("Isı Perdesi soğumayı hızlandırır ve menzili kısar", () => {
   assert.ok(
     Math.abs(kartliDusus / sadeDusus - 1.5) < 0.05,
     `beklenen x1.5, olculen x${(kartliDusus / sadeDusus).toFixed(2)}`
-  );
-
-  assert.ok(
-    sade.room.getTowerRange(kartli.tower) < sade.room.getTowerRange(sade.tower) + 0.001,
-    "menzil cezasi uygulanmamis"
   );
 });
 

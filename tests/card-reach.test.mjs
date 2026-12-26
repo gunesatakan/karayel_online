@@ -58,7 +58,7 @@ test("kuleye dokunmayan genel kart hicbir kuleyi saymiyor", () => {
   // Altin, isci, beceri ve magaza kartlari kuleye degil oyuncuya isliyor.
   // Onarim bedeli kule basina cozuluyor ama kulenin yaptigi bir seyi
   // degistirmiyor, o da burada.
-  for (const id of ["muharebe-odenegi", "zirhli-tulum", "genis-arama", "nexus-tamiri", "tamir-takimi", "sarj-devresi", "ek-yuva-plani", "bariyer", "ziftli-zemin", "nexus-kalkani", "riskli-yatirim", "vadeli-mevduat", "besinci-isci"]) {
+  for (const id of ["muharebe-odenegi", "celik-yelek", "genis-arama", "nexus-tamiri", "tamir-takimi", "sarj-devresi", "ek-yuva-plani", "bariyer", "ziftli-zemin", "nexus-kalkani", "riskli-yatirim", "vadeli-mevduat", "besinci-isci"]) {
     const card = kart(id);
     assert.equal(getCardTowerReach(card), "none", `${id} kuleye dokunuyor sayildi`);
     for (const tower of benzersizKuleler()) {

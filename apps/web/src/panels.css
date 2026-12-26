@@ -123,6 +123,7 @@
 }
 .game-controls__skill-hint { color: var(--panel-muted); font: 500 13px/1.35 system-ui; }
 .game-controls__skill-status { font-size: 12px; color: var(--panel-mint); margin-left: auto; }
+.game-controls__skill--item:disabled :is(.game-controls__skill-name, .game-controls__skill-status) { color: var(--panel-muted); }
 .game-controls__skills :is(.game-controls__skill-label, .game-controls__skill-name) { flex: 0 0 35%; }
 .game-controls__skills button.game-controls__skill--chain-ready { border-color: #f9a8d4; background: #372039; }
 .game-controls__drawer .game-controls__chain { font-size: 13px; padding: 3px; }

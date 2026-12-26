@@ -156,15 +156,17 @@ const HEAT = ["warrior-1", "warrior-3", "warrior-4", "warrior-5", "warrior-6", "
 const ATTACKS = HEAT;
 const PROJECTILES = ["warrior-1", "warrior-4", "warrior-6", "zeynep-1", "zeynep-3", "zeynep-6"];
 const STRUCTURES = ["warrior-1", "warrior-2", "warrior-3", "warrior-4", "warrior-5", "warrior-6", "wall-1", "repair-depot-1", "warehouse-1", "zeynep-1", "zeynep-2", "zeynep-3", "zeynep-6", "zeynep-7", "zeynep-8"];
+/** Mermisi namlu yonunde ucan, yani iskalayabilen kuleler. */
+const ALONG_FACING = ["warrior-1", "warrior-4", "warrior-6", "zeynep-1", "zeynep-3"];
 const EXPECTED_FIT = {
+  // Yeni turler (2026-12-26): atis bicimi ve isabet esyalari yalnizca iskalayabilen kulede.
+  ...Object.fromEntries(["bumerang-namlu", "catal-mermi", "yapiskan-funye", "seken-mermi", "duzeltme-vidasi", "iz-mermisi", "kivrilan-mermi", "bos-kovan", "biriken-hinc"].map((id) => [id, ALONG_FACING])),
   // Uretim carpanlari yalnizca cephane fabrikasinda okunuyor.
   "verim-hatti": ["warrior-7", "zeynep-9"],
   "seri-cephane-hatti": ["warrior-7", "zeynep-9"],
   // "Her kuleye" takilan stat esyalari artik statin is gordugu kuleye.
   "hafif-muhimmat": PROJECTILES,
-  "namlu-yatagi": AIMING,
   "hedef-kilidi": AIMING,
-  "sogutucu-kanatlar": HEAT,
   "sogutma-sivisi": HEAT,
   // Delme sayisini okuyan balistik tek hedef/hat kuleleri; Gosteri ve Abarti disarida.
   "delici-uc": ["warrior-1", "warrior-4", "warrior-6", "zeynep-1"],
@@ -230,7 +232,7 @@ test("statin istedigi yetenek: hicbir esya statinin is gormedigi yapiya takilmiy
   // Ates etmeyen yapilara (duvar, kaynak binalari, Saray Arsivi, Abarti, Sunucu)
   // hicbir isi, mermi, nisan ya da hasar esyasi takilmiyor.
   for (const id of ["wall-1", "repair-depot-1", "warehouse-1", "warrior-7", "warrior-8", "zeynep-7", "zeynep-8", "warrior-2"]) {
-    for (const entry of ["hafif-muhimmat", "namlu-yatagi", "sogutucu-kanatlar", "sogutma-sivisi", "hedef-kilidi", "uzun-fitil", "delici-uc", "savas-tazminati"]) {
+    for (const entry of ["hafif-muhimmat", "savurma-mili", "sogutma-sivisi", "hedef-kilidi", "uzun-fitil", "delici-uc", "savas-tazminati"]) {
       assert.equal(isShopItemUsefulOnTower(item(entry), kule(id)), false, `${entry} / ${id}`);
     }
   }

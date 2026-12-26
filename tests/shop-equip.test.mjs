@@ -144,9 +144,10 @@ test("bir kuleye en fazla on esya takilir", () => {
   player.gold = 1000000;
   assert.equal(MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER, 10);
 
-  // Yiginli esyalarin kule basina sinirlariyla tavani doldur: 5 + 3 + 2.
+  // Yiginli esyalarin kule basina sinirlariyla tavani doldur: 3 + 2 + 3 + 2.
   const fill = [
-    ...Array(5).fill("sogutucu-kanatlar"),
+    ...Array(3).fill("kalici-iz"),
+    ...Array(2).fill("hafif-muhimmat"),
     ...Array(3).fill("sogutma-sivisi"),
     ...Array(2).fill("celik-dokum")
   ];
@@ -262,7 +263,7 @@ test("kopya siniri asan takma itemLimit ile reddedilir; ret metni sinirini soyle
   assert.equal(getEquipRejectedCue({ itemId: tetik.id, reason: "itemLimit" }).text, "Kalıcı İz bir kuleye en fazla 4 kez takılır");
   assert.equal(getEquipRejectedCue({ itemId: "peltier-plakasi", reason: "itemLimit" }).text, `${getShopItem("peltier-plakasi").name} bir kuleye en fazla 1 kez takılır`);
   // Yuva tavani kopya sinirindan once soyleniyor.
-  assert.deepEqual(canEquipShopItem(tetik, debug, Array(MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER).fill("sogutucu-kanatlar")), { ok: false, reason: "towerFull" });
+  assert.deepEqual(canEquipShopItem(tetik, debug, Array(MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER).fill("sogutma-sivisi")), { ok: false, reason: "towerFull" });
   assert.equal(getEquipRejectedCue({ itemId: tetik.id, reason: "towerFull" }).text, "Bu kulede boş yuva yok · en fazla 10 eşya");
 });
 
@@ -284,7 +285,7 @@ test("vitrin: uyumlu kulelerde bos hak varsa sunulur", () => {
   assert.equal(isShopItemAvailable(tetik, [], loadout([["warrior-5", Array(4).fill(tetik.id)]])), false, "4 hak, 4 takili");
   assert.equal(isShopItemAvailable(tetik, [], loadout([["warrior-5", Array(4).fill(tetik.id)], ["warrior-5"]])), true, "ikinci kule 4 hak daha acar");
   // Dolu yuva hakki kapatir.
-  assert.equal(isShopItemAvailable(tetik, [], loadout([["warrior-5", Array(10).fill("sogutucu-kanatlar")]])), false);
+  assert.equal(isShopItemAvailable(tetik, [], loadout([["warrior-5", Array(10).fill("sogutma-sivisi")]])), false);
   // Uyumlu kule henuz yoksa sunulmaya devam eder (Duvar hasar vermez).
   assert.equal(canEquipShopItem(tetik, kule("wall-1"), []).ok, false);
   assert.equal(isShopItemAvailable(tetik, [], loadout([])), true);
