@@ -22,6 +22,7 @@ import {
   cardCatalog,
   characters,
   shopCatalog,
+  fusedItemCatalog,
   stageCatalog,
   towerCatalog
 } from "@karayel/shared";
@@ -155,7 +156,7 @@ export function installCatalogLocale() {
   done = true;
   indexTurkishTowerNames();
   for (const card of cardCatalog) localizeFields(card, ["name", "description"], () => enCards[card.id]);
-  for (const item of shopCatalog) localizeFields(item, ["name", "description"], () => enShopItems[item.id]);
+  for (const item of [...shopCatalog, ...fusedItemCatalog]) localizeFields(item, ["name", "description"], () => enShopItems[item.id]);
   for (const towers of Object.values(towerCatalog)) {
     for (const tower of towers) localizeFields(tower, ["name", "role", "description"], () => enTowers[tower.id]);
   }
@@ -249,7 +250,7 @@ export function listMissingCatalogTranslations() {
     }
   };
   for (const card of cardCatalog) need("card", card.id, enCards[card.id], ["name", "description"], card);
-  for (const item of shopCatalog) need("item", item.id, enShopItems[item.id], ["name", "description"], item);
+  for (const item of [...shopCatalog, ...fusedItemCatalog]) need("item", item.id, enShopItems[item.id], ["name", "description"], item);
   const towers = new Map(Object.values(towerCatalog).flat().map((tower) => [tower.id, tower]));
   for (const tower of towers.values()) need("tower", tower.id, enTowers[tower.id], ["name", "role", "description"], tower);
   for (const character of characters) {

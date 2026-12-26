@@ -98,7 +98,7 @@ test("sogutmayi buyuten esya yavaslatmayi da buyutuyor", () => {
   const sade = 1 - enemy.coolantSlowMultiplier;
 
   const player = room.state.players.get("p1");
-  room.equipShopItem(client, { itemId: "sogutucu-kanatlar", towerId: tower.id });
+  room.equipShopItem(client, { itemId: "sogutma-sivisi", towerId: tower.id });
   const enemy2 = dusmanKoy(room, tower);
   room.applyCoolantSlow(tower, enemy2, now);
   const sogutmali = 1 - enemy2.coolantSlowMultiplier;

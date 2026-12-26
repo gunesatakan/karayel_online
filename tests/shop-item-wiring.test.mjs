@@ -160,7 +160,10 @@ const KULE_KATMANINDAN_OKUNANLAR = new Set([
   "idleCooling", "coldSalvo", "focusRange", "lastStand",
   // Kritik ve patlama turu ile karttan esyaya gecenler: davranislari
   // tests/crit-blast-round.test.mjs ve tests/armor-round.test.mjs'te gercek odada.
-  "critHit", "critBlast", "critPatience", "switchCrit", "blastHit", "fifthHitBlast", "killBlast", "critHaste", "armorFear"
+  "critHit", "critBlast", "critPatience", "switchCrit", "blastHit", "fifthHitBlast", "killBlast", "critHaste", "armorFear",
+  // Yeni turler (2026-12-26): davranislari tests/new-item-kinds.test.mjs'te gercek odada.
+  "pushback", "lastMagazine", "boomerang", "splitShot", "stickyCharge", "edgeBounce",
+  "missAccuracy", "tracer", "curveShot", "missRefund", "missGrudge"
 ]);
 
 test("kuleye takılan eşyanın her statı kule katmanından okunuyor", () => {

@@ -200,7 +200,7 @@ const canKarti = (id) => {
 };
 
 test("işçi canı kartları katalogda", () => {
-  for (const id of ["zirhli-tulum", "agir-vardiya", "celik-yelek", "sahra-reviri"]) {
+  for (const id of ["agir-vardiya", "celik-yelek"]) {
     const kart = canKarti(id);
     assert.ok(kart.effects.some((m) => m.stat === "workerHealth" && m.add > 0), `${id}: can vermiyor`);
   }
@@ -211,11 +211,11 @@ test("koşu ortasında alınan can kartı sahadaki işçiye de işler", () => {
   const isci = isciler(room)[0];
   const once = room.getWorkerMaxHp(isci);
 
-  room.state.players.get("p1").runModifiers.push(...canKarti("zirhli-tulum").effects);
+  room.state.players.get("p1").runModifiers.push(...canKarti("celik-yelek").effects);
   const sonra = room.getWorkerMaxHp(isci);
   assert.ok(
-    Math.abs(sonra - once * 1.75) < 1e-6,
-    `tavan ${once} -> ${sonra}, beklenen ${once * 1.75}`
+    Math.abs(sonra - once * 1.5) < 1e-6,
+    `tavan ${once} -> ${sonra}, beklenen ${once * 1.5}`
   );
 });
 

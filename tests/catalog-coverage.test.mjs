@@ -18,6 +18,7 @@ import {
   cardCatalog,
   drawCards,
   drawShopOffers,
+  fusedItemCatalog,
   getCardRarity,
   isEmptyTowerGrant,
   resolveTowerAttackMultipliers,
@@ -61,7 +62,9 @@ const ALL_STATS = [
   "fullHealthHit", "lowHealthHit", "farHit", "neighborHit", "hotHit", "coldHit", "soloHit", "killGrowthHit", "fifthShotHit",
   "overkillCarry", "thorns", "fullAmmoHeatRelief", "neighborKillVent", "skillVent", "reserveMagazine",
   "critHit", "critHaste", "critPatience", "switchCrit", "critBlast", "fifthHitBlast", "killBlast", "blastHit",
-  "workerHealth", "workerCapacity", "workerRepairRate", "ultimateCharge", "skillCooldown"
+  "workerHealth", "workerCapacity", "workerRepairRate", "ultimateCharge", "skillCooldown",
+  "pushback", "lastMagazine", "focusOrder", "timeLock", "boomerang", "splitShot", "stickyCharge", "edgeBounce",
+  "missAccuracy", "tracer", "curveShot", "missRefund", "missGrudge"
 ];
 
 /**
@@ -119,7 +122,13 @@ const ITEM_ONLY_STATS = ["accuracyVsAir", "projectileSpeedIsolated", "damageExpe
   "targetLockMs", "armorFear",
   // Kritik ve patlama turu: vurulan ve degisen hedefe bakan esyalar. Kart tarafinda
   // karsiliklari ayri (critHaste, fifthHitBlast, killBlast).
-  "critPatience", "switchCrit", "critBlast"];
+  "critPatience", "switchCrit", "critBlast",
+  // Yeni turler (2026-12-26): tek kulenin tetigi, mermisi ve iskasi.
+  "pushback", "lastMagazine", "boomerang", "splitShot", "stickyCharge", "edgeBounce",
+  "missAccuracy", "tracer", "curveShot", "missRefund", "missGrudge"];
+
+/** Yalnizca gizli birlesen esyalarda: satilmiyorlar, katalogda gorunmuyorlar. */
+const FUSED_ONLY_STATS = ["absoluteZero", "singleEye", "vengeance", "endlessBelt"];
 
 const allTowers = Object.values(towerCatalog).flat();
 const statsUsedBy = (entries) => new Set(entries.flatMap((entry) => (entry.effects ?? []).map((modifier) => modifier.stat)));
@@ -128,6 +137,15 @@ test("her modifier stati en az bir kart veya esyada kullanilir", () => {
   const used = new Set([...statsUsedBy(cardCatalog), ...statsUsedBy(shopCatalog)]);
   const missing = ALL_STATS.filter((stat) => !RETIRED_STATS.includes(stat) && !used.has(stat));
   assert.deepEqual(missing, [], `hicbir yerde kullanilmayan stat: ${missing.join(", ")}`);
+});
+
+test("birlesen esyanin yeni etkisi satilan hicbir seyde yok", () => {
+  const sold = new Set([...statsUsedBy(cardCatalog), ...statsUsedBy(shopCatalog)]);
+  const fused = statsUsedBy(fusedItemCatalog);
+  for (const stat of FUSED_ONLY_STATS) {
+    assert.ok(fused.has(stat), `${stat} hicbir birlesimde yok`);
+    assert.equal(sold.has(stat), false, `${stat} satiliyor`);
+  }
 });
 
 test("hasar, altin ve tecrube yuzdesi veren kart ya da esya yok", () => {
@@ -210,7 +228,7 @@ test("isabet ve donus hizi kartlari nisan alan en az bir kuleye ulasir", () => {
  * alsa bunlarin hicbiri birbirini bosa cikarmiyor.
  */
 test("yeni isabet kartlarinin toplami isabet tavanini asmaz", () => {
-  const ids = ["sabit-kundak", "uzun-namlu"];
+  const ids = ["uzun-namlu", "titresim-sonumleyici"];
   let total = 0;
   for (const id of ids) {
     const card = cardCatalog.find((candidate) => candidate.id === id);

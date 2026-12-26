@@ -91,14 +91,14 @@ for (const advanced of [false, true]) {
   test(`can bonuslu işçi alımı ve yeniden doğma tam can verir (gelişmiş=${advanced})`, () => {
     const room = createRoom("warrior");
     const player = room.state.players.get("p1");
-    player.runModifiers.push(...cardCatalog.find(card => card.id === "zirhli-tulum").effects);
+    player.runModifiers.push(...cardCatalog.find(card => card.id === "celik-yelek").effects);
     // Tek tip isci: kimligi alim bildiriminde (`worker:hired`).
     let hired;
     room.hireWorker({ sessionId: "p1", send: (type, value) => { if (type === "worker:hired") hired = value; } }, { advanced });
     const worker = room.drones.get(hired?.workerId);
     assert.ok(worker);
     assert.equal(worker.advanced, advanced || undefined);
-    const expected = 60 * 1.75 * (advanced ? 3 : 1);
+    const expected = 60 * 1.5 * (advanced ? 3 : 1);
     near(worker.hp, expected);
     near(room.getWorkerMaxHp(worker), expected);
     room.drones.delete(worker.id);

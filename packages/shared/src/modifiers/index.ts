@@ -421,7 +421,56 @@ export type ModifierStat =
   | "switchCrit"
   | "blastHit"
   | "fifthHitBlast"
-  | "killBlast";
+  | "killBlast"
+  /**
+   * Yeni esya turleri (2026-12-26; sabitler `item-mechanics`te). Kilit degil
+   * stat: uyum ve erisim tablolari kendiliginden isliyor, buyukluk sayida.
+   *
+   * Elle tetiklenenler (dalga basina bir kez, `item:activate`):
+   * - `pushback`: menzildeki dusmanlar bu kadar kare geri itilir.
+   * - `lastMagazine`: butun muhimmat birkac saniyede atilir, sonra kule susar.
+   * - `focusOrder`: butun kuleler secilen dusmana bu kadar saniye ates eder.
+   * - `timeLock`: butun dusmanlar bu kadar saniye donar.
+   */
+  | "pushback"
+  | "lastMagazine"
+  | "focusOrder"
+  | "timeLock"
+  /**
+   * Atis bicimi (namlu yonunde ates eden kuleler):
+   * - `boomerang`: mermi menzil sonundan kuleye geri doner, donuste de vurur.
+   * - `splitShot`: ilk vurusta iki parca; parcanin duz hasari.
+   * - `stickyCharge`: dusmana yapisan mermi basina patlama hasari.
+   * - `edgeBounce`: harita kenarina varan mermi en yakin dusmana seker.
+   */
+  | "boomerang"
+  | "splitShot"
+  | "stickyCharge"
+  | "edgeBounce"
+  /**
+   * Isabet:
+   * - `missAccuracy`: her iska isabeti bu kadar artirir, vurunca sifirlanir.
+   * - `tracer`: vurulan dusmanin yerini bitisik kuleler bu kadar saniye tam bilir.
+   * - `curveShot`: mermi bu kadar kare yakinindan gectigi dusmana bir kez kivrilir.
+   * - `missRefund`: iskalayan atisin muhimmatinin geri gelen payi.
+   * - `missGrudge`: her iska sonraki isabete bu kadar duz hasar ekler.
+   */
+  | "missAccuracy"
+  | "tracer"
+  | "curveShot"
+  | "missRefund"
+  | "missGrudge"
+  /**
+   * Gizli birlesenler (`SHOP_FUSIONS`); hicbiri sandiktan cikmiyor:
+   * - `absoluteZero`: yavaslamis dusman olunce bu kadar kare cevresi donar.
+   * - `singleEye`: kule kilitlendigi hedefi menzil disinda da birakmaz.
+   * - `vengeance`: yapi her on darbede cevresine bu kadar hasar yayar.
+   * - `endlessBelt`: muhimmat bitince bu kadar saniye bedava ve isisiz ates.
+   */
+  | "absoluteZero"
+  | "singleEye"
+  | "vengeance"
+  | "endlessBelt";
 
 export type Modifier = {
   source: string;

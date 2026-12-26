@@ -54,7 +54,7 @@ const card = (id) => {
 };
 
 const NEW_CARD_IDS = [
-  "doner-kaide", "nisan-kertigi", "av-refleksi"
+  "doner-kaide", "av-refleksi"
 ];
 const NEW_ITEM_IDS = ["jiroskop", "nisan-durbunu"];
 
@@ -165,9 +165,8 @@ test("kilit veren yeni icerigin sayilari sunucunun sabitleriyle ayni", () => {
 });
 
 test("yeni icerik kapsamini metninde soyluyor", () => {
-  for (const id of ["doner-kaide", "nisan-kertigi", "av-refleksi"]) assert.match(card(id).description, /^Nişan alan/);
+  for (const id of ["doner-kaide", "av-refleksi"]) assert.match(card(id).description, /^Nişan alan/);
   for (const id of ["jiroskop", "nisan-durbunu"]) assert.match(getShopItem(id).description, /yalnızca nişan alan (.* )?kuleler(in)?e takılır\.$/);
-  assert.match(card("nisan-kertigi").description, /mermi ve çarpma kulelerinin/);
 });
 
 // ------------------------------------------------------------- 2. Kapsam
@@ -190,7 +189,7 @@ test("isabet karti ve esyasi yalnizca namlu yonunde atan nisan kulelerine ulasiy
   for (const tower of allTowers) {
     const expected = towerFiresAlongFacing(tower) && !tower.resourceProvider;
     if (expected) assert.ok(towerAims(tower.id) && ["impact", "projectile"].includes(tower.hitType), tower.id);
-    assert.equal(cardAppliesToTower(card("nisan-kertigi"), tower), expected, `nisan-kertigi / ${tower.id}`);
+    assert.equal(cardAppliesToTower(card("titresim-sonumleyici"), tower), expected, `titresim-sonumleyici / ${tower.id}`);
     assert.equal(shopItemAppliesToTower(getShopItem("nisan-durbunu"), tower), expected, `nisan-durbunu / ${tower.id}`);
     if (expected) reached += 1;
   }
@@ -198,15 +197,15 @@ test("isabet karti ve esyasi yalnizca namlu yonunde atan nisan kulelerine ulasiy
   // Debug Lazer nisan aliyor ama odak kulesi: isabet orada yalnizca tetigi geciktirir.
   const lazer = allTowers.find((tower) => tower.id === "warrior-5");
   assert.equal(towerAims(lazer.id), true);
-  assert.equal(cardAppliesToTower(card("nisan-kertigi"), lazer), false);
+  assert.equal(cardAppliesToTower(card("titresim-sonumleyici"), lazer), false);
   // Gosteri Kulesi nisan alan bir carpma kulesi ama isinini en kalabalik
   // hatta kendisi seciyor: isabet orada da yalnizca tetigi geciktirirdi.
   const gosteri = allTowers.find((tower) => tower.id === "zeynep-2");
   assert.equal(towerAims(gosteri.id), true);
   assert.equal(gosteri.hitType, "impact");
-  assert.equal(cardAppliesToTower(card("nisan-kertigi"), gosteri), false);
+  assert.equal(cardAppliesToTower(card("titresim-sonumleyici"), gosteri), false);
   // Taht Muhru karma (mermi kipleri namlu yonunde): kapsamda.
-  assert.equal(cardAppliesToTower(card("nisan-kertigi"), allTowers.find((tower) => tower.id === "zeynep-3")), true);
+  assert.equal(cardAppliesToTower(card("titresim-sonumleyici"), allTowers.find((tower) => tower.id === "zeynep-3")), true);
 });
 
 test("kapsamli esya uymayan kuleye takilamiyor", () => {
@@ -242,7 +241,7 @@ test("secim ekrani donus kartini nisan almayan kuleye saymiyor", () => {
 test("yeni kartlarin nadirligi ve yigin siniri", () => {
   const expected = {
     "doner-kaide": ["common", 2],
-    "nisan-kertigi": ["uncommon", 1], "av-refleksi": ["uncommon", 1]
+    "av-refleksi": ["uncommon", 1]
   };
   assert.deepEqual(Object.keys(expected).sort(), [...NEW_CARD_IDS].sort());
   for (const [id, [rarity, maxStacks]] of Object.entries(expected)) {
@@ -356,20 +355,6 @@ test("Jiroskop baska kulenin oldurmesiyle tetiklenmiyor ve kilitsiz kule pencere
 });
 
 // --------------------------------------------------- 4. Sunucu: isabet
-
-test("Nisan Kertigi ates konisini 20 dereceden 15 dereceye daraltiyor ve donusu %10 yavaslatiyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  const derece = (value) => value * Math.PI / 180;
-  assert.equal(nisanAl(room, tower, derece(16), 0).hizali, true, "taban koni 20 derece degil");
-  const sade = nisanAl(room, tower, Math.PI / 2, 0.1).donus;
-
-  kartAl(room, "nisan-kertigi");
-  assert.equal(nisanAl(room, tower, derece(16), 0).hizali, false, "koni daralmadi");
-  assert.equal(nisanAl(room, tower, derece(14.5), 0).hizali, true, "koni 15 dereceden dar");
-  const kartli = nisanAl(room, tower, Math.PI / 2, 0.1).donus;
-  assert.ok(Math.abs(kartli - sade * 0.9) < 1e-9, `donus ${kartli}`);
-});
 
 test("Nisan Durbunu takildigi kulede her atisi ongorulu yapiyor; koniyi daraltmiyor, bedelsiz", () => {
   // Yeniden tasarim: isabet iskayi azaltmiyordu (iska ucus suresinden). Durbun

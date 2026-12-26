@@ -323,7 +323,7 @@ test("ucgensiz Sentez sicakken de asil engelini yaziyor ve butce tasimiyor", () 
 });
 
 test("ana etkisi soguma olan kartlar dps ekseni de tasiyor", () => {
-  for (const id of ["sogutma-sistemi", "isi-perdesi", "buz-akusu", "namlu-molasi", "sogutmali-kaynak", "soguk-zincir"]) {
+  for (const id of ["sogutma-sistemi", "buz-akusu", "namlu-molasi", "sogutmali-kaynak", "soguk-zincir"]) {
     assert.ok(kart(id).axes.includes("dps"), `${id} dps ekseni tasimiyor: ${kart(id).axes.join(", ")}`);
   }
   // Soguma artiran her duz etkili kart da kapsamda: yeni biri eklenirse

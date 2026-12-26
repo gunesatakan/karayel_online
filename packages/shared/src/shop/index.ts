@@ -1,5 +1,5 @@
 import type { CardDrawOwnedUnlocks, CardScope, CardTowerProfile, Unlock } from "../cards/index.js";
-import { describeLegendaryEffect, getCardDefinition, hasAvailableDamageType, isWaveEndOnlyChoice, ownedCardAppliesToTower } from "../cards/index.js";
+import { NEW_KIND_OFFER_WEIGHT, describeLegendaryEffect, getCardDefinition, hasAvailableDamageType, isWaveEndOnlyChoice, ownedCardAppliesToTower } from "../cards/index.js";
 import { LEGENDARY_CHANCE_STATS, LEGENDARY_EFFECTS, LEGENDARY_ITEM_CHANCE, type LegendaryEffect } from "../legendary/index.js";
 import { isMarkOnlyChoice } from "../marks/index.js";
 import { getShopItemTowerMismatch, isShopItemUsefulOnTower, type ShopItemNeed } from "./compatibility.js";
@@ -8,6 +8,10 @@ import type { TowerAxis } from "../characters/common/types.js";
 import type { TowerGrant } from "../grants/index.js";
 import type { Modifier, StatConversion } from "../modifiers/index.js";
 import { CRIT_HASTE_MS, HIT_BLAST_RADIUS_CELLS } from "../hit-mechanics/index.js";
+import {
+  ABSOLUTE_ZERO_FREEZE_MS, ENDLESS_BELT_COOLDOWN_MS, LAST_MAGAZINE_BURST_MS, LAST_MAGAZINE_SILENCE_MS, MISS_ACCURACY_MAX_STACKS,
+  MISS_GRUDGE_MAX_STACKS, STICKY_CHARGE_FUSE_MS, VENGEANCE_HITS
+} from "../item-mechanics/index.js";
 
 /** `global`: kuleye takilmayan genel esya (`chest/globalItemCatalog`). */
 export type ShopItemCategory = "power" | "class" | "utility" | "map" | "global";
@@ -24,8 +28,8 @@ export type ShopItemRarity = "legendary";
 export const SHOP_LEGENDARY_OFFER_WEIGHT = 0.12;
 
 /** Esyanin vitrin agirligi carpani (eksen ve olu agirlik oncesi). */
-export function getShopItemOfferWeight(item: Pick<ShopItem, "rarity">) {
-  return item.rarity === "legendary" ? SHOP_LEGENDARY_OFFER_WEIGHT : 1;
+export function getShopItemOfferWeight(item: Pick<ShopItem, "rarity" | "offerWeight">) {
+  return (item.rarity === "legendary" ? SHOP_LEGENDARY_OFFER_WEIGHT : 1) * (item.offerWeight ?? 1);
 }
 
 /**
@@ -57,6 +61,8 @@ export type ShopItem = {
   grants?: TowerGrant;
   /** Yalnizca efsanevi esyalarda yazili; bkz. `ShopItemRarity`. */
   rarity?: ShopItemRarity;
+  /** Vitrin agirligi katsayisi; yazilmazsa 1. Yeni esya turleri `NEW_KIND_OFFER_WEIGHT`. */
+  offerWeight?: number;
   /**
    * Takildigi kulede bir statin bonusunu baska bir stata ceviren esyalar
    * (Epik kartlarin `conversions`i ile ayni kural: kaynak cevrimlerden once
@@ -144,12 +150,13 @@ export function getExclusiveShopItemId(itemId: string): string | undefined {
   return EXCLUSIVE_SHOP_ITEMS[itemId];
 }
 
-/** Bu kuleye bu esyadan daha kac tane takilabilir (uyumluluk haric). */
+/** Bu kuleye bu esyadan daha kac tane takilabilir (uyumluluk haric). Birlesik esya parcalarinin yerine sayiliyor, yuvasi tek. */
 function getTowerFreeCopies(item: ShopItem, equippedItemIds: readonly string[]) {
+  const contained = expandFusedItems(equippedItemIds);
   const rival = getExclusiveShopItemId(item.id);
-  if (rival && equippedItemIds.includes(rival)) return 0;
+  if (rival && contained.includes(rival)) return 0;
   return Math.max(0, Math.min(
-    getShopItemTowerLimit(item) - getShopItemCount(equippedItemIds, item.id),
+    getShopItemTowerLimit(item) - getShopItemCount(contained, item.id),
     MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER - equippedItemIds.length
   ));
 }
@@ -162,7 +169,7 @@ function getTowerFreeCopies(item: ShopItem, equippedItemIds: readonly string[]) 
 function getTowerItemPriceCount(item: ShopItem, loadout: ShopItemLoadout) {
   const open = loadout.towers
     .filter((tower) => shopItemAppliesToTower(item, tower.definition) && getTowerFreeCopies(item, tower.equippedItemIds) > 0)
-    .map((tower) => getShopItemCount(tower.equippedItemIds, item.id));
+    .map((tower) => getShopItemCount(expandFusedItems(tower.equippedItemIds), item.id));
   return open.length > 0 ? Math.min(...open) : 0;
 }
 
@@ -228,6 +235,43 @@ const defineItem = (id: string, name: string, description: string, category: Sho
   ...options
 });
 
+/**
+ * Tek Goz'un kilidi menzile bakmiyor; dalgasi menzilde biten (Kin Kulesi, onu
+ * kopyalayan Taht) ve hedef secmeyen (archer-4) kulede bosa giderdi.
+ */
+const SINGLE_EYE_EXCLUDED_TOWER_IDS = ["zeynep-3", "zeynep-6", "archer-4"] as const;
+
+/**
+ * Gizli birlesenler (sahibin karari, 2026-12-26): ayni kulede bulusan iki
+ * esya tek bir esyaya donusuyor. Eski etkiler duruyor, bir yuva bosaliyor ve
+ * uzerine yeni bir etki geliyor. Oyun tarifi soylemiyor; oyuncu bulunca
+ * goruyor. Sonuc `fusedItemCatalog`da: sandiktan cikmiyor, arsivde yok.
+ */
+export const SHOP_FUSIONS: ReadonlyArray<{ parts: readonly [string, string]; result: string; excludedTowerIds?: readonly string[] }> = [
+  { parts: ["buz-ignesi", "kriyo-kovan"], result: "mutlak-sifir" },
+  { parts: ["kilit-mercegi", "takinti"], result: "tek-goz", excludedTowerIds: SINGLE_EYE_EXCLUDED_TOWER_IDS },
+  { parts: ["dikenli-zirh", "reaktif-zirh"], result: "intikam-kabugu" },
+  { parts: ["yedek-sarjor", "soguk-hazne"], result: "sonsuz-serit" }
+];
+
+const fusionPartsByResult = new Map(SHOP_FUSIONS.map(({ parts, result }) => [result, parts]));
+
+/** Birlesik esyanin iki parcasi; birlesik degilse yok. */
+export function getFusionParts(itemId: string): readonly [string, string] | undefined {
+  return fusionPartsByResult.get(itemId);
+}
+
+/** Takili esyalar, birlesikler parcalarina acilmis: parca ayni kuleye yeniden alinamiyor. */
+export function expandFusedItems(itemIds: readonly string[]): readonly string[] {
+  if (!itemIds.some((id) => fusionPartsByResult.has(id))) return itemIds;
+  return itemIds.flatMap((id) => fusionPartsByResult.get(id) ?? [id]);
+}
+
+/** Bu kulede iki parcasi da takili olan ilk birlesim; yeni etkisinin calismadigi kulede parcalar ayri kaliyor. */
+export function findShopFusion(itemIds: readonly string[], towerId: string) {
+  return SHOP_FUSIONS.find(({ parts, excludedTowerIds }) => !excludedTowerIds?.includes(towerId) && parts.every((part) => itemIds.includes(part)));
+}
+
 /** Efsanevi esyalar: kimlik, ad ve fiyat, etki sirasiyla. */
 export const LEGENDARY_ITEM_NAMES: Record<LegendaryEffect, [id: string, name: string, price: number]> = {
   chain: ["simsek-bobini", "Şimşek Bobini", 460],
@@ -252,14 +296,12 @@ function legendaryItems(): ShopItem[] {
 }
 
 const rawShopCatalog: ShopItem[] = [
-  defineItem("sogutucu-kanatlar", "Soğutucu Kanatlar", "Takıldığı kulenin soğuması +%25; bir kuleye en fazla 5 kez takılır.", "utility", 30, { repeatable: true, maxStacks: 5, priceGrowth: 1.2, effects: [effect("sogutucu-kanatlar", "cooling", 0.25)] }),
   // Isci esyalari ekonomi binasina takilir: kazanci o binaya hizmet eden isci
   // alir. Bu yuzden "tagged economy" olmalari sart, aksi halde kaynak binalari
   // takilabilir hedef sayilmaz.
   defineItem("madenci-eldiveni", "Madenci Eldiveni", "Takıldığı binanın kaynak çıkarma hızı +%25; bir binaya en fazla 5 kez takılır.", "utility", 28, { repeatable: true, maxStacks: 5, priceGrowth: 1.2, axes: ["economy"], scope: { kind: "tagged", axes: ["economy"] }, effects: [effect("madenci-eldiveni", "workerGatherSpeed", 0.25)] }),
   defineItem("seri-cephane-hatti", "Seri Cephane Hattı", "Takıldığı binanın cephane üretim hızı +%25; bir binaya en fazla 5 kez takılır; yalnızca cephane fabrikalarına takılır.", "utility", 33, { repeatable: true, maxStacks: 5, priceGrowth: 1.2, axes: ["economy"], scope: { kind: "tagged", axes: ["economy"] }, effects: [effect("seri-cephane-hatti", "ammoProduction", 0.25)] }),
   defineItem("isci-botlari", "İşçi Botları", "Takıldığı binaya hizmet eden işçilerin hareket hızı +%10; bir binaya en fazla 5 kez takılır.", "utility", 28, { repeatable: true, maxStacks: 5, priceGrowth: 1.2, axes: ["economy"], scope: { kind: "tagged", axes: ["economy"] }, effects: [effect("isci-botlari", "workerSpeed", 0.1)] }),
-  defineItem("namlu-yatagi", "Namlu Yatağı", "Takıldığı kulenin dönüş hızı +%50; bir kuleye en fazla 2 kez takılır.", "power", 100, { repeatable: true, maxStacks: 2, effects: [effect("namlu-yatagi", "turnRate", 0.5)] }),
   defineItem("nisangah", "Nişangâh", "Takıldığı kulenin öncül nişanı +%25: atışların %25'i hedefin, mermi ona varana kadar gideceği noktaya ateşlenir; bir kuleye en fazla 2 kez takılır; yalnızca nişan alan mermi ve çarpma kulelerine takılır.", "power", 60, { repeatable: true, maxStacks: 2, scope: { kind: "tagged", alongFacing: true }, effects: [effect("nisangah", "leadTargeting", 0.25)] }),
   defineItem("hafif-muhimmat", "Hafif Mühimmat", "Takıldığı kulenin mermi hızı +%50; bir kuleye en fazla 2 kez takılır.", "power", 50, { repeatable: true, maxStacks: 2, effects: [effect("hafif-muhimmat", "projectileSpeed", 0.5)] }),
   defineItem("isi-emici", "Isı Emici", "Takıldığı kulenin atış başına ısısı -%25; bir kuleye en fazla 2 kez takılır.", "power", 105, { repeatable: true, maxStacks: 2, effects: [effect("isi-emici", "heat", -0.25)] }),
@@ -367,14 +409,10 @@ const rawShopCatalog: ShopItem[] = [
   // Donus hizi, isabet ve mermi hizi, ucuncu tur: ucuz merdivenler, buyuk
   // adimlar ve kosullu esyalar. Hepsi kapsamli, cunku esya geri sokulemiyor:
   // statin is gormedigi kuleye takilabilseler oyuncu altinini bosa harcardi.
-  defineItem("bilyali-yatak", "Bilyalı Yatak", "Takıldığı kulenin dönüş hızı +%25; bir kuleye en fazla 4 kez takılır; yalnızca nişan alan kulelere takılır.", "class", 40, { repeatable: true, maxStacks: 4, priceGrowth: 1.25, scope: { kind: "tagged", aims: true }, effects: [effect("bilyali-yatak", "turnRate", 0.25)] }),
   defineItem("hareket-ongorucu", "Hareket Öngörücü", "Takıldığı kule koşucu ve hava hedeflerine dönerken dönüş hızı +%100 kazanır; yalnızca nişan alan kulelere takılır.", "class", 75, { scope: { kind: "tagged", aims: true }, unlocks: ["aim:fastTargets"] }),
 
-  defineItem("gez-arpacik", "Gez ve Arpacık", "Takıldığı kulenin öncül nişanı +%10: atışların %10'u hedefin, mermi ona varana kadar gideceği noktaya ateşlenir; bir kuleye en fazla 4 kez takılır; yalnızca nişan alan mermi ve çarpma kulelerine takılır.", "class", 35, { repeatable: true, maxStacks: 4, priceGrowth: 1.25, scope: { kind: "tagged", alongFacing: true }, effects: [effect("gez-arpacik", "leadTargeting", 0.1)] }),
   defineItem("termal-kilif", "Termal Kılıf", "Takıldığı kulenin sıcaklığı 40 derecenin altındayken isabeti +%50; yalnızca nişan alan mermi ve çarpma kulelerine takılır.", "class", 70, { scope: { kind: "tagged", alongFacing: true }, unlocks: ["aim:coldAccuracy"] }),
 
-  defineItem("sabot-fisegi", "Sabot Fişeği", "Takıldığı kulenin mermi hızı +%25; bir kuleye en fazla 4 kez takılır; yalnızca mermi atan kulelere takılır.", "class", 40, { repeatable: true, maxStacks: 4, priceGrowth: 1.25, scope: { kind: "tagged", projectiles: true }, effects: [effect("sabot-fisegi", "projectileSpeed", 0.25)] }),
-  defineItem("manyetik-ray", "Manyetik Ray", "Takıldığı kulenin mermi hızı +%100; yalnızca mermi atan kulelere takılır.", "class", 90, { scope: { kind: "tagged", projectiles: true }, effects: [effect("manyetik-ray", "projectileSpeed", 1)] }),
   defineItem("genlesme-odasi", "Genleşme Odası", "Takıldığı kulenin mermi hızı +%50, menzili +%10; yalnızca mermi atan kulelere takılır.", "class", 105, { scope: { kind: "tagged", projectiles: true }, effects: [effect("genlesme-odasi", "projectileSpeed", 0.5), effect("genlesme-odasi", "range", 0.1)] }),
   defineItem("hafif-cekirdek", "Hafif Çekirdek", "Takıldığı kulenin mermi hızı +%150; yalnızca mermi atan kulelere takılır.", "class", 150, { scope: { kind: "tagged", projectiles: true }, effects: [effect("hafif-cekirdek", "projectileSpeed", 1.5)] }),
 
@@ -494,6 +532,22 @@ const rawShopCatalog: ShopItem[] = [
   defineItem("patlayici-uc", "Patlayıcı Uç", `Takıldığı kulenin her 5. vuruşu patlar: ${trCells(HIT_BLAST_RADIUS_CELLS)} kare içindeki bütün düşmanlara 3 hasar.`, "power", 130, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("patlayici-uc", "fifthHitBlast", 3)] }),
   defineItem("sarapnel-kilifi", "Şarapnel Kılıfı", `Takıldığı kulenin öldürdüğü düşman patlar: ${trCells(HIT_BLAST_RADIUS_CELLS)} kare içindeki düşmanlara 2 hasar. Kulenin bütün patlamaları +1 hasar verir.`, "power", 125, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("sarapnel-kilifi", "killBlast", 2), effect("sarapnel-kilifi", "blastHit", 1)] }),
 
+  // Yeni turler (2026-12-26, `item-mechanics`). Elle tetiklenenler dalga
+  // basina bir kez, kule panelindeki dugmeden.
+  defineItem("geri-tepme", "Geri Tepme", "Takıldığı kulenin menzilindeki düşmanları 2 kare geri iter; elle tetiklenir, dalga başına 1 kez.", "utility", 140, { axes: ["cc"], offerWeight: NEW_KIND_OFFER_WEIGHT, effects: [effect("geri-tepme", "pushback", 2)] }),
+  defineItem("son-sarjor", "Son Şarjör", `Takıldığı kule bütün mühimmatını ${trCells(LAST_MAGAZINE_BURST_MS / 1000)} saniyede ısınmadan atar, sonra ${trCells(LAST_MAGAZINE_SILENCE_MS / 1000)} saniye susar; elle tetiklenir, dalga başına 1 kez.`, "power", 120, { axes: ["dps"], scope: { kind: "tagged", combat: true }, offerWeight: NEW_KIND_OFFER_WEIGHT, effects: [effect("son-sarjor", "lastMagazine", 1)] }),
+  // Atis bicimini degistirenler: namlu yonunde duz mermi atan kulelere.
+  defineItem("bumerang-namlu", "Bumerang Namlu", "Takıldığı kulenin mermisi menzilin sonundan 1 kez geri döner ve dönüşte de vurur; yalnızca nişan alan mermi ve çarpma kulelerine takılır.", "class", 160, { axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, offerWeight: NEW_KIND_OFFER_WEIGHT, effects: [effect("bumerang-namlu", "boomerang", 1)] }),
+  defineItem("catal-mermi", "Çatal Mermi", "Takıldığı kulenin mermisi ilk vurduğu düşmanda ikiye ayrılır, her parça 2 hasar verir; yalnızca nişan alan mermi ve çarpma kulelerine takılır.", "class", 150, { axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, offerWeight: NEW_KIND_OFFER_WEIGHT, effects: [effect("catal-mermi", "splitShot", 2)] }),
+  defineItem("yapiskan-funye", "Yapışkan Fünye", `Takıldığı kulenin mermileri düşmana yapışır; ${trCells(STICKY_CHARGE_FUSE_MS / 1000)} saniye sonra mermi başına 2 hasarla birlikte patlar (${trCells(HIT_BLAST_RADIUS_CELLS)} kare); yalnızca nişan alan mermi ve çarpma kulelerine takılır.`, "class", 170, { axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, offerWeight: NEW_KIND_OFFER_WEIGHT, effects: [effect("yapiskan-funye", "stickyCharge", 2)] }),
+  defineItem("seken-mermi", "Seken Mermi", "Takıldığı kulenin harita kenarına ulaşan mermisi 1 kez en yakın düşmana seker; yalnızca nişan alan mermi ve çarpma kulelerine takılır.", "class", 110, { axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, offerWeight: NEW_KIND_OFFER_WEIGHT, effects: [effect("seken-mermi", "edgeBounce", 1)] }),
+  // Isabet: iskadan guc alanlar ve iskayi azaltanlar.
+  defineItem("duzeltme-vidasi", "Düzeltme Vidası", `Takıldığı kulenin her ıskası isabetini +%25 artırır, en çok +%${25 * MISS_ACCURACY_MAX_STACKS}; vurunca sıfırlanır; yalnızca nişan alan mermi ve çarpma kulelerine takılır.`, "class", 70, { axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, offerWeight: NEW_KIND_OFFER_WEIGHT, effects: [effect("duzeltme-vidasi", "missAccuracy", 0.25)] }),
+  defineItem("iz-mermisi", "İz Mermisi", "Takıldığı kule bir düşmanı vurunca bitişik kuleler 2 saniye boyunca o düşmanın yerini tam bilir; yalnızca nişan alan mermi ve çarpma kulelerine takılır.", "class", 110, { axes: ["amplify"], scope: { kind: "tagged", alongFacing: true }, offerWeight: NEW_KIND_OFFER_WEIGHT, effects: [effect("iz-mermisi", "tracer", 2)] }),
+  defineItem("kivrilan-mermi", "Kıvrılan Mermi", "Takıldığı kulenin mermisi, 1 kare yakınından geçtiği düşmana doğru bir kez kıvrılır; yalnızca nişan alan mermi ve çarpma kulelerine takılır.", "class", 150, { axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, offerWeight: NEW_KIND_OFFER_WEIGHT, effects: [effect("kivrilan-mermi", "curveShot", 1)] }),
+  defineItem("bos-kovan", "Boş Kovan", "Takıldığı kulenin ıskalayan atışının mühimmatının %100'ü geri gelir; yalnızca nişan alan mermi ve çarpma kulelerine takılır.", "utility", 60, { axes: ["economy"], scope: { kind: "tagged", alongFacing: true }, offerWeight: NEW_KIND_OFFER_WEIGHT, effects: [effect("bos-kovan", "missRefund", 1)] }),
+  defineItem("biriken-hinc", "Biriken Hınç", `Takıldığı kulenin her ıskası sonraki isabetine +1 hasar ekler, en çok +${MISS_GRUDGE_MAX_STACKS}; yalnızca nişan alan mermi ve çarpma kulelerine takılır.`, "power", 120, { axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, offerWeight: NEW_KIND_OFFER_WEIGHT, effects: [effect("biriken-hinc", "missGrudge", 1)] }),
+
   // Efsanevi: vurus etkileri (`legendary` modulu). Ayni etkinin kartindan
   // iki kat ihtimal, ama yalnizca takildigi kulede; kartla ayni kulede
   // toplaniyor (tavan `LEGENDARY_CHANCE_CAP`). Vitrinde seyrek ve pahali.
@@ -502,8 +556,35 @@ const rawShopCatalog: ShopItem[] = [
 
 export const shopCatalog: ShopItem[] = rawShopCatalog;
 
-const shopItemsById = new Map(shopCatalog.map((item) => [item.id, item]));
+/**
+ * Birlesik esya: iki parcanin butun etkileri (kaynagi artik birlesigin
+ * kendisi) ve `extra`. Fiyati parcalarin toplami; yalnizca kayit icin,
+ * satilmiyor.
+ */
+function defineFusedItem(id: string, name: string, description: string, extra: [stat: Modifier["stat"], add: number]): ShopItem {
+  const { parts } = SHOP_FUSIONS.find(({ result }) => result === id)!;
+  const items = parts.map((part) => rawShopCatalog.find((item) => item.id === part)!);
+  const unlocks = items.flatMap((item) => item.unlocks ?? []);
+  const conversions = items.flatMap((item) => item.conversions ?? []);
+  return defineItem(id, name, description, items[0].category, items.reduce((sum, item) => sum + item.price, 0), {
+    axes: [...new Set(items.flatMap((item) => item.axes))],
+    effects: [...items.flatMap((item) => item.effects.map((modifier) => effect(id, modifier.stat, modifier.add))), effect(id, ...extra)],
+    ...(unlocks.length > 0 ? { unlocks } : {}),
+    ...(conversions.length > 0 ? { conversions } : {})
+  });
+}
 
+/** Gizli birlesenlerin sonuclari; sandiktan cikmiyor (`SHOP_FUSIONS`). */
+export const fusedItemCatalog: readonly ShopItem[] = [
+  defineFusedItem("mutlak-sifir", "Mutlak Sıfır", `Takıldığı kulenin sıcaklığı 30 derecenin altındayken vuruşları +2 hasar verir; yavaşlamış ya da donmuş hedefe attığı atışlar %50 daha az ısı üretir. Kulenin öldürdüğü yavaşlamış düşmanın 1,5 kare çevresi ${trCells(ABSOLUTE_ZERO_FREEZE_MS / 1000)} saniye donar.`, ["absoluteZero", 1.5]),
+  defineFusedItem("tek-goz", "Tek Göz", "Takıldığı kule kilitlendiği hedefi menzilden çıksa da bırakmaz. Aynı hedefe ateş ettiği her saniye +%10 menzil (en fazla +%50), art arda her atışta +%10 atış hızı ve -%10 ısı kazanır (en fazla 5 kez).", ["singleEye", 1]),
+  defineFusedItem("intikam-kabugu", "İntikam Kabuğu", `Takıldığı yapının zırhı +2, canı %50'nin altındayken iki katı; ona vuran düşman her vuruşunda 4 hasar alır. Aldığı her ${VENGEANCE_HITS} darbede çevresine 5 hasarlık dalga yayar.`, ["vengeance", 5]),
+  defineFusedItem("sonsuz-serit", "Sonsuz Şerit", `Takıldığı kulenin mühimmatı bitince dalga başına 1 kez şarjörü anında dolar; 0 dereceye soğuyunca sonraki 5 atışı ısı üretmez ve iki kat hızlı gelir. Mühimmatı bitince 3 saniye bedava ve ısısız ateş eder; ${trCells(ENDLESS_BELT_COOLDOWN_MS / 1000)} saniyede bir.`, ["endlessBelt", 3])
+];
+
+const shopItemsById = new Map([...shopCatalog, ...fusedItemCatalog].map((item) => [item.id, item]));
+
+/** Kule esyasi: katalogdaki ya da gizli birlesik. */
 export function getShopItem(itemId: string) {
   return shopItemsById.get(itemId);
 }
@@ -534,9 +615,10 @@ export function canEquipShopItem(
   const need = getShopItemTowerMismatch(item, tower);
   if (need) return { ok: false, reason: "incompatibleTower", need };
   if (equippedItemIds.length >= MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER) return { ok: false, reason: "towerFull" };
-  if (getShopItemCount(equippedItemIds, item.id) >= getShopItemTowerLimit(item)) return { ok: false, reason: "itemLimit" };
+  const contained = expandFusedItems(equippedItemIds);
+  if (getShopItemCount(contained, item.id) >= getShopItemTowerLimit(item)) return { ok: false, reason: "itemLimit" };
   const rival = getExclusiveShopItemId(item.id);
-  if (rival && equippedItemIds.includes(rival)) return { ok: false, reason: "itemConflict" };
+  if (rival && contained.includes(rival)) return { ok: false, reason: "itemConflict" };
   return { ok: true };
 }
 

@@ -31,6 +31,8 @@ export type ShopPurchasedMessage = {
   price?: number;
   /** Alinirken takildigi kule. */
   towerId?: string;
+  /** Bu alimla gizli bir birlesim oldu (`SHOP_FUSIONS`): kuledeki yeni esya. */
+  fusedItemId?: string;
 };
 /** `shop:equip-rejected` (MatchRoom `buyShopItem`, `creativeToggleItem`). */
 export type EquipRejectedMessage = {
@@ -109,6 +111,16 @@ export function getShopPurchaseCue(
   const item = message?.itemId ? getShopItem(message.itemId) : undefined;
   if (!item || !message.towerId) return undefined;
   const name = context.towerName?.trim();
+  const fused = message.fusedItemId ? getShopItem(message.fusedItemId) : undefined;
+  if (fused) {
+    return {
+      text: lt(`İki eşya birleşti: ${fused.name}`, `Two items merged: ${fused.name}`),
+      durationMs: CONFIRMATION_INSTRUCTION_MS,
+      sfx: "upgrade",
+      step: 0,
+      pulse: { towerId: message.towerId, style: "equip" }
+    };
+  }
   return {
     text: name ? lt(`${item.name} takıldı · ${name}`, `${item.name} equipped · ${name}`) : lt(`${item.name} kuleye takıldı`, `${item.name} equipped on a tower`),
     durationMs: CONFIRMATION_NOTICE_MS,

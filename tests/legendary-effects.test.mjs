@@ -55,6 +55,7 @@ import {
   getModifierAdd,
   getShopItem,
   getShopItemOfferWeight,
+  NEW_KIND_OFFER_WEIGHT,
   gridToWorld,
   shopCatalog,
   cardAppliesToTower,
@@ -566,7 +567,7 @@ test("efsanevi kartlar epigin ustunde ve cok seyrek", () => {
   assert.ok(Math.abs(share - perSlot) < perSlot * 0.5, `efsanevi payi ${share}, beklenen ~${perSlot}`);
 });
 
-test("esya nadirligi: eski esyalarin vitrin agirligi degismedi, efsanevi esyalar seyrek ve pahali", () => {
+test("esya nadirligi: yeni tur esyalar 3 kat sik, eskiler degismedi, efsanevi esyalar seyrek ve pahali", () => {
   for (const item of shopCatalog) {
     if (item.rarity === "legendary") {
       assert.equal(getShopItemOfferWeight(item), SHOP_LEGENDARY_OFFER_WEIGHT);
@@ -574,7 +575,7 @@ test("esya nadirligi: eski esyalarin vitrin agirligi degismedi, efsanevi esyalar
       assert.ok(item.description.includes("Takıldığı"));
     } else {
       assert.equal(item.rarity, undefined);
-      assert.equal(getShopItemOfferWeight(item), 1, `${item.id} agirligi degisti`);
+      assert.equal(getShopItemOfferWeight(item), item.offerWeight ? NEW_KIND_OFFER_WEIGHT : 1, `${item.id} agirligi degisti`);
     }
   }
   assert.ok(SHOP_LEGENDARY_OFFER_WEIGHT < 0.25);

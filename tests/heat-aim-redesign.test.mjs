@@ -307,9 +307,9 @@ test("oncul nisan payi ongorulu atislarin orani: yigilan esya dogrusal, dagilim 
     }
     return leads;
   };
-  const per = itemAdd("gez-arpacik", "leadTargeting");
-  assert.equal(sayim(["gez-arpacik"]), Math.floor(40 * per + 1e-9), "bir kopya");
-  assert.equal(sayim(["gez-arpacik", "gez-arpacik"]), Math.floor(80 * per + 1e-9), "iki kopya iki kat");
+  const per = itemAdd("nisangah", "leadTargeting");
+  assert.equal(sayim(["nisangah"]), Math.floor(40 * per + 1e-9), "bir kopya");
+  assert.equal(sayim(["nisangah", "nisangah"]), Math.floor(80 * per + 1e-9), "iki kopya iki kat");
   assert.equal(sayim(["nisan-durbunu"]), Math.floor(40 * itemAdd("nisan-durbunu", "leadTargeting") + 1e-9), "durbun");
   // Mermi namlu yonunde ucmayan kuleye oncul nisan takilmiyor.
   const room = oda();
@@ -320,7 +320,7 @@ test("oncul nisan payi ongorulu atislarin orani: yigilan esya dogrusal, dagilim 
 });
 
 test("isabet ailesinde yeniden tasarlanan esyalar ates konisini daraltmiyor (isabet cezasi yok)", () => {
-  for (const itemId of ["gez-arpacik", "nisangah", "nisan-durbunu"]) {
+  for (const itemId of ["nisangah", "nisan-durbunu"]) {
     assert.equal(itemAdd(itemId, "accuracy"), 0, `${itemId} hala isabet veriyor`);
   }
 });

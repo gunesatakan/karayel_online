@@ -87,14 +87,14 @@ const near = (actual, expected, label = "") => assert.ok(Math.abs(actual - expec
 
 // Yeniden tasarim (docs/esya-guc-siniflandirmasi.md): Hafif Taret Kabugu ve
 // Taret Motoru donus esyasi olmaktan cikip hizli hedef ve ilk atis hasari
-// tasiyor; Gez ve Arpacik, Lazer Telemetre ve Hassas Namlu isabet yerine
+// tasiyor; Lazer Telemetre ve Hassas Namlu isabet yerine
 // oncul nisan ve uzak kritik veriyor. Davranislari ve metinleri
 // tests/heat-aim-redesign.test.mjs'te; buradaki tema listeleri artik yalnizca
 // statlarini koruyan esyalari sayiyor.
 const THEMES = {
-  turn: { items: ["bilyali-yatak", "hareket-ongorucu"], cards: ["servo-takviyesi", "ongorulu-takip"], epic: "tork-aktarimi" },
+  turn: { items: ["hareket-ongorucu"], cards: ["ongorulu-takip"], epic: "tork-aktarimi" },
   accuracy: { items: ["termal-kilif"], cards: ["titresim-sonumleyici", "isil-kalibrasyon"] },
-  speed: { items: ["sabot-fisegi", "manyetik-ray", "genlesme-odasi", "hafif-cekirdek"], cards: ["basincli-hazne", "hizlandirici-bobin"], epic: "kinetik-erim" },
+  speed: { items: ["genlesme-odasi", "hafif-cekirdek"], cards: ["basincli-hazne", "hizlandirici-bobin"], epic: "kinetik-erim" },
   gold: { items: ["darphane-modulu"], cards: ["muharebe-odenegi", "temiz-sicil"] }
 };
 const NEW_CARD_IDS = Object.values(THEMES).flatMap((theme) => theme.epic ? [...theme.cards, theme.epic] : theme.cards);
@@ -201,7 +201,7 @@ function sizdir(room) {
 // ------------------------------------------------------- 1. Katalog ve metin
 
 test("istenen sayilar: eksen basina esya ve kart, donus ve mermi hizinda birer epik", () => {
-  const counts = { turn: [2, 2], accuracy: [1, 2], speed: [4, 2], gold: [1, 2] };
+  const counts = { turn: [1, 1], accuracy: [1, 2], speed: [2, 2], gold: [1, 2] };
   for (const [name, theme] of Object.entries(THEMES)) {
     const expected = counts[name];
     assert.equal(theme.items.length, expected[0], name);
@@ -210,9 +210,9 @@ test("istenen sayilar: eksen basina esya ve kart, donus ve mermi hizinda birer e
     for (const id of theme.cards) assert.notEqual(getCardRarity(card(id)), "epic", id);
     if (theme.epic) assert.equal(getCardRarity(card(theme.epic)), "epic", theme.epic);
   }
-  assert.equal(new Set([...NEW_CARD_IDS, ...NEW_ITEM_IDS]).size, 18);
-  // Otekiler Termodinamik Denge (isi) ve kritik/patlama turunun iki epigi: kendi testlerinde.
-  assert.equal(cardCatalog.filter((entry) => getCardRarity(entry) === "epic").length, 5, "baska epik yok");
+  assert.equal(new Set([...NEW_CARD_IDS, ...NEW_ITEM_IDS]).size, 14);
+  // Otekiler Termodinamik Denge (isi), kritik/patlama turunun iki epigi ve Zaman Kilidi: kendi testlerinde.
+  assert.equal(cardCatalog.filter((entry) => getCardRarity(entry) === "epic").length, 6, "baska epik yok");
   // Yeni adlar benzersiz: ne birbiriyle ne de eski icerikle cakisiyor.
   const fresh = [...NEW_CARD_IDS.map(card), ...NEW_ITEM_IDS.map(item)];
   const freshIds = new Set(fresh.map((entry) => entry.id));
@@ -433,7 +433,7 @@ test("secim ekrani: altin kartlari 'Genel', nisan kartlari yalnizca nisan alan k
 
 test("yeni kartlarin nadirligi ve yigin siniri cekiliste tutuyor", () => {
   const expected = {
-    "servo-takviyesi": ["common", 2], "titresim-sonumleyici": ["common", 2], "basincli-hazne": ["common", 2], "muharebe-odenegi": ["common", 1],
+    "titresim-sonumleyici": ["common", 2], "basincli-hazne": ["common", 2], "muharebe-odenegi": ["common", 1],
     "ongorulu-takip": ["uncommon", 1], "isil-kalibrasyon": ["uncommon", 1], "hizlandirici-bobin": ["uncommon", 1],
     "temiz-sicil": ["uncommon", 1],
     "tork-aktarimi": ["epic", 1], "kinetik-erim": ["epic", 1]
@@ -455,10 +455,9 @@ test("yeni kartlarin nadirligi ve yigin siniri cekiliste tutuyor", () => {
 
 test("yeni esyalar: tekrar sayisi, fiyat buyumesi ve kategori", () => {
   const expected = {
-    "bilyali-yatak": [4, 40, "class"], "sabot-fisegi": [4, 40, "class"],
     "hareket-ongorucu": [1, 75, "class"],
     "termal-kilif": [1, 70, "class"],
-    "manyetik-ray": [1, 90, "class"], "genlesme-odasi": [1, 105, "class"], "hafif-cekirdek": [1, 150, "class"],
+    "genlesme-odasi": [1, 105, "class"], "hafif-cekirdek": [1, 150, "class"],
     "darphane-modulu": [3, 80, "utility"]
   };
   assert.deepEqual(Object.keys(expected).sort(), [...NEW_ITEM_IDS].sort());
@@ -545,21 +544,6 @@ test("istemci epigi kart seciminde, Kart Arsivi'nde, destede ve raporda ayri ciz
 
 // ---------------------------------------------------- 4. Sunucu: donus hizi
 
-test("Servo Takviyesi namluyu %50 hizli dondururken calisma enerjisini %25 artiriyor, nisan almayan kuleye dokunmuyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  const sunucu = kur(room, "warrior-2");
-  const sade = donus(room, tower);
-  near(sade, TOWER_TURN_RATE_RADIANS_PER_SECOND * 0.1, "taban donus");
-  kartAl(room, "servo-takviyesi");
-  near(donus(room, tower), sade * 1.5, "kartli donus");
-  near(getModifierAdd(room.getTowerRunModifiers(tower), "operatingEnergyCost"), 0.25);
-  assert.equal(getModifierAdd(room.getTowerRunModifiers(sunucu), "turnRate"), 0);
-  assert.equal(getModifierAdd(room.getTowerRunModifiers(sunucu), "operatingEnergyCost"), 0, "ceza nisan almayana gitti");
-  kartAl(room, "servo-takviyesi");
-  near(donus(room, tower), sade * 2, "ikinci kopya");
-});
-
 for (const [ad, ver] of [
   ["Ongorulu Takip", (room) => kartAl(room, "ongorulu-takip")],
   ["Hareket Ongorucu", (room, tower) => assert.ok(esyaTak(room, tower, "hareket-ongorucu"))]
@@ -606,17 +590,6 @@ test("Ongorulu Takip Oluler Bagi'nin baglandigi kosucuda da isliyor (gercek kule
   near(olc("runner"), piyade * (1 + FAST_TARGET_TURN_RATE), "kosucuda hizlanmadi");
 });
 
-test("Bilyali Yatak dort kez takiliyor ve toplaniyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  const sade = donus(room, tower);
-  for (let index = 0; index < 4; index += 1) assert.ok(esyaTak(room, tower, "bilyali-yatak"));
-  near(donus(room, tower), sade * 2, "dort yatak");
-
-  const sunucu = kur(room, "warrior-2");
-  for (const id of THEMES.turn.items) assert.equal(esyaTak(room, sunucu, id), false, `${id} Sunucu'ya takildi`);
-});
-
 // ---------------------------------------------------- 4. Sunucu: isabet
 
 test("Titresim Sonumleyici koniyi 15 dereceye daraltiyor, atis hizindan %5 aliyor", () => {
@@ -647,20 +620,6 @@ for (const [ad, ver] of [
     assert.equal(koniIcinde(room, tower, 10.5), true, "sicak namluda hala dar");
   });
 }
-
-test("Gez ve Arpacik: koni ayni, oncul nisan kuleye ulasiyor", () => {
-  // Yeniden tasarim: isabet iskayi azaltmiyordu. Gez oncul nisan veriyor; koni daralmiyor.
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  const koni = koniIcinde(room, tower, 19);
-  for (let index = 0; index < 4; index += 1) assert.ok(esyaTak(room, tower, "gez-arpacik"));
-  assert.equal(koniIcinde(room, tower, 19), koni, "koni degisti");
-  near(getModifierAdd(room.getTowerRunModifiers(tower), "leadTargeting"), 4 * getModifierAdd(item("gez-arpacik").effects, "leadTargeting"), "dort kopya toplaniyor");
-
-  // Mermisi namlu yonunde ucmayan Debug Lazer'e oncul nisan takilmiyor.
-  const lazer = kur(room, "warrior-5");
-  for (const id of ["gez-arpacik", ...THEMES.accuracy.items]) assert.equal(esyaTak(room, lazer, id), false, `${id} Debug Lazer'e takildi`);
-});
 
 // ---------------------------------------------------- 4. Sunucu: mermi hizi
 
@@ -693,14 +652,8 @@ test("mermi hizi esyalari: hiz ve menzil takildigi kulede, bedelsiz", () => {
   const room = oda();
   const yigin = kur(room, "warrior-1");
   const sade = mermiHizi(room, yigin);
-  for (let index = 0; index < 4; index += 1) assert.ok(esyaTak(room, yigin, "sabot-fisegi"));
-  near(mermiHizi(room, yigin), sade * 2, "dort sabot");
-
-  const ray = kur(room, "warrior-4");
-  const raySade = mermiHizi(room, ray);
-  assert.ok(esyaTak(room, ray, "manyetik-ray"));
-  near(mermiHizi(room, ray), raySade * 2);
-  near(getModifierAdd(room.getTowerRunModifiers(ray), "shotFuelCost"), 0, "yakit cezasi geri geldi");
+  for (let index = 0; index < 2; index += 1) assert.ok(esyaTak(room, yigin, "hafif-muhimmat"));
+  near(mermiHizi(room, yigin), sade * 2, "iki hafif muhimmat");
 
   const oda2 = kur(room, "warrior-6");
   const odaSade = mermiHizi(room, oda2);
@@ -745,10 +698,10 @@ test("Tork Aktarimi kartlardan ve esyalardan gelen donus hizini okuyor, kosullu 
   const tower = kur(room, "warrior-1");
   const sade = room.getTowerFireInterval(tower);
   kartAl(room, "tork-aktarimi");
-  kartAl(room, "servo-takviyesi");
-  // +%50 (kart) + %50 (Servo) = %100 -> atis hizi +%20.
-  near(room.getTowerFireInterval(tower), sade / 1.2, "kart");
-  assert.ok(esyaTak(room, tower, "bilyali-yatak"));
+  kartAl(room, "doner-kaide");
+  // +%50 (kart) + %50 (Doner Kaide) = %100 -> atis hizi +%20; Doner Kaide'nin kendi bedeli -%5.
+  near(room.getTowerFireInterval(tower), sade / 1.15, "kart");
+  assert.ok(esyaTak(room, tower, "savurma-mili"));
   near(room.getTowerFireInterval(tower), sade / 1.25, "kart + esya");
   kartAl(room, "av-refleksi");
   tower.killSnapUntil = Date.now() + 2000;
@@ -915,7 +868,7 @@ test("epik kart kendi kaynak bonusuyla hazir; kaynak bonusu olmayan cevrim karti
   assert.equal(isConversionCardReady(ciplak, kaynaklar({ towers: [["warrior-1", { turnRate: 0.3 }]] })), true);
   assert.equal(isConversionCardReady(ciplak, kaynaklar({ towers: [["warrior-2", { turnRate: 0.5 }]] })), false, "nisan almayan kulenin donusu sayilmiyor");
   // Cevrimsiz kart her zaman hazir.
-  assert.equal(isConversionCardReady(card("servo-takviyesi"), kaynaklar()), true);
+  assert.equal(isConversionCardReady(card("doner-kaide"), kaynaklar()), true);
 });
 
 /** Tohumlu cekiliste bir kartin tek secenekte gelme sayisi. */
@@ -1000,7 +953,7 @@ test("sunucu cekilisi kilidi esyadan gelen karti geri cekiyor, yatirimsiz epigi 
   assert.ok(radyatorlu < temiz * 0.3, `kilidi acik kart geri cekilmedi: ${radyatorlu} / ${temiz}`);
   // Epik artik yatirimsiz da tam agirlikta (kendi kaynak bonusunu veriyor).
   const yatirimsiz = say(() => {}, "tork-aktarimi");
-  const servolu = say((room) => kartAl(room, "servo-takviyesi"), "tork-aktarimi");
+  const servolu = say((room) => kartAl(room, "doner-kaide"), "tork-aktarimi");
   assert.ok(servolu > 40, "ornek kucuk: " + servolu);
   assert.ok(yatirimsiz > servolu * 0.65, `yatirimsiz epik geri cekildi: ${yatirimsiz} / ${servolu}`);
 });
@@ -1096,21 +1049,20 @@ test("isabet ya da mermi hizi veren hicbir esya bir bedel tasimiyor", () => {
     for (const modifier of entry.effects) assert.ok(modifier.add > 0, `${entry.id}: ${modifier.stat} ${modifier.add}`);
     assert.doesNotMatch(entry.description, /-%/, entry.id);
   }
-  // Bedeli kaldirilan alti esya: yalnizca olumlu etkiler, fiyat ve kapsam ayni.
+  // Bedeli kaldirilan esyalar: yalnizca olumlu etkiler, fiyat ve kapsam ayni.
   // Nisan Durbunu yeniden tasarlandi (oncul nisan); bedelsizligi tests/heat-aim-redesign.test.mjs'te.
   const expected = {
-    "manyetik-ray": [["projectileSpeed", 1]],
     "genlesme-odasi": [["projectileSpeed", 0.5], ["range", 0.1]],
     "hafif-cekirdek": [["projectileSpeed", 1.5]]
   };
   for (const [id, effects] of Object.entries(expected)) {
     assert.deepEqual(item(id).effects.map((modifier) => [modifier.stat, modifier.add]), effects, id);
   }
-  // Tema sayilari: isabet 3 esya (ikisi kosullu, biri bedelli), mermi hizi 9 (Kinetik Uzatici ve Tungsten Cekirdek dahil).
+  // Tema sayilari: isabet 3 esya (ikisi kosullu, biri bedelli), mermi hizi 7 (Kinetik Uzatici ve Tungsten Cekirdek dahil).
   const aimItems = shopCatalog.filter((entry) => entry.id === "termal-kilif" || entry.effects.some((modifier) => (modifier.stat === "accuracy" || modifier.stat === "accuracyVsAir") && modifier.add > 0));
   const speedItems = shopCatalog.filter((entry) => entry.effects.some((modifier) => (modifier.stat === "projectileSpeed" || modifier.stat === "projectileSpeedIsolated") && modifier.add > 0));
   assert.equal(aimItems.length, 3, aimItems.map((entry) => entry.id).join(", "));
-  assert.equal(speedItems.length, 9, speedItems.map((entry) => entry.id).join(", "));
+  assert.equal(speedItems.length, 7, speedItems.map((entry) => entry.id).join(", "));
 });
 
 test("yeni isabet ve mermi hizi esyalari: kapsam butun katalogda, yigin, fiyat, metin", () => {
@@ -1208,12 +1160,12 @@ test("Sessiz Mevzi gercek yerlesimde komsuluk kuralini kullaniyor", () => {
 });
 
 test("kosulsuz ve bedelsiz isabet yalnizca kartlardan: isabet esyalari oncul nisana tasindi", () => {
-  // Kosulsuz isabet veren tek esya atis hizindan odeyen Atis Kontrol Birimi; isabet kartlarla (Nisan Takimi, Sabit
-  // Kundak, Nisan Kertigi...) kuruluyor.
+  // Kosulsuz isabet veren tek esya atis hizindan odeyen Atis Kontrol Birimi; isabet kartlarla (Nisan Takimi, Uzun
+  // Namlu, Titresim Sonumleyici) kuruluyor.
   const facingItems = shopCatalog.filter((entry) => entry.effects.some((modifier) => modifier.stat === "accuracy"));
   assert.deepEqual(facingItems.map((entry) => entry.id), ["atis-kontrol-birimi"]);
   const cardAccuracy = cardCatalog.reduce((sum, entry) => sum + Math.max(0, getModifierAdd(entry.effects, "accuracy")) * (entry.stackable ? entry.maxStacks ?? 1 : 1), 0);
-  assert.ok(cardAccuracy >= 1.5, `kartlar yeterli ek isabet vermiyor: ${cardAccuracy}`);
+  assert.ok(cardAccuracy >= 1, `kartlar yeterli ek isabet vermiyor: ${cardAccuracy}`);
 });
 
 // ------------------------------------- 8. Riskli Yatirim: bildirim
@@ -1282,17 +1234,17 @@ test("isabet ve mermi hizi ailelerinde hicbir esya bir digerince baskilanmiyor",
   const aim = shopCatalog.filter((entry) => entry.id === "termal-kilif" || entry.effects.some((modifier) => (modifier.stat === "accuracy" || modifier.stat === "accuracyVsAir") && modifier.add > 0));
   const speed = shopCatalog.filter((entry) => entry.effects.some((modifier) => (modifier.stat === "projectileSpeed" || modifier.stat === "projectileSpeedIsolated") && modifier.add > 0));
   assert.equal(aim.length, 3);
-  assert.equal(speed.length, 9);
+  assert.equal(speed.length, 7);
   // Oncul nisan ailesi de baskisiz: merdiven ve iki kademe.
   const lead = shopCatalog.filter((entry) => entry.effects.some((modifier) => modifier.stat === "leadTargeting"));
-  assert.equal(lead.length, 3, lead.map((entry) => entry.id).join(", "));
+  assert.equal(lead.length, 2, lead.map((entry) => entry.id).join(", "));
   assert.deepEqual(baskinCiftler(lead, (tower) => towerFiresAlongFacing(tower) && !tower.resourceProvider), []);
   assert.deepEqual(baskinCiftler(aim, (tower) => towerFiresAlongFacing(tower) && !tower.resourceProvider), []);
   assert.deepEqual(baskinCiftler(speed, (tower) => towerFiresProjectiles(tower)), []);
   // Kontrol: eski fiyatlarla bulunan iki baskin cift gercekten yakalaniyor.
   const eski = (id, price) => ({ ...item(id), price });
   assert.deepEqual(baskinCiftler([eski("nisan-durbunu", 90), eski("nisangah", 95)], (tower) => towerFiresAlongFacing(tower)).sort(), ["nisan-durbunu > nisangah"]);
-  assert.ok(baskinCiftler([eski("hafif-cekirdek", 85), eski("manyetik-ray", 90)], (tower) => towerFiresProjectiles(tower)).includes("hafif-cekirdek > manyetik-ray"));
+  assert.ok(baskinCiftler([eski("hafif-cekirdek", 85), eski("hafif-muhimmat", 90)], (tower) => towerFiresProjectiles(tower)).includes("hafif-cekirdek > hafif-muhimmat"));
 });
 
 // ------------------------------------- 10. Altin primleri

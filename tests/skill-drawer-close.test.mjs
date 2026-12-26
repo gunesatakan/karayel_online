@@ -37,7 +37,7 @@ test("kontrol durumu haritada hedef bekleyen beceriyi tasiyor", () => {
   assert.match(controls, /mapTargeting\?: "guidance" \| "execute" \| "ultimateColumn";/);
   const emit = method(scene, "emitControlState");
   assert.match(emit, /mapTargeting: this\.pendingAction\?\.type === "guidance" \? "guidance"/);
-  assert.match(emit, /this\.pendingAction\?\.type === "execute" \? "execute"/);
+  assert.match(emit, /this\.pendingAction\?\.type === "execute" \|\| this\.pendingAction\?\.type === "focusOrder" \? "execute"/);
   assert.match(emit, /this\.pendingUltimateColumn \? "ultimateColumn"/);
 });
 
