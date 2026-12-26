@@ -27,7 +27,7 @@ function createSawRoom() {
 }
 
 test("slash ısı, çalışma enerjisi ve enerji yakıtı tablolarına bağlıdır", () => {
-  assert.equal(TOWER_HEAT_BY_HIT_TYPE.slash, 1.2);
+  assert.equal(TOWER_HEAT_BY_HIT_TYPE.slash, 0.6);
   assert.equal(TOWER_OPERATING_ENERGY_BY_HIT_TYPE.slash, 1.4);
   assert.equal(getTowerShotFuel("slash"), "energy");
 });
@@ -183,12 +183,12 @@ test("ölen düşmanın orbit vuruş kaydı temizlenir", () => {
   assert.equal(tower.orbitLastHitAt.has(enemy.id), false);
 });
 
-test("düşman yokken taban hızda saniyede 2.4 enerji ve 9 ısı üretir", () => {
+test("düşman yokken taban hızda saniyede 2.4 enerji ve 4.5 ısı üretir", () => {
   const { room, tower } = createSawRoom();
   const startingEnergy = tower.energy;
   room.updateTowers(1000);
   assert.ok(Math.abs((startingEnergy - tower.energy) - 2.4) < 0.001);
-  assert.ok(Math.abs(tower.temperature - 9) < 0.001);
+  assert.ok(Math.abs(tower.temperature - 4.5) < 0.001);
 });
 
 test("Testere enerji tüketimi performansla dönüş hızına göre ölçeklenir", () => {

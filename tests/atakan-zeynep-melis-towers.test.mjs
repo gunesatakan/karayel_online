@@ -14,32 +14,32 @@ import {
 
 const expectedProfiles = {
   warrior: [
-    ["warrior-1", "projectile", "physical", "bullet", 10, 2, 5, null],
-    ["warrior-2", "impact", "electric", "bullet", 28.6, 0, 0, null],
-    ["warrior-3", "aura", "none", "auraCrystal", 1, 0, 0, null],
-    ["warrior-4", "impact", "psychic", "auraCrystal", 8.8, 5, 20, null],
-    ["warrior-5", "focus", "light", "powerCrystal", 2.7, 2, 6, null],
-    ["warrior-6", "impact", "electric", "bullet", 10.01, 1, 7, null],
+    ["warrior-1", "projectile", "physical", "bullet", 5, 2, 5, null],
+    ["warrior-2", "impact", "electric", "bullet", 14.3, 0, 0, null],
+    ["warrior-3", "aura", "none", "auraCrystal", 0.5, 0, 0, null],
+    ["warrior-4", "impact", "psychic", "auraCrystal", 4.4, 5, 20, null],
+    ["warrior-5", "focus", "light", "powerCrystal", 1.35, 2, 6, null],
+    ["warrior-6", "impact", "electric", "bullet", 5.005, 1, 7, null],
     ["warrior-7", "none", "none", "auraCrystal", 0, 0, 0, "ammunition"],
     ["warrior-8", "none", "none", "auraCrystal", 0, 0, 0, "energy"]
   ],
   zeynep: [
-    ["zeynep-1", "projectile", "physical", "bullet", 10, 4, 13, null],
-    ["zeynep-2", "impact", "light", "powerCrystal", 24.2, 6, 20, null],
-    ["zeynep-3", "impact", "none", "powerCrystal", 22, 5, 18, null],
-    ["zeynep-6", "aura", "none", "auraCrystal", 1, 0, 0, null],
-    ["zeynep-7", "aura", "none", "auraCrystal", 1, 0, 0, null],
-    ["zeynep-8", "aura", "none", "auraCrystal", 1, 0, 0, null],
+    ["zeynep-1", "projectile", "physical", "bullet", 5, 4, 13, null],
+    ["zeynep-2", "impact", "light", "powerCrystal", 12.1, 6, 20, null],
+    ["zeynep-3", "impact", "none", "powerCrystal", 11, 5, 18, null],
+    ["zeynep-6", "aura", "none", "auraCrystal", 0.5, 0, 0, null],
+    ["zeynep-7", "aura", "none", "auraCrystal", 0.5, 0, 0, null],
+    ["zeynep-8", "aura", "none", "auraCrystal", 0.5, 0, 0, null],
     ["zeynep-9", "none", "none", "auraCrystal", 0, 0, 0, "ammunition"],
     ["zeynep-10", "none", "none", "auraCrystal", 0, 0, 0, "energy"]
   ],
   archer: [
-    ["archer-1", "projectile", "psychic", "auraCrystal", 4, 5, 14, null],
-    ["archer-2", "projectile", "light", "bullet", 11, 3, 8, null],
-    ["archer-3", "curse", "cellular", "auraCrystal", 0.15, 2, 6, null],
-    ["archer-4", "focus", "psychic", "auraCrystal", 0.4, 0, 0, null],
-    ["archer-5", "impact", "psychic", "auraCrystal", 8.8, 1, 3, null],
-    ["archer-6", "wave", "psychic", "auraCrystal", 8, 1, 3, null],
+    ["archer-1", "projectile", "psychic", "auraCrystal", 2, 5, 14, null],
+    ["archer-2", "projectile", "light", "bullet", 5.5, 3, 8, null],
+    ["archer-3", "curse", "cellular", "auraCrystal", 0.075, 2, 6, null],
+    ["archer-4", "focus", "psychic", "auraCrystal", 0.2, 0, 0, null],
+    ["archer-5", "impact", "psychic", "auraCrystal", 4.4, 1, 3, null],
+    ["archer-6", "wave", "psychic", "auraCrystal", 4, 1, 3, null],
     ["archer-7", "none", "none", "auraCrystal", 0, 0, 0, "ammunition"],
     ["archer-8", "none", "none", "auraCrystal", 0, 0, 0, "energy"]
   ]

@@ -45,7 +45,7 @@ test("atis isisi tip ve hasar tipinden hesaplanir", () => {
       }
 
       // Ucube hızlı atış için düşük ısı çarpanı kullanır. Debug Lazer ışığa geçince de
-      // normal performansta atış başına 2,7 ısı üretir.
+      // normal performansta atış başına 1,35 ısı üretir.
       const ozel = tower.id === "warrior-6" ? 0.35
         : tower.id === "warrior-5" ? 2.7 / TOWER_HEAT_DAMAGE_TYPE_MULTIPLIER.light : 1;
       assert.equal(tower.engine.resources.heatMultiplier ?? 1, ozel, `${tower.id}: isi carpani`);
@@ -78,7 +78,7 @@ test("Hiza Emri isinir", () => {
   const hiza = findTower("zeynep-1");
   const perSec = sustainedHeatPerSecond(hiza);
   assert.ok(perSec > COOLING_PER_SECOND, `Hiza Emri sogutmayi asmiyor: ${perSec.toFixed(2)}/sn`);
-  assert.ok(100 / (perSec - COOLING_PER_SECOND) < 30, "Hiza Emri kilitlenmesi cok uzak");
+  assert.ok(100 / (perSec - COOLING_PER_SECOND) < 75, "Hiza Emri kilitlenmesi cok uzak");
 });
 
 test("Debug Lazer birkac saniyede kilitlenmiyor", () => {

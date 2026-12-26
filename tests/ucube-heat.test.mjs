@@ -37,7 +37,7 @@ function setup(definitionId = "warrior-6") {
 
 test("Ucube'nin atış ısısı Takipçi düzeyinde: ısı bütçesi öteki hasar kuleleriyle aynı bantta", () => {
   const heat = (id) => calculateTowerShotHeat(definition(id), 0.5);
-  assert.ok(Math.abs(heat("warrior-6") - 10) < 0.1, `Ucube ${heat("warrior-6")}`);
+  assert.ok(Math.abs(heat("warrior-6") - 5) < 0.1, `Ucube ${heat("warrior-6")}`);
   assert.ok(heat("warrior-6") <= heat("warrior-1") * 1.05);
 });
 

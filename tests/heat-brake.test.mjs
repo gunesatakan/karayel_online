@@ -188,7 +188,7 @@ test("surekli atis gercek savasla ayni: sade, sogutmali ve Termal Kütle'li", ()
   const termal = kuleliOda();
   kartAl(termal.room, "termal-kutle");
   const beklenenTermal = termal.room.getTowerHeatBudget(termal.tower);
-  assert.ok(beklenenTermal.sustained < beklenenTermal.nominal * 0.5, "Termal Kutle'de isi baglamiyor gorunuyor");
+  assert.ok(beklenenTermal.sustained < beklenenTermal.nominal * 0.7, "Termal Kutle'de isi baglamiyor gorunuyor");
   assert.ok(termal.room.getTowerStatsBlock(termal.tower, "p1").su, "Termal Kutle'li kulede panel surekli atisi gostermeli");
   // Kilit-acilma dongusu uzun (~30 sn): olcum
   // penceresi birkac dongu kapsamali, yoksa sonuc dongunun evresine bagli.
@@ -198,8 +198,10 @@ test("surekli atis gercek savasla ayni: sade, sogutmali ve Termal Kütle'li", ()
 });
 
 test("serin oturan ve sicakta ek sogutmali kulede de surekli atis savasla ayni", () => {
-  // Izolasyon Kulesi ~50 derecede oturuyor: eskiden fren orada hic yoktu.
-  const serin = kuleliOda("warrior-3");
+  // Ek sogutmali Takipci ~46 derecede oturuyor: eskiden fren orada hic yoktu.
+  // (Izolasyon Kulesi, atis isisi yariya indiginden beri hic isinmiyor.)
+  const serin = kuleliOda();
+  serin.room.getTowerRunModifiers = ((asil) => (tower) => [...asil(tower), { source: "test", stat: "cooling", add: 0.7 }])(serin.room.getTowerRunModifiers.bind(serin.room));
   // Fren Sogutucusu yalnizca 50 derecenin ustunde isliyor; Takipci cok daha sicakta oturuyor.
   const sogutuculu = kuleliOda();
   const sade = sogutuculu.room.getTowerHeatBudget(sogutuculu.tower).sustained;
