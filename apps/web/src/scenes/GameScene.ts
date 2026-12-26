@@ -9,7 +9,7 @@ import { buildWorkerRoster, findTappedWorker, getWorkerRosterRole, isWorkerPostT
 import { getTowerMaxLevel } from "@karayel/shared";
 import Phaser from "phaser";
 import { installAdaptiveArcs } from "../vfx/adaptive-arcs";
-import { DAY_TINT, DayNightView, NIGHT_LAMP_COLORS, type Lamp } from "../vfx/day-night";
+import { DayNightView, NIGHT_LAMP_COLORS, type Lamp } from "../vfx/day-night";
 import { STAMP_PRUNE_AT, ShapeStamps, type ShapeStamp } from "../vfx/shape-stamps";
 import { getBarStampWidth, StampLayer, type BarStamp } from "../vfx/stamp-layer";
 import { getCardTileRenderKey, isBarrierCell, stampCardTiles } from "../vfx/card-tiles";
@@ -1377,8 +1377,7 @@ export class GameScene extends Phaser.Scene {
   private mapGraphics?: Phaser.GameObjects.Graphics;
   /** Tepe ve cukur isaretleri (vfx/build-zones). */
   private buildZoneReliefGraphics?: Phaser.GameObjects.Graphics;
-  private terrainImage?: Phaser.GameObjects.Image;
-  /** Gece ve gunduz (`vfx/day-night`): zeminin tonu ve gece lambalari. */
+  /** Gece ve gunduz (`vfx/day-night`): zeminin gorseli ve gece lambalari. */
   private dayNight?: DayNightView;
   private lampsSyncedAt = 0;
   private crystalGraphics?: Phaser.GameObjects.Graphics;
@@ -2141,6 +2140,9 @@ export class GameScene extends Phaser.Scene {
     this.backdrop = this.add.rectangle(world.width / 2, world.height / 2, world.width, world.height, 0x000000);
     // Us duzeni yeni macta bastan; harita cizimi duzeni okuyor.
     this.resetBaseState();
+    this.dayNight?.destroy();
+    this.dayNight = new DayNightView(this, assetUrl);
+    this.lampsSyncedAt = 0;
     this.drawMap();
     this.configureArenaCamera();
     this.createPlacementGrid();
@@ -2309,9 +2311,6 @@ export class GameScene extends Phaser.Scene {
     });
     this.arenaEdgeView?.destroy();
     this.arenaEdgeView = new ArenaEdgeView(this, { reducedMotion: () => this.feedback?.reducedMotion ?? false });
-    this.dayNight?.destroy();
-    this.dayNight = new DayNightView(this);
-    this.lampsSyncedAt = 0;
     this.shieldDrawn = false;
     this.shieldGesture = undefined;
     this.shieldEcho = undefined;
@@ -2545,7 +2544,7 @@ export class GameScene extends Phaser.Scene {
     const view = this.dayNight;
     const snapshot = this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot;
     if (!view || !snapshot) return;
-    view.tick(snapshot.team.clock, frameMs, this.terrainImage);
+    view.tick(snapshot.team.clock, frameMs);
     if (view.lampStrength <= 0 || now - this.lampsSyncedAt < 500) return;
     this.lampsSyncedAt = now;
     view.setLamps(this.getNightLamps(snapshot), getMapWorldBounds(this.selectedMapData));
@@ -2670,10 +2669,7 @@ export class GameScene extends Phaser.Scene {
     const bounds = getMapWorldBounds(this.selectedMapData);
 
     const sky = this.getTerrainBackdropBounds();
-    const texture = `terrain-stage-${getStage(this.roomStage ?? this.selectedStage).id}`;
-    if (!this.terrainImage?.active) this.terrainImage = this.add.image(0, 0, texture).setDepth(0.9);
-    this.terrainImage.setTexture(texture).setPosition(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2)
-      .setDisplaySize(bounds.width, bounds.height).setTint(this.dayNight?.tint ?? DAY_TINT);
+    this.dayNight?.place(getStage(this.roomStage ?? this.selectedStage).id, bounds);
     // Cover only the outside of the arena; the opaque floor stays below gameplay.
     graphics.fillStyle(0x06080c, 1);
     graphics.fillRect(sky.left, sky.top, sky.width, Math.max(0, bounds.top - sky.top));

@@ -1,3 +1,4 @@
+import { FIRST_HOUR, getTerrainKey, getTerrainPath } from "../vfx/day-night";
 import Phaser from "phaser";
 import { PROJECTILE_SPRITE_BODIES, towerCatalog, type TowerDefinition } from "@karayel/shared";
 import { bakeFlashTextures } from "../vfx/flash-pool";
@@ -43,7 +44,8 @@ export class PreloaderScene extends Phaser.Scene {
     for (const race of ["meka", ...ENEMY_RACE_TEXTURES]) {
       this.load.image(`enemy-${race}-harvester`, assetUrl(`images/enemies/enemy-${race}-harvester.png`));
     }
-    for (let stage = 1; stage <= 5; stage++) this.load.image(`terrain-stage-${stage}`, assetUrl(`images/terrain/stage-${stage}.jpg`));
+    // Her bolumun yalnizca sabahi; oteki saatler oynanan bolum icin sahnede (`vfx/day-night`).
+    for (let stage = 1; stage <= 5; stage++) this.load.image(getTerrainKey(stage, FIRST_HOUR), assetUrl(getTerrainPath(stage, FIRST_HOUR)));
     for (const kind of ["energy", "gunpowder", "mystic", "plasma", "iron"]) this.load.image(`resource-${kind}`, assetUrl(`images/resources/resource-${kind}.png`));
     this.load.spritesheet("heat-aura", assetUrl("images/vfx/heat-aura.webp"), { frameWidth: 128, frameHeight: 128 });
     this.load.spritesheet("wall-arc", assetUrl("images/vfx/wall-arc.webp"), { frameWidth: WALL_ARC_FRAME_WIDTH, frameHeight: WALL_ARC_FRAME_HEIGHT });

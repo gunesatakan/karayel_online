@@ -73,7 +73,7 @@ const luminance = (color) => [16, 8, 0].reduce((sum, shift, index) => {
   return sum + [0.2126, 0.7152, 0.0722][index] * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
 }, 0);
 
-/** Bes bolum zemininin en aciginin ortanca parlakligi (oyundaki 0xb8b8b8 tonu haric). */
+/** Kaynak zeminlerin en aciginin ortanca parlakligi; gunun saatleri: tests/day-night. */
 const BRIGHTEST_GROUND = 0.03;
 
 test("dusman resimleri koyu haritadan ayriliyor, mermi onlardan da parlak", () => {

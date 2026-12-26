@@ -1,6 +1,6 @@
 # Dark stage terrain
 
-Created with the built-in ImageGen tool. Saved as JPEG backgrounds in `apps/web/public/images/terrain/stage-1.jpg` through `stage-5.jpg`.
+Created with the built-in ImageGen tool. The source JPEGs are `assets-src/terrain/stage-1.jpg` through `stage-5.jpg`; the game uses the time-of-day versions built from them (last section).
 No buildings are baked into these textures. The game draws its real structures, contact shadows and projectiles separately.
 Textures are lit at runtime by the day and night cycle (see the last section).
 
@@ -16,10 +16,18 @@ Common production direction: portrait 2:3, strict top-down orthographic flat rec
 
 ## Gece ve gündüz (2026-12-26)
 
-Işık oyun saatiyle dönüyor: 80 sn gündüz, 20 sn akşam, 60 sn gece, 20 sn şafak (`apps/web/src/vfx/day-night.ts`).
+Her bölümün günün beş saatine ayrı görseli var: `apps/web/public/images/terrain/stage-N-<saat>.webp`. Hepsini `python tools/build-terrain-hours.py` kaynak zeminden (`assets-src/terrain/stage-N.jpg`) üretiyor: ışığın yönü, gölge, renk ve parlaklık değişiyor, taşların yeri aynı kalıyor.
 
-- Yalnızca görsel; oyun kuralı yok. Yalnızca zemin değişiyor: düşman, mermi, kule ve yazılar aynı parlaklıkta kalıyor.
+| Saat | Duruyor | Sonrakine geçiş | Ortanca parlaklık (0-255) |
+|---|---|---|---|
+| Sabah (`morning`) | 25 sn | 12 sn | 60 |
+| Öğle (`noon`) | 40 sn | 12 sn | 88 |
+| Akşam (`evening`) | 18 sn | 12 sn | 50 |
+| Gece (`night`) | 15 sn | 10 sn | 17 |
+| Gecenin körü (`midnight`) | 25 sn | 11 sn | 6,5 |
+
+- Yalnızca görsel; oyun kuralı yok. Yalnızca zemin değişiyor: düşman, mermi, kule ve yazılar aynı parlaklıkta kalıyor (`apps/web/src/vfx/day-night.ts`).
 - Saat sunucudan geliyor (`team.clock`, oynanan süre): herkes aynı anı görüyor, hazırlıkta duruyor, kayıttan devam ediyor.
-- Gece tükenmemiş kaynaklar ve nexus zemini aydınlatıyor. Kulelerin çevresine ışık konmuyor (sahibin isteği): kule, ısı efektinden ve namlu neonundan belli oluyor.
-- Bütün lambalar tek resme basılıyor; resim yalnızca bir kaynak tükenince yenileniyor (telefon ısınması).
-- Zeminin en parlak hâli düşmandan en az 2,2 kat koyu (`tests/day-night.test.mjs`). Tonu değiştirirken bu sınıra uy.
+- Karanlıkta tükenmemiş kaynaklar ve nexus zemini aydınlatıyor. Kulelerin çevresine ışık konmuyor (sahibin isteği): kule, ısı efektinden ve namlu neonundan belli oluyor.
+- Bellek: ön yüklemede bölümlerin yalnızca sabahı var; öteki saatler oynanan bölüm için iniyor, bölüm değişince siliniyor. Gece görselleri yarı çözünürlükte.
+- Öğle, düşmanın hâlâ ayrıldığı en parlak hâle yakın (`tests/day-night.test.mjs`); daha da açmadan önce düşman görsellerine bak.
