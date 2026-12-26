@@ -199,6 +199,8 @@ test("isik yalnizca zeminde: arena disini orten katmanin ve oyun nesnelerinin al
   // Sahibin istegi: kulelerin cevresine isik yok; isi efekti ve namlu neonu yetiyor.
   const lamps = scene.slice(scene.indexOf("private getNightLamps("), scene.indexOf("private applyCombatClarity("));
   assert.doesNotMatch(lamps, /snapshot\.towers/);
+  // Kaynak isigi dar (sahibin istegi): yaricap 0,7 kare.
+  assert.match(lamps, /x: node\.x, y: node\.y, radius: cell \* 0\.7,/);
   assert.ok(!("tower" in NIGHT_LAMP_COLORS));
 });
 
