@@ -3569,6 +3569,8 @@ export class MatchRoom extends Room<MatchState> {
   private arenaBuilt = false;
   private wave = 1;
   private kills = 0;
+  /** Oynanan sure (ms): gece gunduz saati. Duran sahada akmiyor, kayittan devam ediyor. */
+  private dayClockMs = 0;
   private waveSpawned = 0;
   /** Dalganin temizlendigi an (duvar saati). 0 ise dalga henuz temiz degil. */
   private waveClearedAt = 0;
@@ -4547,7 +4549,7 @@ export class MatchRoom extends Room<MatchState> {
       bases: Array.from(this.bases.values(), ({ goal, ...base }) => base),
       world: {
         hostSessionId: this.hostSessionId, lobbyRoomName: this.lobbyRoomName,
-        runId: this.runId, wave: this.wave, kills: this.kills, setupSession: this.setupSession,
+        runId: this.runId, wave: this.wave, kills: this.kills, dayClockMs: this.dayClockMs, setupSession: this.setupSession,
         stage: this.stage, mapScale: this.mapScale, activeMap: this.activeMap,
         creativeMode: this.creativeMode, tutorialMode: this.tutorialMode, championsEnabled: this.championsEnabled,
         wavePatternSeed: this.wavePatternSeed, specialSeed: this.specialSeed,
@@ -6922,6 +6924,8 @@ export class MatchRoom extends Room<MatchState> {
     };
 
     this.perfCounters = this.createPerfCounters();
+    // Yaratici oda hep kurulum evresinde: orada da gun donsun.
+    if (this.creativeMode || !this.isBoardIdle()) this.dayClockMs += deltaTime;
 
     let sectionStart = performance.now();
     this.updateSpawning(gameDeltaTime);
@@ -24784,6 +24788,7 @@ export class MatchRoom extends Room<MatchState> {
         ...(waveEdges ? { edges: waveEdges } : {}),
         ...(newWaveEdges.length > 0 ? { newEdges: newWaveEdges } : {}),
         enemiesLeft: Math.max(0, this.waveTarget - this.waveSpawned) + (this.pausedField?.enemies.length ?? this.enemies.size) + (this.waveSpawned <= 1 ? getHarvesterRaidCount(this.wave) : 0),
+        clock: Math.floor(this.dayClockMs / 1000),
         kills: this.kills
       }
     };

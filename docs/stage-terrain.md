@@ -2,7 +2,7 @@
 
 Created with the built-in ImageGen tool. Saved as JPEG backgrounds in `apps/web/public/images/terrain/stage-1.jpg` through `stage-5.jpg`.
 No buildings are baked into these textures. The game draws its real structures, contact shadows and projectiles separately.
-Textures are additionally tinted with `0xb8b8b8` at runtime to keep attack effects prominent.
+Textures are lit at runtime by the day and night cycle (see the last section).
 
 ## Prompt set
 
@@ -13,3 +13,13 @@ Common production direction: portrait 2:3, strict top-down orthographic flat rec
 3. **Swarm:** dark desaturated olive-gray soil, subdued organic residue and faint roots; chitin, muted amber egg sacs and moss only at edges.
 4. **Descent:** ash-covered charcoal volcanic stone, warm reddish-gray weathered slabs, faint deep crimson cracks and tiny broken black ruins at edges. No lava rivers.
 5. **Fold:** near-black indigo obsidian, large subtle angular tessellation and faint thin violet seams, small folded crystal formations at edges. No void holes or floating islands.
+
+## Gece ve gündüz (2026-12-26)
+
+Işık oyun saatiyle dönüyor: 80 sn gündüz, 20 sn akşam, 60 sn gece, 20 sn şafak (`apps/web/src/vfx/day-night.ts`).
+
+- Yalnızca görsel; oyun kuralı yok. Yalnızca zemin değişiyor: düşman, mermi, kule ve yazılar aynı parlaklıkta kalıyor.
+- Saat sunucudan geliyor (`team.clock`, oynanan süre): herkes aynı anı görüyor, hazırlıkta duruyor, kayıttan devam ediyor.
+- Gece çalışan kuleler, tükenmemiş kaynaklar ve nexus zemini aydınlatıyor. Duvarlar ışık vermiyor.
+- Bütün lambalar tek resme basılıyor; resim yalnızca kule ya da kaynak değişince yenileniyor (telefon ısınması).
+- Zeminin en parlak hâli düşmandan en az 2,2 kat koyu (`tests/day-night.test.mjs`). Tonu değiştirirken bu sınıra uy.
