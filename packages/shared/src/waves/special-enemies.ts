@@ -193,11 +193,11 @@ export const HEATER_RADIUS_CELLS = 1.5;
 
 /**
  * Saniyede eklenen isi, kulenin kilit esiginin payi olarak (esik 100 ise
- * saniyede 12 derece). Taban soguma saniyede 3: yaninda duran isitici kuleyi
- * ~4 sn'de frene (50), ~8 sn'de kilide tasiyor; gecip giden tek isitici ise
- * frene sokup birakiyor.
+ * saniyede 6 derece; 2026-12-26'da kulelerin kendi isisiyla birlikte yariya
+ * indi). Taban soguma saniyede 3: yaninda duran isitici, ates etmeyen kuleyi
+ * ~17 sn'de 50, ~33 sn'de 100 dereceye tasiyor.
  */
-export const HEATER_HEAT_PER_SECOND_RATIO = 0.12;
+export const HEATER_HEAT_PER_SECOND_RATIO = 0.06;
 
 export function getHeaterRadius(gridSize = TOWER_GRID_SIZE) {
   return gridSize * HEATER_RADIUS_CELLS;
