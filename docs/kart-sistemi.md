@@ -425,7 +425,7 @@ kritik hasarı ve patlama hasarına kart ve eşya. Testler
 ### Yeni eşya türleri
 
 Sahibin isteği (2026-12-26): düz sayı vermeyen, farklı türden eşyalar ve
-isabetliliğe yönelik eşyalar. 13 düz "+stat" eşya kalktı, 15 yeni eşya geldi;
+isabetliliğe yönelik eşyalar. 13 düz "+stat" eşya kalktı, 13 yeni eşya ve 4 gizli birleşim geldi;
 yeniler sandıkta 3 kat sık (`NEW_KIND_OFFER_WEIGHT`). Sabitler
 `packages/shared/src/item-mechanics`, testler `tests/new-item-kinds.test.mjs`.
 
