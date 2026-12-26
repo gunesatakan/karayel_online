@@ -2559,7 +2559,7 @@ export class GameScene extends Phaser.Scene {
     const cell = this.getMapCellSize();
     const lamps: Lamp[] = [];
     const addNode = (node: { x: number; y: number; remaining?: number }, color: number) => {
-      if (node.remaining !== 0) lamps.push({ x: node.x, y: node.y, radius: cell * 1.4, color, strength: 0.28 });
+      if (node.remaining !== 0) lamps.push({ x: node.x, y: node.y, radius: cell * 0.7, color, strength: 0.28 });
     };
     for (const node of snapshot.crystalNodes ?? []) addNode(node, NIGHT_LAMP_COLORS.energy);
     for (const node of snapshot.ammoNodes ?? []) addNode(node, NIGHT_LAMP_COLORS[node.kind ?? "gunpowder"]);
