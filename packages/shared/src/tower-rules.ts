@@ -22,7 +22,7 @@ export const MELIS_CURSE_POOL_TICK_MS = 500;
 export const AURA_REFRESH_DURATION_MULTIPLIER = 2;
 export const ORBIT_BLADE_LENGTH_MAX_MULTIPLIER = 2.5;
 export const ORBIT_CONTINUOUS_ENERGY_PER_SECOND = 1;
-export const ORBIT_CONTINUOUS_HEAT_PER_SECOND = 9;
+export const ORBIT_CONTINUOUS_HEAT_PER_SECOND = 4.5;
 export const ENERGY_OUTAGE_TRACKING_DELAY_MS = 1000;
 export const ENERGY_OUTAGE_AURA_DELAY_MS = 2000;
 /** Kulenin seviye basamagi: 1-4 -> 1, 5-9 -> 2, 10 -> 3 (Takipci'nin isareti, Obsesyon'un yigini). */
@@ -80,17 +80,20 @@ export function getTowerOperatingEnergyPerSecond(hitType: HitType | undefined) {
  * `focus` degeri digerlerinin yaninda kasitli olarak cok dusuk: bu tipteki
  * kuleler saniyede birkac kez vurdugu icin normal bir atis isisi onlari
  * saniyeler icinde kilitler -- Debug Lazer 0.2 saniyede bir atesliyor.
+ *
+ * 2026-12-26 (sahibin karari): butun degerler yariya indi, Yorunge'nin
+ * surekli isisi da (`ORBIT_CONTINUOUS_HEAT_PER_SECOND`). Soguma ayni.
  */
 export const TOWER_HEAT_BY_HIT_TYPE: Record<HitType, number> = {
   none: 0,
-  impact: 22,
-  wave: 20,
-  projectile: 10,
-  focus: 1,
-  aura: 1,
-  slash: 1.2,
-  curse: 0.5,
-  contamination: 0.5
+  impact: 11,
+  wave: 10,
+  projectile: 5,
+  focus: 0.5,
+  aura: 0.5,
+  slash: 0.6,
+  curse: 0.25,
+  contamination: 0.25
 };
 
 /**
