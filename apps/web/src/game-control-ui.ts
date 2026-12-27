@@ -199,6 +199,8 @@ type ControlState = {
    * kalmasin (sahibin istegi, 2026-12-09).
    */
   mapTargeting?: "guidance" | "execute" | "ultimateColumn";
+  /** Degisince acik cekmece kapaniyor: cekmece oyunu durduruyor, sahne surdurmek istiyor. */
+  drawerCloseSerial?: number;
   zeynepChain?: { value: number; ready: boolean };
   melisSpectrum?: { approval: number; stress: number; ratio: number; zone: "approval" | "balanced" | "stress"; intensity: number };
   /** Serilerin hangi tarafa yazilacagi ve siradaki evrimin bedeli. */
@@ -896,6 +898,7 @@ export function setupGameControlUi(game: Phaser.Game) {
   let equipPickActive = false;
   /** Son cizimde haritada hedef bekleyen beceri (`ControlState.mapTargeting`). */
   let mapTargetingActive: ControlState["mapTargeting"];
+  let drawerCloseSeen: number | undefined;
   let buildGroup: BuildGroup = "towers";
   let skillChoiceVisible = false;
   /**
@@ -2182,6 +2185,8 @@ export function setupGameControlUi(game: Phaser.Game) {
       pickEndDrawer = undefined;
     }
     workerPickActive = pickingNow;
+    if (state.drawerCloseSerial !== drawerCloseSeen) openDrawer = undefined;
+    drawerCloseSeen = state.drawerCloseSerial;
     // Hedef bekleyen iscinin seridi Isci cekmecesinin yerinde duruyor; serit
     // gorunmeden secim acik kalirsa haritaya dokunuslar sessizce yutulurdu.
     if (state.workerRoster?.picking) openDrawer = "worker";

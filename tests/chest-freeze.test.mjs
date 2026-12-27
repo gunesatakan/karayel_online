@@ -73,7 +73,7 @@ test("parası yetmeyen oyun donmuyor; içinde eşya kalmış sandık bedelsiz s�
   player.gold = getChestPrice(room.wave) - 1;
   room.openChest(client, { hold: true });
   assert.ok(!player.chestHold);
-  assert.equal(room.chestFrozen, false);
+  assert.equal(room.gameFrozen, false);
   player.gold = 10_000;
   room.openChest(client);
   const { gold } = player;
@@ -81,17 +81,17 @@ test("parası yetmeyen oyun donmuyor; içinde eşya kalmış sandık bedelsiz s�
   room.openChest(client, { hold: true });
   assert.equal(player.gold, gold);
   assert.equal(player.shopOffers, offers);
-  assert.equal(room.chestFrozen, true);
+  assert.equal(room.gameFrozen, true);
 });
 
 test("eski istemci (`hold` yok) ve takım maçı oyunu durdurmuyor", () => {
   const legacy = setup();
   legacy.room.openChest(legacy.client);
-  assert.equal(legacy.room.chestFrozen, false);
+  assert.equal(legacy.room.gameFrozen, false);
   const team = setup({ solo: false });
   team.room.openChest(team.client, { hold: true });
   assert.equal(team.player.shopOffers.length, 3);
-  assert.equal(team.room.chestFrozen, false);
+  assert.equal(team.room.gameFrozen, false);
 });
 
 test("takımda sandığı açıkken kopan oyuncu dönünce bedelsiz sürdürüyor", async () => {
@@ -109,8 +109,8 @@ test("maç bitince donma kalkıyor", () => {
   const { room, client } = setup();
   room.openChest(client, { hold: true });
   room.matchResult = { outcome: "defeat" };
-  room.syncChestFreeze();
-  assert.equal(room.chestFrozen, false);
+  room.syncFreeze();
+  assert.equal(room.gameFrozen, false);
 });
 
 test("oyun saati duraklama kadar geride kalıyor, duvar saati durmuyor; odalar ayrı", (t) => {

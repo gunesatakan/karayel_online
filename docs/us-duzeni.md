@@ -72,3 +72,20 @@ Hiç üs yokken (test düzeneğinin eski haritası, `createRoom`) oda eski kural
 2026-12-06'da sahibin isteğiyle arena tepe ve çukursuz (kurulum yasak bölgesiz) kuruluyor. Üretici (`packages/shared/src/build-zones.ts`, `generateBuildZones`) ve bölgeyi okuyan kurallar (inşa yasağı, %66 yavaşlatma, tepenin görüşü kesmesi, telde tam statik görüntü, istemci çizimi) yerinde duruyor; bölge yokken etkisizler. Testler bu kuralları bölgeyi kendileri kurarak sınıyor (`rollTestBuildZones`). Geri istenirse `configureArenaForScale` yeniden bölge üretmeye başlar.
 
 Testler: `tests/player-base.test.mjs`, `tests/blind-navigation-goal.test.mjs`, `tests/wave-clear-pause.test.mjs`, `tests/shop-flow.test.mjs`.
+
+## Panel açıkken oyun durur (2026-12-27)
+
+Tek kişilik maçta dalga akarken şunlardan biri ekrandaysa oyun durur, hepsi kapanınca kendiliğinden sürer:
+
+- Kuleler, Beceriler, İşçi, Eşyalar çekmeceleri ve şeritleri (işçiye yer seçme, eşyayı takacak kuleyi seçme)
+- Kule paneli, Detay, istatistik, ayarlar (≡), savunma özeti, sandık
+- Parmaktaki kule izdüşümü ve duvar tutamacı
+
+İstemci ekrandaki durumu her karede sunucununkiyle karşılaştırır ve yalnız fark varken `panel:hold { on }` yollar (`apps/web/src/panel-hold.ts`, liste: `PAUSING_PANELS`). Durduran sunucudur: `syncFreeze`, sandığın kullandığı donma yoluyla aynıdır, saat de durur.
+
+- Takımda, kurulumda, öğreticide ve maç bitince panel oyunu durdurmaz.
+- Panelden kullanılan beceri, ulti ya da elle eşya reddedilmez; kabul edilince oyunu sürdürür ve istemci açık panelleri kapatır (`panel:released`).
+- "Dalgayı başlat" açık panelleri kapatır.
+- Performans penceresi durdurmaz: akan oyunu ölçer.
+
+Yeni bir panel eklenirse kök seçicisi `PAUSING_PANELS` listesine yazılmalı.
