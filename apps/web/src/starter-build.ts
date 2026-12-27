@@ -1,4 +1,4 @@
-import { getTowerBuildCost, type TowerDefinition } from "@karayel/shared";
+import { getNextBuildCost, type TowerDefinition } from "@karayel/shared";
 import { classifyTutorialBuild } from "./tutorial";
 
 /**
@@ -11,12 +11,12 @@ export const STARTER_BUILD_KINDS = ["energy", "depot", "armory", "repairDepot"] 
 export type StarterBuild = { definition: TowerDefinition; step: number; total: number; cost: number };
 
 /** Siradaki bina. Hepsi kurulduysa ya da altin yetmiyorsa yok: oyuncu kilitli kalmasin. */
-export function getNextStarterBuild(catalog: readonly TowerDefinition[], builtIds: readonly string[], gold: number): StarterBuild | undefined {
+export function getNextStarterBuild(catalog: readonly TowerDefinition[], builtIds: readonly string[], gold: number, builtFacilityIds: readonly string[] = []): StarterBuild | undefined {
   const built = new Set<string>(builtIds.map(classifyTutorialBuild));
   const index = STARTER_BUILD_KINDS.findIndex((kind) => !built.has(kind));
   const definition = index < 0 ? undefined : catalog.find((entry) => classifyTutorialBuild(entry.id) === STARTER_BUILD_KINDS[index]);
   if (!definition) return undefined;
-  const cost = getTowerBuildCost(definition.cost);
+  const cost = getNextBuildCost(definition, builtFacilityIds);
   return gold < cost ? undefined : { definition, step: index + 1, total: STARTER_BUILD_KINDS.length, cost };
 }
 

@@ -35,7 +35,9 @@ import {
   getWaveEnemyArmor,
   getWaveEnemyMaxHp,
   getWaveEnemyMaxShield,
+  EXTRA_FACILITY_COST,
   getTowerBuildCost,
+  isCoreFacility,
   getTowerAttackRadius,
   towerNeverAttacks,
   getTowerDisplayStats,
@@ -2357,6 +2359,7 @@ function towerToDetail(tower: TowerDefinition): DetailItem {
     label: t("menu.tower.economy"),
     rows: [
       { label: t("menu.tower.build"), value: t("menu.tower.gold", { v: getTowerBuildCost(tower.cost) }) },
+      ...(isCoreFacility(tower) ? [{ label: t("menu.tower.buildNext"), value: t("menu.tower.gold", { v: EXTRA_FACILITY_COST }) }] : []),
       // Her seviye XP ve altin istiyor; altin bedeli sunucunun odettigi sayi.
       ...[2, 3, 4, 5, 6, 7, 8, 9, 10].filter((level) => level <= getTowerMaxLevel(tower)).map((level) => ({
         label: t("menu.common.level", { n: level }),

@@ -32,6 +32,7 @@ import { cardScore, shopItemScore } from "./scoring.mjs";
 
 const {
   towerCatalog,
+  getNextBuildCost,
   getTowerBuildCost,
   getTowerLevelExpCost,
   getTowerLevelGoldCost,
@@ -409,14 +410,14 @@ export function createBot(ctx, rawOptions = {}) {
   function ensureEconomy() {
     const need = needs();
     let acted = false;
-    if (need.energy && findOwn(providers.energy).length === 0 && player().gold >= getTowerBuildCost(findDefinition(operator, providers.energy).cost)) {
+    if (need.energy && findOwn(providers.energy).length === 0 && player().gold >= getNextBuildCost(findDefinition(operator, providers.energy), player().builtFacilityIds)) {
       acted = Boolean(tryPlace(providers.energy, nearNodes("energy"), "support")) || acted;
     }
     if (need.ammo && combatTowers().length > 0 && (room.wave >= 2 || player().gold > 400)) {
-      if (findOwn("warehouse-1").length === 0 && player().gold >= getTowerBuildCost(findDefinition(operator, "warehouse-1").cost)) {
+      if (findOwn("warehouse-1").length === 0 && player().gold >= getNextBuildCost(findDefinition(operator, "warehouse-1"), player().builtFacilityIds)) {
         acted = Boolean(tryPlace("warehouse-1", nearNodes("gunpowder"), "support")) || acted;
       }
-      if (findOwn(providers.ammo).length === 0 && findOwn("warehouse-1").length > 0 && player().gold >= getTowerBuildCost(findDefinition(operator, providers.ammo).cost)) {
+      if (findOwn(providers.ammo).length === 0 && findOwn("warehouse-1").length > 0 && player().gold >= getNextBuildCost(findDefinition(operator, providers.ammo), player().builtFacilityIds)) {
         acted = Boolean(tryPlace(providers.ammo, nearNodes("gunpowder"), "support")) || acted;
       }
       const factory = findOwn(providers.ammo)[0];
@@ -707,7 +708,7 @@ export function createBot(ctx, rawOptions = {}) {
     const next = open.sort((a, b) => a[1] / build.mix[a[0]] - b[1] / build.mix[b[0]] || mixIds.indexOf(a[0]) - mixIds.indexOf(b[0]))[0][0];
     // Acilis: ilk kule baslangic altininin %40indan pahaliysa (Ucube) once
     // karisimin ya da hava korumasinin en ucuzu; duvar hatti ve reaktor de sigsin.
-    if (combatTowers().length === 0 && getTowerBuildCost(findDefinition(operator, next).cost) > player().gold * 0.4) {
+    if (combatTowers().length === 0 && getNextBuildCost(findDefinition(operator, next), player().builtFacilityIds) > player().gold * 0.4) {
       return [...mixIds, AIR_GUARD[operator]].sort((a, b) => findDefinition(operator, a).cost - findDefinition(operator, b).cost)[0];
     }
     return next;
