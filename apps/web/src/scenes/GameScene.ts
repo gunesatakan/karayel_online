@@ -17,7 +17,7 @@ import { HEALTH_NUMBER_HEIGHT, getCachedHealthNumberParts, getHealthGlyphs, stam
 import { openConfirmDialog, openDefenseDialog, defenseSummaryLines } from "../defense-ui";
 import { TOWER_STATS_REFRESH_MS, type TowerStatsWire } from "@karayel/shared";
 import { isTutorialPrepareId, type TutorialProgressMessage } from "@karayel/shared";
-import type { TutorialCommand, TutorialFacts } from "../tutorial";
+import { getTutorialArmoryProduction, type TutorialCommand, type TutorialFacts } from "../tutorial";
 import { getNextStarterBuild, SingleTapTracker, type StarterBuild } from "../starter-build";
 import type { TowerSheetInput, TowerSheetNote, TowerSheetRelay } from "../tower-sheet";
 import type { TowerSheetRect, TowerSheetReport } from "../game-control-ui";
@@ -629,7 +629,7 @@ type ControlActionDetail = {
     | "cancelEquip"
     | "clearSelection";
   towerId?: string;
-  ammoType?: "bullet" | "auraCrystal" | "powerCrystal";
+  ammoType?: "bullet" | "auraCrystal" | "powerCrystal" | "auto";
   priority?: LogisticsPriority;
   slot?: number;
   tier?: ZeynepCommandTier;
@@ -5006,7 +5006,7 @@ export class GameScene extends Phaser.Scene {
       repairers: ownDrones.filter((drone) => drone.mode === "repairer").length,
       treeUnlocks: this.localPlayerSnapshot?.workerSkillIds?.length ?? 0,
       // Muhimmat zinciri adimlari: cephaneligin uretimi ve iscilerin elle isleri.
-      production: ownTowers.find((tower) => tower.resourceProvider === "ammunition")?.productionAmmo ?? (ownTowers.some((tower) => tower.resourceProvider === "ammunition") ? "bullet" : undefined),
+      production: getTutorialArmoryProduction(ownTowers.find((tower) => tower.resourceProvider === "ammunition")),
       workers: ownDrones.map((drone) => {
         const manual = Boolean(drone.assignment) && !drone.autoAssigned;
         const nodeId = drone.assignment?.nodeId;
@@ -14395,7 +14395,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       performance: this.getPerformanceControlState(selectedTower),
       selectedTowerId: this.selectedPlacedTowerId,
       defenseSummaryAvailable: Boolean(this.latestDefenseSummary),
-      productionAmmo: selectedTower?.resourceProvider === "ammunition" ? { value: selectedTower.productionAmmo ?? "bullet", canEdit: selectedTower.ownerId === this.localSessionId } : undefined,
+      productionAmmo: selectedTower?.resourceProvider === "ammunition" ? { value: (selectedTower.productionManual ? undefined : selectedTower.productionTypes?.[0]) ?? selectedTower.productionAmmo ?? "bullet", auto: !selectedTower.productionManual, types: selectedTower.productionTypes ?? [selectedTower.productionAmmo ?? "bullet"], canEdit: selectedTower.ownerId === this.localSessionId } : undefined,
       logisticsPriority: selectedTower ? { value: selectedTower.logisticsPriority ?? "normal", canEdit: selectedTower.ownerId === this.localSessionId } : undefined,
       // Kule paneli: sunucunun blogu, canli sayilar ve bolum notlari. Eskiden
       // hepsi " | " ile dizilmis tek bir metin satiriydi (`selectedStats`).
@@ -14430,7 +14430,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   private updateSelectionUi() {
     const selectedTower = this.selectedPlacedTowerId ? this.towerSnapshots.get(this.selectedPlacedTowerId) : undefined;
     const selectionKey = selectedTower
-      ? `placed|${selectedTower.id}|${selectedTower.level}|${selectedTower.range}|${selectedTower.ownerId}|${selectedTower.status}|${selectedTower.hp}|${selectedTower.maxHp}|${selectedTower.ammo}|${selectedTower.energy}|${selectedTower.temperature}|${selectedTower.performance}|${selectedTower.misfortune}|${selectedTower.luckyWindowRemainingMs}|${selectedTower.lastLuckMultiplier}|${selectedTower.damageDealt}|${selectedTower.currentDps}|${selectedTower.linkedTowerIds?.join(",")}|${selectedTower.melisUnderworldMode ?? ""}|${selectedTower.melisUnderworldPullCount ?? 0}|${this.localPlayerSnapshot?.approval ?? 0}:${this.localPlayerSnapshot?.stress ?? 0}|${selectedTower.productionAmmo}|${JSON.stringify(selectedTower.ammoStock)}|${JSON.stringify(selectedTower.materials)}|${selectedTower.ammoLogisticsEnabled}|${selectedTower.gate === true}|${this.localPlayerSnapshot?.experience ?? 0}|${this.localPlayerSnapshot?.gold ?? 0}`
+      ? `placed|${selectedTower.id}|${selectedTower.level}|${selectedTower.range}|${selectedTower.ownerId}|${selectedTower.status}|${selectedTower.hp}|${selectedTower.maxHp}|${selectedTower.ammo}|${selectedTower.energy}|${selectedTower.temperature}|${selectedTower.performance}|${selectedTower.misfortune}|${selectedTower.luckyWindowRemainingMs}|${selectedTower.lastLuckMultiplier}|${selectedTower.damageDealt}|${selectedTower.currentDps}|${selectedTower.linkedTowerIds?.join(",")}|${selectedTower.melisUnderworldMode ?? ""}|${selectedTower.melisUnderworldPullCount ?? 0}|${this.localPlayerSnapshot?.approval ?? 0}:${this.localPlayerSnapshot?.stress ?? 0}|${selectedTower.productionAmmo}:${selectedTower.productionManual}:${selectedTower.productionTypes}|${JSON.stringify(selectedTower.ammoStock)}|${JSON.stringify(selectedTower.materials)}|${selectedTower.ammoLogisticsEnabled}|${selectedTower.gate === true}|${this.localPlayerSnapshot?.experience ?? 0}|${this.localPlayerSnapshot?.gold ?? 0}`
       : `new|${this.selectedTowerDefinition.id}|${this.abartiOrientation}`;
     if (this.lastSelectionKey === selectionKey) {
       this.updateAbartiOrientationButton();
@@ -14714,6 +14714,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         ammo: tower.ammo,
         maxAmmo: tower.maxAmmo,
         productionAmmo: tower.productionAmmo,
+        productionTypes: tower.productionTypes,
         materials: tower.materials,
         ammoStock: tower.ammoStock,
         repairParts: tower.repairParts,

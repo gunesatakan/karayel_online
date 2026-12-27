@@ -132,6 +132,9 @@ export const trControls = {
   // Cephaneligin uretim secicisi (panelin en ustu). Secenek adlari burada
   // degil: her yer muhimmat adini tek kaynaktan (`ammoTypeLabels`) okuyor.
   "controls.tower.production": "Üretilecek mühimmat",
+  "controls.tower.productionAuto": "Otomatik",
+  "controls.tower.productionTurns": "Sırayla üretiyor: {ammo}",
+  "controls.tower.productionOnly": "Yalnız bunu üretiyor: {ammo}",
   "controls.tower.standby": "Beklemede",
   "controls.tower.warming": "Isınıyor",
   "controls.tower.running": "Çalışıyor",
@@ -405,6 +408,9 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   "controls.tower.priorityLow": "Low",
   "controls.tower.priority": "Supply priority",
   "controls.tower.production": "Ammunition production",
+  "controls.tower.productionAuto": "Automatic",
+  "controls.tower.productionTurns": "Makes in turn: {ammo}",
+  "controls.tower.productionOnly": "Makes only: {ammo}",
   "controls.tower.standby": "Standby",
   "controls.tower.warming": "Warming up",
   "controls.tower.running": "Running",

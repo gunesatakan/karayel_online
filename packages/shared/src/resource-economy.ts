@@ -86,7 +86,12 @@ export function getWorkerJobMode(job: WorkerJob): "crystalCollector" | "energyTr
 }
 export const getWarehouseCapacity = (level: number) => [200, 400, 700, 1100, 1600][Math.max(0, Math.min(4, Math.round(level) - 1))];
 export type EconomyStock = {
+  /** Cephaneligin su an urettigi tur. */
   productionAmmo?: AmmoType;
+  /** Turu oyuncu sabitledi; yoksa otomatik (`planAmmoFactories`). */
+  productionManual?: boolean;
+  /** Bu cephaneligin (sirayla) urettigi turler. */
+  productionTypes?: AmmoType[];
   materials?: Partial<Record<ResourceKind, number>>;
   ammoStock?: Partial<Record<AmmoType, number>>;
   repairParts?: number;

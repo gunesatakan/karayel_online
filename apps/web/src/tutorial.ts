@@ -247,6 +247,12 @@ function isPostedWorker(worker: TutorialWorkerFact, postKind: WorkerPostKind) {
   return worker.manual && worker.postKind === postKind;
 }
 
+/** Cephaneligin ogreticide anlatilan turu: elle secilen, otomatikte siranin ilki (metin uretimle degismesin). */
+export function getTutorialArmoryProduction(armory?: { productionAmmo?: AmmoType; productionManual?: boolean; productionTypes?: AmmoType[] }): AmmoType | undefined {
+  if (!armory) return undefined;
+  return (armory.productionManual ? undefined : armory.productionTypes?.[0]) ?? armory.productionAmmo ?? "bullet";
+}
+
 /** Cephaneligin uretimi; cephanelik yoksa (adim gecildi) varsayilan kursun. */
 export function getTutorialProduction(facts: TutorialFacts | undefined): AmmoType {
   return facts?.production ?? "bullet";

@@ -163,7 +163,7 @@ function stateFor(): Record<string, unknown> {
     performance: operational ? { percent: 50, canEdit: !readOnly } : undefined,
     targeting: building ? undefined : { current: block.tm ?? "first", modes: towerId === "warrior-5" ? ["marked", "first", "strongest"] : ["first", "strongest", "weakest", "closest"] },
     ammoLogistics: building ? undefined : { enabled: true, canEdit: !readOnly },
-    productionAmmo: towerId === "warrior-7" ? { value: production, canEdit: !readOnly } : undefined,
+    productionAmmo: towerId === "warrior-7" ? { value: production, auto: false, types: [production], canEdit: !readOnly } : undefined,
     logisticsPriority: { value: "normal", canEdit: !readOnly },
     standby: building ? undefined : { active: false, waking: false, canEdit: !readOnly },
     // Oyundaki gibi ad ve aciklama katalogdan (yazi boyu ve tasma gercek metinle sinansin).

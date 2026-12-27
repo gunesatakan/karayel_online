@@ -218,7 +218,8 @@ type ControlState = {
   };
   underworldMode?: { current: "approval" | "stress"; pullCount: number; canEdit: boolean };
   ammoLogistics?: { enabled: boolean; canEdit: boolean };
-  productionAmmo?: { value: AmmoType; canEdit: boolean };
+  /** `types`: (sirayla) uretilenler; `value`: elle secilen, otomatikte ilki (her tur degisiminde panel yeniden kurulmasin). */
+  productionAmmo?: { value: AmmoType; auto: boolean; types: AmmoType[]; canEdit: boolean };
   logisticsPriority?: { value: "critical" | "normal" | "low"; canEdit: boolean };
   defenseSummaryAvailable?: boolean;
   standby?: { active: boolean; waking: boolean; canEdit: boolean };
@@ -324,7 +325,7 @@ type ControlState = {
 type ActiveItemButton = { id: string; name: string; description: string; used: boolean; pending: boolean };
 
 type ControlAction = {
-  ammoType?: AmmoType;
+  ammoType?: AmmoType | "auto";
   priority?: "critical" | "normal" | "low";
   action: string;
   role?: string;
@@ -1798,21 +1799,30 @@ export function setupGameControlUi(game: Phaser.Game) {
     label.className = "ts-production__label";
     label.id = `ts-production-${state.selectedTowerId ?? ""}`.replace(/[^a-zA-Z0-9_-]/g, "_");
     label.textContent = t("controls.tower.production");
-    const group = makeRow(AMMO_TYPE_ORDER.map(ammoType => {
+    const selected = (ammoType: AmmoType) => !production.auto && production.value === ammoType;
+    const auto = makeActionButton(t("controls.tower.productionAuto"),
+      `game-controls__underworld-mode-button ts-toggle ts-production__auto${production.auto ? " is-active" : ""}`,
+      production.canEdit, () => dispatch({ action: "setFactoryProduction", ammoType: "auto" }));
+    auto.setAttribute("aria-pressed", String(production.auto));
+    const group = makeRow([auto, ...AMMO_TYPE_ORDER.map(ammoType => {
       // Ad tek kaynaktan: tasiyicinin urun dugmesi, kule cekmecesi, panel ve
       // ogretici ayni `ammoTypeLabels` adini yaziyor.
       const button = makeActionButton(ammoTypeLabels[ammoType],
-        `game-controls__underworld-mode-button ts-toggle${production.value === ammoType ? " is-active" : ""}`,
+        `game-controls__underworld-mode-button ts-toggle${selected(ammoType) ? " is-active" : ""}`,
         production.canEdit, () => dispatch({ action: "setFactoryProduction", ammoType }));
       // Kule cekmecesi ve paneli turu katalog adiyla ve bu isaretle yaziyor;
       // oyuncu kuleyle cephaneligi isaretten eslestiriyor.
       button.prepend(makeAmmoMarker(ammoType));
-      button.setAttribute("aria-pressed", String(production.value === ammoType));
+      button.setAttribute("aria-pressed", String(selected(ammoType)));
       return button;
-    }), "game-controls__underworld-mode ts-segmented ts-production__options");
+    })], "game-controls__underworld-mode ts-segmented ts-production__options");
     group.setAttribute("role", "group");
     group.setAttribute("aria-labelledby", label.id);
-    block.append(label, group);
+    const plan = document.createElement("p");
+    plan.className = "ts-production__plan";
+    plan.textContent = t(production.types.length > 1 ? "controls.tower.productionTurns" : "controls.tower.productionOnly",
+      { ammo: production.types.map((type) => ammoTypeLabels[type]).join(" → ") });
+    block.append(label, group, plan);
     return block;
   };
 
