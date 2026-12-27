@@ -1,6 +1,7 @@
 import { fullscreenState, onFullscreenChange, toggleGameFullscreen } from "./game-fullscreen";
 import { buildGroupFor, getRaceMatch, type BuildGroup, type getSupplyOverview } from "./match-overview";
-import { type AmmoType, ACTIVE_WORKER_ROLES, percentToPerformance } from "@karayel/shared";
+import { type AmmoType, type ResourceKind, ACTIVE_WORKER_ROLES, RESOURCE_NAMES, RESOURCE_NAMES_EN, percentToPerformance } from "@karayel/shared";
+import { assetUrl } from "./asset-url";
 import type { WavePatternId } from "@karayel/shared";
 import type Phaser from "phaser";
 import { getTowerMaxLevel, towerCatalog, getStage, type EnemyRace, type TowerDefinition } from "@karayel/shared";
@@ -2730,6 +2731,8 @@ export type HudState = {
   baseSurroundEnabled?: boolean;
   /** Siradaki dalgada ucan var ve oyuncunun hicbir kulesi havayi vuramiyor. */
   airWarning: boolean;
+  /** Kaynak geliri, dakika basina: "energy:120:96,iron:0:12" (anlik, 60 sn); bos ise kutu yok. */
+  resourceRates?: string;
   /**
    * XP ve altin en az bir yerel kulenin sonraki seviyesine yetiyor. ★ cipi
    * bu surece sabit bir yesil tasiyor; haritadaki ▲ isaretleriyle ayni haber,
@@ -2810,6 +2813,7 @@ export function setupGameHudUi(game: Phaser.Game) {
       <p class="game-hud__forecast-base" data-hud-forecast-base hidden><button type="button" data-hud="surround-base" hidden></button></p>
     </div>
     <div class="game-hud__atlas" data-hud-atlas role="img" hidden><span class="game-hud__atlas-level" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>ATLAS</b></div>
+    <div class="game-hud__rates" data-hud-rates hidden></div>
     <div data-hud-popups></div>
     <span class="game-hud__gain" data-hud-gold-gain aria-hidden="true" hidden></span>
     <div class="game-hud__wave-clear" data-hud-wave-clear role="status" aria-live="polite" hidden></div>
@@ -2854,6 +2858,7 @@ export function setupGameHudUi(game: Phaser.Game) {
   const pingUnitNode = root.querySelector<HTMLElement>("[data-hud-ping-unit]")!;
   const pingJitterNode = root.querySelector<HTMLElement>("[data-hud-ping-jitter]")!;
   const statusNode = root.querySelector<HTMLElement>("[data-hud-status]")!;
+  const ratesNode = root.querySelector<HTMLElement>("[data-hud-rates]")!;
   const popupsNode = root.querySelector<HTMLElement>("[data-hud-popups]")!;
 
   const setText = (node: HTMLElement, text: string) => {
@@ -3659,6 +3664,29 @@ export function setupGameHudUi(game: Phaser.Game) {
     }));
   };
 
+  /** Kaynak geliri: kaynak basina simge, anlik ve 60 saniyelik sayi. Saniyede birkac kez degisiyor; dugumler yalniz liste degisince kuruluyor. */
+  let ratesDrawn = "";
+  const renderResourceRates = (value: string) => {
+    const key = `${getLocale()}|${value}`;
+    if (key === ratesDrawn) return;
+    ratesDrawn = key;
+    setHidden(ratesNode, !value);
+    if (!value) return;
+    const rows = value.split(",").map((row) => row.split(":") as [ResourceKind, string, string]);
+    const kinds = `${getLocale()}|${rows.map(([kind]) => kind).join()}`;
+    if (ratesNode.dataset.kinds !== kinds) {
+      ratesNode.dataset.kinds = kinds;
+      const names = getLocale() === "tr" ? RESOURCE_NAMES : RESOURCE_NAMES_EN;
+      ratesNode.innerHTML = `<small>${t("hud.rates.unit")}</small><small>${t("hud.rates.now")}</small><small>${t("hud.rates.average")}</small>`
+        + rows.map(([kind]) => `<img src="${assetUrl(`images/resources/resource-${kind}.png`)}" alt="${names[kind]}" /><b></b><span></span>`).join("");
+    }
+    const numbers = ratesNode.querySelectorAll<HTMLElement>("b, span");
+    rows.forEach(([, now, average], index) => {
+      setText(numbers[index * 2], now);
+      setText(numbers[index * 2 + 1], average);
+    });
+  };
+
   const render = (next: HudState) => {
     state = next;
     // Sahnenin ilk durumu bos istatistik nesnesinin kendisi (henuz snapshot
@@ -3690,6 +3718,7 @@ export function setupGameHudUi(game: Phaser.Game) {
 
     // Keep the extra XP counter only while the tutorial points it out.
     xpVitalNode.hidden = !state.tutorial;
+    renderResourceRates(state.resourceRates ?? "");
     renderPopups(state);
   };
 

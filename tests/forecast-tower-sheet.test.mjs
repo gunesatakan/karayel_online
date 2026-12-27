@@ -29,7 +29,7 @@ test("kule paneli ustteyken kurulum kutusu gizli; alttayken ve kapaliyken gorunu
   const onTop = method("isTowerSheetOnTop");
   assert.match(onTop, /Boolean\(this\.selectedPlacedTowerId\) && this\.towerSheetReport\.visible && this\.towerSheetDock === "top"/);
   const setup = method("renderSetupPhase");
-  assert.match(setup, /const forecastVisible = active && !choosingCard && !this\.isGoldShopOpen\(\) && !this\.isTowerSheetOnTop\(\);/);
+  assert.match(setup, /const mapClear = !choosingCard && !this\.isGoldShopOpen\(\) && !this\.isTowerSheetOnTop\(\);\s+const forecastVisible = active && mapClear;/);
   // Kutunun butun alanlari ayni bayraktan: kutu ve dugmeleri birlikte gidiyor.
   assert.match(setup, /forecastEnemyCount: forecastVisible \?/);
   assert.match(setup, /const baseSurround = forecastVisible \?/);

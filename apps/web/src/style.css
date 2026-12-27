@@ -5042,6 +5042,31 @@ canvas {
 body.has-map-banner .game-hud__atlas,
 body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
 
+/* Kaynak geliri: haritanin sol ust kosesinde kucuk, yari saydam; dokunusu tutmuyor, takim toast'lari ustunde. */
+.game-hud__rates {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 4px;
+  display: grid;
+  grid-template-columns: 12px repeat(2, minmax(22px, auto));
+  align-items: center;
+  gap: 1px 5px;
+  padding: 2px 5px 3px 4px;
+  border-radius: 4px;
+  color: #e2e8f0;
+  background: rgba(2, 6, 23, 0.4);
+  font: 600 10px/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  opacity: 0.72;
+  pointer-events: none;
+}
+.game-hud__rates[hidden], body.has-map-banner .game-hud__rates { display: none; }
+.game-hud__rates small { font-size: 8px; font-weight: 500; color: #a6bcd4; white-space: nowrap; }
+.game-hud__rates small:first-child { text-align: left; }
+.game-hud__rates img { width: 12px; height: 12px; object-fit: contain; }
+.game-hud__rates span { color: #a6bcd4; }
+
 /*
  * Ulti karnesi: seridin %56'si, ortada; seri afisinin (%17) ve dalga
  * damgasinin (%32) altinda. Kenar karakterin renginde (`--ult-color`, JS).

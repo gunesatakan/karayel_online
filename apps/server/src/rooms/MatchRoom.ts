@@ -1452,6 +1452,8 @@ class Player extends Schema {
   shopRerolls = 0;
   /** Bir kez kurulmus cephanelik, depo ve tamir merkezi: sonrakiler pahali (`getNextBuildCost`). */
   builtFacilityIds?: string[] = [];
+  /** Depolara giren hammaddenin toplami, `RESOURCE_KINDS` sirasiyla (gelir gostergesi). */
+  gathered?: number[];
   /** Sandik su an acik: tek kisilik macta oyun duruyor (`syncChestFreeze`). */
   chestHold = false;
   nexusShieldCharges = 0;
@@ -14567,6 +14569,8 @@ export class MatchRoom extends Room<MatchState> {
       const amount = Math.min(worker.cargo!, (kind === "energy" ? getResourceProviderCapacity(depot.level) : getWarehouseCapacity(depot.level)) - stock(depot));
       if (kind === "energy") depot.energy += amount;
       else { depot.materials ??= {}; depot.materials[kind] = (depot.materials[kind] ?? 0) + amount; }
+      const owner = this.state.players.get(worker.ownerId);
+      if (owner) (owner.gathered ??= RESOURCE_KINDS.map(() => 0))[RESOURCE_KINDS.indexOf(kind)] += amount;
       worker.cargo = Math.max(0, worker.cargo! - amount);
       if (worker.cargo <= 0) worker.cargoResource = undefined;
       return;
@@ -24881,6 +24885,7 @@ export class MatchRoom extends Room<MatchState> {
         shopOffers: player.shopOffers?.map(({ id }) => ({ id })),
         shopRerollPrice: getShopRerollPrice(player.shopRerolls, this.wave, getModifierMultiplier(player.runModifiers, "shopRerollCost")),
         builtFacilityIds: player.builtFacilityIds?.length ? [...player.builtFacilityIds] : undefined,
+        gathered: player.gathered?.map(Math.round),
         towersBuilt: player.towersBuilt,
         towerLimit: this.getPlayerTowerLimit(player),
         // Tabana: telde 100 "sunucu atisi kabul eder" demek. Yuvarlamada 99.5

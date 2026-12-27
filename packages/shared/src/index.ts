@@ -418,6 +418,8 @@ export type PlayerSnapshot = {
   throttle?: number;
   /** Bir kez kurulmus cephanelik, depo ve tamir merkezi; siradaki bedel buradan (`getNextBuildCost`). Bossa alan yok. */
   builtFacilityIds?: string[];
+  /** Iscilerin mac basindan beri depolara biraktigi hammadde, `RESOURCE_KINDS` sirasiyla; hic yoksa alan yok. */
+  gathered?: number[];
   /** Satin alinmis ek isciler; siradaki bedel bu sayidan cikar. */
   hiredWorkers?: Array<import("./logistics/index.js").HiredWorker>;
   /**
