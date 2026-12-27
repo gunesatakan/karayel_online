@@ -42,7 +42,7 @@ export class PreloaderScene extends Phaser.Scene {
 
   preload() {
     for (const race of ["meka", ...ENEMY_RACE_TEXTURES]) {
-      this.load.image(`enemy-${race}-harvester`, assetUrl(`images/enemies/enemy-${race}-harvester.png`));
+      for (const art of ["harvester", "wrecker", "arsonist"]) this.load.image(`enemy-${race}-${art}`, assetUrl(`images/enemies/enemy-${race}-${art}.png`));
     }
     // Her bolumun yalnizca sabahi; oteki saatler oynanan bolum icin sahnede (`vfx/day-night`).
     for (let stage = 1; stage <= 5; stage++) this.load.image(getTerrainKey(stage, FIRST_HOUR), assetUrl(getTerrainPath(stage, FIRST_HOUR)));

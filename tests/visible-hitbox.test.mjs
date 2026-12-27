@@ -107,7 +107,8 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf
 const client = { sessionId: "p1", send() {} };
 const RACES = ["meka", "spaceBug", "fourthDimensional", "holyGuardian", "fallen", "golem"];
 const TYPES = ["grunt", "brute", "runner", "shooter", "siege"];
-const ARTS = ["grunt", "brute", "runner", "shooter", "bomber", "harvester"];
+const ARTS = ["grunt", "brute", "runner", "shooter", "bomber", "harvester", "wrecker", "arsonist"];
+const SPECIAL_ARTS = ["bomber", "harvester", "wrecker", "arsonist"];
 const ART = { grunt: "grunt", brute: "brute", runner: "runner", shooter: "shooter", siege: "brute" };
 const near = (actual, expected, label, epsilon = 1e-9) => assert.ok(Math.abs(actual - expected) <= epsilon, `${label}: ${actual} != ${expected}`);
 const bodies = await importWebModule("apps/web/src/vfx/enemy-bodies.ts");
@@ -337,7 +338,7 @@ test("cokgen tablosu dokularla guncel; her cokgen dis bukey, en fazla 12 koseli,
       vertices.forEach((a, i) => assert.ok(cross(a, vertices[(i + 1) % vertices.length], vertices[(i + 2) % vertices.length]) > 0, `${label}: kose ${i} dis bukey degil`));
       // Gorunen maske (alfa >= 128, %0,5'ten kucuk kopuk parcalar haric): her
       // satirin uc piksellerinin koseleri cokgenin icinde.
-      const key = getEnemyTextureKey({ race, type: art === "bomber" || art === "harvester" ? "grunt" : art, special: art === "bomber" || art === "harvester" ? art : undefined });
+      const key = getEnemyTextureKey({ race, type: SPECIAL_ARTS.includes(art) ? "grunt" : art, special: SPECIAL_ARTS.includes(art) ? art : undefined });
       const { mask } = bodyMask(decodePng(`${root}/apps/web/public/images/enemies/${key}.png`));
       const corners = [];
       for (let y = 0; y < 512; y += 1) {
@@ -423,6 +424,9 @@ test("govde cizilen karenin yarisi x dokunun cokgeni: her irk, tur, sampiyon, ha
       const grunt = 34 * ENEMY_SIZE_SCALE * (cell / 34);
       check({ race, type: "grunt", special: "bomber" }, cell, (grunt * ENEMY_BOMBER_ART_SCALE[race]) / 2, race, "bomber", `${race} bombaci`);
       check({ race, type: "brute", special: "harvester" }, cell, grunt / 2, race, "harvester", `${race} hasatci`);
+      // Yikici Ezici boyunda (irk katsayisi yalniz Ezici dokusunun), Kundakci Kosucu boyunda.
+      check({ race, type: "brute", special: "wrecker" }, cell, DISPLAY.brute * ENEMY_SIZE_SCALE * (cell / 34) / 2, race, "wrecker", `${race} yikici`);
+      check({ race, type: "runner", special: "arsonist" }, cell, DISPLAY.runner * ENEMY_SIZE_SCALE * (cell / 34) / 2, race, "arsonist", `${race} kundakci`);
     }
   }
   writeEnemyBodyShape(body, { race: "fallen", type: "brute", movementKind: "air", ds: 10 });

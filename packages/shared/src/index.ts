@@ -594,6 +594,8 @@ export type TowerSnapshot = import("./resource-economy.js").EconomyStock & {
   x: number;
   y: number;
   orientation?: "horizontal" | "vertical";
+  /** Yaniyor (Kundakci, `waves/facility-raid`); yalnizca yanarken telde. */
+  fire?: boolean;
   /**
    * Kule kurulurken odenen altin.
    *
@@ -2104,6 +2106,7 @@ export {
 } from "./balance/champion.js";
 export type { WaveChampionPlan, WaveChampionOptions, ChampionDownMessage } from "./balance/champion.js";
 export * from "./waves/special-enemies.js";
+export * from "./waves/facility-raid.js";
 export * from "./races/race-mechanics.js";
 export {
   GAME_SPEED_MULTIPLIER,

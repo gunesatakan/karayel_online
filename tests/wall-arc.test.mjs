@@ -42,7 +42,7 @@ test("sahne: duvar basina tek goruntu, her karede ucgenleme yok; eski mor govde 
   assert.match(draw, /reducedMotion \? 0 : now/);
   assert.doesNotMatch(draw, /graphics|lineBetween|setVisible/);
   assert.match(method("renderAbartiEdgeBody"), /\|\| tower\.definitionId === WALL_TOWER_ID\) \{\n\s+return;/);
-  assert.match(scene, /tower\.heatAura\?\.destroy\(\);\n\s+tower\.wallArc\?\.destroy\(\);/);
+  assert.match(scene, /tower\.heatAura\?\.destroy\(\);\n\s+tower\.fire\?\.destroy\(\);\n\s+tower\.wallArc\?\.destroy\(\);/);
   // Mac sonu: patlayan duvarin arki gidiyor, gucu kesilenin arki sonuyor.
   const end = method("updateMatchEnd");
   assert.match(end, /if \(state === "husk"\) tower\.wallArc\?\.setVisible\(false\);\n\s+else tower\.wallArc\?\.setFrame\(WALL_ARC_OFF_FRAME\);/);

@@ -525,6 +525,14 @@ import {
   getNextBuildCost,
   getTowerBuildCost,
   isCoreFacility,
+  ARSONIST_IGNITE_MS,
+  FACILITY_FIRE_MS,
+  FACILITY_FIRE_TICK_MS,
+  WRECKER_ATTACK_INTERVAL_MS,
+  getFacilityFireDamage,
+  getWreckerHitDamage,
+  planFacilityRaid,
+  type FacilityRaidSpawn,
   getTowerAttackRadius,
   getTowerGridSpan,
   getTowerModeDamageType,
@@ -2057,7 +2065,7 @@ type SpecialEnemyRoute = {
   reachedGoal: false;
   targetTower: TowerModel | undefined;
   exitPoint: undefined;
-  /** Enerji yiyici hedefine vardi: bunu emiyor. */
+  /** Enerji yiyici hedefine vardi: bunu emiyor (Kundakci: tutusturuyor). */
   drainTower?: TowerModel;
   /** Ozel dusman kendi yol alanindayken usse varmiyor (varinca normal yola dusuyor). */
   reachedBase?: undefined;
@@ -2208,11 +2216,16 @@ type SpecialEnemyState = {
   harvest?: { home: { x: number; y: number }; nodeId?: string; cargo: Record<string, number>; total: number; returning: boolean };
   kind: SpecialEnemyKind;
   budget?: { replaced: number; gold: number; exp: number; leakDamage: number; reputation: number };
-  /** Enerji yiyici: su anda emilen bina; yalnizca emerken. */
+  /** Enerji yiyici: su anda emilen bina; Kundakci: tutusturulan. Yalnizca temas surerken. */
   drainId?: string;
-  /** Enerji yiyici: ayni binaya kesintisiz temas suresi (oyun ms). */
+  /** Enerji yiyici ve Kundakci: ayni binaya kesintisiz temas suresi (oyun ms). */
   drainContactMs?: number;
 };
+
+/** Kendi yol alani olan turler; Hasatci alanini kendi hedefiyle kuruyor, isitici normal yolda. */
+type SpecialRouteKind = Exclude<SpecialEnemyKind, "heater" | "harvester">;
+/** Hedefe degince vurmayan, temasla is goren turler (emme, patlama, tutusturma). */
+const CONTACT_ROUTE_KINDS: ReadonlySet<SpecialRouteKind> = new Set(["eater", "bomber", "arsonist"]);
 
 /**
  * Ozel dusmanlarin ortak yol alani: her hucreden en yakin hedefe (avci icin
@@ -2625,6 +2638,8 @@ type TowerModel = EconomyStock & {
   killRangeKills?: number;
   /** Pusu Nobeti (`ambushRange`): pusudan sonraki ilk vurusla acilan pencerenin sonu (duvar saati). */
   ambushRangeUntil?: number;
+  /** Kundakci'nin atesi: kalan sure, bir sonraki hasara biriken sure (oyun ms) ve saniyelik hasar. */
+  fire?: { leftMs: number; tickMs: number; damage: number };
   /** Yapinin cani son dustugu an (duvar saati); Oz Onarim Cekirdegi (`idleRegen`) okuyor. */
   lastStruckAt?: number;
   /** Son Nefes (`lastStand`): hakkin kullanildigi dalga ve hasarsiz pencerenin sonu (duvar saati). */
@@ -3808,6 +3823,9 @@ export class MatchRoom extends Room<MatchState> {
   private readonly legendaryTimedEnemyIds = new Set<string>();
   /** Ozel dusman yol alanlari; yapi degisince atiliyor. `null`: hedef yok. */
   private specialRouteFields = new Map<string, SpecialRouteField | null>();
+  /** Dalganin Yikici ve Kundakci akini; dogan bastan dusuyor. */
+  private facilityRaid: FacilityRaidSpawn[] = [];
+  private facilityRaidSize = 0;
   private spawnCooldownMs = 500;
   private projectileGuidanceUntil = 0;
   private projectileGuidanceX = GAME_WORLD_WIDTH / 2;
@@ -6296,6 +6314,8 @@ export class MatchRoom extends Room<MatchState> {
       this.waveSpecialCursor = 0;
       this.waveSurgeCursor = 0;
       this.waveTarget = TUTORIAL_WAVE_ENEMY_COUNT;
+      this.facilityRaid = [];
+      this.facilityRaidSize = 0;
       return;
     }
     const baseSlotCount = this.getScaledWaveEnemyCount(wave);
@@ -6307,6 +6327,8 @@ export class MatchRoom extends Room<MatchState> {
     this.planWaveSpecials(wave, slotCount, baseSlotCount);
     this.waveTarget = slotCount - (this.waveChampionPlan ? this.waveChampionPlan.replaced - 1 : 0)
       - getWaveSpecialSpawnReduction(this.waveSpecialPlan);
+    this.facilityRaid = planFacilityRaid(wave, this.waveTarget);
+    this.facilityRaidSize = this.facilityRaid.length;
   }
 
   /**
@@ -6413,6 +6435,7 @@ export class MatchRoom extends Room<MatchState> {
         this.spawnEnemy(undefined, { kind: "harvester", type: "brute", healthMultiplier: 1, armorBonus: 0, start });
       }
     }
+    while (this.facilityRaid.length > 0 && this.waveSpawned >= this.facilityRaid[0].index) this.spawnFacilityRaider(this.facilityRaid.shift()!);
     this.waveSpawned += 1;
     if (champion) {
       this.waveChampionSpawned = true;
@@ -6420,6 +6443,24 @@ export class MatchRoom extends Room<MatchState> {
     }
     this.maybeStartCounterSurge();
     return champion;
+  }
+
+  /**
+   * Yikici ya da Kundakci dogurur; dalganin dogumlarina ek. Yeri zarsiz
+   * (kenar ve kare dalga ile siradan): 1. asamanin zari kaymiyor.
+   */
+  private spawnFacilityRaider(spawn: FacilityRaidSpawn) {
+    const step = this.wave * 5 + spawn.index * 7;
+    const edges = this.isBaseMode() ? this.getCurrentWaveEdges() : [];
+    const edge = edges[spawn.index % Math.max(1, edges.length)] ?? 0;
+    const length = getEdgeLength(edge, this.activeMap.cols, this.activeMap.rows);
+    const cell = getEdgeCell(edge, 1 + step % Math.max(1, length - 2), this.activeMap.cols, this.activeMap.rows);
+    this.spawnEnemy(undefined, {
+      kind: spawn.kind,
+      type: spawn.kind === "wrecker" ? "brute" : "runner",
+      ...getSpecialEnemyDurability(spawn.kind),
+      start: gridToWorld(cell.col, cell.row, this.activeMap)
+    });
   }
 
   /**
@@ -7083,6 +7124,7 @@ export class MatchRoom extends Room<MatchState> {
 
     sectionStart = performance.now();
     this.updateEnemies(seconds);
+    if (!this.isFieldPaused()) this.updateFacilityFires(seconds);
     // Bedenler dusmanlar yurudukten sonra: temas bu tick'in konumlariyla.
     // Ucus duvar saatiyle, hasar ve onarim oyun saatiyle.
     const bodiesStart = performance.now();
@@ -12391,6 +12433,9 @@ export class MatchRoom extends Room<MatchState> {
         this.addEffectStat("slowed", (1 - speedMultiplier) * seconds);
       }
       const panic = enemy.reactions?.panic;
+      // Sersemleyen ya da panikleyen Kundakci'nin tutusturmasi bastan basliyor.
+      const interrupted = (panic?.until ?? 0) > now || (enemy.reactions?.stun ?? 0) > now;
+      if (interrupted && enemy.special?.kind === "arsonist") this.stopEnergyDrain(enemy.special);
       if (panic && panic.until > now) {
         const step = Math.min(getMapGridSize(this.activeMap) * 0.4, enemy.speed * speedMultiplier * seconds);
         if (step > 0 && (panic.dx || panic.dy)) {
@@ -12502,6 +12547,7 @@ export class MatchRoom extends Room<MatchState> {
       if (special) {
         if (special.kind === "heater") this.applyHeaterHeat(enemy, seconds);
         else if (special.kind === "eater") this.updateEnergyDrain(special, specialRoute?.drainTower, seconds);
+        else if (special.kind === "arsonist") this.updateArsonist(special, isFeared || speedMultiplier <= 0 ? undefined : specialRoute?.drainTower, seconds);
       }
 
       if (enemy.towerAttackCooldownMs <= 0) {
@@ -12609,6 +12655,7 @@ export class MatchRoom extends Room<MatchState> {
     // Kule avcisi kendi vurusuyla (`TOWER_HUNTER_HIT_DAMAGE`): kusatma
     // carpani ona binmiyor, yoksa kusatma turundeki avci kuleyi tek vurusta indirirdi.
     const hunter = enemy.special?.kind === "hunter";
+    const wrecker = enemy.special?.kind === "wrecker";
     const baseDamage = hunter
       ? TOWER_HUNTER_HIT_DAMAGE
       : enemy.type === "siege"
@@ -12616,7 +12663,10 @@ export class MatchRoom extends Room<MatchState> {
         : enemy.attack;
     // Dalga bitmeden sonraki baslamiyor (sahada dusman kalmamali), yani
     // vuran dusman hep `this.wave`in dusmani.
-    const structureDamage = baseDamage * getEnemyStructureDamageMultiplier(this.wave);
+    const structureDamage = wrecker
+      ? getWreckerHitDamage(this.wave, isWallDefinition(tower.definition))
+      : baseDamage * getEnemyStructureDamageMultiplier(this.wave);
+    if (wrecker) this.broadcast("wrecker:hit", { x: roundNetworkNumber(tower.x), y: roundNetworkNumber(tower.y) });
     if (enemy.attackRange > 0) {
       this.spawnEnemyShotBeam(enemy, tower);
     }
@@ -12625,7 +12675,7 @@ export class MatchRoom extends Room<MatchState> {
     // vurus puani, sicrama ve iz almiyor.
     const thorns = getModifierAdd(this.getTowerRunModifiers(tower), "thorns");
     this.damageTower(tower, structureDamage);
-    enemy.towerAttackCooldownMs = hunter ? TOWER_HUNTER_ATTACK_INTERVAL_MS : ENEMY_TOWER_ATTACK_INTERVAL_MS;
+    enemy.towerAttackCooldownMs = hunter ? TOWER_HUNTER_ATTACK_INTERVAL_MS : wrecker ? WRECKER_ATTACK_INTERVAL_MS : ENEMY_TOWER_ATTACK_INTERVAL_MS;
     if (thorns > 0) {
       this.fixedDamageActive = true;
       try {
@@ -12661,7 +12711,7 @@ export class MatchRoom extends Room<MatchState> {
    * Ozel dusmanin yol alani: once kesinlesmis olani, yoksa kurar. Hedef
    * yoksa `undefined` (dusman normal yola duser).
    */
-  private getSpecialRouteField(kind: "hunter" | "eater" | "bomber") {
+  private getSpecialRouteField(kind: SpecialRouteKind) {
     const cached = this.specialRouteFields.get(kind);
     if (cached !== undefined) return cached ?? undefined;
     const field = this.buildSpecialRouteField(kind);
@@ -12674,9 +12724,12 @@ export class MatchRoom extends Room<MatchState> {
    * kulesi, kaynak binasi, Tamir Merkezi), yiyici icin enerji binasi.
    * Kenara oturan yapilar (duvar, Abarti) hedef degil, engel.
    */
-  private isSpecialRouteTarget(kind: "hunter" | "eater" | "bomber", tower: TowerModel) {
+  private isSpecialRouteTarget(kind: SpecialRouteKind, tower: TowerModel) {
     if (tower.hp <= 0 || tower.definition.engine?.placement?.requiresEdge) return false;
     if (kind === "bomber") return tower.definition.resourceProvider === "ammunition";
+    if (kind === "wrecker") return isCoreFacility(tower.definition);
+    // Yanan bina Kundakci'nin isi degil, siradakine gecer; hepsi yaniyorsa atesi besler.
+    if (kind === "arsonist") return isCoreFacility(tower.definition) && (!tower.fire || !this.hasUnlitFacility());
     return kind === "eater" ? tower.definition.resourceProvider === "energy" : !isWallDefinition(tower.definition);
   }
 
@@ -12690,7 +12743,7 @@ export class MatchRoom extends Room<MatchState> {
    * yoldan. Kirilacak duvar o yolun uzerindeki ilk engel, yani en yakin
    * hedefe giden yolun duvari. Harita en fazla 24x36: kurulum mikro saniye.
    */
-  private buildSpecialRouteField(kind: "hunter" | "eater" | "bomber", goals?: Array<{ col: number; row: number }>): SpecialRouteField | undefined {
+  private buildSpecialRouteField(kind: SpecialRouteKind, goals?: Array<{ col: number; row: number }>): SpecialRouteField | undefined {
     const cols = this.activeMap.cols;
     const rows = this.activeMap.rows;
     const size = cols * rows;
@@ -12772,7 +12825,7 @@ export class MatchRoom extends Room<MatchState> {
    * hedefe varmak (avci vurur, yiyici emer). Alan hucre basina bir sonraki
    * adimi tutuyor; burada yalnizca canli kontrol var, arama yok.
    */
-  private findSpecialEnemyRoute(enemy: EnemyModel, kind: "hunter" | "eater" | "bomber", override?: SpecialRouteField): SpecialEnemyRoute | undefined {
+  private findSpecialEnemyRoute(enemy: EnemyModel, kind: SpecialRouteKind, override?: SpecialRouteField): SpecialEnemyRoute | undefined {
     const field = override ?? this.getSpecialRouteField(kind);
     if (!field) return undefined;
     const start = worldToGrid(enemy.x, enemy.y, this.activeMap);
@@ -12781,7 +12834,7 @@ export class MatchRoom extends Room<MatchState> {
     const standing = this.getTowerAtCell(start.col, start.row);
     if (standing && standing.hp > 0) {
       // Yapinin ustunde duruyor (ustune kuruldu): hedefse ona, degilse kirarak.
-      return (kind === "eater" || kind === "bomber") && field.target[index]
+      return CONTACT_ROUTE_KINDS.has(kind) && field.target[index]
         ? { cells: [start], reachedGoal: false, targetTower: undefined, exitPoint: undefined, drainTower: standing }
         : { cells: [start], reachedGoal: false, targetTower: standing, exitPoint: undefined };
     }
@@ -12794,7 +12847,7 @@ export class MatchRoom extends Room<MatchState> {
     }
     const occupant = this.getTowerAtCell(nextCell.col, nextCell.row);
     if (occupant && occupant.hp > 0) {
-      if ((kind === "eater" || kind === "bomber") && field.target[nextIndex]) {
+      if (CONTACT_ROUTE_KINDS.has(kind) && field.target[nextIndex]) {
         return { cells: [start], reachedGoal: false, targetTower: undefined, exitPoint: undefined, drainTower: occupant };
       }
       return { cells: [start], reachedGoal: false, targetTower: occupant, exitPoint: undefined };
@@ -12832,6 +12885,54 @@ export class MatchRoom extends Room<MatchState> {
     if (tower.energy <= 0 && special.drainContactMs >= ENERGY_EATER_MIN_CONTACT_MS) {
       this.destroyStructure(tower);
       this.stopEnergyDrain(special);
+    }
+  }
+
+  private hasUnlitFacility() {
+    for (const tower of this.towers.values()) {
+      if (tower.hp > 0 && !tower.fire && isCoreFacility(tower.definition)) return true;
+    }
+    return false;
+  }
+
+  /** Kundakci: binanin yaninda `ARSONIST_IGNITE_MS` durunca tutusturuyor. Donan ya da korkan duruyor. */
+  private updateArsonist(special: SpecialEnemyState, tower: TowerModel | undefined, seconds: number) {
+    if (!tower || tower.hp <= 0) {
+      this.stopEnergyDrain(special);
+      return;
+    }
+    if (special.drainId !== tower.id) {
+      special.drainId = tower.id;
+      special.drainContactMs = 0;
+    }
+    special.drainContactMs = (special.drainContactMs ?? 0) + seconds * 1000;
+    if (special.drainContactMs < ARSONIST_IGNITE_MS) return;
+    this.stopEnergyDrain(special);
+    // Yeniden tutusturma sureyi bastan baslatiyor; tik sayaci ayni kaliyor ki hasar seyrelmesin.
+    tower.fire = { leftMs: FACILITY_FIRE_MS, tickMs: tower.fire?.tickMs ?? 0, damage: getFacilityFireDamage(this.wave) };
+    this.specialRouteFields.delete("arsonist");
+  }
+
+  private extinguishTower(tower: TowerModel) {
+    if (!tower.fire) return;
+    tower.fire = undefined;
+    this.specialRouteFields.delete("arsonist");
+  }
+
+  /** Yanan binalar: saniyede bir, zirhi delen tam sayi hasar. Oyun saatiyle; donan oyunda yangin da duruyor. */
+  private updateFacilityFires(seconds: number) {
+    if (!(seconds > 0)) return;
+    for (const tower of this.towers.values()) {
+      const fire = tower.fire;
+      if (!fire || tower.hp <= 0) continue;
+      const elapsed = Math.min(seconds * 1000, fire.leftMs);
+      fire.leftMs -= elapsed;
+      fire.tickMs += elapsed;
+      while (fire.tickMs >= FACILITY_FIRE_TICK_MS && tower.hp > 0) {
+        fire.tickMs -= FACILITY_FIRE_TICK_MS;
+        this.damageTower(tower, fire.damage, { pierceArmor: true });
+      }
+      if (fire.leftMs <= 0) this.extinguishTower(tower);
     }
   }
 
@@ -16441,6 +16542,7 @@ export class MatchRoom extends Room<MatchState> {
     if (!this.moveLogisticsWorker(worker, target.x, target.y, seconds)) {
       return;
     }
+    this.extinguishTower(target);
     // Eskitme yok: onarim yikilan yapiyi diriltmiyor, yani gecilebilirlik
     // degismiyor. Her tick eskitmek cikmaz sokak hafizasini surekli silerdi.
     const previousHp = target.hp;
@@ -16501,6 +16603,9 @@ export class MatchRoom extends Room<MatchState> {
     // Once her hasarli yapiya bir isci. Hepsi paylasildiysa eksik can ve
     // tasinan parca ek iscilerin dagilimini belirler; fazlalik da yardim eder.
     const plan = this.getRepairPlan(worker.ownerId);
+    // Yanan bina kilitten de merkezin cemberinden de once: dokunus yangini sonduruyor.
+    const burning = this.findBurningFacility(worker, plan);
+    if (burning) return burning;
     const locked = worker.targetTowerId ? this.towers.get(worker.targetTowerId) : undefined;
     const validLock = locked && locked.ownerId === worker.ownerId && locked.hp > 0 && locked.hp < locked.maxHp;
     const depot = this.getRepairDepot(worker);
@@ -16519,6 +16624,22 @@ export class MatchRoom extends Room<MatchState> {
       ?? (validLock ? locked : undefined)
       ?? (depot && this.findWorstStructure(worker, depot))
       ?? this.findWorstStructure(worker);
+  }
+
+  /** Sahibin yanan en yakin binasi; baska bir tamirci zaten gidiyorsa sayilmiyor. */
+  private findBurningFacility(worker: DroneModel, plan: Map<string, DroneModel[]>) {
+    let best: TowerModel | undefined;
+    let bestDistanceSq = Number.POSITIVE_INFINITY;
+    for (const tower of this.towers.values()) {
+      if (!tower.fire || tower.ownerId !== worker.ownerId || tower.hp <= 0) continue;
+      const first = plan.get(tower.id)?.[0];
+      if (first && first !== worker) continue;
+      const distance = distanceSq(worker.x, worker.y, tower.x, tower.y);
+      if (distance >= bestDistanceSq) continue;
+      best = tower;
+      bestDistanceSq = distance;
+    }
+    return best;
   }
 
   /**
@@ -18581,6 +18702,7 @@ export class MatchRoom extends Room<MatchState> {
     // Eskitme yok: onarim yalnizca ayakta duran yapiya isliyor (hp <= 0
     // reddediliyor), yani hicbir hucrenin gecilebilirligi degismiyor.
     tower.hp = tower.maxHp;
+    this.extinguishTower(tower);
     tower.breachAnnounced = false;
     if (!options.quiet) client.send("structure:repaired", { towerId: tower.id, cost });
     return cost;
@@ -18754,6 +18876,7 @@ export class MatchRoom extends Room<MatchState> {
     const seconds = getModifierAdd(modifiers, "lastStand");
     if (!(seconds > 0) || tower.lastStandWave === this.wave) return false;
     tower.lastStandWave = this.wave;
+    this.extinguishTower(tower);
     tower.hp = Math.min(tower.maxHp, LAST_STAND_HP);
     tower.lastStandUntil = now + scaleGameDuration(seconds * 1000);
     this.announceStructureBreach(tower);
@@ -18912,6 +19035,8 @@ export class MatchRoom extends Room<MatchState> {
     depot.repairParts! -= parts;
     tower.repairRebuildWave = this.wave;
     tower.hp = hp;
+    // Kurtarilan bina bir sonraki yangin tikinde yeniden dusmesin (asagida ve Son Nefes'te de).
+    this.extinguishTower(tower);
     tower.offlineUntil = this.runtime.now() + 5_000;
     tower.heatLocked = false;
     tower.temperature = 0;
@@ -18925,6 +19050,7 @@ export class MatchRoom extends Room<MatchState> {
       || !this.hasWorkerSkillForOwner(tower.ownerId, "ammoCollector", "ammo-black-box")) return false;
     tower.ammoBlackBoxWave = this.wave;
     tower.hp = 1;
+    this.extinguishTower(tower);
     tower.offlineUntil = this.runtime.now() + 5_000;
     tower.breachAnnounced = false;
     this.markNavigationDirty();
@@ -24839,6 +24965,7 @@ export class MatchRoom extends Room<MatchState> {
         // Percinli Kaplama dahil: panelin "Zirh" satiri savasin dustugu sayi.
         armor: this.getTowerArmor(tower),
         disabled: tower.hp <= 0,
+        fire: tower.fire ? true : undefined,
         ammo: Math.floor(tower.ammo),
         maxAmmo: tower.maxAmmo,
         // Keep fractional repair fuel visible: zero must mean no production energy.
@@ -25014,13 +25141,13 @@ export class MatchRoom extends Room<MatchState> {
         wave: this.wave,
         // Takim kaydi her karede tam gidiyor; ucansiz dalgada alanin yoklugu
         // bir sonraki karede eski degeri kendiliginden siliyor.
-        waveEnemyCount: this.waveTarget + getHarvesterRaidCount(this.wave),
+        waveEnemyCount: this.waveTarget + getHarvesterRaidCount(this.wave) + this.facilityRaidSize,
         waveAirMode: waveAirMode === "none" ? undefined : waveAirMode,
         // Ongoru kutusunun patern satiri ("Sürü", "Zırhlı kol").
         wavePattern: this.getActiveWavePattern()?.pattern,
         ...(waveEdges ? { edges: waveEdges } : {}),
         ...(newWaveEdges.length > 0 ? { newEdges: newWaveEdges } : {}),
-        enemiesLeft: Math.max(0, this.waveTarget - this.waveSpawned) + (this.pausedField?.enemies.length ?? this.enemies.size) + (this.waveSpawned <= 1 ? getHarvesterRaidCount(this.wave) : 0),
+        enemiesLeft: Math.max(0, this.waveTarget - this.waveSpawned) + (this.pausedField?.enemies.length ?? this.enemies.size) + (this.waveSpawned <= 1 ? getHarvesterRaidCount(this.wave) : 0) + this.facilityRaid.length,
         clock: Math.floor(this.dayClockMs / 1000),
         kills: this.kills
       }

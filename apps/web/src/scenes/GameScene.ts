@@ -424,8 +424,10 @@ import { getKillSoundCue } from "../sfx-samples";
 import { COIN_LIFT_RATIO, DamageNumberPool } from "../vfx/damage-numbers";
 import { WorldLabelPool } from "../vfx/world-labels";
 import {
+  ARSONIST_MARK_COLOR,
   SPECIAL_MARK_COLORS,
   SpecialThreatNotices,
+  drawArsonistFlame,
   drawEaterDrain,
   drawSpecialEnemyMarker,
   interpolateCounterSurges,
@@ -659,6 +661,8 @@ type TerminalProjectile = ProjectileSnapshot & { terminal?: boolean; arrived?: b
 type RenderTower = {
   /** Performans alevi; ilk gerektiginde kuruluyor. */
   heatAura?: Phaser.GameObjects.Image;
+  /** Yanan binanin catisindaki alev; yalnizca yanarken. */
+  fire?: Phaser.GameObjects.Image;
   /** Duvarin elektrik arki (`wall-arc.ts`); yalnizca duvarda. */
   wallArc?: Phaser.GameObjects.Image;
   /** Atista yanan enerji parcalari (`tower-core-glow.ts`); ilk atista kuruluyor. */
@@ -893,13 +897,19 @@ const CHAMPION_BAR_FRAME = 0xb33a3a;
 const CHAMPION_MARK = "[Ş]";
 const CHAMPION_CROWN_DEPTH = 16.2;
 const CHAMPION_LABEL_LIFT_PX = 16;
+/** Yanan binanin alevi kule govdesinin (12) ustunde, can cubugunun (16) altinda; isi halesinden hizli. */
+const FACILITY_FIRE_DEPTH = 12.6;
+const FACILITY_FIRE_FRAME_MS = 26;
+const FACILITY_FIRE_NOTICE_MS = 9000;
 /** Ozel dusmanin ilk gorulme bildirimi (macta tur basina bir kez). */
 const SPECIAL_NOTICE_KEYS = {
   harvester: "scene.special.harvester",
   bomber: "scene.special.bomber",
   hunter: "scene.special.hunter",
   heater: "scene.special.heater",
-  eater: "scene.special.eater"
+  eater: "scene.special.eater",
+  wrecker: "scene.special.wrecker",
+  arsonist: "scene.special.arsonist"
 } as const satisfies Record<SpecialEnemyKind, MessageKey>;
 /**
  * "Yukseltme hazir" isareti: kule sprite'larinin (12) ve can cubugunun (16)
@@ -1410,6 +1420,7 @@ export class GameScene extends Phaser.Scene {
   /** Son gelen snapshot'taki gaz (oynatilan degil) ve alevde yumusatilmis hali; oyuncu basina. */
   private latestThrottles = new Map<string, number>();
   private heatAuraAt = 0;
+  private fireNoticeAt = -Infinity;
   /** Kule basina siradaki parlamalar; atis mesaji kule cizilmeden gelebiliyor. */
   private readonly coreGlows = new Map<string, CoreGlow>();
   private pendingPerformanceSend?: { towerId: string; performance: number };
@@ -6135,6 +6146,10 @@ export class GameScene extends Phaser.Scene {
         drawEaterDrain(graphics, enemy.x, enemy.y, target.x, target.y, getTowerBodySize(target.definitionId, cellSize * getTowerGridSpan(target.definitionId)), options);
       }
     }
+    if (kind === "arsonist" && typeof enemy.drain === "string") {
+      const target = this.towerSnapshots.get(enemy.drain);
+      if (target) drawArsonistFlame(graphics, enemy.x, enemy.y, target.x, target.y, options);
+    }
     if (this.specialNotices.noteKind(kind)) {
       this.showNotice(t(SPECIAL_NOTICE_KEYS[kind]), 4200);
       this.pulseAlertMarker(enemy.x, enemy.y, SPECIAL_MARK_COLORS[kind]);
@@ -8434,6 +8449,7 @@ export class GameScene extends Phaser.Scene {
       const tower = this.towerSnapshots.get(id);
       if (!tower) continue;
       this.renderTowerHeatAura(rendered, tower, now, deltaMs);
+      this.renderFacilityFire(rendered, tower, now);
       if (tower.definitionId === WALL_TOWER_ID) this.renderWallArc(rendered, tower, now);
       this.renderTowerSpriteEffects(rendered.effect, tower);
     }
@@ -8609,6 +8625,14 @@ export class GameScene extends Phaser.Scene {
       this.flashPool?.flash({ x: message.x, y: message.y, texture: "ring", tint: 0xff782e,
         alpha: message.killed ? 0.45 : 0.8, sizeFrom: still ? diameter : 10, sizeTo: diameter,
         durationMs: 420, bornAt: performance.now() });
+    });
+    room.onMessage("wrecker:hit", (message: { x: number; y: number }) => {
+      if (!message || ![message.x, message.y].every(Number.isFinite) || this.matchResultShown) return;
+      const cell = this.getMapCellSize();
+      const still = this.feedback?.reducedMotion ?? false;
+      this.flashPool?.flash({ x: message.x, y: message.y, texture: "ring", tint: 0xd9b8a8, alpha: 0.75,
+        sizeFrom: still ? cell * 1.5 : cell * 0.5, sizeTo: cell * 1.5, durationMs: 200, bornAt: performance.now() });
+      this.feedback?.playSampleCue("heft", 0.7, 0.8, `wrecker:${message.x}:${message.y}:${Math.floor(performance.now() / 500)}`);
     });
     // Yeni oda (ilk baglanti ya da yeniden baglanma): eski odanin isin
     // kimlikleri yeni odada baska isinlar olabilir.
@@ -10787,6 +10811,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         tower.linkHighlight.destroy();
         tower.base.destroy();
         tower.heatAura?.destroy();
+        tower.fire?.destroy();
         tower.wallArc?.destroy();
         tower.coreGlow?.destroy();
         this.coreGlows.delete(id);
@@ -11601,6 +11626,30 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const aura = rendered.heatAura ??= this.add.image(tower.x, tower.y, "heat-aura", frame).setDepth(11.8).setRotation(seed % 6);
     aura.setFrame(frame).setPosition(tower.x, tower.y).setDisplaySize(size, size)
       .setTint(warm, warm, cool, cool).setAlpha(getHeatAuraAlpha(heat)).setVisible(true);
+  }
+
+  /**
+   * Yanan bina (Kundakci): isi halesinin pisirilmis alevi, binanin ustunde ve
+   * kor renginde; bina basina tek goruntu. Yangin basladiginda bir kez uyari.
+   */
+  private renderFacilityFire(rendered: RenderTower, tower: TowerSnapshot, now: number) {
+    if (!tower.fire || tower.disabled) {
+      if (rendered.fire?.visible) rendered.fire.setVisible(false);
+      return;
+    }
+    const started = !rendered.fire?.visible;
+    const frame = this.feedback?.reducedMotion ? 0 : Math.floor(now / FACILITY_FIRE_FRAME_MS) % HEAT_AURA_FRAMES;
+    const size = getTowerBodySize(tower.definitionId, this.getMapCellSize() * getTowerGridSpan(tower.definitionId));
+    const fire = rendered.fire ??= this.add.image(tower.x, tower.y, "heat-aura", frame).setDepth(FACILITY_FIRE_DEPTH);
+    fire.setFrame(frame).setPosition(tower.x, tower.y).setDisplaySize(size * 1.7, size * 1.7)
+      .setTint(0xffb347, 0xffb347, ARSONIST_MARK_COLOR, ARSONIST_MARK_COLOR).setVisible(true);
+    if (!started || this.matchResultShown) return;
+    this.pulseAlertMarker(tower.x, tower.y, ARSONIST_MARK_COLOR);
+    // Kundakci sonen binayi hemen yeniden yakabiliyor: yazi ve ton seyrek.
+    if (tower.ownerId !== this.localSessionId || now - this.fireNoticeAt < FACILITY_FIRE_NOTICE_MS) return;
+    this.fireNoticeAt = now;
+    this.showNotice(t("scene.alert.fire", { name: getTowerDisplayName(tower.definitionId, tower.name) }));
+    this.playAlertSound("breach");
   }
 
   /** Kulenin parlama kaydi; gorselinde enerji katmani olmayan kulede yok. */

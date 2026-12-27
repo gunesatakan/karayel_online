@@ -84,14 +84,20 @@ export type EnemyBodyView = {
   ds?: number;
 };
 
+/** Kendi dokusu olan ozel dusmanlar. */
+const SPECIAL_ARTS = ["bomber", "harvester", "wrecker", "arsonist"] as const satisfies readonly EnemyHitboxArt[];
+
+function isSpecialArt(art: string | undefined): art is typeof SPECIAL_ARTS[number] {
+  return (SPECIAL_ARTS as readonly (string | undefined)[]).includes(art);
+}
+
 /**
- * Dokunun govde turu. Hasatci ve bombaci kendi dokularinda; kusatma kocunun
+ * Dokunun govde turu. Hasatci, bombaci, Yikici ve Kundakci kendi dokularinda; kusatma kocunun
  * dokusu yok, brute siluetini kullaniyor; avci, isitici ve yiyici kendi
  * turlerinin dokusunda.
  */
 export function getEnemyArt(type: string, special?: string): EnemyHitboxArt {
-  if (special === "harvester") return "harvester";
-  if (special === "bomber") return "bomber";
+  if (isSpecialArt(special)) return special;
   if (type === "siege") return "brute";
   return type === "brute" || type === "runner" || type === "shooter" ? type : "grunt";
 }
@@ -99,7 +105,7 @@ export function getEnemyArt(type: string, special?: string): EnemyHitboxArt {
 /** Dokunun anahtari (PreloaderScene'in yukledigi ad). Meka'nin savas dokularinda irk oneki yok. */
 export function getEnemyTextureKey(enemy: Pick<EnemyBodyView, "race" | "type" | "special">): EnemyHitboxTextureKey {
   const art = getEnemyArt(enemy.type, enemy.special);
-  if (art === "harvester" || art === "bomber") return `enemy-${enemy.race}-${art}` as EnemyHitboxTextureKey;
+  if (isSpecialArt(art)) return `enemy-${enemy.race}-${art}` as EnemyHitboxTextureKey;
   return (enemy.race === "meka" ? `enemy-${art}` : `enemy-${enemy.race}-${art}`) as EnemyHitboxTextureKey;
 }
 
@@ -111,7 +117,8 @@ export function getEnemySpriteDisplaySize(enemy: Pick<EnemyBodyView, "race" | "t
   const mapScale = cellSize / TOWER_GRID_SIZE;
   if (enemy.special === "harvester") return ENEMY_DISPLAY_SIZE.grunt * ENEMY_SIZE_SCALE * mapScale;
   const base = ENEMY_DISPLAY_SIZE[enemy.type as EnemyType] ?? ENEMY_DISPLAY_FALLBACK;
-  const raceMultiplier = enemy.type === "brute" ? ENEMY_BRUTE_RACE_SCALE[enemy.race] ?? 1 : 1;
+  // Irk katsayisi Ezici'nin dokusu icin; Yikici'nin kendi dokusu her irkta ayni dolulukta.
+  const raceMultiplier = enemy.type === "brute" && enemy.special !== "wrecker" ? ENEMY_BRUTE_RACE_SCALE[enemy.race] ?? 1 : 1;
   return base * raceMultiplier * ENEMY_SIZE_SCALE * mapScale;
 }
 

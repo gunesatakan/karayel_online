@@ -117,7 +117,10 @@ function dalgayiDogur(room, wave) {
     const before = room.enemies.size;
     room.updateSpawning(0);
     if (room.enemies.size > before) {
-      dogumlar.push([...room.enemies.values()].at(-1));
+      // Dalgaya ek akincilar ayni tikte gelebiliyor; dalganin kendi dogumu tek.
+      const kendi = [...room.enemies.values()].slice(before).filter((enemy) => !["harvester", "wrecker", "arsonist"].includes(enemy.special?.kind));
+      assert.equal(kendi.length, 1, `${wave}. dalga: tek tikte ${kendi.length} dogum`);
+      dogumlar.push(kendi[0]);
       araliklar.push(room.spawnCooldownMs);
     }
   }

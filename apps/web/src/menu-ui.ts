@@ -1687,6 +1687,8 @@ function renderBestiary() {
  * halka, altigen, asagi bakan sivri oklar (sert, parlamasiz).
  */
 const specialThreats = [
+  { id: "wrecker", threat: "high", color: "#b5524a", glyph: '<path d="M10 18v28M54 18v28" stroke-width="4" /><path d="M22 14h20v12H22z" /><path d="M32 26v26" stroke-width="3" />' },
+  { id: "arsonist", threat: "high", color: "#d0593a", glyph: '<path d="M32 8c2 12 14 16 14 30a14 14 0 0 1-28 0c0-8 6-10 7-18 4 3 6 6 6 10 3-6 3-14 1-22z" /><path d="M32 52a6 6 0 0 1-6-7c1-4 5-5 6-10 3 5 6 6 6 11a6 6 0 0 1-6 6z" />' },
   { id: "bomber", threat: "high", color: "#ff782e", glyph: '<circle cx="32" cy="36" r="18" /><path d="M32 18V10l10-4M28 28l8 16M36 28l-8 16" />' },
   { id: "hunter", threat: "high", color: "#c8473a", glyph: '<path d="M10 22V10h12M42 10h12v12M54 42v12H42M22 54H10V42M32 4v10" />' },
   { id: "heater", threat: "medium", color: "#c8743e", glyph: '<circle cx="32" cy="32" r="26" stroke-dasharray="6 6" stroke-width="1.5" /><path d="M32 18a14 14 0 0 1 12 7M44 39a14 14 0 0 1-12 7M20 39a14 14 0 0 1 0-14" />' },

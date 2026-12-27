@@ -43,12 +43,18 @@ export const HEATER_MARK_COLOR = 0xc8743e;
 export const EATER_MARK_COLOR = 0x3fa7b5;
 /** Emme hattinin cekirdegi: beyaz-sicak, hafif soguk. */
 export const EATER_CORE_COLOR = 0xe6f6f8;
+/** Yikici: donuk demir kizili. */
+export const WRECKER_MARK_COLOR = 0xb5524a;
+/** Kundakci ve yaktigi bina: kor turuncusu. */
+export const ARSONIST_MARK_COLOR = 0xd0593a;
 export const SPECIAL_MARK_COLORS: Readonly<Record<SpecialEnemyKind, number>> = {
   harvester: 0xe0ad52,
   bomber: 0xff782e,
   hunter: HUNTER_MARK_COLOR,
   heater: HEATER_MARK_COLOR,
-  eater: EATER_MARK_COLOR
+  eater: EATER_MARK_COLOR,
+  wrecker: WRECKER_MARK_COLOR,
+  arsonist: ARSONIST_MARK_COLOR
 };
 
 /** Bir `surge:hit` mesajinda okunan en fazla vurus (bozuk ya da asiri buyuk mesaja karsi). */
@@ -56,7 +62,7 @@ export const SURGE_HIT_MAX_ENTRIES = 96;
 const MAX_ID_LENGTH = 64;
 
 export function isSpecialEnemyKind(value: unknown): value is SpecialEnemyKind {
-  return value === "harvester" || value === "bomber" || value === "hunter" || value === "heater" || value === "eater";
+  return typeof value === "string" && Object.hasOwn(SPECIAL_MARK_COLORS, value);
 }
 
 /**
@@ -178,6 +184,8 @@ export function drawSpecialEnemyMarker(
     graphics.strokeCircle(x, y, Math.max(8, size * 0.55));
     graphics.lineBetween(x, y - size * 0.55, x + 4, y - size * 0.55 - 5);
   }
+  else if (kind === "wrecker") drawWreckerBars(graphics, x, y, size);
+  else if (kind === "arsonist") drawArsonistSpark(graphics, x, y, size);
   else if (kind === "hunter") drawHunterBrackets(graphics, x, y, size, options);
   else if (kind === "heater") drawHeaterRing(graphics, x, y, size, heaterRadius, options);
   else drawEaterHex(graphics, x, y, size, options);
@@ -199,6 +207,37 @@ function drawHunterBrackets(graphics: Phaser.GameObjects.Graphics, x: number, y:
   }
   // Ustte kisa nisan kertigi: "hedefi var" (kuleye yuruyor).
   graphics.lineBetween(x, y - half - arm * 0.7, x, y - half + arm * 0.2);
+}
+
+/** Yikici: govdenin iki yaninda kalin demir levha, ustte balyoz basi. Duruyor; nefes yok. */
+function drawWreckerBars(graphics: Phaser.GameObjects.Graphics, x: number, y: number, size: number) {
+  const half = Math.max(8, size * 0.5) + 2;
+  const arm = half * 0.55;
+  graphics.lineStyle(Math.max(1.8, size * 0.08), WRECKER_MARK_COLOR, 0.88);
+  graphics.lineBetween(x - half, y - arm, x - half, y + arm);
+  graphics.lineBetween(x + half, y - arm, x + half, y + arm);
+  graphics.lineBetween(x - arm * 0.6, y - half - 2, x + arm * 0.6, y - half - 2);
+}
+
+/** Kundakci: ustunde sivri alev kertigi. */
+function drawArsonistSpark(graphics: Phaser.GameObjects.Graphics, x: number, y: number, size: number) {
+  const top = y - Math.max(8, size * 0.5) - 2;
+  const w = Math.max(2.4, size * 0.12);
+  graphics.lineStyle(Math.max(1.2, size * 0.05), ARSONIST_MARK_COLOR, 0.92);
+  graphics.lineBetween(x - w, top, x, top - w * 2.2);
+  graphics.lineBetween(x, top - w * 2.2, x + w, top);
+  graphics.lineBetween(x + w, top, x - w, top);
+}
+
+/** Kundakci'nin alevi: govdeden binaya ince iki hat; ucu binaya dogru titriyor. */
+export function drawArsonistFlame(graphics: Phaser.GameObjects.Graphics, fromX: number, fromY: number, toX: number, toY: number, { now, reducedMotion }: DrawOptions) {
+  const reach = reducedMotion ? 0.8 : 0.74 + 0.1 * Math.sin(now / 55);
+  const endX = fromX + (toX - fromX) * reach;
+  const endY = fromY + (toY - fromY) * reach;
+  graphics.lineStyle(3.2, ARSONIST_MARK_COLOR, 0.7);
+  graphics.lineBetween(fromX, fromY, endX, endY);
+  graphics.lineStyle(1.2, 0xe6dfd3, 0.95);
+  graphics.lineBetween(fromX, fromY, fromX + (toX - fromX) * reach * 0.8, fromY + (toY - fromY) * reach * 0.8);
 }
 
 const HEATER_DASHES = 16;
