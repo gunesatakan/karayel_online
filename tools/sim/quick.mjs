@@ -26,6 +26,7 @@ import {
   FINAL_WAVE,
   ENEMY_REWARD_MULTIPLIER,
   getEnemyGoldWaveMultiplier,
+  getEarlyWaveRewardMultiplier,
   getTowerRealDps,
   canEquipShopItem,
   cardAppliesToTower,
@@ -306,7 +307,7 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
     // Oldurme altini oyuncunun carpaniyla (sunucudaki `awardEnemyGold`). Bir
     // donem carpan hic okunmuyordu: altin kartlari puanlaniyor ama botun
     // kesesine hicbir sey eklemiyordu.
-    gold += totalReward * getEnemyGoldWaveMultiplier(wave) * getModifierMultiplier(playerModifiers, "goldGain")
+    gold += totalReward * getEarlyWaveRewardMultiplier(wave) * getEnemyGoldWaveMultiplier(wave) * getModifierMultiplier(playerModifiers, "goldGain")
       + getCritKillGold({ towers, playerModifiers, ownedCardIds, count });
     if (wave < FINAL_WAVE) {
       gold += getWaveCompletionGold(wave);
@@ -320,7 +321,7 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
         deposits.splice(index, 1);
       }
     }
-    experience += totalExperience;
+    experience += totalExperience * getEarlyWaveRewardMultiplier(wave);
     if (wave < FINAL_WAVE) {
       const choices = drawCards({ wave, nexusHp: nexusHealth, preferredAxes: config.axes, towers: definitions, ownedCardIds, random });
       const card = chooseCard(choices, config.axes, towers);

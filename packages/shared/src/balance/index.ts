@@ -1,5 +1,6 @@
 import { lt, ltFixed } from "../i18n/index.js";
 import { getArenaSize } from "../map.js";
+import { SIDE_EDGE_FROM_WAVE } from "../base/index.js";
 import type { EnemyType } from "../index.js";
 
 export const FINAL_WAVE = 20;
@@ -27,6 +28,22 @@ export const PLAYER_TOWER_LIMIT = 20;
  * govdeler oluyor: koni, halka ve yavaslatma kuleleri isini goruyor.
  */
 export const ENEMY_COUNT_WAVE_MULTIPLIER = 1.15;
+/**
+ * Sag kenar acilana kadarki dalgalarin (1-7) dusman sayisi yariya iniyor
+ * (sahibin istegi, 2026-12-27). Dalganin suresi ve toplam odulu ayni: dogum
+ * araligi (`getWaveSpawnIntervalMs`) ve dusman basina altin, tecrube, itibar
+ * (`getEarlyWaveRewardMultiplier`) ayni oranda buyuyor.
+ */
+export const EARLY_WAVE_ENEMY_SHARE = 0.5;
+
+function getWaveEnemyShare(wave: number) {
+  return wave < SIDE_EDGE_FROM_WAVE ? EARLY_WAVE_ENEMY_SHARE : 1;
+}
+
+/** Dalganin kendi dusmanlarinin odul kati; dalgaya ek gelen akincilar (hasatci, bina akini) azalmadigi icin disarida. */
+export function getEarlyWaveRewardMultiplier(wave: number) {
+  return 1 / getWaveEnemyShare(wave);
+}
 /**
  * Taban altin gelirinin carpani: oldurme ve dalga sonu altini. Sahibin
  * onceki 1.2 gelir carpani %50 artirildi (1,8); sonra sahibin istegiyle
@@ -75,7 +92,7 @@ export function getWaveEnemyCount(wave: number) {
  */
 export function getArenaWaveEnemyCount(wave: number, mapScale: number, playerCount: number) {
   const multiplayerMultiplier = 1 + Math.max(0, Math.round(playerCount) - 1) * 0.35;
-  return Math.max(1, Math.round(getWaveEnemyCount(wave) * getArenaSize(mapScale) * multiplayerMultiplier));
+  return Math.max(1, Math.round(getWaveEnemyCount(wave) * getWaveEnemyShare(wave) * getArenaSize(mapScale) * multiplayerMultiplier));
 }
 
 /**
@@ -178,7 +195,7 @@ export const WAVE_SPAWN_INTERVAL_STEP_MS = 34;
 export const WAVE_SPAWN_INTERVAL_MIN_MS = 310;
 
 export function getWaveSpawnIntervalMs(wave: number) {
-  return Math.max(WAVE_SPAWN_INTERVAL_MIN_MS, WAVE_SPAWN_INTERVAL_BASE_MS - wave * WAVE_SPAWN_INTERVAL_STEP_MS);
+  return Math.max(WAVE_SPAWN_INTERVAL_MIN_MS, WAVE_SPAWN_INTERVAL_BASE_MS - wave * WAVE_SPAWN_INTERVAL_STEP_MS) / getWaveEnemyShare(wave);
 }
 
 /**

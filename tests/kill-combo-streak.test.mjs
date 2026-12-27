@@ -78,9 +78,9 @@ function withClock(run) {
   }
 }
 
-test("dogum araligi: paylasilan formul eski degerle ayni, sunucu onu kullaniyor", () => {
+test("dogum araligi: ilk yedi dalgada iki kat (dusman yarida, sure ayni), sunucu onu kullaniyor", () => {
   for (let wave = 0; wave <= 25; wave += 1) {
-    assert.equal(getWaveSpawnIntervalMs(wave), Math.max(310, 980 - wave * 34), `dalga ${wave}`);
+    assert.equal(getWaveSpawnIntervalMs(wave), Math.max(310, 980 - wave * 34) * (wave < 8 ? 2 : 1), `dalga ${wave}`);
   }
 
   for (const wave of [1, 7, 20]) {
@@ -97,8 +97,8 @@ test("dogum araligi: paylasilan formul eski degerle ayni, sunucu onu kullaniyor"
 });
 
 test("kombo penceresi: dogum araliginin iki kati, gercek saatle", () => {
-  assert.equal(getWaveSpawnIntervalRealMs(1), 946 / GAME_SPEED_MULTIPLIER);
-  assert.equal(getComboWindowMs(1), 2 * 946 / GAME_SPEED_MULTIPLIER);
+  assert.equal(getWaveSpawnIntervalRealMs(1), 2 * 946 / GAME_SPEED_MULTIPLIER);
+  assert.equal(getComboWindowMs(1), 2 * 2 * 946 / GAME_SPEED_MULTIPLIER);
   assert.equal(getComboWindowMs(20), 2 * 310 / GAME_SPEED_MULTIPLIER);
   assert.ok(getComboWindowMs(20) > MULTI_KILL_WINDOW_MS, "patlama her zaman bir kombonun icinde kaliyor");
 });

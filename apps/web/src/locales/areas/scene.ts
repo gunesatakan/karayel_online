@@ -160,6 +160,13 @@ export const trScene = {
   "scene.worker.skillComplete": "İşçinin uzmanlığı kalıcı olarak tamamlandı.",
 
   // ------------------------------------------------------------ Genel esya
+  "scene.draft.aria": "Bedava kart seçimi",
+  "scene.draft.step": "BEDAVA KART {step}/{total}",
+  "scene.draft.title": "Bir kart seç",
+  "scene.draft.subtitle": "8. dalgada sağ taraf da açılıyor. Kartlarını seç, savunmanı kur, hazır olunca dalgayı başlat.",
+  "scene.draft.new": "YENİ",
+  "scene.draft.applying": "Kart alınıyor…",
+  "scene.draft.noResponse": "Sunucudan yanıt alınamadı. Tekrar deneyebilirsin.",
   "scene.card.reachPlayer": "Kulelere değil, sana etki eder",
   "scene.card.reachTowers": "{count} kulene etki eder",
   "scene.card.reachTowersNone": "Şu an hiçbir kulene etki etmez",
@@ -397,6 +404,13 @@ export const enScene: Readonly<Record<keyof typeof trScene, string>> = {
   "scene.worker.skillCompleteRole": "{role} specialization permanently complete.",
   "scene.worker.skillComplete": "Worker specialization permanently complete.",
 
+  "scene.draft.aria": "Free card choice",
+  "scene.draft.step": "FREE CARD {step}/{total}",
+  "scene.draft.title": "Pick a card",
+  "scene.draft.subtitle": "The right side opens on wave 8. Pick your cards, build your defense, then start the wave when you're ready.",
+  "scene.draft.new": "NEW",
+  "scene.draft.applying": "Taking the card…",
+  "scene.draft.noResponse": "No response from the server. You can try again.",
   "scene.card.reachPlayer": "Affects you, not your towers",
   "scene.card.reachTowers": "Affects {count} of your towers",
   "scene.card.reachTowersNone": "Affects none of your towers right now",

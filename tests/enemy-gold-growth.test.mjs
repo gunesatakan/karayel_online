@@ -18,7 +18,8 @@ test("kill gold meets all three anchors and rises smoothly within bounded levels
 });
 
 test("server scales normal, champion and special payouts exactly once, then player bonuses", () => {
-  for (const [wave, scale] of [[1, 1], [13, 1.5], [20, 2]]) {
+  // 1. dalgada dusman yari sayida, odulu iki kat (`getEarlyWaveRewardMultiplier`).
+  for (const [wave, scale] of [[1, 2], [13, 1.5], [20, 2]]) {
     for (const [enemy, baseGold] of [
       [{ reward: 12 }, 51],
       [{ reward: 12, champion: { gold: 300 } }, 300],

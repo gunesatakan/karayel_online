@@ -1057,8 +1057,20 @@ export function createBot(ctx, rawOptions = {}) {
     return (under && buildCombatTower()) || upgradeOnce(reserve) || buildCombatTower();
   }
 
+  /** Kurulum molasinin bedava kartlari: sandiktaki genel esyayla ayni puan. */
+  function pickFreeCards() {
+    for (let guard = 0; player().cardPicksLeft > 0 && guard < 5; guard += 1) {
+      const definitions = combatTowers().map((tower) => tower.definition);
+      const scored = player().cardOffers.map((id) => ({ id, score: globalScore(getCardDefinition(id), definitions) }));
+      const pick = scored.sort((a, b) => b.score - a.score)[0];
+      send("card:pick", { cardId: pick.id });
+      decisions.push(`w${room.wave}:free:${pick.id}`);
+    }
+  }
+
   function setupStep() {
     bookWave();
+    pickFreeCards();
     setupTicks += 1;
     if (setupTicks > 900 || !ownBase() || !decide()) finishSetup();
   }

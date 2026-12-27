@@ -387,6 +387,8 @@ export type PlayerSnapshot = {
   usedItemIds?: string[];
   /** Acik sandigin satilmamis esyalari (`chest/getChestItem`). Ad, aciklama ve fiyat istemcide katalogdan. */
   shopOffers?: Array<{ id: string }>;
+  /** Kurulum molasinin bedava kart secimi; secim bitince alan yok. `left`: bu elle birlikte kalan secim. */
+  cardDraft?: { left: number; offers: string[] };
   /** Icindekileri degistirmenin bedeli. */
   shopRerollPrice?: number;
   towersBuilt: number;
@@ -2023,6 +2025,8 @@ export {
   ENEMY_KILL_GOLD_BOOST,
   ENEMY_REWARD_MULTIPLIER,
   getEnemyGoldWaveMultiplier,
+  getEarlyWaveRewardMultiplier,
+  EARLY_WAVE_ENEMY_SHARE,
   GOLD_INCOME_MULTIPLIER,
   REFERENCE_STRUCTURE_BREAK_DPS,
   getReferenceStructureBreakDps,
