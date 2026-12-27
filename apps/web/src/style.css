@@ -7276,7 +7276,7 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
 
 /*
  * Cephaneligin uretim secicisi: basligin hemen altinda, katlanmayan tek
- * satir. Uc esit dugme, 44 px; secili olan kule paneli dilindeki camgobegi.
+ * blok. Ustte Otomatik, altinda uc esit tur dugmesi, 44 px; secili olan kule paneli dilindeki camgobegi.
  */
 .ts-production {
   margin: 8px 0 0;
@@ -7297,6 +7297,15 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
   margin: 0;
+}
+
+.tower-sheet .ts-production__auto { grid-column: 1 / -1; }
+
+.ts-production__plan {
+  margin: 6px 2px 0;
+  color: #b6c7dc;
+  font-size: 13px;
+  line-height: 1.3;
 }
 
 .game-controls .tower-sheet .ts-production__options .game-controls__underworld-mode-button {

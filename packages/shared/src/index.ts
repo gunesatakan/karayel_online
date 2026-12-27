@@ -839,6 +839,7 @@ export type ProjectileHitSnapshot = { id: string; x: number; y: number; tier?: T
 export type ProjectileContactSnapshot = ProjectileHitSnapshot & { definitionId: string; angle: number; r?: number; tx?: import("./transfers.js").TransferId };
 
 export * from "./resource-economy.js";
+export * from "./ammo-production.js";
 export * from "./resource-layout.js";
 export * from "./build-zones.js";
 

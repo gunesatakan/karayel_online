@@ -955,6 +955,8 @@ function buildStock(input: TowerSheetInput, definition: TowerDefinition | undefi
     const stockOf = (type: AmmoType) => Math.max(0, live.ammoStock?.[type] ?? (live.ammoStock ? 0 : type === production ? live.ammo ?? 0 : 0));
     const total = AMMO_TYPES.reduce((sum, type) => sum + stockOf(type), 0);
     const recipe = AMMO_RECIPES[production];
+    // Sirayla uretilen turlerin hammaddeleri de gerekiyor, yalnizca su anki degil.
+    const inputs = (live.productionTypes ?? [production]).map((type) => AMMO_RECIPES[type]);
     return {
       kind,
       groups: [
@@ -978,7 +980,7 @@ function buildStock(input: TowerSheetInput, definition: TowerDefinition | undefi
           items: [
             ...(["gunpowder", "mystic", "plasma"] as ResourceKind[]).map((resource): TowerSheetStockItem => {
               const ratio = Math.min(1, material(resource) / capacity);
-              const needed = resource === recipe;
+              const needed = inputs.includes(resource);
               return {
                 key: `m-${resource}`, label: names[resource], value: formatStockAmount(material(resource)), max: `/${capacity}`,
                 ratio, marker: resource, tone: needed ? inputTone(ratio) : "ok", active: needed
