@@ -2,6 +2,7 @@ import type { EnemyType } from "../index.js";
 import { CHAMPION_MIN_REPLACED, getWaveChampionPlan } from "../balance/champion.js";
 import { getWaveEnemyCount } from "../balance/index.js";
 import { TOWER_GRID_SIZE } from "../index.js";
+import { ARSONIST_HP_MULTIPLIER, WRECKER_ARMOR_BONUS, WRECKER_HP_MULTIPLIER, type FacilityRaiderKind } from "./facility-raid.js";
 import { COUNTER_SURGE_KIND_TABLE, planCounterSurges, type PlannedCounterSurge } from "./counter-surge.js";
 
 /**
@@ -17,7 +18,8 @@ import { COUNTER_SURGE_KIND_TABLE, planCounterSurges, type PlannedCounterSurge }
  * 1. asama hic degismiyor: oyuncu once temel dili ogreniyor. Butun sayilar
  * burada; sunucu ve testler ayni tablodan okuyor.
  */
-export type SpecialEnemyKind = "hunter" | "heater" | "eater" | "bomber" | "harvester";
+/** Yikici ve Kundakci dalga planindan degil, ayri akindan geliyor (`facility-raid.ts`). */
+export type SpecialEnemyKind = "hunter" | "heater" | "eater" | "bomber" | "harvester" | FacilityRaiderKind;
 
 export const SPECIAL_ENEMY_KINDS: readonly SpecialEnemyKind[] = ["hunter", "heater", "eater", "bomber"];
 
@@ -36,6 +38,8 @@ export const SPECIAL_KIND_FIRST_WAVE: Readonly<Record<SpecialEnemyKind, Readonly
   eater: { 2: 3, 3: 2, 4: 1, 5: 1 },
   hunter: { 2: 6, 3: 4, 4: 3, 5: 2 },
   harvester: {},
+  wrecker: {},
+  arsonist: {},
   bomber: { 2: 8, 3: 6, 4: 4, 5: 3 }
 };
 
@@ -43,7 +47,7 @@ export const SPECIAL_KIND_FIRST_WAVE: Readonly<Record<SpecialEnemyKind, Readonly
  * Turun secilme agirligi. Avci sampiyon canli oldugu icin en seyrek;
  * isitici en sik (tek basina en az tehlikeli olan).
  */
-export const SPECIAL_KIND_WEIGHTS: Readonly<Record<SpecialEnemyKind, number>> = { heater: 3, eater: 2, hunter: 1, bomber: 1, harvester: 0 };
+export const SPECIAL_KIND_WEIGHTS: Readonly<Record<SpecialEnemyKind, number>> = { heater: 3, eater: 2, hunter: 1, bomber: 1, harvester: 0, wrecker: 0, arsonist: 0 };
 
 /**
  * Side raids are additional packs; independent of ordinary special-slot budgets.
@@ -226,6 +230,8 @@ export type SpecialEnemyDurability = {
  */
 export function getSpecialEnemyDurability(kind: SpecialEnemyKind, championHpMultiple = 1): SpecialEnemyDurability {
   if (kind === "harvester") return { healthMultiplier: 1, armorBonus: 0 };
+  if (kind === "wrecker") return { healthMultiplier: WRECKER_HP_MULTIPLIER, armorBonus: WRECKER_ARMOR_BONUS };
+  if (kind === "arsonist") return { healthMultiplier: ARSONIST_HP_MULTIPLIER, armorBonus: 0 };
   if (kind === "bomber") return { healthMultiplier: BOMBER_HP_MULTIPLIER, armorBonus: BOMBER_ARMOR_BONUS };
   if (kind === "hunter") {
     return { healthMultiplier: championHpMultiple * TOWER_HUNTER_HP_MULTIPLIER, armorBonus: TOWER_HUNTER_ARMOR_BONUS };

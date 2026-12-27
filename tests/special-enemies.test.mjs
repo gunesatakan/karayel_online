@@ -1,4 +1,7 @@
-import { getHarvesterRaidCount } from "../packages/shared/dist/index.js";
+import { getHarvesterRaidCount, planFacilityRaid } from "../packages/shared/dist/index.js";
+
+/** Dalga planinin disinda, ek olarak gelenler. */
+const AKINCILAR = new Set(["harvester", "wrecker", "arsonist"]);
 /**
  * Ozel dusmanlar ve karsi atak (2. asamadan itibaren).
  *
@@ -887,7 +890,7 @@ test("1. aşamada baskın işçileri dışında özel düşman yok ve plan zarı
   for (let wave = 1; wave <= 20; wave += 1) {
     assert.equal(getSpecialEnemyTotal(1, wave), 0);
     const spawned = dalgayiDogur(room, wave);
-    assert.ok(spawned.every((enemy) => !enemy.special || enemy.special.kind === "harvester"), `${wave}. dalgada ozel dusman`);
+    assert.ok(spawned.every((enemy) => !enemy.special || AKINCILAR.has(enemy.special.kind)), `${wave}. dalgada ozel dusman`);
   }
 });
 
@@ -899,10 +902,10 @@ test("2. aşamadan itibaren özel düşmanlar dalganın içinde doğuyor ve say�
       const spawned = dalgayiDogur(room, wave);
       const plan = room.waveSpecialPlan;
       assert.ok(plan, `${stage}/${wave}: plan yok`);
-      const specials = spawned.filter((enemy) => enemy.special && enemy.special.kind !== "harvester");
+      const specials = spawned.filter((enemy) => enemy.special && !AKINCILAR.has(enemy.special.kind));
       assert.equal(specials.length, plan.spawns.length, `${stage}/${wave}: dogan ozel sayisi plandan farkli`);
       assert.ok(specials.length >= 1, `${stage}/${wave}: hic ozel yok`);
-      assert.equal(spawned.length, room.waveTarget + getHarvesterRaidCount(wave));
+      assert.equal(spawned.length, room.waveTarget + getHarvesterRaidCount(wave) + planFacilityRaid(wave, room.waveTarget).length);
       for (const kind of ["hunter", "heater", "eater"]) {
         assert.equal(specials.filter((enemy) => enemy.special.kind === kind).length, plan.spawns.filter((spawn) => spawn.kind === kind).length);
       }

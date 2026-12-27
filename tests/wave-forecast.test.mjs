@@ -1,4 +1,4 @@
-import { getHarvesterRaidCount } from "../packages/shared/dist/index.js";
+import { getHarvesterRaidCount, planFacilityRaid } from "../packages/shared/dist/index.js";
 /**
  * Dalga ongorusu ve hava duyurusu.
  *
@@ -22,6 +22,9 @@ import assert from "node:assert/strict";
 import { FINAL_WAVE, WAVE_PATTERN_IDS, getArenaWaveEnemyCount, getWavePatternSequence, getWaveAirMode, getWaveSpawnCount, isFlyingWaveSpawn } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 import { startWave } from "./helpers/flow.mjs";
+
+/** Dalgaya ek gelenler: Hasatcilar, Yikici ve Kundakci. */
+const akin = (room, wave) => getHarvesterRaidCount(wave) + planFacilityRaid(wave, room.waveTarget).length;
 
 function oda(characterId = "onur") {
   const room = createRoom(characterId);
@@ -93,13 +96,13 @@ test("dalga basinda takim kaydi dalganin sayisini ve hava kipini tasiyor", () =>
     const team = tel(room).team;
     assert.equal(team.wave, wave);
     assert.equal(team.waveAirMode, mode, `${wave}. dalganin kipi`);
-    assert.equal(team.waveEnemyCount, room.waveTarget + getHarvesterRaidCount(wave));
+    assert.equal(team.waveEnemyCount, room.waveTarget + akin(room, wave));
     // Sampiyon (15. dalga) yerine gectigi dogumlari dusuruyor ve bir dusman
     // sayiliyor; tam hava dalgasinda (5) sampiyon yok, sayi aynen.
     // Orijinal sayi dalga paterninden; butcesi bugunku sayi.
     assert.equal(room.wavePatternPlan.wave, wave);
     assert.equal(room.wavePatternPlan.baseSlotCount, getArenaWaveEnemyCount(wave, room.mapScale, 1));
-    assert.equal(team.waveEnemyCount, getWaveSpawnCount(wave, room.wavePatternPlan.slotCount) + getHarvesterRaidCount(wave));
+    assert.equal(team.waveEnemyCount, getWaveSpawnCount(wave, room.wavePatternPlan.slotCount) + akin(room, wave));
     // Henuz dusman dogmadi: kalan sayaci da ayni sayiyi soyluyor.
     assert.equal(team.enemiesLeft, team.waveEnemyCount);
     // Patern ongoruye gidiyor: hava dalgasinda hava paterni.
@@ -129,7 +132,7 @@ test("ucansiz dalgada kip alani yok, dalga sirasinda kip su anki dalgayi anlatiy
   dalgayaGec(karada, 6);
   const team = tel(karada).team;
   assert.equal("waveAirMode" in team, false, "ucansiz dalga hava kipi tasiyor");
-  assert.equal(team.waveEnemyCount, karada.waveTarget + getHarvesterRaidCount(6));
+  assert.equal(team.waveEnemyCount, karada.waveTarget + akin(karada, 6));
 
   const havada = oda();
   dalgayaGec(havada, 15);
@@ -138,8 +141,8 @@ test("ucansiz dalgada kip alani yok, dalga sirasinda kip su anki dalgayi anlatiy
   const suren = tel(havada).team;
   assert.equal(suren.wave, 15);
   assert.equal(suren.waveAirMode, "mixed");
-  assert.equal(suren.waveEnemyCount, havada.waveTarget + getHarvesterRaidCount(15));
-  assert.equal(suren.enemiesLeft, havada.waveTarget + getHarvesterRaidCount(15), "dogan dusman kalan sayacindan dustu");
+  assert.equal(suren.waveEnemyCount, havada.waveTarget + akin(havada, 15));
+  assert.equal(suren.enemiesLeft, havada.waveTarget + akin(havada, 15), "dogan dusman kalan sayacindan dustu");
 });
 
 test("havayi vuramayan oyuncu uyariliyor", () => {

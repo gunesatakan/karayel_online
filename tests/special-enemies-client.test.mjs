@@ -114,18 +114,22 @@ test("bildirim kapisi: tur basina macta bir kez, serit basina bir kez, yeni mact
   assert.equal(notices.noteKind("hunter"), true);
   assert.equal(notices.noteSurge(4), true);
   assert.equal(special.isSpecialEnemyKind("heater"), true);
+  assert.equal(special.isSpecialEnemyKind("wrecker"), true);
+  assert.equal(special.isSpecialEnemyKind("arsonist"), true);
   assert.equal(special.isSpecialEnemyKind("grunt"), false);
+  assert.equal(special.isSpecialEnemyKind("toString"), false);
 });
 
 test("isaretler ve serit sert dilde: her renk yere indirilmis, parilti yok", () => {
   const surgeColors = Object.values(special.COUNTER_SURGE_STYLES).flatMap((style) => [style.body, style.deep, style.edge, style.rim]);
-  for (const color of [special.HUNTER_MARK_COLOR, special.HEATER_MARK_COLOR, special.EATER_MARK_COLOR, special.EATER_CORE_COLOR, special.SURGE_COLOR, special.SURGE_EDGE_COLOR, ...surgeColors]) {
+  for (const color of [special.WRECKER_MARK_COLOR, special.ARSONIST_MARK_COLOR, special.HUNTER_MARK_COLOR, special.HEATER_MARK_COLOR, special.EATER_MARK_COLOR, special.EATER_CORE_COLOR, special.SURGE_COLOR, special.SURGE_EDGE_COLOR, ...surgeColors]) {
     assert.ok(grounded(color), `sekerleme renk ${color.toString(16)}`);
   }
   const options = { now: 1234, reducedMotion: false };
   const marks = createRecorder();
-  for (const kind of ["hunter", "heater", "eater"]) special.drawSpecialEnemyMarker(marks, kind, 100, 100, 30, 48, options);
+  for (const kind of ["hunter", "heater", "eater", "wrecker", "arsonist"]) special.drawSpecialEnemyMarker(marks, kind, 100, 100, 30, 48, options);
   special.drawEaterDrain(marks, 100, 100, 160, 140, 32, options);
+  special.drawArsonistFlame(marks, 100, 100, 130, 100, options);
   const fill = createRecorder();
   const edge = createRecorder();
   const origin = { x: 0, y: 0 };

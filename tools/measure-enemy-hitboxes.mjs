@@ -79,7 +79,7 @@ const BOMBER_ART_ALPHA = 32;
 // dokusunu kullaniyor (paylasilan `getEnemyTextureKey`), kendi dokusu yok.
 const RACES = ["meka", "spaceBug", "fourthDimensional", "holyGuardian", "fallen", "golem"];
 const TYPE_ARTS = ["grunt", "brute", "runner", "shooter"];
-const SPECIAL_ARTS = ["bomber", "harvester"];
+const SPECIAL_ARTS = ["bomber", "harvester", "wrecker", "arsonist"];
 const ARTS = [...TYPE_ARTS, ...SPECIAL_ARTS];
 const TYPE_ART_ALIASES = { siege: "brute" };
 
@@ -549,7 +549,7 @@ function render(rows, bomberScales) {
     "/** Olculen doku karesi (piksel); istemci olcegi bununla kuruyor. */",
     `export const ENEMY_TEXTURE_SIZE = ${TEXTURE_SIZE};`,
     "",
-    "/** Dokunun govde turu: dort savas turu (kusatma kocu brute dokusunda), bombaci ve hasatci. */",
+    "/** Dokunun govde turu: dort savas turu (kusatma kocu brute dokusunda) ve kendi dokusu olan ozel dusmanlar. */",
     `export type EnemyHitboxArt = ${ARTS.map((art) => `"${art}"`).join(" | ")};`,
     "",
     "/** Olculen dokularin anahtari (PreloaderScene'in yukledigi adlar). */",
