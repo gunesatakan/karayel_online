@@ -19,6 +19,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
+  getEarlyWaveRewardMultiplier,
   FINAL_WAVE,
   GROUND_WAVE_PATTERN_IDS,
   STAGE_WAVE_FLAVOR,
@@ -363,9 +364,9 @@ test("sunucu: oldurme altini ve deneyimi paternin olcegiyle; dalga sonu altini d
   const gold = player.gold;
   const experience = player.experience;
   room.damageEnemy(runner, runner.hp + runner.shield * 3 + 10, 0, "test", "p1", "true");
-  const expectedGold = Math.max(1, Math.round(getEnemyCombatDefinition("runner").reward * plan.goldScale * ENEMY_REWARD_MULTIPLIER)) * getEnemyGoldWaveMultiplier(found);
+  const expectedGold = Math.max(1, Math.round(getEnemyCombatDefinition("runner").reward * plan.goldScale * ENEMY_REWARD_MULTIPLIER)) * getEnemyGoldWaveMultiplier(found) * getEarlyWaveRewardMultiplier(found);
   assert.ok(Math.abs(player.gold - gold - expectedGold) < 1e-9);
-  assert.ok(Math.abs(player.experience - experience - getEnemyExp(found, "runner", "ground") * plan.expScale) < 1e-6);
+  assert.ok(Math.abs(player.experience - experience - getEnemyExp(found, "runner", "ground") * plan.expScale * getEarlyWaveRewardMultiplier(found)) < 1e-6);
 });
 
 test("sunucu: kiskac dogumlari kanatlardan, zirhli kol dar seritten giriyor", () => {

@@ -181,6 +181,8 @@ import {
   cardReachesTower,
   getCardDefinition,
   getCardTowerReach,
+  getCardRarity,
+  SETUP_BREAK_CARD_PICKS,
   towerCatalog,
   type CharacterDefinition,
   type CardDefinition,
@@ -387,6 +389,7 @@ import { configureHiDpiCamera, getSceneRenderScale } from "../rendering";
 import { getClearedStages, markStageCleared } from "../stage-progress";
 import { recordRun, type RunRecordOutcome } from "../run-records";
 import { markArchiveOffered, recordArchiveRunResult } from "../card-archive";
+import { cardRarityLabels, towerAxisLabels } from "../codex";
 import { removeRunReport, renderRunReport, type RunReportChoice, type RunReportNote } from "../run-report-ui";
 import { saveQuickStartIntent } from "../quick-start";
 import { readResolvedCosmetics, recordRunProgress, recordWaveBadges, resolveRoomFirstLiveWave, type RunProgressOutcome } from "../progress-store";
@@ -516,7 +519,7 @@ import { assetUrl } from "../asset-url";
 // Muzik kaydiricisinin deposu ve varsayilani menudeki lobi muzigiyle ortak.
 import { DEFAULT_MUSIC_VOLUME, MUSIC_VOLUME_STORAGE_KEY } from "../menu-music";
 import { getWaveMusicLevel, getWaveMusicTrackForState, WAVE_MUSIC_TRACKS, WaveMusicPlayer } from "../wave-music";
-import { getLocale, t, tMaybe } from "../i18n";
+import { getLocale, t, tMaybe, upper } from "../i18n";
 import type { MessageKey } from "../locales/tr";
 import { describeServerError, localizeRunSummary, localizeServerText, localizeTowerPreview } from "../server-text";
 import { enChampionLabel } from "../locales/catalog/en-progression";
@@ -1088,6 +1091,10 @@ type TapLogEntry = {
  * altinda: yaniliyorsa kisa surede kendini toparliyor.
  */
 const LOCAL_ECHO_TIMEOUT_MS = 2500;
+/** Kartlarin sirayla donme araligi; perde acilir acilmaz gelen dokunus secim sayilmiyor. */
+const CARD_DEAL_STAGGER_MS = 80;
+const CARD_DRAFT_GUARD_MS = 600;
+const CARD_DRAFT_TIMEOUT_MS = 4000;
 /** `chest:close` yoldayken gelen donmus snapshot paneli yeniden acmasin. */
 const CHEST_CLOSE_GRACE_MS = 2000;
 const CHEST_REQUEST_TIMEOUT_MS = 1500;
@@ -1765,6 +1772,9 @@ export class GameScene extends Phaser.Scene {
    */
   private runMapScale: MapScale = DEFAULT_MAP_SCALE;
   private cardChoiceRoot?: HTMLElement;
+  /** Acik bedava elin anahtari (kalan secim + kartlar); baska bir secim aciksa ya da el yoksa bos. */
+  private cardDraftKey?: string;
+  private readonly cardDraftArchiveLatch = new ArchiveOfferLatch();
   /** Dalga temizlenmesini yakalayan saf kural; dalganin tabanini kurulumda aliyor. */
   private readonly waveClearWatch = new WaveClearWatch();
   /**
@@ -9655,6 +9665,81 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   }
 
   /**
+   * Kurulum molasinin bedava kart secimi: sunucunun eli snapshot'ta duruyor,
+   * perde ona uyuyor (sayfa yenilense de el geri geliyor). Ucube secimi ya da
+   * sandik aciksa onlarin kapanmasini bekliyor.
+   */
+  private syncCardDraft() {
+    const draft = this.matchResultShown || this.matchEndReport ? undefined : this.getChestPlayer()?.cardDraft;
+    const key = draft && draft.offers.length > 0 ? `${draft.left}:${draft.offers.join()}` : undefined;
+    if (key === this.cardDraftKey) return;
+    if (!draft || !key) {
+      this.hideCardChoices();
+      // Bariyer ya da zift secildiyse karenin talimati perdenin altinda kalmisti.
+      if (this.pendingCardTile) this.showCardTilePrompt(this.pendingCardTile, this.pendingCardTilesLeft);
+      return;
+    }
+    if ((this.cardChoiceRoot && !this.cardDraftKey) || this.isGoldShopOpen()) return;
+    this.showCardDraft(key, draft);
+  }
+
+  private showCardDraft(key: string, draft: { left: number; offers: string[] }) {
+    const root = document.querySelector<HTMLElement>("#card-root");
+    if (!root) return;
+    const cards = draft.offers.flatMap((id) => getCardDefinition(id) ?? []);
+    const fresh = this.cardDraftArchiveLatch.resolve(key, () => markArchiveOffered("cards", cards.map((card) => card.id), { creative: this.isArchiveSandbox() }));
+    const animate = !(this.feedback?.reducedMotion ?? false);
+    const shownAt = performance.now();
+    this.hideArenaHudOverlays();
+    this.cardChoiceRoot = root;
+    this.cardDraftKey = key;
+    root.className = "card-draft card-draft--visible";
+    root.innerHTML = `
+      <div class="card-draft__veil"></div>
+      <section class="card-draft__panel" role="dialog" aria-modal="true" aria-label="${t("scene.draft.aria")}">
+        <header class="card-draft__header">
+          <span class="card-draft__eyebrow">${t("scene.draft.step", { step: Math.max(1, SETUP_BREAK_CARD_PICKS - draft.left + 1), total: SETUP_BREAK_CARD_PICKS })}</span>
+          <h2>${t("scene.draft.title")}</h2>
+          <p>${t("scene.draft.subtitle")}</p>
+          <span class="card-draft__status" role="status" aria-live="polite"></span>
+        </header>
+        <div class="card-draft__grid"></div>
+      </section>`;
+    const grid = root.querySelector<HTMLElement>(".card-draft__grid");
+    const localTowers = this.getLocalTowerProfiles();
+    cards.forEach((card, index) => {
+      const reach = this.getCardReach(card, localTowers);
+      const rarity = getCardRarity(card);
+      const isNew = fresh.has(card.id);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.cardId = card.id;
+      button.className = `run-card run-card--${rarity}${isNew ? " run-card--new" : ""}${animate ? " run-card--deal" : ""}`;
+      button.style.setProperty("--card-accent", this.getCardAccent(card));
+      button.style.setProperty("--deal-delay", `${index * CARD_DEAL_STAGGER_MS}ms`);
+      button.innerHTML = `
+        <span class="run-card__back" aria-hidden="true"></span>
+        <span class="run-card__index">0${index + 1}${isNew ? `<span class="run-card__new">${t("scene.draft.new")}</span>` : ""}</span>
+        <span class="run-card__glow"></span>
+        <span class="run-card__axis">${card.axes.map((axis) => upper(towerAxisLabels[axis])).join(" • ")}${rarity === "common" ? "" : `<span class="run-card__rarity">${upper(cardRarityLabels[rarity])}</span>`}</span>
+        <strong>${card.name}</strong>
+        <span class="run-card__description">${card.description}</span>
+        <span class="run-card__reach${reach.muted ? " run-card__reach--muted" : ""}">${reach.text}</span>`;
+      button.addEventListener("click", () => {
+        // Perde kendiliginden aciliyor: haritaya yapilan son dokunus kart secmesin.
+        if (performance.now() - shownAt < CARD_DRAFT_GUARD_MS) return;
+        this.setCardChoicePending(true, t("scene.draft.applying"));
+        button.classList.add("is-picked");
+        this.room?.send("card:pick", { cardId: card.id });
+        window.setTimeout(() => {
+          if (this.cardDraftKey === key) this.setCardChoicePending(false, t("scene.draft.noResponse"));
+        }, CARD_DRAFT_TIMEOUT_MS);
+      });
+      grid?.append(button);
+    });
+  }
+
+  /**
    * Secilen kartin karsiligi.
    *
    * Kart ekrani bir donem yalnizca kapaniyordu; oyuncu karti aldigini ve
@@ -9806,6 +9891,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     root?.replaceChildren();
     if (root) root.className = "";
     this.cardChoiceRoot = undefined;
+    this.cardDraftKey = undefined;
     this.flushLinkMoments();
   }
 
@@ -9828,7 +9914,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   }
 
   private renderSetupPhase(snapshot: GameSnapshot) {
-    // Kurulum yalnizca ilk dalgadan once; oyun ondan sonra hic durmuyor.
+    // Kurulum ilk dalgadan once ve sag kenar acilmadan onceki molada.
+    this.syncCardDraft();
     const active = Boolean(snapshot.setupPhase);
     const localReady = Boolean(this.localSessionId && snapshot.setupReadyPlayerIds?.includes(this.localSessionId));
     // Ucube secimi, sandik paneli ve uste yaslanan kule paneli ayni yerde:

@@ -483,7 +483,7 @@ test("vitrin kilidi zaten acik esyayi olu agirlikla geri cekiyor", () => {
 test("sunucu vitrine oyuncunun kartlarini veriyor; takma yine serbest", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = (await readFile(new URL("../apps/server/src/rooms/MatchRoom.ts", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
-  const fill = source.slice(source.indexOf("  private fillChest("), source.indexOf("  private buyShopItem("));
+  const fill = source.slice(source.indexOf("  private getCardDrawOptions("), source.indexOf("  private buyShopItem("));
   assert.equal(fill.split("ownedCardIds: player.ownedCardIds").length - 1, 2, "kule ve genel esya cekilisi");
 
   // Kart esyadan sonra alinsa da bir sey kirilmiyor: kilit tek kez acik.

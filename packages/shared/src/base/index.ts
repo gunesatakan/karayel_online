@@ -131,6 +131,17 @@ export function getCellEdges(col: number, row: number, cols: number, rows: numbe
 /** Bu dalgadan itibaren sag kenar da acik; oncesinde yalnizca ust kenar. */
 export const SIDE_EDGE_FROM_WAVE = 8;
 
+/** Sag kenar acilmadan onceki molada oyuncunun arka arkaya sectigi bedava genel kart. */
+export const SETUP_BREAK_CARD_PICKS = 3;
+
+/**
+ * Bu dalgadan once akis duruyor mu (sahibin karari, 2026-12-27): saha
+ * temizlenince kart secimi ve kurulum, sonra baslat dugmesi. Tek mola bu.
+ */
+export function hasSetupBreakBefore(wave: number) {
+  return wave === SIDE_EDGE_FROM_WAVE;
+}
+
 /** Dalganin acik kenarlari (ilk acilan once). Sol ve alt kenar hic acilmiyor. */
 export function getWaveEdges(wave: number): ArenaEdge[] {
   return wave >= SIDE_EDGE_FROM_WAVE ? [0, 1] : [0];

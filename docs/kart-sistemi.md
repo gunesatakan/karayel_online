@@ -7,7 +7,7 @@ gerekmiyor; bu dosyadaki üç yoldan biriyle kartı tanımlaman yeterli.
 
 Sahibin kararı (2026-12-25; aynı günkü "kart herkese, eşya tek kuleye" kuralının yerine geçti):
 
-- Ayrı kart seçimi yok. Eski kartlar **genel eşya** oldu: aynı sandıktan çıkıyor,
+- Kart seçimi yalnız sağ kenar açılmadan önceki kurulum molasında var: 3 bedava genel eşya (`docs/us-duzeni.md`, 2026-12-27). Onun dışında eski kartlar **genel eşya** oldu: aynı sandıktan çıkıyor,
   altınla alınıyor, bütün savunmaya işliyor ve pahalı.
 - Öbür eşyalar satın alınırken bir kuleye (ya da binaya) takılıyor.
 

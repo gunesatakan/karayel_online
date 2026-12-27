@@ -21,9 +21,11 @@ Kuralların saf parçası `packages/shared/src/base/index.ts`, oda tarafı `apps
 
 ## Aralıksız akış
 
-- Hazırlık evresi yalnız ilk dalgadan önce ve kayıtlı maça dönünce var; ikisinde de başlat düğmesi bekleniyor. Sonrasında dalganın son düşmanı doğunca sıradaki dalga başlıyor (`updateSpawning` → `advanceWave`); sahadakilerin ölmesi beklenmiyor.
+- **Kurulum molası (2026-12-27).** 7. dalganın sahası temizlenince akış bir kez duruyor (`hasSetupBreakBefore`, `beginSetupBreak`): oyuncu arka arkaya 3 elden birer bedava genel kart seçiyor (`SETUP_BREAK_CARD_PICKS`, `card:pick`, telde `cardDraft`), savunmasını kuruyor ve başlat düğmesiyle sağ kenarın açıldığı 8. dalgaya geçiyor. Seçim bitmeden başlat düğmesi görünmüyor; kart ekranını bilmeyen eski bir istemci başlatırsa kalan kartlar elin ilkinden veriliyor. Takımda herkes kendi kartlarını seçiyor. Mola duran saha sayılıyor (boş `pausedField`): kule soğumuyor, beceri dolmuyor, işçi çalışmıyor ve iyileşmiyor, aşırı ısınan kule açılmıyor.
+- **İlk 7 dalga yarı kalabalık (2026-12-27).** `EARLY_WAVE_ENEMY_SHARE` = 0,5. Doğum aralığı iki kat, yani dalganın süresi aynı; öldürme altını, tecrübesi ve itibarı iki kat, yani toplam kazanç aynı. Dalgaya ek gelen hasatçı, Kundakçı ve Yıkıcı ne azalıyor ne de iki kat ödüyor. Ulti şarjı öldürme başına aynı kaldı.
+- Bunun dışında hazırlık evresi yalnız ilk dalgadan önce ve kayıtlı maça dönünce var; ikisinde de başlat düğmesi bekleniyor. Sonrasında dalganın son düşmanı doğunca sıradaki dalga başlıyor (`updateSpawning` → `advanceWave`); sahadakilerin ölmesi beklenmiyor.
 - Kayıt dalga başında, sahadaki düşmanlarla birlikte alınıyor (`pausedField`). Dönülen maçta düşmanlar başlat düğmesine kadar donuk görünüyor; bu sırada kule soğumuyor, beceri ve ulti ne doluyor ne kullanılıyor, operatör ve işçi iyileşmiyor, ölen işçi dönmüyor. Üzerlerindeki geçici etkiler (yavaşlatma, yanık, işaret) düşüyor.
-- Geçişte: dalga altını, dalga sayan kart ve eşyalar, savunma özeti ve kontrol noktası kaydı. Oyun durmuyor; istemci yalnız kısa bir "DALGA n/20" damgası gösteriyor.
+- Öbür geçişlerde: dalga altını, dalga sayan kart ve eşyalar, savunma özeti ve kontrol noktası kaydı. Oyun durmuyor; istemci yalnız kısa bir "DALGA n/20" damgası gösteriyor.
 - **Bedava yenilenme yok:** geçiş yapıları onarmıyor, ısıyı sıfırlamıyor. Can tamirciyle ve altınla onarımla (artık her an), ısı soğuyarak iniyor.
 - Son dalganın bütün düşmanları ölünce zafer.
 - Düşman hızı 1,25 kat (2026-12-25).

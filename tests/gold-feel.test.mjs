@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  getEarlyWaveRewardMultiplier,
   CountUpValue,
   ENEMY_REWARD_MULTIPLIER,
   GOLD_COUNT_UP_MS,
@@ -56,7 +57,7 @@ function twoPlayerRoom() {
 
 test("sunucu: oldurme olayi oldurenin kendi carpaniyla aldigi altini tasir", () => {
   const room = twoPlayerRoom();
-  const share = Math.max(1, Math.round(12 * ENEMY_REWARD_MULTIPLIER));
+  const share = Math.max(1, Math.round(12 * ENEMY_REWARD_MULTIPLIER)) * getEarlyWaveRewardMultiplier(room.wave);
 
   room.killEvents.clear();
   room.damageEnemy(spawnFragileEnemy(room), 50, 0, "skill", "p1", "true");

@@ -41,15 +41,16 @@ test("dusman XP formulu tip, ucus ve genel carpani uygular", () => {
 
 test("dusman XP'si multiplayer havuzlarina esit dagitilir", () => {
   const room = new MatchRoom();
-  room.wave = 6;
+  room.wave = 8;
   const first = { experience: 0 };
   const second = { experience: 0 };
   room.state = { players: new Map([["p1", first], ["p2", second]]) };
 
   room.awardEnemyExperience({ type: "shooter", movementKind: "ground" });
 
-  assert.equal(first.experience, 19.5);
-  assert.equal(second.experience, 19.5);
+  // (4 + 8) x 1,6 x 2,4375 = 46,8; ikiye bolunuyor.
+  assert.equal(first.experience, 23.4);
+  assert.equal(second.experience, 23.4);
 });
 
 test("kule gelistirme XP ile birlikte insa bedelinin yarisi kadar altin harcar (2. seviye)", () => {
