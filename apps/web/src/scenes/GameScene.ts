@@ -394,6 +394,7 @@ import { EMPTY_HUD_STATS, formatHudCompactNumber } from "../game-control-ui";
 import { formatPerformancePercent } from "../throttle-ui";
 import { CORE_GLOW_BEAM_EARLY_MS, createCoreGlow, getBeamTowerId, getCoreGlowRow, noteCoreShot, stepCoreGlow, type CoreGlow } from "../tower-core-glow";
 import { getWallArcFrame, WALL_ARC_CELL_PX, WALL_ARC_FRAME_HEIGHT, WALL_ARC_FRAME_WIDTH, WALL_ARC_OFF_FRAME, WALL_ARC_SELECTED_WIDEN } from "../wall-arc";
+import { ResourceRateMeter, formatResourceRates } from "../resource-rate";
 import { getHeatAuraAlpha, getHeatAuraScale, getHeatAuraTints, getHeatColor, HEAT_AURA_FRAME_MS, HEAT_AURA_FRAMES, stepShownHeat } from "../heat-aura";
 import { FeedbackDirector, type FeedbackKind } from "../feedback-director";
 import {
@@ -1421,6 +1422,7 @@ export class GameScene extends Phaser.Scene {
   private latestThrottles = new Map<string, number>();
   private heatAuraAt = 0;
   private fireNoticeAt = -Infinity;
+  private readonly resourceRates = new ResourceRateMeter();
   /** Kule basina siradaki parlamalar; atis mesaji kule cizilmeden gelebiliyor. */
   private readonly coreGlows = new Map<string, CoreGlow>();
   private pendingPerformanceSend?: { towerId: string; performance: number };
@@ -2108,6 +2110,7 @@ export class GameScene extends Phaser.Scene {
     this.tutorialMode = false;
     this.tutorialAmmoDelivered = false;
     this.hudState = { ...this.hudState, tutorial: false };
+    this.resourceRates.reset();
     this.selectedStage = getStage(data.stage).id;
     this.roomStage = undefined;
     this.throttleTarget = 0;
@@ -9829,8 +9832,10 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     // cubugun altina asili ongoru kutusu onlarin basligini ortuyordu.
     const localPlayer = snapshot.players.find((player) => player.id === this.localSessionId);
     const choosingCard = this.cardChoiceRoot !== undefined;
-    const forecastVisible = active && !choosingCard && !this.isGoldShopOpen() && !this.isTowerSheetOnTop();
+    const mapClear = !choosingCard && !this.isGoldShopOpen() && !this.isTowerSheetOnTop();
+    const forecastVisible = active && mapClear;
     const airWarning = Boolean(localPlayer?.noAirDefense);
+    this.resourceRates.push(performance.now(), localPlayer?.gathered, active || snapshot.frozen);
     const hudPatch: Partial<HudState> = {
       continueVisible: active,
       continueWaiting: localReady,
@@ -9839,7 +9844,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       forecastHpStep: forecastVisible ? getHeavyWaveHpStep(snapshot.team.wave) : undefined,
       forecastPattern: forecastVisible ? snapshot.team.wavePattern : undefined,
       forecastEdges: forecastVisible ? sanitizeArenaEdges(snapshot.team.edges).join(",") || undefined : undefined,
-      airWarning
+      airWarning,
+      resourceRates: mapClear ? formatResourceRates(this.resourceRates.rates()) : ""
     };
     // "Nexusu çevrele": zaten cevriliyse satir gizli. Yama degerleri tek tek
     // karsilastiriliyor: nesne degil, metin ve bayrak.
