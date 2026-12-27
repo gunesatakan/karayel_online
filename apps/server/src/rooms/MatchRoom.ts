@@ -522,7 +522,9 @@ import {
   usesEffectInterval,
   resolveTowerRefund,
   getTowerSellRefund,
+  getNextBuildCost,
   getTowerBuildCost,
+  isCoreFacility,
   getTowerAttackRadius,
   getTowerGridSpan,
   getTowerModeDamageType,
@@ -1440,6 +1442,8 @@ class Player extends Schema {
   workerSkillIds: WorkerSkillId[] = [];
   shopOffers: ShopItem[] = [];
   shopRerolls = 0;
+  /** Bir kez kurulmus cephanelik, depo ve tamir merkezi: sonrakiler pahali (`getNextBuildCost`). */
+  builtFacilityIds?: string[] = [];
   /** Sandik su an acik: tek kisilik macta oyun duruyor (`syncChestFreeze`). */
   chestHold = false;
   nexusShieldCharges = 0;
@@ -2742,6 +2746,8 @@ type PlaceTowerOptions = {
   validateOnly?: boolean;
   /** Kuyrukta bekleyen, kontenjan tutan kule sayisi (dogrulamada). */
   pendingSlots?: number;
+  /** Kuyrukta bekleyen kurulumlarin tanimlari: ikinci cephanelik ilk varmadan da pahali. */
+  pendingIds?: string[];
   /** Yapinin kuruldugu kurulum arasi (operator bedeni: komutun ani); yoksa simdiki. */
   setupSession?: number;
   /** Dogrulanan kurulumun yeri, bedeli ve boyu (yaziliyor). */
@@ -4772,6 +4778,9 @@ export class MatchRoom extends Room<MatchState> {
       if (tower.definition.resourceProvider === "ammunition" && tower.productionManual === undefined) {
         tower.productionManual = (tower.productionAmmo ?? "bullet") !== "bullet";
       }
+      // Eski kayitta ayakta duran bina ilk hakkini kullanmis sayiliyor.
+      const owner = this.state.players.get(tower.ownerId);
+      if (owner) this.markFacilityBuilt(owner, tower.definition);
     }
     // 2026-12-26 oncesi kayittaki normal isci gelismis oluyor; yarasi oraniyla kaliyor.
     for (const worker of this.drones.values()) {
@@ -14240,6 +14249,12 @@ export class MatchRoom extends Room<MatchState> {
     this.planAmmoProduction();
   }
 
+  /** Cephanelik, depo ya da tamir merkezinin normal bedelli ilk hakki kullanildi. */
+  private markFacilityBuilt(player: Player, definition: TowerDefinition) {
+    const built = player.builtFacilityIds ?? [];
+    if (isCoreFacility(definition) && !built.includes(definition.id)) player.builtFacilityIds = [...built, definition.id];
+  }
+
   /** Oyuncunun kulelerinin attigi turler; her tik `planAmmoProduction` yaziyor. */
   private readonly ammoDemand = new Map<string, Partial<Record<AmmoType, number>>>();
 
@@ -18968,7 +18983,9 @@ export class MatchRoom extends Room<MatchState> {
     }
 
     const definition = this.findTowerDefinition(player.characterId, message.definitionId);
-    const buildCost = options.free ? 0 : definition ? getTowerBuildCost(definition.cost) : Number.POSITIVE_INFINITY;
+    const buildCost = options.free ? 0 : definition
+      ? getNextBuildCost(definition, [...(player.builtFacilityIds ?? []), ...(options.pendingIds ?? [])])
+      : Number.POSITIVE_INFINITY;
     // Duvarin yonu oyuncunun sectigi bir sey degil, birakildigi kenarin
     // kendisi; istemciden gelen degere guvenmek yerine konumdan turetiliyor.
     const orientation = definition?.id === WALL_TOWER_ID
@@ -19146,6 +19163,7 @@ export class MatchRoom extends Room<MatchState> {
     this.registerMelisFavoriteTower(tower);
     player.gold -= buildCost;
     player.goldSpent += buildCost;
+    if (!options.free) this.markFacilityBuilt(player, definition);
     if (occupiesTowerSlot(definition)) {
       player.towersBuilt += 1;
     }
@@ -19308,6 +19326,10 @@ export class MatchRoom extends Room<MatchState> {
     return body.tasks.reduce((total, task) => total + (task.kind === "place" && task.slot ? 1 : 0), 0);
   }
 
+  private getPendingBuildIds(body: OperatorBodyModel) {
+    return body.tasks.flatMap((task) => task.kind === "place" && !task.creative ? [(task.message as PlaceTowerMessage).definitionId ?? ""] : []);
+  }
+
   /** `placeTower` (ve yaratici `creative:tower`) kapisi. */
   private commandPlaceTower(client: Client, message: PlaceTowerMessage, creative = false) {
     const body = this.getCommandBody(client);
@@ -19323,7 +19345,7 @@ export class MatchRoom extends Room<MatchState> {
     const out: NonNullable<PlaceTowerOptions["out"]> = {};
     const result = this.placeTower(client, message, creative
       ? { free: true, ignoreLimit: true, validateOnly: true, out }
-      : { validateOnly: true, pendingSlots: this.getPendingTowerSlots(body), out });
+      : { validateOnly: true, pendingSlots: this.getPendingTowerSlots(body), pendingIds: this.getPendingBuildIds(body), out });
     if (result !== "placed" || out.x === undefined || out.y === undefined) return;
     // Ayni kareye ikinci istek: ilki kuyrukta, ikincisi varista dolu kareye carpardi.
     const duplicate = body.tasks.some((task) => task.kind === "place" && Math.abs(task.x - out.x!) < 0.5 && Math.abs(task.y - out.y!) < 0.5);
@@ -20301,6 +20323,10 @@ export class MatchRoom extends Room<MatchState> {
     player.goldSpent = Math.max(0, player.goldSpent - refund);
     // Ayni hazirlikta tam iadeyle geri alinan kule: gelistirmelerinden odenen
     // Terfi Ikramiyesi de geri aliniyor (kur, gelistir, geri al dongusu).
+    // Geri alinan ilk bina hic kurulmamis sayiliyor: yenisi yine normal bedelle.
+    if (undoable && tower.buildGold === getTowerBuildCost(tower.definition.cost)) {
+      player.builtFacilityIds = player.builtFacilityIds?.filter((id) => id !== tower.definition.id);
+    }
     if (undoable && (tower.upgradeBonusGold ?? 0) > 0) {
       player.gold = Math.max(0, player.gold - (tower.upgradeBonusGold ?? 0));
     }
@@ -24728,6 +24754,7 @@ export class MatchRoom extends Room<MatchState> {
         // degisirse taban da degisir ve fark hic gorulmezdi.
         shopOffers: player.shopOffers?.map(({ id }) => ({ id })),
         shopRerollPrice: getShopRerollPrice(player.shopRerolls, this.wave, getModifierMultiplier(player.runModifiers, "shopRerollCost")),
+        builtFacilityIds: player.builtFacilityIds?.length ? [...player.builtFacilityIds] : undefined,
         towersBuilt: player.towersBuilt,
         towerLimit: this.getPlayerTowerLimit(player),
         // Tabana: telde 100 "sunucu atisi kabul eder" demek. Yuvarlamada 99.5

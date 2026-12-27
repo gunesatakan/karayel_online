@@ -416,6 +416,8 @@ export type PlayerSnapshot = {
    * karede yeniden yollatmiyor.
    */
   throttle?: number;
+  /** Bir kez kurulmus cephanelik, depo ve tamir merkezi; siradaki bedel buradan (`getNextBuildCost`). Bossa alan yok. */
+  builtFacilityIds?: string[];
   /** Satin alinmis ek isciler; siradaki bedel bu sayidan cikar. */
   hiredWorkers?: Array<import("./logistics/index.js").HiredWorker>;
   /**
@@ -2250,6 +2252,24 @@ export function getTowerBuildCost(towerCost: number) {
   return Math.round(towerCost * TOWER_BUILD_COST_MULTIPLIER);
 }
 
+/**
+ * Cephanelik, hammadde deposu ve tamir merkezinin ilkinden sonraki her birinin
+ * bedeli (sahibin karari, 2026-12-27). Yikilan ya da satilan binanin yerine
+ * yenisi de bu bedelle kuruluyor: oyuncu ilkini korumak zorunda.
+ */
+export const EXTRA_FACILITY_COST = 5000;
+
+type FacilityDefinition = { id: string; cost: number; resourceProvider?: string };
+
+export function isCoreFacility(definition: { id: string; resourceProvider?: string }) {
+  return definition.resourceProvider === "ammunition" || definition.id === "warehouse-1" || definition.id === "repair-depot-1";
+}
+
+/** Siradaki kurulumun bedeli. `builtFacilityIds`: oyuncunun bu macta kurdugu (ya da sirada bekleyen) binalar. */
+export function getNextBuildCost(definition: FacilityDefinition, builtFacilityIds: readonly string[] = []) {
+  return isCoreFacility(definition) && builtFacilityIds.includes(definition.id) ? EXTRA_FACILITY_COST : getTowerBuildCost(definition.cost);
+}
+
 export { getTowerMaxLevel, getResourceProviderCapacity, getRepairDepotCapacity, getResourceProviderHealthMultiplier, getAmmoFactoryProductionRate } from "./resource-providers.js";
 
 /**
@@ -2339,11 +2359,12 @@ export function resolveTowerRefund(
     const paid = Math.max(0, tower.buildGold ?? 0) + Math.max(0, tower.upgradeGold ?? 0);
     return { amount: Math.round(paid), undoable: true };
   }
+  const multiplier = Math.max(0, context.refundMultiplier ?? 1);
+  // Pahali bina da odenenin yarisini veriyor; carpan bedelin uzerine cikaramiyor.
+  const paid = tower.buildGold ?? 0;
+  if (paid > getTowerBuildCost(tower.cost)) return { amount: Math.floor(Math.min(paid, paid / 2 * multiplier)), undoable: false };
   return {
-    amount: Math.floor(
-      getTowerSellRefund(tower.cost, tower.level, tower.definitionId)
-        * Math.max(0, context.refundMultiplier ?? 1)
-    ),
+    amount: Math.floor(getTowerSellRefund(tower.cost, tower.level, tower.definitionId) * multiplier),
     undoable: false
   };
 }

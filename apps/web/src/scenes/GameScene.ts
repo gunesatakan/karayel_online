@@ -150,6 +150,7 @@ import {
   getTowerGridSpan,
   getStage,
   getTowerTier,
+  getNextBuildCost,
   getTowerBuildCost,
   PLAYER_TOWER_LIMIT,
   resolveTowerRefund,
@@ -3268,6 +3269,11 @@ export class GameScene extends Phaser.Scene {
     return canvasPerCssPx / Math.max(0.0001, this.cameras.main.zoom);
   }
 
+  /** Siradaki kurulumun bedeli; sunucunun yanitini bekleyen kurulumlar da sayiliyor. */
+  private getBuildPrice(definition: TowerDefinition) {
+    return getNextBuildCost(definition, [...(this.localPlayerSnapshot?.builtFacilityIds ?? []), ...this.pendingPlacements.map((entry) => entry.definitionId)]);
+  }
+
   private getWallUnitCost() {
     const definition = towerCatalog[this.selectedCharacter.id].find((tower) => tower.id === WALL_TOWER_ID) ?? wallTower;
     return getTowerBuildCost(definition.cost);
@@ -4722,7 +4728,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private canPlaceTowerPreview(x: number, y: number, ignoreTowerId = "") {
-    if (this.draggedTowerDefinition && this.currentTeamGold < getTowerBuildCost(this.draggedTowerDefinition.cost)) {
+    if (this.draggedTowerDefinition && this.currentTeamGold < this.getBuildPrice(this.draggedTowerDefinition)) {
       return false;
     }
 
@@ -9894,7 +9900,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const snapshot = this.latestPerfSnapshot;
     if (!snapshot?.setupPhase || snapshot.team.wave > 1 || this.creativeMode || this.isTutorialRun() || !this.localPlayerSnapshot) return undefined;
     const built = snapshot.towers.filter((tower) => tower.ownerId === this.localSessionId && (tower.hp ?? 1) > 0).map((tower) => tower.definitionId);
-    return getNextStarterBuild(towerCatalog[this.selectedCharacter.id], [...built, ...this.pendingPlacements.map((entry) => entry.definitionId)], this.currentTeamGold);
+    return getNextStarterBuild(towerCatalog[this.selectedCharacter.id], [...built, ...this.pendingPlacements.map((entry) => entry.definitionId)], this.currentTeamGold, this.localPlayerSnapshot.builtFacilityIds);
   }
 
   /** Bos kareye dokunus siradaki baslangic binasini kuruyor; kural ve yanki suruklemeyle ayni. */
@@ -14232,7 +14238,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       towers: towerCatalog[this.selectedCharacter.id].map((tower) => ({
         id: tower.id,
         name: tower.name,
-        cost: getTowerBuildCost(tower.cost),
+        cost: this.getBuildPrice(tower),
         color: `#${tower.color.toString(16).padStart(6, "0")}`,
         selected: tower.id === this.selectedTowerDefinition.id && !selectedTower
       })),

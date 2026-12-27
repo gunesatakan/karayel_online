@@ -208,6 +208,7 @@ export const trMenu = {
   // ------------------------------------------------------------ Kule dosyasi: ekonomi ve guc
   "menu.tower.economy": "Ekonomi",
   "menu.tower.build": "Kuruluş",
+  "menu.tower.buildNext": "İkinci ve sonrakiler",
   "menu.tower.gold": "{v} altın",
   "menu.tower.xp": "{v} XP",
   "menu.tower.xpGold": "{xp} XP + {gold} altın",
@@ -598,6 +599,7 @@ export const enMenu: Readonly<Record<keyof typeof trMenu, string>> = {
   // ------------------------------------------------------------ Kule dosyasi: ekonomi ve guc
   "menu.tower.economy": "Economy",
   "menu.tower.build": "Build",
+  "menu.tower.buildNext": "Second and later",
   "menu.tower.gold": "{v} gold",
   "menu.tower.xp": "{v} XP",
   "menu.tower.xpGold": "{xp} XP + {gold} gold",
