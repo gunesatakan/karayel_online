@@ -1104,8 +1104,10 @@ export type GameSnapshot = {
    */
   effectStats?: Record<string, number>;
   setupPhase?: boolean;
-  /** Tek kisilik macta sandik acik: oyun duruyor, `serverTime` da ilerlemiyor. */
+  /** Tek kisilik macta sandik ya da baska bir panel acik: oyun duruyor, `serverTime` da ilerlemiyor. */
   frozen?: boolean;
+  /** Panel oyunu durdurabiliyorsa var (tek kisilik mac, dalga akarken); `true`: su an durduruyor. */
+  panelHold?: boolean;
   /** Su anki kurulum arasinin sayaci; kule iadesi bununla karsilastiriliyor. */
   setupSession?: number;
   setupReadyPlayerIds?: string[];

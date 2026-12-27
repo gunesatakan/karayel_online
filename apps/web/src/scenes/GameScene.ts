@@ -389,6 +389,7 @@ import { getClearedStages, markStageCleared } from "../stage-progress";
 import { recordRun, type RunRecordOutcome } from "../run-records";
 import { markArchiveOffered, recordArchiveRunResult } from "../card-archive";
 import { cardRarityLabels, towerAxisLabels } from "../codex";
+import { PanelHoldSync, PAUSING_PANELS } from "../panel-hold";
 import { removeRunReport, renderRunReport, type RunReportChoice, type RunReportNote } from "../run-report-ui";
 import { saveQuickStartIntent } from "../quick-start";
 import { readResolvedCosmetics, recordRunProgress, recordWaveBadges, resolveRoomFirstLiveWave, type RunProgressOutcome } from "../progress-store";
@@ -2079,6 +2080,9 @@ export class GameScene extends Phaser.Scene {
   /** Birakilan basis kaymayan tek parmak miydi (yakinlastirma ve kaydirma bina kurmasin). */
   private readonly mapTaps = new SingleTapTracker();
   private chestPanelOpen = false;
+  private readonly panelHold = new PanelHoldSync();
+  /** Sahne acik cekmeceyi kapatmak isteyince artiyor (`closePausingPanels`). */
+  private drawerCloseSerial = 0;
   private chestClosedAt = Number.NEGATIVE_INFINITY;
   private chestRequest?: { offers: string; until: number };
   private pendingAction: PendingAction;
@@ -2528,6 +2532,9 @@ export class GameScene extends Phaser.Scene {
     this.lastVfxFrameAt = now;
     this.matchDebug?.noteFrame(frameMs, now);
     this.vfxFrameCost = 0;
+    this.syncPanelHold(now);
+    // Donan oyunda sunucudaki etki de bekliyor: isaret erken sonmesin.
+    if (this.focusOrderMark && this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot.frozen) this.focusOrderMark.until += frameMs;
     this.renderPlaybackFrame(now);
     const vfxStart = performance.now();
     this.applyCombatClarity(now);
@@ -4218,6 +4225,7 @@ export class GameScene extends Phaser.Scene {
       case "continueWave":
         if (this.getStarterBuild()) break;
         this.room?.send("wave:continue");
+        this.closePausingPanels();
         this.ignoreMapPointerUntil = performance.now() + 220;
         break;
       case "togglePerfHud":
@@ -8934,6 +8942,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     room.onMessage("ultimate:cast", (message: UltimateCastMessage) => this.receiveTeamUltimate(message));
     // AttackLord'un Execute'u: infaz herkese (gorsel), red yalnizca atana.
     room.onMessage("skill:execute", (message: SkillExecuteMessage) => this.receiveSkillExecute(message));
+    room.onMessage("panel:released", () => this.closePausingPanels());
     room.onMessage("skill:rejected", (message: SkillRejectedMessage) => this.receiveSkillRejected(message));
     // Sunucu baska birinin kulesine baglanabiliyor: tek seferlik mesaj.
     room.onMessage("link:joined", (message: ServerLinkJoinedMessage) => this.receiveServerLinkJoined(message));
@@ -9966,12 +9975,35 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     this.emitControlState();
   }
 
+  /** Panel acikken, kule izdusumu tasinirken ve isciye yer secilirken oyun duruyor; bitince suruyor. */
+  private syncPanelHold(now: number) {
+    const held = this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot.panelHold;
+    const wanted = held !== undefined && (Boolean(this.draggedTowerDefinition || this.wallHandleDrag || this.workerPick)
+      || document.querySelector(PAUSING_PANELS) !== null);
+    const next = this.panelHold.next(wanted, held, now);
+    if (next !== undefined) this.room?.send("panel:hold", { on: next });
+  }
+
+  /**
+   * Dalga baslatildi ya da panelden beceri, ulti, elle esya kullanildi
+   * (`panel:released`): acik kalan paneller kapaniyor, yoksa oyun hemen dururdu.
+   */
+  private closePausingPanels() {
+    if (this.playerSnapshots.length > 1) return;
+    this.drawerCloseSerial += 1;
+    this.workerPick = undefined;
+    document.querySelector("[data-hud-details]")?.removeAttribute("open");
+    this.emitHudState({ statsOpen: false, audioOpen: false });
+    this.selectedPlacedTowerId = undefined;
+    this.updateSelectionUi();
+  }
+
   /**
    * Oyun duruyor ama panel yok (sayfa yenilendi, kapatma mesaji yolda
    * kayboldu): panel aciliyor, oyuncu donmus ekranda care aramasin.
    */
   private syncFrozenChest(snapshot: GameSnapshot) {
-    if (!snapshot.frozen || this.chestPanelOpen || performance.now() - this.chestClosedAt < CHEST_CLOSE_GRACE_MS) return;
+    if (!snapshot.frozen || snapshot.panelHold || this.chestPanelOpen || performance.now() - this.chestClosedAt < CHEST_CLOSE_GRACE_MS) return;
     this.chestPanelOpen = true;
   }
 
@@ -14412,6 +14444,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         chainReady: authorityChain >= 2
       },
       // Haritada hedef bekleyen beceri: arayuz hedefleme baslayinca cekmeceyi kapatiyor.
+      drawerCloseSerial: this.drawerCloseSerial,
       mapTargeting: this.pendingAction?.type === "guidance" ? "guidance"
         : this.pendingAction?.type === "execute" || this.pendingAction?.type === "focusOrder" ? "execute"
           : this.pendingUltimateColumn ? "ultimateColumn"
