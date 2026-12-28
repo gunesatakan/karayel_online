@@ -19,7 +19,9 @@ import {
   resolveTowerEngine
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { buyGlobal, RITIM_YIGINI, ritimEsyasi } from "./helpers/chest.mjs";
+
+const RITIM = ritimEsyasi(cardCatalog);
 
 const client = { sessionId: "p1", send() {} };
 
@@ -82,12 +84,12 @@ test("genel kart kulenin calisan motoruna stack ekler", () => {
   const { room, tower } = setup();
   const before = room.getTowerEngine(tower)?.stacks?.length ?? 0;
 
-  pickCard(room, "isinma-turu");
+  pickCard(room, RITIM);
 
   const after = room.getTowerEngine(tower)?.stacks ?? [];
   assert.equal(after.length, before + 1, "stack motora girmedi");
-  assert.ok(after.some((stack) => stack.id === "card-isinma-turu"));
-  assert.equal(tower.definition.engine?.stacks?.some((stack) => stack.id === "card-isinma-turu") ?? false, false, "sabit tanim kirlendi");
+  assert.ok(after.some((stack) => stack.id === RITIM_YIGINI));
+  assert.equal(tower.definition.engine?.stacks?.some((stack) => stack.id === RITIM_YIGINI) ?? false, false, "sabit tanim kirlendi");
 });
 
 test("kart stacki kulenin atis hizina gercekten yansir", () => {
@@ -96,9 +98,9 @@ test("kart stacki kulenin atis hizina gercekten yansir", () => {
   const { room, tower } = setup("warrior-1", "warrior");
   const before = room.getTowerFireInterval(tower);
 
-  pickCard(room, "isinma-turu");
+  pickCard(room, RITIM);
   assert.equal(room.getTowerFireInterval(tower), before, "yigin birikmeden hizlandi");
-  tower.stackStates["card-isinma-turu"] = { count: 6, value: 0.18, expiresAt: 0 };
+  tower.stackStates[RITIM_YIGINI] = { count: 6, value: 0.18, expiresAt: 0 };
 
   assert.ok(room.getTowerFireInterval(tower) < before, "biriken stack atis hizina yansimadi");
 });

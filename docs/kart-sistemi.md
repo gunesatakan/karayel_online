@@ -46,11 +46,11 @@ kart mı eşya mı olduğu sunucu için fark etmez.
 ## 1. Modifier
 
 ```ts
-{ id: "seri-atis", …, effects: [effect("seri-atis", "fireRate", 0.25)] }
+{ id: "sogutma-sivisi", …, effects: [effect("sogutma-sivisi", "cooling", 0.5)] }
 ```
 
 Aynı stata yazan modifierlar toplanır ve `1 + toplam` olarak çözülür. Yani iki
-ayrı `+%25 saldırı hızı` kartı `%56` değil `%50` verir. Yeni bir stat gerekiyorsa
+ayrı `+%25 menzil` kartı `%56` değil `%50` verir. Yeni bir stat gerekiyorsa
 `ModifierStat` birleşimine ekle ve **okuyucusunu da yaz** — okunmayan stat ölü
 içeriktir ve `catalog-coverage` testi bunu yakalar.
 
@@ -93,10 +93,10 @@ bir `ModifierStat` (örneğin `waveIncome`) tercih et.
 ## Çevrim (`conversions`, Epik kartlar)
 
 ```ts
-conversions: [{ from: "turnRate", to: "fireRate", ratio: 0.2, cap: 0.3 }]
+conversions: [{ from: "projectileSpeed", to: "range", ratio: 0.5 }]
 ```
 
-"Dönüş hızın arttıkça atış hızın da artar": sunucu kulenin **gerçek** kaynak
+"Mermi hızın arttıkça menzilin de artar": sunucu kulenin **gerçek** kaynak
 bonusunu okur — kart ve eşya toplamı artı o anki koşullu paylar (Av Refleksi'nin
 penceresi, soğuk namlunun isabeti) — ve hedefe `min(cap, max(0, kaynak - threshold) * ratio)`
 kadar bir modifier ekler (`resolveStatConversions`, `getTowerRunModifiers`).
@@ -169,7 +169,7 @@ hasar türü kulelerin bir kısmında tanımsızdır.
 
 `common: 6`, `uncommon: 3`, `rare: 1`, `epic: 1` — çekiliş ağırlıkları. `epic`
 yalnızca çevrim kartlarında ve elle yazılır. Her epik kendi kaynak statını da
-verir (Tork Aktarımı +%50 dönüş hızı): tek başına işler, yatırımla büyür. Sunucu
+verir (Kinetik Erim +%50 mermi hızı): tek başına işler, yatırımla büyür. Sunucu
 çekilişe kaynak bonuslarını verir (`sourceBonuses`): kaynağı ne kartın kendisinde
 ne kuruluşta pozitif olan çevrim kartı (eşikli çevrimde eşiğin yarısı) ölü ağırlık
 (0,15) alır; bugünkü dört epik kendi bonusunu taşıdığı için bu kural onlara
@@ -271,8 +271,7 @@ göstermiyor; bunlar da orada yok.
   bonusunun her %10'u menzile +%3, en fazla +%15.
   Erim Pompası ile Kinetik Uzatıcı **aynı kuleye takılmaz** (sahibin kararı).
 - **Tork Radyatörü** (eşya, 90 g, nişan alan ve ısınan kuleler): dönüş hızı +%20;
-  dönüş hızı bonusunun her %10'u soğumaya +%6, en fazla +%30 (Tork Aktarımı'nın
-  soğuma eşi).
+  dönüş hızı bonusunun her %10'u soğumaya +%6, en fazla +%30.
 - **Uzatma Halkası** (eşya, 45 g, 3 kez, ×1,3 fiyat): menzil +%6 (üçü +%18).
 - **Uzun Erim Optiği** (eşya, 120 g): menzil +%18, atış hızı −%8.
 
@@ -414,8 +413,7 @@ kritik hasarı ve patlama hasarına kart ve eşya. Testler
 
 - **Statlar:** `critChance` (yüzde puanı), `critHit` (kritik vuruşa düz puan),
   `critBlast` / `fifthHitBlast` / `killBlast` (kritikte, her 5. vuruşta, öldürünce
-  patlama), `blastHit` (kulenin bütün patlamalarına düz puan), `critHaste` (kritikten
-  sonra 2 sn atış hızı), `critPatience` (kritiksiz vuruş başına birikim), `switchCrit`
+  patlama), `blastHit` (kulenin bütün patlamalarına düz puan), `critPatience` (kritiksiz vuruş başına birikim), `switchCrit`
   (başka düşmana geçince), `farCritChance`, `critVent`.
 - **Patlama:** 1,5 kare, vurulan düşman dahil. Kritik atmaz, sıçramaz, yeniden
   patlamaz. Aynı vuruşta kritik ve 5. vuruş çakışırsa tek patlama, puanlar toplanır.
@@ -474,6 +472,15 @@ Kartlar tek başına değerlendirilemez; güç bütçesi üç kaynağa bölünü
 Seviye eğrisi bir dönem ×48'di ve diğer ikisini anlamsızlaştırıyordu. `wave-balance`
 testi hem bu üst sınırı hem de "hiçbir kule seviye atlayınca zayıflamaz" kuralını
 koruyor.
+
+## Atış hızı sandıkta yok
+
+Sahibin kararı (2026-12-28): hiçbir eşya atış hızını artırmaz. Hızın yolu
+**Boost** (2 kat hız, karşılığı ısı ve enerji); eşyalar onu sürdürülebilir kılan
+soğutmayı ve ısı indirimini verir. Atış hızını yalnızca bedel olarak düşüren
+eşyalar durur. `tests/catalog-coverage.test.mjs` geri gelmesini engeller;
+`fireRateHeatRelief`, `coldFireRate`, `overclock`, `woundedFireRate`,
+`crowdFireRate` ve `critHaste` statlarının okuyucuları eski kayıtlar için duruyor.
 
 ## Kontrol listesi
 

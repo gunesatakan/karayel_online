@@ -79,7 +79,9 @@ const RETIRED_STATS = [
   "ultimateDamage", "retargetDamage", "hitSplash", "slowBleed", "slowVulnerability",
   "brakeDamage", "heatToDamage",
   // Yuzdeli altin ve tecrube (2026-12-22 ve 2026-12-24).
-  "goldGain", "experienceGain", "upgradeExperienceRefund"
+  "goldGain", "experienceGain", "upgradeExperienceRefund",
+  // Atis hizi yalnizca Boost'tan (2026-12-28); `fireRate` bedel olarak duruyor.
+  "fireRateHeatRelief", "coldFireRate", "overclock", "woundedFireRate", "crowdFireRate", "critHaste"
 ];
 
 /**
@@ -293,7 +295,9 @@ test("sahadaki her etiketin en az bir karti ya da esyasi var", () => {
 
   // Vurus ve hasar tipine bakan icerigin cogu hasar yuzdesi veriyordu ve onlarla
   // birlikte kalkti (2026-12-24): bu etiketlerin karsiligi bilerek bos.
-  const bilerekBos = new Set(["focus", "curse", "wave", "slash", "physical", "light", "electric", "cellular", "beam"]);
+  const bilerekBos = new Set(["focus", "curse", "wave", "slash", "physical", "light", "electric", "cellular", "beam",
+    // Yalniz dps eksenine bagli tek esya atis hizi veriyordu (2026-12-28); dps kulelerini `combat` kapsami tasiyor.
+    "dps"]);
   const olcumler = [
     ["vurus tipi", sahada((tower) => tower.hitType), topla("hitTypes")],
     ["hasar tipi", sahada((tower) => tower.damageType), topla("damageTypes")],
@@ -425,5 +429,17 @@ test("can ekseninde en az iki kart, iki esya var", () => {
     const esyalar = artiyaVerenler(shopCatalog, stat);
     assert.ok(kartlar.length >= 2, `${stat}: yalnizca ${kartlar.length} kart (${kartlar.map((k) => k.id).join(", ")})`);
     assert.ok(esyalar.length >= 2, `${stat}: yalnizca ${esyalar.length} esya (${esyalar.map((e) => e.id).join(", ")})`);
+  }
+});
+
+test("hicbir kart ya da esya atis hizini artirmiyor: hizin yolu Boost (sahibin istegi, 2026-12-28)", () => {
+  const hizStatlari = ["coldFireRate", "overclock", "woundedFireRate", "crowdFireRate", "critHaste"];
+  for (const entry of [...cardCatalog, ...shopCatalog, ...fusedItemCatalog]) {
+    for (const { stat, add } of entry.effects ?? []) {
+      assert.ok(!(stat === "fireRate" && add > 0) && !hizStatlari.includes(stat), `${entry.id}: ${stat} +${add}`);
+    }
+    assert.ok(!(entry.conversions ?? []).some(({ to }) => to === "fireRate"), `${entry.id}: atis hizina cevrim`);
+    assert.ok(!(entry.grants?.stacks ?? []).some(({ stat }) => stat === "fireRate"), `${entry.id}: atis hizi yigini`);
+    assert.doesNotMatch(entry.description, /atış hızı[^.;,]{0,12}\+|\+%\d+ atış hızı|hızlı gelir/, entry.id);
   }
 });

@@ -83,7 +83,7 @@ test("genel eşya kulesiz alınıyor, fiyatı düşüyor ve etkisi hemen işliyo
 
 test("kule eşyası tek kuleye takılıyor; kule yoksa altın kesilmiyor", () => {
   const { room, client, player } = setup();
-  const item = getChestItem("seri-atis");
+  const item = getChestItem("hassas-tetik");
   player.shopOffers = [item];
   room.buyShopItem(client, { itemId: item.id });
   assert.equal(player.gold, 10_000);

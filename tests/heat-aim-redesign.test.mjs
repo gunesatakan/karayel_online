@@ -13,9 +13,9 @@
  *   2. Vurus esyalari: hizli hedef, ilk atis, kritik patlamasi, uzak kritik,
  *      sicrama; kontrol kulesinin yavaslatmasina binen kanama ve kirilganlik.
  *   3. Soguma: duz, fren, vent, oldurme, komsu ve isi koprusu.
- *   4. Atis hizi: isi butcesinden de alan dort esya ve dort kart.
+ *   4. Hedef takibi: isi butcesinden de alan dort esya ve dort kart.
  *   5. Isi bedelleri yariya indi.
- *   6. Surekli ates: her yeni soguma ve atis hizi esyasi soguma/isi dengesinde
+ *   6. Surekli ates: her yeni soguma esyasi soguma/isi dengesinde
  *      tetik ya da hasar kazandiriyor (ayni olcum `heat-brake` testinde).
  *
  * Sayilar katalogdan okunuyor: denge ayari testi bozmasin, metin ile etki
@@ -24,11 +24,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  COLD_SALVO_FIRE_RATE,
   HEAT_SHOCK_TEMPERATURE,
   HEAT_SHOCK_VENT,
   KILL_COOLING_DURATION_MS,
-  RESTART_FIRE_RATE,
   TOWER_HEAT_BRAKE_TEMPERATURE,
   AIM_SEARCH_OFFSETS,
   TOWER_FIRE_ALIGNMENT_TOLERANCE_RADIANS,
@@ -418,31 +416,9 @@ test("Isi Koprusu isiyi bitisik daha soguk kuleye aktariyor; komsusuz kulede bir
   near(other.temperature, 10 + moved, "alan");
 });
 
-// ------------------------------------------------------------------ 4. Atis hizi
+// ------------------------------------------------------------------ 4. Hedef takibi
 
-test("Senkron Tetik atis hizini artirirken atis isisini indiriyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  const interval = room.getTowerFireInterval(tower);
-  const heat = room.getTowerShotHeat(tower);
-  esyaTak(room, tower, "senkron-tetik");
-  near(interval / room.getTowerFireInterval(tower), 1 + itemAdd("senkron-tetik", "fireRate"), "atis hizi", 1e-9);
-  near(room.getTowerShotHeat(tower) / heat, 1 + itemAdd("senkron-tetik", "heat"), "isi", 1e-9);
-});
-
-test("Isil Esik Rolesi atis hizini yalnizca 50 derecenin altinda veriyor; isi indirimi her zaman", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  tower.temperature = 0;
-  const coldInterval = room.getTowerFireInterval(tower);
-  esyaTak(room, tower, "isil-esik-rolesi");
-  near(coldInterval / room.getTowerFireInterval(tower), 1 + itemAdd("isil-esik-rolesi", "coldFireRate"), "soguk namlu", 1e-9);
-  tower.temperature = 70;
-  assert.equal(room.getTowerConditionalFireRateAdd(tower, room.getTowerRunModifiers(tower)), 0, "frende atis hizi eki yok");
-  assert.ok(itemAdd("isil-esik-rolesi", "heat") < 0, "isi indirimi yok");
-});
-
-test("Takip Ritmi ayni hedefe art arda atista atis hizi ve isi indirimi biriktiriyor, hedef degisince yariya iniyor", () => {
+test("Takip Ritmi ayni hedefe art arda atista yalnizca isi indirimi biriktiriyor, hedef degisince yariya iniyor", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   esyaTak(room, tower, "takip-ritmi");
@@ -451,7 +427,7 @@ test("Takip Ritmi ayni hedefe art arda atista atis hizi ve isi indirimi biriktir
   for (let shot = 0; shot < TRACK_RHYTHM_MAX_STACKS + 3; shot += 1) room.updateTowerRhythm(tower, "a");
   assert.equal(tower.rhythmStacks, TRACK_RHYTHM_MAX_STACKS, "tavan");
   near(room.getTowerShotHeat(tower) / baseHeat, 1 - per * TRACK_RHYTHM_MAX_STACKS, "isi indirimi", 1e-9);
-  near(room.getTowerConditionalFireRateAdd(tower, room.getTowerRunModifiers(tower)), per * TRACK_RHYTHM_MAX_STACKS, "atis hizi");
+  assert.equal(room.getTowerConditionalFireRateAdd(tower, room.getTowerRunModifiers(tower)), 0, "atis hizi vermiyor");
   room.updateTowerRhythm(tower, "b");
   assert.equal(tower.rhythmStacks, Math.floor(TRACK_RHYTHM_MAX_STACKS / 2), "hedef degisti: yari");
   room.updateTowerRhythm(tower, "c");
@@ -477,7 +453,7 @@ test("Termal Sok Halkasi 80 dereceyi gecen atista dalga ve tahliye; bekleme sure
   assert.equal(enemy.hp, hp, "bekleme suresinde ikinci dalga");
 });
 
-test("Yeniden Atesleme Bobini frenden cikista isisiz ve hizli atis hakki veriyor", () => {
+test("Yeniden Atesleme Bobini frenden cikista isisiz atis hakki veriyor, hizlandirmiyor", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   esyaTak(room, tower, "yeniden-atesleme-bobini");
@@ -487,25 +463,13 @@ test("Yeniden Atesleme Bobini frenden cikista isisiz ve hizli atis hakki veriyor
   tower.temperature = 45;
   room.updateTowerHeatItems(tower, now);
   assert.equal(tower.restartShots, itemAdd("yeniden-atesleme-bobini", "restartShots"));
-  near(room.getTowerConditionalFireRateAdd(tower, room.getTowerRunModifiers(tower)), RESTART_FIRE_RATE, "hizli");
+  near(room.getTowerConditionalFireRateAdd(tower, room.getTowerRunModifiers(tower)), 0, "atis hizi vermiyor");
   const before = tower.temperature;
   room.consumeTowerResources(tower);
   near(tower.temperature, before, "isisiz atis");
 });
 
-test("Asiri Hiz freni kaldiriyor ve sicaklikla atis hizi veriyor; kilit esigi ayni", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  kartAl(room, "asiri-hiz");
-  tower.temperature = 100;
-  assert.equal(room.getTowerHeatFireRateMultiplier(tower), 1, "fren kalkmadi");
-  near(room.getTowerConditionalFireRateAdd(tower, room.getTowerRunModifiers(tower)), cardAdd("asiri-hiz", "overclock"), "100 derecede");
-  tower.temperature = 40;
-  near(room.getTowerConditionalFireRateAdd(tower, room.getTowerRunModifiers(tower)), 0, "50 derecenin altinda ek yok");
-  assert.equal(room.getTowerHeatLockThreshold(tower), 100);
-});
-
-test("Soguk Salvo 0 dereceye inen kuleye isisiz ve iki kat hizli atislar veriyor; bir soguma bir salvo", () => {
+test("Soguk Salvo 0 dereceye inen kuleye isisiz atislar veriyor, hizlandirmiyor; bir soguma bir salvo", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
   kartAl(room, "soguk-salvo");
@@ -514,7 +478,7 @@ test("Soguk Salvo 0 dereceye inen kuleye isisiz ve iki kat hizli atislar veriyor
   room.updateTowerHeatItems(tower, now);
   const shots = cardAdd("soguk-salvo", "coldSalvo");
   assert.equal(tower.coldSalvoShots, shots);
-  near(room.getTowerConditionalFireRateAdd(tower, room.getTowerRunModifiers(tower)), COLD_SALVO_FIRE_RATE, "salvo hizi");
+  near(room.getTowerConditionalFireRateAdd(tower, room.getTowerRunModifiers(tower)), 0, "atis hizi vermiyor");
   for (let shot = 0; shot < shots; shot += 1) room.consumeTowerResources(tower);
   assert.equal(tower.temperature, 0, "salvo isi uretti");
   room.updateTowerHeatItems(tower, now);
@@ -527,31 +491,18 @@ test("Soguk Salvo 0 dereceye inen kuleye isisiz ve iki kat hizli atislar veriyor
   assert.equal(tower.coldSalvoShots, shots, "isinip sogudu: yeni salvo");
 });
 
-test("Termodinamik Denge eski yuzde 40 tavanini asar; atis isisi negatif olmaz", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  const heat = room.getTowerShotHeat(tower);
-  kartAl(room, "termodinamik-denge");
-  const fireRate = cardAdd("termodinamik-denge", "fireRate");
-  near(room.getTowerShotHeat(tower) / heat, 1 - fireRate * cardAdd("termodinamik-denge", "fireRateHeatRelief"), "kendi bonusu", 1e-9);
-  tower.runModifiers.push({ source: "test", scope: "tower", stat: "fireRate", add: 1 });
-  near(room.getTowerShotHeat(tower) / heat, 0.375, "yuzde 62.5 indirim", 1e-9);
-  tower.runModifiers.push({ source: "test:extra", scope: "tower", stat: "fireRate", add: 2 });
-  near(room.getTowerShotHeat(tower), 0, "isi sifirda durur", 1e-9);
-});
-
 // ------------------------------------------------------------------ 5. Isi bedelleri
 
 test("isi bedeli olan kart ve esyalarin isi cezasi yariya indi", () => {
   const cards = { "soguk-dus": ["cooling", -0.05] };
   for (const [id, [stat, value]] of Object.entries(cards)) near(cardAdd(id, stat), value, id);
   // Olcumde takan kuleye zarar veren kartlar: ceza yerine isi indirimi.
-  for (const [id, value] of Object.entries({ "basincli-hazne": -0.15, "hizlandirici-bobin": -0.2, "termal-kutle": -0.25, "asiri-hiz": -0.25 })) {
+  for (const [id, value] of Object.entries({ "basincli-hazne": -0.15, "hizlandirici-bobin": -0.2, "termal-kutle": -0.25 })) {
     near(cardAdd(id, "heat"), value, id);
     near(cardAdd(id, "cooling"), 0, `${id} soguma cezasi`);
   }
   // Isi bedelini kaldiran yeniden tasarimlar: artik hicbir isi cezasi yok.
-  for (const id of ["atis-denetleyicisi", "yorunge-rulmani"]) {
+  for (const id of ["yorunge-rulmani"]) {
     assert.ok(itemAdd(id, "heat") <= 0, `${id} hala isi cezasi tasiyor`);
   }
 });
@@ -592,10 +543,10 @@ function surekliHasar(setup) {
   }
 }
 
-test("surekli ates: her yeni soguma ve atis hizi esyasi isi tavaninda gercek hasar kazandiriyor", () => {
+test("surekli ates: her yeni soguma esyasi isi tavaninda gercek hasar kazandiriyor", () => {
   const base = surekliHasar(() => {});
   assert.ok(base > 0, "olcum bos");
-  for (const itemId of ["peltier-plakasi", "fren-sogutucusu", "emniyet-ventili", "senkron-tetik", "isil-esik-rolesi", "takip-ritmi", "atis-denetleyicisi"]) {
+  for (const itemId of ["peltier-plakasi", "fren-sogutucusu", "emniyet-ventili", "takip-ritmi"]) {
     const with_ = surekliHasar((room, tower) => esyaTak(room, tower, itemId));
     assert.ok(with_ > base * 1.08, `${itemId}: surekli hasar ${Math.round(base)} -> ${Math.round(with_)}`);
   }

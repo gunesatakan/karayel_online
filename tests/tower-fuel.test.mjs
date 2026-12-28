@@ -88,9 +88,9 @@ test("shotFuelCost spesifik maliyetle toplamsal birleşir ve çalışma enerjisi
   assert.equal(calculateTowerOperatingEnergy(tower("warrior-1"), 1, 1), tower("warrior-1").engine.resources.operatingEnergyPerSecond);
 });
 
-test("seri-atis Debug Lazer atış enerjisine yüzde 25 ceza uygular", () => {
-  const item = getShopItem("seri-atis");
+test("ikmal-hatti Debug Lazer atış enerjisini yüzde 25 indirir", () => {
+  const item = getShopItem("ikmal-hatti");
   const multiplier = getTowerShotFuelModifierMultiplier(item.effects, "energyCost");
-  assert.equal(multiplier, 1.25);
+  assert.equal(multiplier, 0.75);
   assert.equal(item.effects.some((effect) => effect.stat === "shotFuelCost"), true);
 });

@@ -70,6 +70,9 @@ export function getTowerOperatingEnergyPerSecond(hitType: HitType | undefined) {
   return TOWER_OPERATING_ENERGY_BY_HIT_TYPE[hitType ?? "projectile"];
 }
 
+/** Kulenin esyasiz soguma hizi, saniyede derece. */
+export const TOWER_COOLING_PER_SECOND = 3;
+
 /**
  * Atis basina isi.
  *

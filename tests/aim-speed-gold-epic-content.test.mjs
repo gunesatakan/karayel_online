@@ -93,7 +93,7 @@ const near = (actual, expected, label = "") => assert.ok(Math.abs(actual - expec
 // tests/heat-aim-redesign.test.mjs'te; buradaki tema listeleri artik yalnizca
 // statlarini koruyan esyalari sayiyor.
 const THEMES = {
-  turn: { items: ["hareket-ongorucu"], cards: ["ongorulu-takip"], epic: "tork-aktarimi" },
+  turn: { items: ["hareket-ongorucu"], cards: ["ongorulu-takip"] },
   accuracy: { items: ["termal-kilif"], cards: ["titresim-sonumleyici", "isil-kalibrasyon"] },
   speed: { items: ["genlesme-odasi", "hafif-cekirdek"], cards: ["basincli-hazne", "hizlandirici-bobin"], epic: "kinetik-erim" },
   gold: { items: ["darphane-modulu"], cards: ["muharebe-odenegi", "temiz-sicil"] }
@@ -201,7 +201,7 @@ function sizdir(room) {
 
 // ------------------------------------------------------- 1. Katalog ve metin
 
-test("istenen sayilar: eksen basina esya ve kart, donus ve mermi hizinda birer epik", () => {
+test("istenen sayilar: eksen basina esya ve kart, mermi hizinda bir epik", () => {
   const counts = { turn: [1, 1], accuracy: [1, 2], speed: [2, 2], gold: [1, 2] };
   for (const [name, theme] of Object.entries(THEMES)) {
     const expected = counts[name];
@@ -211,9 +211,9 @@ test("istenen sayilar: eksen basina esya ve kart, donus ve mermi hizinda birer e
     for (const id of theme.cards) assert.notEqual(getCardRarity(card(id)), "epic", id);
     if (theme.epic) assert.equal(getCardRarity(card(theme.epic)), "epic", theme.epic);
   }
-  assert.equal(new Set([...NEW_CARD_IDS, ...NEW_ITEM_IDS]).size, 14);
-  // Otekiler Termodinamik Denge (isi), kritik/patlama turunun iki epigi ve Zaman Kilidi: kendi testlerinde.
-  assert.equal(cardCatalog.filter((entry) => getCardRarity(entry) === "epic").length, 6, "baska epik yok");
+  assert.equal(new Set([...NEW_CARD_IDS, ...NEW_ITEM_IDS]).size, 13);
+  // Tork Aktarimi ve Termodinamik Denge atis hiziyla kalkti (2026-12-28). Otekiler kritik/patlama turunun iki epigi ve Zaman Kilidi: kendi testlerinde.
+  assert.equal(cardCatalog.filter((entry) => getCardRarity(entry) === "epic").length, 4, "baska epik yok");
   // Yeni adlar benzersiz: ne birbiriyle ne de eski icerikle cakisiyor.
   const fresh = [...NEW_CARD_IDS.map(card), ...NEW_ITEM_IDS.map(item)];
   const freshIds = new Set(fresh.map((entry) => entry.id));
@@ -302,7 +302,6 @@ const CONVERSION_TARGET = { fireRate: "atış hızına", damage: "hasar", range:
 
 test("epik aciklamalari once kendi kaynak bonusunu, sonra tavansiz cevrim kuralini soyluyor", () => {
   const base = {
-    "tork-aktarimi": ["turnRate", 0.5, "Nişan alan kulelerin dönüş hızı +%50. "],
     "kinetik-erim": ["projectileSpeed", 0.5, "Mermi atan kulelerin mermi hızı +%50. "]
   };
   const thresholdText = { 0.3: "%30'u aşan ", 1: "%100'ü aşan " };
@@ -339,7 +338,7 @@ test("cevrimler zincirlenmiyor ve kule cozumlemesinin statlarina yazmiyor", () =
 });
 
 test("tavansiz cevrim formulu: esik ve oran; eksi kaynak hicbir sey vermiyor", () => {
-  const tork = card("tork-aktarimi").conversions[0];
+  const tork = { from: "turnRate", to: "accuracy", ratio: 0.2 };
   near(getStatConversionAdd(tork, 0), 0);
   near(getStatConversionAdd(tork, -0.4), 0);
   near(getStatConversionAdd(tork, 0.5), 0.1);
@@ -425,8 +424,8 @@ test("altin icerigi: kartlar oyuncuya, Darphane ekonomi binasina, Savas Tazminat
 test("secim ekrani: altin kartlari 'Genel', nisan kartlari yalnizca nisan alan kuleye sayiliyor", () => {
   for (const id of ["muharebe-odenegi", "temiz-sicil"]) assert.equal(getCardTowerReach(card(id)), "none", id);
   for (const id of EPIC_IDS) assert.equal(getCardTowerReach(card(id)), "combat", id);
-  assert.equal(cardReachesTower(card("tork-aktarimi"), kule("warrior-2")), false);
-  assert.equal(cardReachesTower(card("tork-aktarimi"), kule("warrior-1")), true);
+  assert.equal(cardReachesTower(card("doner-kaide"), kule("warrior-2")), false);
+  assert.equal(cardReachesTower(card("doner-kaide"), kule("warrior-1")), true);
   assert.equal(cardReachesTower(card("kinetik-erim"), kule("warrior-5")), false, "isin kulesi");
 });
 
@@ -437,7 +436,7 @@ test("yeni kartlarin nadirligi ve yigin siniri cekiliste tutuyor", () => {
     "titresim-sonumleyici": ["common", 2], "basincli-hazne": ["common", 2], "muharebe-odenegi": ["common", 1],
     "ongorulu-takip": ["uncommon", 1], "isil-kalibrasyon": ["uncommon", 1], "hizlandirici-bobin": ["uncommon", 1],
     "temiz-sicil": ["uncommon", 1],
-    "tork-aktarimi": ["epic", 1], "kinetik-erim": ["epic", 1]
+    "kinetik-erim": ["epic", 1]
   };
   assert.deepEqual(Object.keys(expected).sort(), [...NEW_CARD_IDS].sort());
   for (const [id, [rarity, maxStacks]] of Object.entries(expected)) {
@@ -489,8 +488,8 @@ test("epik cekilis agirligi nadirle esit: tohumlu cekiliste nadir kadar sik", ()
     state = (state * 1664525 + 1013904223) >>> 0;
     return state / 2 ** 32;
   };
-  // Ikisi de kuresel ve hasar ekseninde: fark yalnizca nadirlikten.
-  const epic = card("termodinamik-denge");
+  // Ikisi de Takipci'ye uyuyor ve hasar ekseninde: fark yalnizca nadirlikten.
+  const epic = card("kinetik-erim");
   assert.equal(getCardRarity(epic), "epic");
   const rare = card("radyator");
   assert.equal(getCardRarity(rare), "rare");
@@ -674,43 +673,6 @@ test("mermi hizi esyalari: hiz ve menzil takildigi kulede, bedelsiz", () => {
 
 // ---------------------------------------------------- 4. Sunucu: epik cevrimler
 
-test("Tork Aktarimi tek basina donus hizi +%50 ve atis hizi +%10 veriyor; yatirimla artmaya devam ediyor", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  const sunucu = kur(room, "warrior-2");
-  const sade = room.getTowerFireInterval(tower);
-  const sadeDonus = donus(room, tower);
-  const sunucuSade = room.getTowerFireInterval(sunucu);
-  kartAl(room, "tork-aktarimi");
-  near(donus(room, tower), sadeDonus * 1.5, "kendi donus bonusu");
-  near(room.getTowerFireInterval(tower), sade / 1.1, "tek basina +%10 atis hizi");
-  // Kartin +%50'si uzerine eklenen donus: toplam 1.0 -> +%20, 1.5 -> +%30.
-  for (const [turn, fireRate] of [[0, 0.1], [0.5, 0.2], [1, 0.3], [2.5, 0.6], [-0.9, 0]]) {
-    tower.runModifiers = tower.runModifiers.filter((modifier) => modifier.source !== "test:seviye");
-    tower.runModifiers.push(testMod("turnRate", turn));
-    near(room.getTowerFireInterval(tower), sade / (1 + fireRate), `donus +${turn}`);
-  }
-  near(room.getTowerFireInterval(sunucu), sunucuSade, "nisan almayan kule");
-  assert.equal(getModifierAdd(room.getTowerRunModifiers(sunucu), "turnRate"), 0, "nisan almayana donus");
-});
-
-test("Tork Aktarimi kartlardan ve esyalardan gelen donus hizini okuyor, kosullu paylar dahil", () => {
-  const room = oda();
-  const tower = kur(room, "warrior-1");
-  const sade = room.getTowerFireInterval(tower);
-  kartAl(room, "tork-aktarimi");
-  kartAl(room, "doner-kaide");
-  // +%50 (kart) + %50 (Doner Kaide) = %100 -> atis hizi +%20; Doner Kaide'nin kendi bedeli -%5.
-  near(room.getTowerFireInterval(tower), sade / 1.15, "kart");
-  assert.ok(esyaTak(room, tower, "savurma-mili"));
-  near(room.getTowerFireInterval(tower), sade / 1.25, "kart + esya");
-  kartAl(room, "av-refleksi");
-  tower.killSnapUntil = Date.now() + 2000;
-  near(room.getTowerFireInterval(tower), sade / 1.55, "oldurme penceresi (tavansiz)");
-  tower.killSnapUntil = Date.now() - 1;
-  near(room.getTowerFireInterval(tower), sade / 1.25, "pencere bitince");
-});
-
 test("Kinetik Erim tek basina mermi hizi +%50 ve menzil +%25 veriyor; yatirimla artiyor; isin kulesine islemiyor", () => {
   const room = oda();
   const tower = kur(room, "warrior-1");
@@ -861,10 +823,10 @@ function kaynaklar({ player = {}, towers = [] } = {}) {
 }
 
 test("epik kart kendi kaynak bonusuyla hazir; kaynak bonusu olmayan cevrim karti yatirim istiyor", () => {
-  // Uc epik de bos kurulusta hazir: kendi kaynak bonusunu veriyor.
+  // Epik bos kurulusta hazir: kendi kaynak bonusunu veriyor.
   for (const id of EPIC_IDS) assert.equal(isConversionCardReady(card(id), kaynaklar({ towers: [["warrior-1", {}]] })), true, id);
   // Genel kural yerinde: kaynak bonusu tasimayan bir cevrim karti yatirim istiyor.
-  const ciplak = { ...card("tork-aktarimi"), effects: [] };
+  const ciplak = { ...card("doner-kaide"), effects: [], conversions: [{ from: "turnRate", to: "accuracy", ratio: 0.2 }] };
   assert.equal(isConversionCardReady(ciplak, kaynaklar({ towers: [["warrior-1", {}]] })), false, "yatirimsiz");
   assert.equal(isConversionCardReady(ciplak, kaynaklar({ towers: [["warrior-1", { turnRate: 0.3 }]] })), true);
   assert.equal(isConversionCardReady(ciplak, kaynaklar({ towers: [["warrior-2", { turnRate: 0.5 }]] })), false, "nisan almayan kulenin donusu sayilmiyor");
@@ -888,17 +850,17 @@ function cekilisSay(cardId, extra, draws = 30_000) {
 }
 
 test("cekilis: epik kart yatirimsiz kurulusta da tam agirlikta; uymayan kule kurali yerinde", () => {
-  const hazir = cekilisSay("tork-aktarimi", { sourceBonuses: kaynaklar({ towers: [["warrior-1", { turnRate: 0.6 }]] }) });
-  const bos = cekilisSay("tork-aktarimi", { sourceBonuses: kaynaklar({ towers: [["warrior-1", {}]] }) });
+  const hazir = cekilisSay("kinetik-erim", { sourceBonuses: kaynaklar({ towers: [["warrior-1", { projectileSpeed: 0.6 }]] }) });
+  const bos = cekilisSay("kinetik-erim", { sourceBonuses: kaynaklar({ towers: [["warrior-1", {}]] }) });
   assert.ok(hazir > 40, `ornek kucuk: ${hazir}`);
   assert.ok(Math.abs(bos - hazir) < hazir * 0.35, `yatirimsiz geri cekildi: ${bos} / ${hazir}`);
-  // Nisan almayan tek kuleli kurulusta Tork Aktarimi hala olu agirlik.
+  // Mermi atmayan tek kuleli kurulusta Kinetik Erim hala olu agirlik.
   let state = 5;
   const random = () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 2 ** 32; };
   let uymayan = 0;
   for (let index = 0; index < 30_000; index += 1) {
     const [drawn] = drawCards({ count: 1, preferredAxes: ["dps", "economy"], towers: [kule("warrior-2")], ownedCardIds: [], random });
-    if (drawn.id === "tork-aktarimi") uymayan += 1;
+    if (drawn.id === "kinetik-erim") uymayan += 1;
   }
   assert.ok(uymayan < hazir * 0.3, `uymayan kulede geri cekilmedi: ${uymayan} / ${hazir}`);
 });
@@ -953,8 +915,8 @@ test("sunucu cekilisi kilidi esyadan gelen karti geri cekiyor, yatirimsiz epigi 
   assert.ok(temiz > 100, "ornek kucuk: " + temiz);
   assert.ok(radyatorlu < temiz * 0.3, `kilidi acik kart geri cekilmedi: ${radyatorlu} / ${temiz}`);
   // Epik artik yatirimsiz da tam agirlikta (kendi kaynak bonusunu veriyor).
-  const yatirimsiz = say(() => {}, "tork-aktarimi");
-  const servolu = say((room) => kartAl(room, "doner-kaide"), "tork-aktarimi");
+  const yatirimsiz = say(() => {}, "kinetik-erim");
+  const servolu = say((room) => kartAl(room, "basincli-hazne"), "kinetik-erim");
   assert.ok(servolu > 40, "ornek kucuk: " + servolu);
   assert.ok(yatirimsiz > servolu * 0.65, `yatirimsiz epik geri cekildi: ${yatirimsiz} / ${servolu}`);
 });
@@ -1545,7 +1507,7 @@ test("ikinci tur altin primleri: metin = etki, tavan yok, bedelsiz, kapsam", () 
     assert.equal(entry.category, "utility", id);
     assert.equal(entry.repeatable, false, id);
     assert.ok(entry.effects.length === 1 && entry.effects[0].add > 0, id);
-    const fits = (tower) => towerDealsDamage(tower) && (!getShopItemNeeds(entry).includes("damage") || getTowerItemCapabilities(tower).damage) && (id !== "uzak-menzil-primi" || towerHasBoundedRange(tower));
+    const fits = (tower) => towerDealsDamage(tower) && (!getShopItemNeeds(entry).includes("damage") || getTowerItemCapabilities(tower).damage) && (!getShopItemNeeds(entry).includes("heat") || getTowerItemCapabilities(tower).heat) && (id !== "uzak-menzil-primi" || towerHasBoundedRange(tower));
     for (const tower of allTowers) assert.equal(canEquipShopItem(entry, tower, []).ok, fits(tower), `${id} / ${tower.id}`);
   }
   // Menzili haritayi kaplayan Sunucu'ya Uzak Menzil takilmiyor; Debug Lazer'e takiliyor (asiri yukleme calisirken ayiklaniyor).

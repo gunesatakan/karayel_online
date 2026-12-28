@@ -253,10 +253,10 @@ function onizle(room, change) {
 test("onizleme atis hizi ile sogutmayi surekli atista karsilastiriyor", () => {
   const { room, tower } = kuleliOda();
 
-  // Seri Atis atis hizini buyutuyor ama isi bagliyken surekli hiz yerinde.
-  const hiz = onizle(room, { towerId: tower.id, itemId: "seri-atis" });
+  // Zirhli Govde atis hizini dusuruyor ama isi bagliyken surekli hiz yerinde.
+  const hiz = onizle(room, { towerId: tower.id, itemId: "zirhli-govde" });
   const aralik = onizlemeDegeri(hiz, "Atış / etki aralığı (sn)");
-  assert.ok(aralik.after < aralik.before, "olcum bos: Seri Atış araligi kisaltmadi");
+  assert.ok(aralik.after > aralik.before, "olcum bos: Zirhli Govde araligi uzatmadi");
   const hizliSurekli = onizlemeDegeri(hiz, "Sürekli tetikleme / sn");
   assert.equal(hizliSurekli.changed, false, `isi bagliyken atis hizi esyasi surekli hizi degistirdi: ${hizliSurekli.before} -> ${hizliSurekli.after}`);
 

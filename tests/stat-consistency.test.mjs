@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { cardCatalog, applyTowerStack, getTowerStackMultiplier } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { buyGlobal, RITIM_YIGINI, ritimEsyasi } from "./helpers/chest.mjs";
+
+const RITIM = ritimEsyasi(cardCatalog);
 
 const client = { sessionId: "p1", send() {} };
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} != ${expected}`);
@@ -17,11 +19,11 @@ function pick(room, id, towerId) {
   buyGlobal(room, client, id);
 }
 function warmUp(room, tower) {
-  pick(room, "isinma-turu");
+  pick(room, RITIM);
   tower.aimTargetId = "warmup-target";
   room.enemies.set(tower.aimTargetId, { id: tower.aimTargetId });
   room.updateGrantedActiveSeconds(tower, 10_000);
-  assert.equal(tower.stackStates["card-isinma-turu"].count, 10);
+  assert.equal(tower.stackStates[RITIM_YIGINI].count, 10);
 }
 
 for (const [character, id] of [
@@ -34,7 +36,7 @@ for (const [character, id] of [
     const base = room.getTowerFireInterval(tower);
     warmUp(room, tower);
     near(room.getTowerFireInterval(tower), base / 1.5);
-    takeTowerItem(room, "seri-atis", tower.id);
+    tower.runModifiers.push({ source: "test", scope: "tower", stat: "fireRate", add: 0.25 });
     near(room.getTowerFireInterval(tower), base / 1.75);
     room.enemies.clear();
     room.updateGrantedActiveSeconds(tower, 16);
@@ -48,10 +50,10 @@ test("Taht Mührü: bütün sentez aralıklarına hız yığını uygulanır", (
   for (const mode of ["dual-projectile", "copy-projectile", "burn-impact", "mirror-beam", "kin-projectile", "kin-wave", "kin-showcase", "copy-showcase"]) {
     // Geometri değil, bileşim seçildikten sonraki stat uygulaması ölçülüyor.
     room.getZeynepSynthesisComposition = () => ({ mode });
-    const state = tower.stackStates["card-isinma-turu"];
-    delete tower.stackStates["card-isinma-turu"];
+    const state = tower.stackStates[RITIM_YIGINI];
+    delete tower.stackStates[RITIM_YIGINI];
     const base = room.getTowerFireInterval(tower);
-    tower.stackStates["card-isinma-turu"] = state;
+    tower.stackStates[RITIM_YIGINI] = state;
     near(room.getTowerFireInterval(tower), base / 1.5);
   }
 });

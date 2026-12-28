@@ -115,7 +115,8 @@ test("Acil Şarjör atisi depodaki artigi yakmiyor", () => {
 test("isi indirimi kartlari toplansa da atis isisiz kalmiyor", () => {
   const { room, tower } = kuleliOda();
   const isi = room.getTowerShotHeat(tower);
-  for (const id of ["termal-kutle", "asiri-hiz", "basincli-hazne", "basincli-hazne", "hizlandirici-bobin"]) kartAl(room, id);
+  for (const id of ["termal-kutle", "basincli-hazne", "basincli-hazne", "hizlandirici-bobin"]) kartAl(room, id);
+  tower.runModifiers.push({ source: "test", scope: "tower", stat: "heat", add: -0.25 });
   assert.ok(Math.abs(room.getTowerShotHeat(tower) / isi - 0.2) < 1e-9);
 });
 

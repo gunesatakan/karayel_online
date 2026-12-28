@@ -63,23 +63,6 @@ function dusman(room, x, y, overrides = {}) {
 
 const rate = (room, tower) => 1000 / room.getTowerFireInterval(tower);
 
-test("Av Ritmi: hedefin cani yarinin altindayken atis hizi payi", () => {
-  const room = oda();
-  const tower = kur(room);
-  kartAl(room, "av-ritmi");
-  const cell = getMapGridSize(room.activeMap);
-  const target = dusman(room, tower.x + cell, tower.y, { hp: 1000, maxHp: 1000 });
-  tower.aimTargetId = target.id;
-  tower.turnTargetId = target.id;
-  const full = rate(room, tower);
-  target.hp = 1000 * WOUNDED_FIRE_RATE_HP_RATIO - 1;
-  const wounded = rate(room, tower);
-  near(wounded / full, (1 + cardAdd("av-ritmi", "woundedFireRate")) / 1, "atis hizi orani", 0.05);
-  assert.ok(wounded > full * 1.3);
-  const panel = room.getTowerStatsBlock(tower, "p1").f;
-  assert.ok(panel.s.some(([source, add]) => source === "cond:fireRate" && add > 0), "panel kosullu payi gostermiyor");
-});
-
 test("Rolanti Sogutmasi: bir saniyedir vurmayan kule daha hizli soguyor", () => {
   const room = oda();
   const tower = kur(room);
@@ -98,26 +81,6 @@ test("Rolanti Sogutmasi: bir saniyedir vurmayan kule daha hizli soguyor", () => 
   } finally {
     Date.now = realNow;
   }
-});
-
-test("Kalabalik Besleyici: menzildeki her dusman icin atis hizi, tavanli", () => {
-  const room = oda();
-  const tower = kur(room);
-  esyaTak(room, tower, "kalabalik-besleyici");
-  const base = rate(room, tower);
-  const per = itemAdd("kalabalik-besleyici", "crowdFireRate");
-  dusman(room, tower.x + 5, tower.y);
-  dusman(room, tower.x - 5, tower.y);
-  near(rate(room, tower) / base, 1 + 2 * per, "iki dusman", 1e-6);
-  for (let index = 0; index < CROWD_FIRE_RATE_MAX_ENEMIES + 4; index += 1) dusman(room, tower.x + index, tower.y + 3);
-  near(rate(room, tower) / base, 1 + CROWD_FIRE_RATE_MAX_ENEMIES * per, "tavan", 1e-6);
-  const range = room.getTowerRange(tower);
-  const room2 = oda();
-  const tower2 = kur(room2);
-  esyaTak(room2, tower2, "kalabalik-besleyici");
-  const base2 = rate(room2, tower2);
-  dusman(room2, tower2.x + range * 1.5, tower2.y);
-  near(rate(room2, tower2), base2, "menzil disi sayildi");
 });
 
 test("Acil Sogutma Pompasi: yalnizca isi kilidinde soguma payi", () => {

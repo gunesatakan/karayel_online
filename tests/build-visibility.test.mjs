@@ -30,7 +30,7 @@ import { buyGlobal } from "./helpers/chest.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const GENEL = "genis-ufuk";
-const ESYA = "seri-atis";
+const ESYA = "hassas-tetik";
 
 function kart(id) {
   const card = cardCatalog.find((entry) => entry.id === id);

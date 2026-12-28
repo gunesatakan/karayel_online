@@ -324,8 +324,8 @@ export function getAccuracyCritChance(accuracyBonus: number) {
 /**
  * `epic`: bir statu baska bir stata ceviren kartlar (`conversions`).
  *
- * Her biri kendi kaynak statindan bir taban bonus da veriyor (Tork Aktarimi
- * +%50 donus hizi): tek basina isliyor, o eksene yatirimla buyuyor. Agirlik
+ * Her biri kendi kaynak statindan bir taban bonus da veriyor (Kinetik Erim
+ * +%50 mermi hizi): tek basina isliyor, o eksene yatirimla buyuyor. Agirlik
  * bir donem nadirin yarisiydi; sahibi siklasmasini istedi ve simdi nadirle
  * esit. Uyan kulesi olmayan kurulusta olu agirlik aliyor; kaynak bonusu
  * tasimayan bir cevrim karti eklenirse yatirimsiz kurulusta da
@@ -633,11 +633,9 @@ export const cardCatalog: CardDefinition[] = [
   // kartlar isiyi bir kaynak olarak okuyor: freni hizlanmaya ceviriyor (Asiri
   // Hiz, risk: kilit) ya da soguk namluyu bir salvo hakkina ceviriyor (Soguk
   // Salvo). Ikisi de "dps". Sabitler `heat-mechanics`te.
-  { id: "asiri-hiz", name: "Aşırı Hız", description: "Isı atış hızını düşürmez; 50 derecenin üstünde tersine artırır: 100 derecede +%50. Atış başına ısı -%25. Kule yine 100 derecede kilitlenir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("asiri-hiz", "overclock", 0.5), effect("asiri-hiz", "heat", -0.25)] },
-  { id: "soguk-salvo", name: "Soğuk Salvo", description: "0 dereceye kadar soğuyan kulenin sonraki 3 atışı ısı üretmez ve iki kat hızlı gelir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("soguk-salvo", "coldSalvo", 3)] },
+  { id: "soguk-salvo", name: "Soğuk Salvo", description: "0 dereceye kadar soğuyan kulenin sonraki 3 atışı ısı üretmez.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("soguk-salvo", "coldSalvo", 3)] },
   // Ucuncu tur: atis hizi ve soguma baska bir seye -- hedefin canina, kulenin
   // bos zamanina -- baglaniyor. Sabitler `heat-mechanics`te.
-  { id: "av-ritmi", name: "Av Ritmi", description: "Tüm kuleler, canı %50'nin altına inmiş bir hedefe ateş ederken atış hızı +%50 kazanır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("av-ritmi", "woundedFireRate", 0.5)] },
   { id: "rolanti-sogutmasi", name: "Rölanti Soğutması", description: "1 saniyedir vuruş yapmayan kulelerin soğuması +%100: hedef beklerken namlu çabuk toparlanır.", axes: ["dps", "economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("rolanti-sogutmasi", "idleCooling", 1)] },
   // Menzil turu: menzil duz bir yuzde degil; ayni hedefte kalma suresine,
   // namlunun sicakligina ve kulenin kenarindaki duvarlara baglaniyor.
@@ -679,13 +677,12 @@ export const cardCatalog: CardDefinition[] = [
   { id: "dikenli-siper", name: "Dikenli Siper", description: "Yapılarına vuran düşman her vuruşunda 2 hasar alır. Duvarlar da sayılır.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("dikenli-siper", "thorns", 2)] },
   { id: "kendini-onaran-govde", name: "Kendini Onaran Gövde", description: "4 saniye hasar almayan her yapı saniyede 2 can yeniler; yalnızca dalga sırasında.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("kendini-onaran-govde", "idleRegen", 2)] },
   { id: "ayaz-namlu", name: "Ayaz Namlu", description: "Yavaşlamış ya da donmuş hedefe ateş eden kulelerin atışları %25 daha az ısıtır.", axes: ["cc", "dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("ayaz-namlu", "chilledHeatRelief", 0.25)] },
-  { id: "ikinci-ruzgar", name: "İkinci Rüzgâr", description: "50 derecenin üstünden altına soğuyan kulenin sonraki 2 atışı ısı üretmez ve %50 hızlı gelir; en fazla 8 saniyede bir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("ikinci-ruzgar", "restartShots", 2)] },
+  { id: "ikinci-ruzgar", name: "İkinci Rüzgâr", description: "50 derecenin üstünden altına soğuyan kulenin sonraki 2 atışı ısı üretmez; en fazla 8 saniyede bir.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("ikinci-ruzgar", "restartShots", 2)] },
   { id: "yuksek-kaide", name: "Yüksek Kaide", description: "Tüm kulelerin menzili 0,5 kare artar; kısa menzilli kule daha çok kazanır.", axes: ["dps"], scope: { kind: "tagged", boundedRange: true }, stackable: false, rarity: "uncommon", effects: [effect("yuksek-kaide", "rangeFlat", 0.5)] },
 
   // --- Motor kartlari ---
   // Kulenin motoruna dogrudan stack, durum etkisi, trigger veya saldiri
   // geometrisi ekler. Sunucuda karsilik gelen ozel bir dal yoktur.
-  { id: "isinma-turu", name: "Isınma Turu", description: "Kesintisiz ateş edilen her saniye atış hızı +%5; hedefsiz kalınca sıfırlanır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], grants: { stacks: [{ id: "card-isinma-turu", trigger: "activeSecond", stat: "fireRate", perStack: 0.05, max: 10, resetOn: "noTarget" }] } },
   { id: "zincirleme-buz", name: "Zincirleme Buz", description: "Tüm kulelerin vuruşları 2 saniye %10 yavaşlatır.", axes: ["cc"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], grants: { statusEffects: [{ type: "chill", magnitude: 0.1, durationMs: 2000, stacking: "strongest", effectKey: "card:zincirleme-buz" }] } },
   { id: "delici-cekirdek-plani", name: "Delici Çekirdek", description: "Tek hedef ve hat saldıran kuleler 1 düşman daha deler.", axes: ["dps"], scope: { kind: "tagged", shapes: ["single", "line"] }, stackable: false, rarity: "rare", effects: [], grants: { attack: { pierceCount: 1 } } },
   { id: "ikinci-bicak", name: "İkinci Bıçak", description: "Yörünge kulelerine 1 bıçak ekler, yakıt tüketimi +%50.", axes: ["dps"], scope: { kind: "tagged", shapes: ["orbit"] }, stackable: false, rarity: "rare", effects: [effect("ikinci-bicak", "shotFuelCost", 0.5)], grants: { attack: { bladeCount: 1 } } },
@@ -762,25 +759,14 @@ export const cardCatalog: CardDefinition[] = [
   // bir taban bonus veriyor ve cevrim onu da okuyor: kart tek basina +%10
   // civari bir sey yapiyor, yatirimla tavanina buyuyor; tavanlar yatirimin
   // nerede durmasi gerektigini soyluyor.
-  { id: "tork-aktarimi", name: "Tork Aktarımı", description: "Nişan alan kulelerin dönüş hızı +%50. Dönüş hızı bonusunun her %10'u atış hızına +%2 ekler.", axes: ["dps"], scope: { kind: "tagged", aims: true }, stackable: false, rarity: "epic", effects: [effect("tork-aktarimi", "turnRate", 0.5)], conversions: [{ from: "turnRate", to: "fireRate", ratio: 0.2 }] },
   { id: "kinetik-erim", name: "Kinetik Erim", description: "Mermi atan kulelerin mermi hızı +%50. Mermi hızı bonusunun her %10'u menzile +%5 ekler.", axes: ["dps"], scope: { kind: "tagged", projectiles: true }, stackable: false, rarity: "epic", effects: [effect("kinetik-erim", "projectileSpeed", 0.5)], conversions: [{ from: "projectileSpeed", to: "range", ratio: 0.5 }] },
-  // Isi dengesi: atis hizi bonusunun yarisi atis isisini indiriyor. Atis
-  // hizi isiya carpip bosa gidiyordu; bu kartla her atis hizi bonusu kendi
-  // isi butcesini de getiriyor. Cevrim (`conversions`) degil, stat
-  // (`fireRateHeatRelief`): atis hizi Tork Aktarimi'nin cevrim hedefi ve
-  // cevrimler zincirlenmiyor. Okunan kulenin gercek atis hizi bonusu (Tork
-  // dahil); atis isisi sifirin altina dusmez.
-  { id: "termodinamik-denge", name: "Termodinamik Denge", description: "Tüm kulelerin atış hızı +%25. Atış hızı bonusunun her %10'u atış başına ısıyı %5 azaltır.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "epic", effects: [effect("termodinamik-denge", "fireRate", 0.25), effect("termodinamik-denge", "fireRateHeatRelief", 0.5)] },
-
 
   // --- Kritik ve patlama turu (2026-12-25) ---
   // Kritik ihtimali yuzde puani (taban %1), kritik ve patlama hasari duz tam
   // sayi. Yalin olanlarin yaninda her biri baska bir karara bagli: donus ve
   // mermi hizi, isabet, soguk namlu, donmus ya da isaretli hedef.
-  { id: "tetik-talimi", name: "Tetik Talimi", description: "Tüm kulelerin atış hızı +%10.", axes: ["dps"], scope: { kind: "global" }, stackable: true, maxStacks: 3, rarity: "common", effects: [effect("tetik-talimi", "fireRate", 0.1)] },
   { id: "keskin-goz", name: "Keskin Göz", description: "Tüm kulelerin kritik ihtimali +%10.", axes: ["dps"], scope: { kind: "tagged", combat: true }, stackable: true, maxStacks: 3, rarity: "common", effects: [effect("keskin-goz", "critChance", 0.1)] },
   { id: "agir-darbe", name: "Ağır Darbe", description: "Tüm kulelerin kritik vuruşları +2 hasar verir.", axes: ["dps"], scope: { kind: "tagged", combat: true }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("agir-darbe", "critHit", 2)] },
-  { id: "kritik-ivme", name: "Kritik İvme", description: `Kritik vuran her kule ${trSeconds(CRIT_HASTE_MS)} boyunca +%50 atış hızı kazanır.`, axes: ["dps"], scope: { kind: "tagged", combat: true }, stackable: false, rarity: "rare", effects: [effect("kritik-ivme", "critHaste", 0.5)] },
   { id: "kritik-tahliye", name: "Kritik Tahliye", description: "Kritik vuran kule, o vuruşu getiren atışın ısısının %100'ünü geri atar.", axes: ["dps"], scope: { kind: "tagged", combat: true }, stackable: false, rarity: "rare", effects: [effect("kritik-tahliye", "critVent", 1)] },
   { id: "soguk-celik", name: "Soğuk Çelik", description: `Sıcaklığı ${COLD_CRIT_TEMPERATURE} derecenin altındaki kulelerin kritik ihtimali +${trPercent(COLD_CRIT_CHANCE)}.`, axes: ["dps"], scope: { kind: "tagged", combat: true }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["heat:coldCrit"] },
   { id: "kirilgan-buz", name: "Kırılgan Buz", description: `Donmuş düşmanlara kritik ihtimali +${trPercent(FROZEN_CRIT_CHANCE)}.`, axes: ["dps", "cc"], scope: { kind: "tagged", combat: true }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["crit:vsFrozen"] },
@@ -841,7 +827,7 @@ export function getCardDefinition(cardId: string) {
  * profil nisan alan kule sayilmaz, yani o kapsamdaki kart ona hic uymaz --
  * yanlislikla uyan bir karttan iyidir.
  */
-export type CardTowerProfile = Pick<TowerDefinition, "axes" | "hitType" | "damageType" | "resourceProvider" | "aoeRadius"> & { engine?: TowerDefinition["engine"]; id?: string; damage?: number };
+export type CardTowerProfile = Pick<TowerDefinition, "axes" | "hitType" | "damageType" | "resourceProvider" | "aoeRadius"> & { engine?: TowerDefinition["engine"]; id?: string; damage?: number; fireIntervalMs?: number };
 
 /**
  * Kulenin alan yaricapi. `getTowerAttackRadius` ile ayni kural: motor degeri
@@ -1114,7 +1100,7 @@ export function isConversionCardReady(card: CardDefinition, sources: CardDrawSou
   if (conversions.length === 0) return true;
   return conversions.some((conversion) => {
     const minimum = (conversion.threshold ?? 0) * CONVERSION_READY_THRESHOLD_FRACTION;
-    // Epikler artik kendi kaynak statini da veriyor (Tork Aktarimi +%50 donus):
+    // Epikler artik kendi kaynak statini da veriyor (Kinetik Erim +%50 mermi hizi):
     // bos kurulusta da isliyorlar, yani kendi bonusu yeterliyse hazir.
     if (getCardEffectAdd(card, conversion.from) > minimum) return true;
     if (card.scope.kind === "global" && sources.player(conversion.from) > minimum) return true;

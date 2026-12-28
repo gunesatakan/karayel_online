@@ -76,17 +76,14 @@ export const HEAT_SHOCK_RANGE_FRACTION = 0.6;
 
 /**
  * `restartShots` (Yeniden Atesleme Bobini): 50 derecenin altina inen
- * kulenin isisiz atislarinin atis hizi eki ve iki
- * hak arasindaki en kisa sure.
+ * kulenin isisiz atis haklari arasindaki en kisa sure.
  */
-export const RESTART_FIRE_RATE = 0.5;
 export const RESTART_COOLDOWN_MS = 8_000;
 
 /**
- * `coldSalvo` (Soguk Salvo): kule 0 dereceye inince sonraki atislar bu kadar
- * hizli ve isisiz. Sifir esigi kayan noktaya karsi kucuk bir pay tasiyor.
+ * `coldSalvo` (Soguk Salvo): kule 0 dereceye inince sonraki atislar isisiz.
+ * Sifir esigi kayan noktaya karsi kucuk bir pay tasiyor.
  */
-export const COLD_SALVO_FIRE_RATE = 1;
 export const COLD_SALVO_TEMPERATURE = 0.5;
 
 /**

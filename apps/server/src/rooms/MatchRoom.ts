@@ -302,6 +302,7 @@ import {
   shouldConsumeTowerOperatingEnergy,
   getTowerEnergyState,
   calculateTowerShotHeat,
+  TOWER_COOLING_PER_SECOND,
   TOWER_HEAT_BRAKE_TEMPERATURE,
   getHeatFireRateMultiplier,
   calculateOrbitContinuousCosts,
@@ -607,7 +608,6 @@ import {
 // Isi, atis hizi ve nisan, ikinci tur: esya ve kart mekaniklerinin sabitleri.
 import {
   AURA_SLOW_RIDER_MS,
-  COLD_SALVO_FIRE_RATE,
   COLD_SALVO_TEMPERATURE,
   FAR_CRIT_RANGE_FRACTION,
   HIT_SPLASH_RADIUS_CELLS,
@@ -632,7 +632,6 @@ import {
   isAmongLastShots,
   VENT_TRIGGER_TEMPERATURE,
   RESTART_COOLDOWN_MS,
-  RESTART_FIRE_RATE,
   TRACK_RHYTHM_MAX_STACKS,
   VENT_COOLDOWN_MS,
   getBrakeDamageAdd,
@@ -834,7 +833,6 @@ function isLogisticsWorkerMode(mode: DroneSnapshot["mode"]) {
 }
 const AMMO_FACTORY_ENERGY_PER_AMMO = 0.25;
 const AMMO_RAW_MATERIAL_PER_AMMO = 1;
-const TOWER_COOLING_PER_SECOND = 3;
 const TOWER_HEAT_UNLOCK_THRESHOLD = 30;
 /** Radyator: 100 derecede sogutma iki katina cikar, 0 derecede degismez. */
 const RADIATOR_COOLING_BONUS_AT_MAX = 1;
@@ -4820,7 +4818,7 @@ export class MatchRoom extends Room<MatchState> {
       Object.assign(worker, { maxHp, capacity: WORKER_CARRY_CAPACITY, speed: WORKER_WALK_SPEED });
       delete (worker as DroneModel & { advanced?: boolean }).advanced;
     }
-    for (const player of this.state.players.values()) {
+    for (const [playerId, player] of this.state.players) {
       for (const id of player.ownedShopItemIds) {
         const cardId = LEGACY_GLOBAL_ITEM_CARDS[id];
         if (cardId && !player.ownedCardIds.includes(cardId)) player.ownedCardIds.push(cardId);
@@ -4828,6 +4826,8 @@ export class MatchRoom extends Room<MatchState> {
       player.ownedShopItemIds = player.ownedShopItemIds.filter((id) => getShopItem(id));
       player.ownedCardIds = player.ownedCardIds.filter((id) => getCardDefinition(id));
       player.shopOffers = player.shopOffers.flatMap((offer) => getChestItem(offer.id) ?? []);
+      // Bedava elde katalogdan kalkmis kart: secilemiyor ve mola kilitleniyordu.
+      if (player.cardPicksLeft > 0 && player.cardOffers.some((id) => !getCardDefinition(id))) this.dealFreeCards(playerId, player);
     }
     // Dalga sonu kart eli ve us kilidi kalkti; nexusun kosesindeki eski yapi
     // bedeli geri verilip kaldiriliyor.
@@ -25665,10 +25665,9 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   /**
-   * Kosullu atis hizi paylari; ayni toplamsal havuza giriyor. Isil Esik
-   * Rolesi (soguk namlu), Takip Ritmi (ayni hedefe art arda), Asiri Hiz
-   * (frenin yerine sicaklikla artan), Soguk Salvo ve Yeniden Atesleme
-   * Bobini'nin haklari. `modifiers` disaridan: cevrim cozumlemesi de bunu
+   * Kosullu atis hizi paylari; ayni toplamsal havuza giriyor. Katalogda
+   * bunlari veren icerik yok (sahibin istegi, 2026-12-28: hizin yolu Boost);
+   * okuyucular emekli statlar icin duruyor. `modifiers` disaridan: cevrim cozumlemesi de bunu
    * okuyor (`getTowerConditionalStatAdd`) ve `getTowerRunModifiers`i burada
    * cagirmak kendi kendini cagirmak olurdu.
    */
@@ -25676,12 +25675,8 @@ export class MatchRoom extends Room<MatchState> {
     let add = 0;
     const cold = getModifierAdd(modifiers, "coldFireRate");
     if (cold !== 0 && tower.temperature < TOWER_HEAT_BRAKE_TEMPERATURE) add += cold;
-    const rhythm = getModifierAdd(modifiers, "trackRhythm");
-    if (rhythm !== 0 && (tower.rhythmStacks ?? 0) > 0) add += rhythm * (tower.rhythmStacks ?? 0);
     const overclock = getModifierAdd(modifiers, "overclock");
     if (overclock > 0) add += getOverclockFireRateAdd(tower.temperature, TOWER_HEAT_BRAKE_TEMPERATURE, overclock);
-    if ((tower.coldSalvoShots ?? 0) > 0) add += COLD_SALVO_FIRE_RATE;
-    else if ((tower.restartShots ?? 0) > 0) add += RESTART_FIRE_RATE;
     // Av Ritmi: hedefin cani yarinin altinda. Kalabalik Besleyici: menzildeki
     // dusman sayisi (tavanli); sorgu yalnizca esyasi olan kulede.
     const wounded = getModifierAdd(modifiers, "woundedFireRate");

@@ -118,13 +118,13 @@ test("lack of targets does not masquerade as ammunition downtime", () => {
 test("preview uses actual item stats without mutating the tower", () => {
   const { room, towers: [tower] } = setup();
   const before = JSON.stringify(tower.runModifiers);
-  const preview = requestPreview(room, { towerId: tower.id, itemId: "seri-atis" });
+  const preview = requestPreview(room, { towerId: tower.id, itemId: "zirhli-govde" });
   assert.equal(JSON.stringify(tower.runModifiers), before);
   assert.deepEqual(tower.equippedShopItemIds, []);
-  takeTowerItem(room, "seri-atis", tower.id);
+  takeTowerItem(room, "zirhli-govde", tower.id);
   // Esyadan sonraki aralik, esya gercekten takilinca kulenin araligi.
   const interval = previewValues(preview, "Atış / etki aralığı (sn)");
-  assert.ok(interval.after < interval.before, "atis hizi onizlemede artmadi");
+  assert.ok(interval.after > interval.before, "atis hizi bedeli onizlemede yok");
   assert.ok(Math.abs(interval.after - room.getTowerFireInterval(tower) / 1000) < 0.01, `${interval.after}`);
 });
 
@@ -187,11 +187,11 @@ test("Zırhlı Gövde grows the tower's max health and keeps the damage ratio", 
 test("preview rejects other players' towers and unoffered items", () => {
   const { room, towers: [tower] } = setup();
   let preview;
-  room.sendTowerPreview({ sessionId: "p2", send: (_type, value) => { preview = value; } }, { towerId: tower.id, itemId: "seri-atis", requestId: "1" });
+  room.sendTowerPreview({ sessionId: "p2", send: (_type, value) => { preview = value; } }, { towerId: tower.id, itemId: "zirhli-govde", requestId: "1" });
   assert.ok(preview.error);
   room.previewRequestTimes.clear();
   room.state.players.get("p1").shopOffers = [];
-  room.sendTowerPreview({ sessionId: "p1", send: (_type, value) => { preview = value; } }, { towerId: tower.id, itemId: "seri-atis", requestId: "2" });
+  room.sendTowerPreview({ sessionId: "p1", send: (_type, value) => { preview = value; } }, { towerId: tower.id, itemId: "zirhli-govde", requestId: "2" });
   assert.ok(preview.error, "vitrinde olmayan esya onizlendi");
 });
 
