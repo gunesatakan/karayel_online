@@ -747,6 +747,8 @@ const TOWER_BASE_HP = 100;
 const ARMOR_PREVIEW_STATS = ["armorFlat", "highHealthArmor", "veteranArmor", "woundedArmor"] as const;
 const TOWER_BASE_ARMOR = 3;
 const TOWER_BASE_AMMO = 20;
+/** Psisik son vurusun kuleye dondurdugu Aura Kristali. */
+const PSYCHIC_KILL_CRYSTALS = 1;
 const TOWER_BASE_ENERGY = 100;
 // Sahibinin istegiyle yarilandi (once 82): tum iscilerin yurume hizi.
 const LOGISTICS_WORKER_SPEED = 41;
@@ -23242,7 +23244,8 @@ export class MatchRoom extends Room<MatchState> {
       this.resolveMelisUnderworldLinkedDeath(enemy, now);
     }
     this.triggerMelisCurseDeathBurst(enemy, now);
-    this.finishEnemyKill(enemy, { sourceOwnerId, sourceTowerId, sourceDefinitionId, now, killAssists, critKill: critAdd > 0, overkill });
+    if (!this.enemies.has(enemy.id)) return true;
+    this.finishEnemyKill(enemy, { sourceOwnerId, sourceTowerId, sourceDefinitionId, damageType, now, killAssists, critKill: critAdd > 0, overkill });
     // Oldurucu vurus da temas: araligindaki zar tutmussa hedefin yerinden
     // zincir ve patlama cikabiliyor (canli hedef isteyenler bekliyor).
     if (legendaryHit) this.resolveLegendaryHit(damageSourceTower!, enemy, true, now, sourceOwnerId, damageType, hitType);
@@ -23252,6 +23255,17 @@ export class MatchRoom extends Room<MatchState> {
     // Tasan Guc'te tavan yok: yazi "artan hasar" diyor.
     if (directHit && excessDamage > 0) this.carryOverkill(damageSourceTower!, enemy, excessDamage, damageModifiers, { sourceDefinitionId, sourceOwnerId, damageType, sourceTowerLevel, hitType });
     return true;
+  }
+
+  /**
+   * Psisik hasarin temel ozelligi (sahibin istegi, 2026-12-28): son vurus
+   * psisikse sonen zihin olduren kuleye Aura Kristali olarak doner. Baska tur
+   * oldurduyse onceki psisik vuruslar saymaz. Enerjiyle atan kulede kristal
+   * haznesi yok, ona donmez.
+   */
+  private returnPsychicCrystal(tower: TowerModel) {
+    if (tower.hp <= 0 || tower.ammoType !== "auraCrystal" || getTowerAmmoUsage(tower.definition).kind !== "ammo") return;
+    tower.ammo = Math.min(tower.maxAmmo, tower.ammo + PSYCHIC_KILL_CRYSTALS);
   }
 
   /**
@@ -23266,6 +23280,8 @@ export class MatchRoom extends Room<MatchState> {
     sourceOwnerId: string;
     sourceTowerId: string;
     sourceDefinitionId: string;
+    /** Oldurucu vurusun turu; psisik geri donus yalnizca buna bakiyor. */
+    damageType?: DamageType;
     now: number;
     killAssists?: KillAssist[];
     /** Oldurucu vurus kritik miydi (`gold:critKill`). Durum tiki hicbir zaman. */
@@ -23341,6 +23357,7 @@ export class MatchRoom extends Room<MatchState> {
     if (sourceTower) {
       for (let unit = 0; unit < killUnits; unit += 1) this.applyTowerStacksForTrigger(sourceTower, "kill", now, enemy.id);
       if (this.towerHasUnlock(sourceTower, "stack:kill")) sourceTower.shopKillStacks = Math.min(15, sourceTower.shopKillStacks + killUnits);
+      if (context.damageType === "psychic") this.returnPsychicCrystal(sourceTower);
       if (this.towerHasUnlock(sourceTower, "ammoDrop") && this.runtime.random() < 0.2) sourceTower.ammo = Math.min(sourceTower.maxAmmo, sourceTower.ammo + 4);
       if (this.towerHasUnlock(sourceTower, "aim:killSnap")) sourceTower.killSnapUntil = now + KILL_SNAP_DURATION_MS;
       if (this.towerHasUnlock(sourceTower, "heat:killVent")) {
@@ -24154,8 +24171,10 @@ export class MatchRoom extends Room<MatchState> {
     const radius = this.scaleWorldDistance(MELIS_CURSE_DEATH_BURST_RADIUS);
 
     for (const target of Array.from(this.enemies.values())) {
-      // Alan hasari: govdesi patlama halkasina degen.
-      if (target.id === enemy.id || !isPointInBody(target.body, enemy.x, enemy.y, radius)) {
+      // Alan hasari: govdesi patlama halkasina degen. Cani bitmis dusman da
+      // listede: olumu bu patlamayi baslatan zincirin ustunde isleniyor, bir
+      // daha oldurulurse altin, sayac ve kristal iki kez odenirdi.
+      if (target.id === enemy.id || target.hp <= 0 || !isPointInBody(target.body, enemy.x, enemy.y, radius)) {
         continue;
       }
 

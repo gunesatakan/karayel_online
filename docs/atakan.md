@@ -204,7 +204,7 @@ Obsesyon Kulesi ayni hedefe odaklandikca guclenir. Tank dusmanlara oncelik verir
 
 **Odak mekanigi:**
 
-- Ayni hedefe vurdukca `focusStacks` artar (yeni hedefe ilk vurus 0 yiginla).
+- Ayni hedefe vurdukca `focusStacks` artar (birikimi olmayan kulenin ilk vurusu 0 yiginla).
 - Her stack vurusa duz hasar ekler: Lv1-4 `+1`, Lv5-9 `+2`, Lv10 `+3`; en fazla 10 stack (`+10 / +20 / +30`). Puan yalnizlik carpanindan sonra eklenir.
 - Hedef degisince birikimin yarisi (asagi yuvarli) 2 saniye korunur (`carry`; sahibin istegi, 2026-12-28): son vurustan sonra 2 saniye icinde yeni hedefe vurursa ilk vurus yarim birikimle, sonrakiler onun ustune `+1` ile gider. Gec kalirsa sifirdan baslar.
 - Tank dusmanlara oncelik verir (hedefleme `strongest`).

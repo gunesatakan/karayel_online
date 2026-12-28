@@ -187,7 +187,7 @@ export function createBot(ctx, rawOptions = {}) {
   const materialCarrierIds = new Set();
   const decisions = [];
   const starvationLog = [];
-  let providerSamples = { count: 0, reactorFill: 0, bullets: 0, gunpowder: 0 };
+  let providerSamples = { count: 0, reactorFill: 0, bullets: 0, materials: 0 };
   let hiresThisSetup = 0;
   const enemyCells = new Map();
   const unplaceable = new Set();
@@ -469,6 +469,37 @@ export function createBot(ctx, rawOptions = {}) {
     return [...room.drones.values()].filter((drone) => drone.ownerId === playerId && drone.id.startsWith(`logistics-${playerId}-`));
   }
 
+  /** Kulelerin yaktigi mühimmatin hammaddeleri, cok isteyen once; hic yoksa barut. */
+  function materialKinds() {
+    const need = new Map();
+    for (const tower of combatTowers()) {
+      const usage = shared.getTowerAmmoUsage(tower.definition);
+      if (usage.kind !== "ammo") continue;
+      const kind = shared.AMMO_RECIPES[usage.ammoType];
+      need.set(kind, (need.get(kind) ?? 0) + 1);
+    }
+    return need.size ? [...need].sort((a, b) => b[1] - a[1]).map(([kind]) => kind) : ["gunpowder"];
+  }
+
+  /**
+   * Toplayicinin cikaracagi hammadde: toplayicisi en az olan, esitse stogu en
+   * dusuk olan. Tek toplayici iki tur arasinda stoga bakarak gidip geliyor;
+   * eldeki tur ancak bollasip otekisi bitince birakiliyor.
+   */
+  function pickMaterialKind(worker) {
+    const nodes = economyNodes();
+    // Yatagi tukenen tur birakiliyor; hepsi tukendiyse liste oldugu gibi.
+    const wanted = materialKinds();
+    const open = wanted.filter((kind) => nodes.some((node) => node.kind === kind && node.remaining > 0));
+    const kinds = open.length ? open : wanted;
+    const kindOf = (entry) => nodes.find((node) => node.id === entry?.assignment?.nodeId)?.kind;
+    const others = (kind) => ownWorkers().filter((entry) => entry.id !== worker?.id && entry.mode === "crystalCollector" && kindOf(entry) === kind).length;
+    const stock = (kind) => [findOwn("warehouse-1")[0], findOwn(providers.ammo)[0]].reduce((sum, post) => sum + (post?.materials?.[kind] ?? 0), 0);
+    const current = kindOf(worker);
+    if (kinds.includes(current) && !kinds.some((kind) => kind !== current && others(kind) === 0 && stock(kind) < 15 && (stock(current) > 30 || others(current) > 0))) return current;
+    return kinds.filter((kind) => kinds.length === 1 || kind !== current).sort((a, b) => others(a) - others(b) || stock(a) - stock(b))[0];
+  }
+
   function assignGatherers() {
     let acted = false;
     const base = homePoint();
@@ -477,7 +508,7 @@ export function createBot(ctx, rawOptions = {}) {
       // Tek tip isci: turu atandigi kaynaktan (alinan iscinin kimliginde rol yok).
       const current = worker.assignment?.nodeId;
       const assignedNode = economyNodes().find((node) => node.id === current);
-      const kind = assignedNode ? (assignedNode.kind === "energy" ? "energy" : "gunpowder") : worker.id.includes("ammoCollector") ? "gunpowder" : "energy";
+      const kind = assignedNode ? (assignedNode.kind === "energy" ? "energy" : pickMaterialKind(worker)) : worker.id.includes("ammoCollector") ? pickMaterialKind(worker) : "energy";
       const candidates = safeNodes(kind);
       if (candidates.length === 0) continue;
       const g = geometry();
@@ -563,7 +594,7 @@ export function createBot(ctx, rawOptions = {}) {
     ];
     if (factory && warehouse) {
       roles.push(
-        { role: "ammoCollector", have: count((w) => w.mode === "crystalCollector" && w.assignment?.nodeId && !isEnergyNode(w.assignment.nodeId)), want: Math.ceil(demand.ammo / 1.2 * scale), node: () => leastBusyNode("gunpowder", warehouse) },
+        { role: "ammoCollector", have: count((w) => w.mode === "crystalCollector" && w.assignment?.nodeId && !isEnergyNode(w.assignment.nodeId)), want: Math.ceil(demand.ammo / 1.2 * scale), node: () => leastBusyNode(pickMaterialKind(), warehouse) },
         { role: "materials", have: count((w) => w.assignment?.postKind === "warehouse"), want: Math.ceil(demand.ammo / 1.2 * scale), assign: { sourceTowerId: warehouse.id } },
         { role: "ammoTransport", have: count((w) => w.assignment?.postKind === "factory"), want: Math.ceil(demand.ammo / 0.6 * scale), assign: { sourceTowerId: factory.id } }
       );
@@ -631,16 +662,16 @@ export function createBot(ctx, rawOptions = {}) {
     }
     if (lastStarvation.ammo > 0.08 && factory && warehouse) {
       const bullets = providerSamples.bullets / samples;
-      const gunpowder = providerSamples.gunpowder / samples;
+      const materials = providerSamples.materials / samples;
       let role = "ammoTransport";
       let assign;
       if (bullets > 6) assign = { sourceTowerId: factory.id };
-      else if (gunpowder > 15) { role = "materials"; assign = { sourceTowerId: warehouse.id }; }
+      else if (materials > 15) { role = "materials"; assign = { sourceTowerId: warehouse.id }; }
       else role = "ammoCollector";
       const worker = hire(role);
       if (worker && assign) send("worker:assign", { workerId: worker.id, ...assign });
       if (worker && role === "ammoCollector") {
-        const node = leastBusyNode("gunpowder", warehouse);
+        const node = leastBusyNode(pickMaterialKind(), warehouse);
         if (node) send("worker:assign", { workerId: worker.id, nodeId: node.id });
       }
       if (++hiresThisSetup >= 2) lastStarvation.ammo = 0;
@@ -688,7 +719,7 @@ export function createBot(ctx, rawOptions = {}) {
     providerSamples.count += 1;
     if (reactor) providerSamples.reactorFill += reactor.energy / Math.max(1, reactor.maxEnergy);
     if (factory) providerSamples.bullets += Object.values(factory.ammoStock ?? {}).reduce((sum, value) => sum + value, 0);
-    if (warehouse) providerSamples.gunpowder += warehouse.materials?.gunpowder ?? 0;
+    if (warehouse) providerSamples.materials += materialKinds().reduce((sum, kind) => sum + (warehouse.materials?.[kind] ?? 0), 0);
   }
 
   // ------------------------------------------------------------ insa / yukselt
@@ -1140,7 +1171,7 @@ export function createBot(ctx, rawOptions = {}) {
   function combatStep() {
     if (room.wave !== bookedWave) {
       bookWave();
-      providerSamples = { count: 0, reactorFill: 0, bullets: 0, gunpowder: 0 };
+      providerSamples = { count: 0, reactorFill: 0, bullets: 0, materials: 0 };
     }
     sampleStarvation();
     if (ctx.tick % 6 === 0) useSkills();

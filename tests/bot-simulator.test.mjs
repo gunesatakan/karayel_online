@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { runJob } from "../tools/sim/jobs.mjs";
 import { replayMatch } from "../tools/sim/replay.mjs";
-import { fingerprintRoom, openRoom, SERVER_TICK_MS } from "../tools/sim/match.mjs";
+import { fingerprintRoom, openRoom, runMatch, SERVER_TICK_MS } from "../tools/sim/match.mjs";
+import { createBot, resolvePolicyOptions } from "../tools/sim/policies.mjs";
 import { withSeededWorld } from "../tools/sim/world.mjs";
 import { planLayout, readBases, readEdges, getGeometry, isMapRoutable, getBlockers } from "../tools/sim/layout.mjs";
 import { parseArgs, buildJobs, formatSummary } from "../tools/simulate.mjs";
@@ -90,4 +91,21 @@ test("CLI secenekleri is listesine ve ozet tablosuna donusur", () => {
   const table = formatSummary([report]);
   assert.match(table, /ulasilan dalga/);
   assert.match(table, /hasar payi/);
+});
+
+test("bot kulelerinin yaktigi mühimmatin hammaddesini topluyor (Obsesyon'a mistik oz)", () => {
+  // Bot yalnizca barut toplarken Obsesyon butun mac kristalsiz kaliyor, denge
+  // olcumu kuleyi oldugundan zayif gosteriyordu.
+  let aura = 0;
+  runMatch({
+    operators: ["warrior"], stage: 1, seed: 3001, maxWaves: 5,
+    createPolicy: (ctx) => {
+      const bot = createBot(ctx, resolvePolicyOptions("standard", {}));
+      return { ...bot, get layout() { return bot.layout; }, act() {
+        bot.act();
+        for (const tower of ctx.room.towers.values()) aura = Math.max(aura, tower.ammoStock?.auraCrystal ?? 0);
+      } };
+    }
+  });
+  assert.ok(aura > 0, "cephanelik hic Aura Kristali uretmedi");
 });

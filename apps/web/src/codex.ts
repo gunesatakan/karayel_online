@@ -16,7 +16,7 @@ export const classTypeCodex: Record<string, CodexEntry> = {
 export const damageTypeCodex: Record<DamageType, CodexEntry> = {
   physical: { name: "Fiziksel", text: "Golemler zayıf, 4. boyut yerlileri dirençlidir." },
   electric: { name: "Elektrik", text: "Mekalar zayıf, düşmüşler dirençlidir." },
-  psychic: { name: "Psişik", text: "4. boyut yerlileri zayıf, mekalar dirençlidir." },
+  psychic: { name: "Psişik", text: "4. boyut yerlileri zayıf, mekalar dirençlidir. Aura Kristali yakan kule düşmanı psişik vuruşla öldürürse 1 kristal geri kazanır." },
   fire: { name: "Ateş", text: "Kutsal koruyucular zayıf, uzay böcekleri dirençlidir." },
   light: { name: "Işık", text: "Düşmüşler zayıf, kutsal koruyucular dirençlidir." },
   cellular: { name: "Hücresel", text: "Uzay böcekleri zayıf, golemler dirençlidir." },
