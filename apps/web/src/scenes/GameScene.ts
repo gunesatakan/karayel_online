@@ -134,6 +134,7 @@ import {
   getArenaCameraView,
   MELIS_EVOLUTION_STRESS_COSTS,
   getMelisSpectrumZone,
+  getAtakanAutomationMs,
   getUltimatePowerMultiplier,
   getUltimatePowerUpgradeCost,
   getUcubePerkTier,
@@ -252,6 +253,7 @@ import {
   canTowerRelayThroughServer,
   getServerRelayDamageLoss,
   ATAKAN_EXECUTE_SLOT,
+  EXECUTE_HEAVY_DAMAGE,
   ATAKAN_SHIELD_SLOT,
   beginMetalShieldGesture,
   endMetalShieldGesture,
@@ -352,8 +354,6 @@ import {
   // Dusmanin cizilen boyu ve isabet govdesi ayni tablodan (enemy-display,
   // enemy-body): sunucu vurusu, burada cizilen govdeyle hesapliyor.
   AIR_ENEMY_DISPLAY_SCALE,
-  // Saldiri dronunun cizim olcegi sunucunun dron govdesiyle ayni sayi.
-  ATAKAN_ATTACK_DRONE_BODY,
   // Yorunge bicaginin cizilen govdesi sunucunun bicak taramasiyla ayni oranlardan.
   ORBIT_BLADE_BODY,
   getOrbitBladeInner,
@@ -1100,7 +1100,7 @@ const CARD_DRAFT_TIMEOUT_MS = 4000;
 const CHEST_CLOSE_GRACE_MS = 2000;
 const CHEST_REQUEST_TIMEOUT_MS = 1500;
 /**
- * Atakan ultisinde sok dalgasi drone'larin kalktigi kulelerde; kalabalik bir
+ * AttackLord ultisinde sok dalgasi kendi kulelerinde; kalabalik bir
  * kurulumda hepsine halka cizmek dalgayi gurultuye cevirirdi.
  */
 const CAST_WAVE_TOWER_LIMIT = 8;
@@ -5499,8 +5499,8 @@ export class GameScene extends Phaser.Scene {
    * ve kucuk bir yerel zoom (1.03, 120 ms).
    *
    * Eskiden 220 ms'lik soluk bir ekran tonuydu. Dalga ultinin gercekten
-   * vurdugu yeri gosteriyor: Zeynep'te secilen sutun, Atakan'da drone'larin
-   * kalktigi kuleler, butun sahaya vuran ultilerde arenanin ortasindan her
+   * vurdugu yeri gosteriyor: Zeynep'te secilen sutun, AttackLord'da kendi
+   * kuleleri, butun sahaya vuran ultilerde arenanin ortasindan her
    * yere. Yalnizca atanin ekraninda; takim arkadasi kenardan cip goruyor.
    * Zoom gercek hit-stop degil, oyun saati durmuyor. Hareket azaltmada dalga
    * yayilmadan yerinde soner, zoom hic yok.
@@ -5526,7 +5526,7 @@ export class GameScene extends Phaser.Scene {
         width: cellSize, top: bounds.top, bottom: bounds.bottom, radius: 0
       });
     } else {
-      const launchers = getUltimateResultKind(this.selectedCharacterId) === "drones"
+      const launchers = this.selectedCharacterId === "warrior"
         ? [...this.towerSnapshots.values()].filter((tower) => tower.ownerId === this.localSessionId && tower.characterId === "warrior")
         : [];
       if (launchers.length > 0) {
@@ -5701,7 +5701,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     if (this.selectedCharacterId === "warrior" && slot === ATAKAN_EXECUTE_SLOT) {
-      this.showNotice(getExecuteRejectText(message.reason === "immune" ? "immune" : "invalid"));
+      this.showNotice(getExecuteRejectText());
     }
     if (this.selectedCharacterId === "warrior" && slot === ATAKAN_SHIELD_SLOT) {
       // Kalkan cekilmedi: soluk yanki kalksin, gerekce yazilsin.
@@ -6563,10 +6563,6 @@ export class GameScene extends Phaser.Scene {
         this.showNotice(t("scene.skill.gestureNoEnemy"));
         return;
       }
-      if (enemy.champion || (enemy.type && isExecuteImmune({ type: enemy.type, special: enemy.special }))) {
-        this.showNotice(getExecuteRejectText("immune"));
-        return;
-      }
       this.room.send("useSkill", { slot: ATAKAN_EXECUTE_SLOT, enemyId: enemy.id });
       this.echoSkillUse(ATAKAN_EXECUTE_SLOT);
       return;
@@ -6701,9 +6697,10 @@ export class GameScene extends Phaser.Scene {
         view.setLabel(`${name} · ${t("scene.skill.gestureNoEnemy")}`, labelX, labelY);
         return undefined;
       }
-      const immune = Boolean(enemy.champion || (enemy.type && isExecuteImmune({ type: enemy.type, special: enemy.special })));
-      view.drawEnemyReticle(enemy.x, enemy.y, enemy.size || cell, immune, ready);
-      view.setLabel(immune ? getExecuteRejectText("immune") : name, labelX, labelY, immune ? { warn: true } : {});
+      // Ezici, sampiyon ve kule avcisi olmuyor: etiket ne kadar vuracagini soyluyor.
+      const heavy = Boolean(enemy.champion || (enemy.type && isExecuteImmune({ type: enemy.type, special: enemy.special })));
+      view.drawEnemyReticle(enemy.x, enemy.y, enemy.size || cell, ready);
+      view.setLabel(heavy ? `${name} · −${EXECUTE_HEAVY_DAMAGE}` : name, labelX, labelY, {});
       return undefined;
     }
     view.setLabel(name, labelX, labelY);
@@ -7431,8 +7428,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Execute hedeflemesinde haritaya dokunuldu. Dusman yoksa kip kapaniyor;
-   * ezici ya da sampiyonsa istek hic gitmiyor ("Etkisiz", bekleme harcanmaz).
+   * Execute hedeflemesinde haritaya dokunuldu. Dusman yoksa kip kapaniyor.
    * Sunucu ayni kurali yeniden soruyor: istemcinin gordugu dusman orada
    * coktan olmus ya da hukmedilmis olabilir, o zaman `skill:rejected` geliyor.
    */
@@ -7524,11 +7520,6 @@ export class GameScene extends Phaser.Scene {
     const enemy = this.findEnemyAt(pointer.worldX, pointer.worldY);
     if (!enemy) {
       this.showNotice(t("scene.skill.executeCancelled"));
-      this.emitControlState();
-      return;
-    }
-    if (enemy.champion || (enemy.type && isExecuteImmune({ type: enemy.type, special: enemy.special }))) {
-      this.showNotice(getExecuteRejectText("immune"));
       this.emitControlState();
       return;
     }
@@ -8939,7 +8930,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         if (typeof towerId === "string") this.pulseConfirmedTower(towerId, "repair");
       }
     });
-    room.onMessage("ultimate:upgraded", (message: UltimateUpgradedMessage) => this.confirmServerAction(getUltimateUpgradeCue(message)));
+    room.onMessage("ultimate:upgraded", (message: UltimateUpgradedMessage) => this.confirmServerAction(getUltimateUpgradeCue(message, this.selectedCharacterId)));
     // Ulti karnesi yalnizca atana; takim arkadaslarina tek satirlik cip.
     room.onMessage("ultimate:result", (message: UltimateResultMessage) => this.receiveUltimateResult(message));
     room.onMessage("ultimate:cast", (message: UltimateCastMessage) => this.receiveTeamUltimate(message));
@@ -12349,7 +12340,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       // Iscinin isinin dokusu (worker-look); AttackLord'un ulti dronlari eski dokularinda.
       const lookRole = getWorkerLookRole(drone);
       const look = lookRole ? WORKER_LOOKS[lookRole] : undefined;
-      const texture = look ? look.texture : drone.mode === "repair" ? "drone-repair" : "drone-attack";
+      const texture = look ? look.texture : "drone-repair";
       let sprite = this.drones.get(drone.id);
       if (!sprite) {
         sprite = this.physics.add.sprite(drone.x, drone.y, texture);
@@ -12374,12 +12365,12 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       const isLogisticsWorker = (HIRABLE_WORKER_ROLES as readonly string[]).includes(drone.mode);
       // Lojistik iscinin govdesi gorunuste %10 kucuk (visual-scale); yol ve
       // secme alani ayni. Operator bedenleri bundan bagimsiz (operator-bodies).
-      // Ulti dronlari (saldiri, onarim) gorunuste 2/3 (visual-scale).
-      const workerScale = isLogisticsWorker ? 0.69 * 0.75 * WORKER_VISUAL_SCALE : (drone.mode === "attack" ? ATAKAN_ATTACK_DRONE_BODY.spriteScale : 1.38) * ATAKAN_ULTIMATE_DRONE_VISUAL_SCALE;
+      // Ulti dronlari (onarim) gorunuste 2/3 (visual-scale).
+      const workerScale = isLogisticsWorker ? 0.69 * 0.75 * WORKER_VISUAL_SCALE : 1.38 * ATAKAN_ULTIMATE_DRONE_VISUAL_SCALE;
       sprite.setScale(workerScale * mapEntityScale * pulse);
       // Lojistik isci %25 sonuk (`WORKER_BRIGHTNESS`): ADD dokuda alfa isigin
       // kendisi. AttackLord'un ulti dronlari eski parlakliginda.
-      sprite.setAlpha(drone.mode === "attack" ? 1 : isLogisticsWorker ? 0.95 * WORKER_BRIGHTNESS : 0.95);
+      sprite.setAlpha(isLogisticsWorker ? 0.95 * WORKER_BRIGHTNESS : 0.95);
       // Doku zaten rolun renginde: tint carpimi yok (eskiden uc rolu ayni maviye
       // dusuruyordu). Besgen govde ayni rengi Graphics ile ciziyor.
       const tint = look?.color ?? 0xffffff;
@@ -14475,6 +14466,10 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         needsChoice: this.selectedCharacterId === "warrior",
         power: ultimatePower,
         powerMultiplier: getUltimatePowerMultiplier(ultimatePower),
+        // Tam Otomasyon'da kademe hasari degil sureyi buyutuyor.
+        powerSeconds: this.selectedCharacterId === "warrior"
+          ? { now: getAtakanAutomationMs(ultimatePower) / 1000, next: getAtakanAutomationMs(ultimatePower + 1) / 1000 }
+          : undefined,
         upgradeCost: ultimatePowerCost,
         canUpgrade: ultimatePowerCost !== undefined && Math.floor(this.localPlayerSnapshot?.gold ?? 0) >= ultimatePowerCost,
         readyPulseAt: this.currentUltimateCharge >= 100 ? this.ultimateReadyPulseAt : undefined

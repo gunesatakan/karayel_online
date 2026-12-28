@@ -385,15 +385,15 @@ Bu beceri yeni kullanim dilinin ilki: Beceriler sekmesinden silahlandirilmiyor. 
 
 **Cooldown:** 32 saniye (oyun suresi; diger beceriler gibi `gameDeltaTime` ile akar ve bekleme kartlariyla kisalir)
 
-Secilen tek bir dusmani aninda infaz eder. Ezicilere (brute), sampiyonlara ve kule avcilarina etkisizdir.
+Secilen tek bir dusmani aninda infaz eder. Ezici (brute), sampiyon ve kule avcisi infaz edilmez; zirhi ve direnci asan duz 40 hasar alir (`EXECUTE_HEAVY_DAMAGE`) ve bekleme harcanir.
 
 **Mevcut uygulama:**
 
 - Oyuncu beceriye basar ("Bir düşmana dokun"), sonra haritada bir dusmana dokunur. Bos zemine dokunmak ya da beceriye tekrar basmak hedeflemeyi iptal eder.
 - Istemci dokunulan dusmanin kimligini `useSkill { slot: 2, enemyId }` ile yollar. Konum degil kimlik: istemci dunyayi sunucunun yarim saniye gerisinden ciziyor.
-- Hedef Ezici (brute), sampiyon ya da kule avcisiysa istek gitmez ve "Etkisiz" yazar; sunucu da ayni kurali (`isExecuteImmune`) yeniden sorar ve `skill:rejected { reason: "immune" }` yollar.
+- Surukleme sirasinda agir hedefin (`isExecuteImmune`) etiketi becerinin adinin yaninda `−40` yazar.
 - Hedef yoksa, olmusse, hukmedilmisse (Zorba), olumsuzsa, cevrilmisse ya da hedeflenemiyorsa (yer altindaki kazici, fazdaki 4. boyut) `skill:rejected { reason: "invalid" }` gelir ("Hedef geçersiz").
-- Iki red durumunda da bekleme suresi harcanmaz.
+- Red durumunda bekleme suresi harcanmaz.
 - Kusatma, piyade, kosucu, nisanci ve ucan dusmanlar infaz edilebilir.
 - Oldurme normal yoldan gecer (`damageEnemy` -> `finishEnemyKill`, kaynak `warrior-skill-execute`): normal altin ve XP, seri, asist, kosu defteri. Oldurme atana yazilir.
 - Hasar yapay oldugu icin tasan hasar primi odenmez (`SYNTHETIC_KILL_SOURCES`).
@@ -401,55 +401,28 @@ Secilen tek bir dusmani aninda infaz eder. Ezicilere (brute), sampiyonlara ve ku
 
 ## Ulti: Tam Otomasyon
 
-Atakan'in ultisi, kulelerinden mini-drone cikarma fikrine dayanir.
-
 **Kullanim sarti:** Ulti charge 100 olmalidir.  
-**Kullanimdan sonra:** Ulti charge hemen 0'a iner.
+**Kullanimdan sonra:** Ulti charge hemen 0'a iner.  
 **Dolum hizi:** Atakan ultisi normal ulti dolum hizinin ucte biriyle dolar; kill'den gelen ulti puani da ucte bire iner.
 
-Ulti basildiginda oyuncunun her yapisi bir mini-drone uretir. Kod yapiyi sahibinin karakterinden sayar (`useAtakanUltimate`): savas kuleleri, Sunucu ve lojistik binalarinin yaninda Atakan oyuncusunun kurdugu duvar, depo ve Tamir Merkezi de drone cikarir ve Tukenmis olur. Drone'lar gercek oyun nesnesi olarak haritada hareket eder; kule sirasiyla 60 ms (oyun suresi) arayla, AttackLord'un bedeninden (beden dusmusse kuleden) cikar.
+Kullanici ultiye bastiginda modu kendisi secer (`useAtakanUltimate`). Hicbir modda kuleler kapanmaz (2026-12-28; once 3 sn Tukenmis kaliyordu).
 
-Kullanici ultiye bastiginda modu kendisi secer:
+**Saldiri:** oyuncunun butun Atakan kuleleri kisa sure muhimmat ve enerji harcamadan, isinmadan ates eder (`automationUntil`; Sonsuz Serit ile ayni bedava ates yolu). Bos sarjorlu ve enerjisiz kule de bu surede ates eder. Atis hizi degismez; hiz yalniz Boost'tan gelir. Isi kilidindeki kule acilmaz. Kulede `Otomasyon` durumu gorunur. Saldiri drone'lari kalkti.
 
-1. `Saldiri`: Drone'lar dusmana gider.
-2. `Tamir`: Drone'lar usse gider.
+Sureyi ulti gucu uzatir (`getAtakanAutomationMs`, `packages/shared/src/balance/index.ts`):
 
-**Onarim davranisi:**
-
-- Drone sahibinin ussune (us duzeni; ussuz kuralda nexusa) ulasinca can havuzunu 3 artirir.
-- Her drone ayri ayri 3 can yeniler.
-- Can havuzu maksimum can degerini asamaz.
-
-**Saldiri davranisi:**
-
-- Drone once en az drone'un gittigi dusmani hedefler; esitlikte mevcut hedefini korur, sonra en yakini secer.
-- Haritada hedeflenebilir dusman yoksa saldiri drone'u cikmaz; buna ragmen ulti enerjisi harcanmis olur. Menzil siniri yok (oyun ici aciklama "menzilinde düşman olmayan kule drone üretmez" diyor; kod oyle davranmiyor).
-- Hedefe dogru ilerler ve temas ettiginde kamikaze saldirisi yapar.
-- Drone hasari dalgayla buyumez (eskiden `dalga ^ 3`); ulti gucu kademesine baglidir (`ATAKAN_ULTIMATE_DRONE_DAMAGE`, `getUltimatePowerMultiplier`, `packages/shared/src/balance/index.ts`):
-
-```txt
-Hasar = round(12 * 2 ^ ultiGucu * ulti hasari kart carpani)
-```
-
-| Ulti gucu kademesi | Drone hasari | Sonraki kademe bedeli |
+| Ulti gucu kademesi | Sure (oyun sn) | Sonraki kademe bedeli |
 |---:|---:|---:|
-| 0 | 12 | 100 altin |
-| 1 | 24 | 150 altin |
-| 2 | 48 | 225 altin |
-| 3 | 96 | 338 altin |
-| 4 | 192 | 506 altin |
-| 5 | 384 | - |
+| 0 | 3 | 100 altin |
+| 1 | 3,5 | 150 altin |
+| 2 | 4 | 225 altin |
+| 3 | 4,5 | 338 altin |
+| 4 | 5 | 506 altin |
+| 5 | 5,5 | - |
 
-**Gorsel davranis:**
+Olcum (20 mac, ayni tohumlar, 2026-12-28): eski ulti 13,5 dalga; 3 sn bedava ates 15,9; 5 sn 17,3.
 
-- Saldiri drone'u kirmizi/altin renkte gorunur.
-- Nexus onarim drone'u cyan/yesil renkte gorunur.
-- Drone'lar hedeflerine dogru yavasca hareket eder; anlik hasar veya anlik heal olarak uygulanmaz.
-
-**Tukenmislik:**
-
-- Drone'lar cikarildiktan hemen sonra Atakan'in tum kuleleri 3 saniyeligine kapanir (gercek saat).
-- Bu durum oyun icinde `Tukenmis` status'u olarak gorunur.
+**Tamir:** her Atakan yapisi (kuleler, Sunucu, lojistik binalari, duvar) nexusa giden bir drone cikarir; kule sirasiyla 60 ms (oyun suresi) arayla, AttackLord'un bedeninden (beden dusmusse kuleden). Drone usse ulasinca can havuzunu 3 artirir; havuz azami cani asamaz. Drone cyan/yesildir.
 
 ## Level ve Upgrade Formulleri
 
@@ -752,7 +725,6 @@ Her streak tetiklendikten sonra ayni dalgada 60 saniye tekrar tetiklenemez. Dalg
 - Etki: Takipci haricindeki hasar kaynaklarindan 1 / 2 / 3 stackte %15 / %30 / %60 daha fazla hasar.
 - Stack limitleri: Lv1-4 en fazla 1, Lv5-9 en fazla 2, Lv10 en fazla 3.
 - Debug Lazer hedef seciminde Takipte dusmanlari onceliklendirir.
-- Atakan saldiri drone'lari Takipte onceligi kullanmaz; once en az drone'un gittigi, sonra en yakin dusmana saldirir.
 
 ### Korku
 
@@ -768,11 +740,6 @@ Her streak tetiklendikten sonra ayni dalgada 60 saniye tekrar tetiklenemez. Dalg
 - Debug Lazer harareti: 5 saniye.
 - Ucube harareti: 10 saniye (Sogukkanlilik secimiyle hic yok).
 
-### Tukenmis
-
-- Kaynak: Tam Otomasyon ultisi.
-- Etki: Atakan kuleleri 3 saniyeligine kapanir.
-
 ## Tasarim Notu
 
 Atakan, dogru kurulumla guclenen bir karakter olarak tasarlanmistir. Onun gucu tek bir kulede degil; Takipci isareti, Sunucu linkleri, izole kule pasifi, Debug Lazer overdrive ve Ucube gec oyun yatiriminin birlikte calismasindadir.
@@ -784,4 +751,4 @@ Oyuncu icin ana karar sorulari:
 - Izolasyon Kulesi gercekten yalniz kalabilecek mi?
 - Ucube'ye erken yatirim yapmaya deger mi; seviye secimlerinde hangi yol?
 - Execute hangi dusmana harcanmali: kacan bir kosucuya mi, nexusa dayanan bir kusatmaya mi?
-- Tam Otomasyon savunma tamiri icin mi, kamikaze hasar icin mi saklanmali?
+- Tam Otomasyon nexus tamirine mi, bedava atese mi harcanmali; bedava ates hangi ana denk gelmeli?

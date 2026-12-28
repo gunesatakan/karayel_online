@@ -114,8 +114,8 @@ test("karne metni sunucunun sayilarini oldugu gibi soyler", () => {
   assert.deepEqual(getUltimateStampText({ kind: "column", hits: 3, kills: 1, best: 5 }).grade, { tier: "good", text: "İyi nişan · 3/5" });
   assert.deepEqual(getUltimateStampText({ kind: "column", hits: 1, kills: 0, best: 9 }).grade, { tier: "neutral", text: "En kalabalık sütun: 9" });
   assert.deepEqual(getUltimateStampText({ kind: "column", hits: 0, kills: 0, best: 0 }), { title: "SÜTUN · isabet yok" });
-  assert.equal(getUltimateStampText({ kind: "drones", hits: 4, kills: 3 }).title, "DRONLAR · 4 isabet · 3 öldü");
-  assert.equal(getUltimateStampText({ kind: "drones", hits: 4, kills: 3 }).grade, undefined, "derece yalnizca sutunda");
+  assert.equal(getUltimateStampText({ kind: "automation", hits: 4, kills: 3 }).title, "OTOMASYON · 4 isabet · 3 öldü");
+  assert.equal(getUltimateStampText({ kind: "automation", hits: 4, kills: 3 }).grade, undefined, "derece yalnizca sutunda");
   assert.equal(getUltimateStampText({ kind: "repair", hits: 0, kills: 0, heal: 4 }).title, "TAMİR · +4 nexus canı");
   assert.equal(getUltimateStampText({ kind: "repair", hits: 0, kills: 0, heal: 0 }).title, "TAMİR · nexus canı değişmedi");
   assert.equal(getUltimateStampText({ kind: "heal", hits: 7, kills: 0, heal: 28 }).title, "CAN DALGASI · +28 nexus canı · 7 yavaşladı");
@@ -146,9 +146,9 @@ test("takim cipi tek satir: once olum, sonra can, sonra isabet", () => {
 
 test("her karakterin ultisi bir sonuc turune donusur", () => {
   assert.equal(getUltimateResultKind("zeynep"), "column");
-  assert.equal(getUltimateResultKind("warrior", "attack"), "drones");
+  assert.equal(getUltimateResultKind("warrior", "attack"), "automation");
   assert.equal(getUltimateResultKind("warrior", "repair"), "repair");
-  assert.equal(getUltimateResultKind("warrior"), "drones");
+  assert.equal(getUltimateResultKind("warrior"), "automation");
   assert.equal(getUltimateResultKind("mage"), "meteor");
   assert.equal(getUltimateResultKind("tank"), "lock");
   assert.equal(getUltimateResultKind("healer"), "heal");
@@ -358,55 +358,13 @@ function atakanWithDrones(room, towerCount) {
 /** Drone'lari ucurur; sirasini bekleyen drone (`pendingAtakanDrones`) kaldikca da. */
 function flyDrones(room, ticks = 400) {
   const airborne = () => room.pendingAtakanDrones.length > 0
-    || [...room.drones.values()].some((drone) => drone.mode === "attack" || drone.mode === "repair");
+    || [...room.drones.values()].some((drone) => drone.mode === "repair");
   for (let tick = 0; tick < ticks && airborne(); tick += 1) {
     room.updateDrones(50, 0.05);
     room.settleUltimateReports();
   }
   room.settleUltimateReports();
 }
-
-test("Atakan drone'lari atisi bekletmez; karne son drone dusunce bir kez gider", () => {
-  const room = createRoom("warrior");
-  const io = wire(room);
-  const towers = atakanWithDrones(room, 2);
-  const hedefler = towers.map((tower) => {
-    room.spawnEnemy();
-    const enemy = [...room.enemies.values()].at(-1);
-    Object.assign(enemy, { x: tower.x + 20, y: tower.y, hp: 6, maxHp: 6, shield: 0, maxShield: 0, statusResistances: {} });
-    return enemy;
-  });
-  room.enemySpatialGrid.rebuild(room.enemies.values());
-  ready(room);
-
-  room.useUltimate(io.owner, { mode: "attack" });
-
-  // Atis aninda: sarj harcandi, ilk drone havada, ikincisi sirasini bekliyor
-  // (drone'lar birer birer cikiyor), karne henuz yok.
-  assert.equal(room.state.players.get("p1").ultimateCharge, 0);
-  assert.equal([...room.drones.values()].filter((drone) => drone.mode === "attack").length, 1);
-  assert.equal(room.pendingAtakanDrones.length, 1);
-  assert.equal(io.results().length, 0, "drone'lar inmeden karne gitmemeli");
-
-  flyDrones(room);
-
-  assert.ok(hedefler.every((enemy) => !room.enemies.has(enemy.id)), "drone'lar hedefi oldurmedi");
-  assert.deepEqual(io.results(), [{ kind: "drones", hits: 2, kills: 2 }]);
-  assert.equal(io.casts().length, 1);
-  assert.deepEqual(io.casts()[0].payload, { ownerId: "p1", kind: "drones", hits: 2, kills: 2 });
-});
-
-test("sahada dusman yoksa drone cikmaz ve karne hemen 'isabet yok' der", () => {
-  const room = createRoom("warrior");
-  const io = wire(room);
-  atakanWithDrones(room, 1);
-  ready(room);
-
-  room.useUltimate(io.owner, { mode: "attack" });
-
-  assert.deepEqual(io.results(), [{ kind: "drones", hits: 0, kills: 0 }]);
-  assert.equal(getUltimateStampText(io.results()[0]).title, "DRONLAR · isabet yok");
-});
 
 test("tamir drone'lari usse donen cani sayar; tavanda kirpilan yazilmaz", () => {
   const room = createRoom("warrior");
@@ -424,23 +382,20 @@ test("tamir drone'lari usse donen cani sayar; tavanda kirpilan yazilmaz", () => 
   assert.deepEqual(io.results(), [{ kind: "repair", hits: 0, kills: 0, heal: 4 }]);
 });
 
-test("yeniden baglanan oyuncu havadaki drone'larin karnesini alir", () => {
+test("yeniden baglanan oyuncu suren otomasyonun karnesini alir", () => {
   const room = createRoom("warrior");
   const io = wire(room, ["p1", "p1-yeni"]);
   const [tower] = atakanWithDrones(room, 1);
-  room.spawnEnemy();
-  const enemy = [...room.enemies.values()].at(-1);
-  Object.assign(enemy, { x: tower.x + 20, y: tower.y, hp: 6, maxHp: 6, shield: 0, maxShield: 0, statusResistances: {} });
-  syncEnemyBodies(room);
+  const enemy = putEnemy(room, 2, { hp: 5 });
   ready(room);
   room.useUltimate(io.owner, { mode: "attack" });
-
-  const player = room.state.players.get("p1");
-  room.transferPlayerSession("p1", "p1-yeni", player);
-  flyDrones(room);
+  room.transferPlayerSession("p1", "p1-yeni", room.state.players.get("p1"));
+  room.damageEnemy(enemy, 50, 0, "warrior-1", "p1-yeni", "physical", 0, 1, tower.id);
+  room.openUltimateReports[0].until = Date.now() - 1;
+  room.settleUltimateReports();
 
   assert.equal(io.results().length, 0, "eski oturuma karne gitmemeli");
-  assert.deepEqual(io.resultsFor("p1-yeni"), [{ kind: "drones", hits: 1, kills: 1 }]);
+  assert.deepEqual(io.resultsFor("p1-yeni"), [{ kind: "automation", hits: 1, kills: 1 }]);
   const casts = io.casts();
   assert.equal(casts.length, 1);
   assert.equal(casts[0].payload.ownerId, "p1-yeni");
@@ -520,7 +475,7 @@ test("oyuncu odadan ciktiysa karne sessizce birakilir", () => {
   Object.assign(enemy, { x: tower.x + 20, y: tower.y, hp: 6, maxHp: 6, shield: 0, maxShield: 0, statusResistances: {} });
   syncEnemyBodies(room);
   ready(room);
-  room.useUltimate(io.owner, { mode: "attack" });
+  room.useUltimate(io.owner, { mode: "repair" });
 
   room.state.players.delete("p1");
   flyDrones(room);

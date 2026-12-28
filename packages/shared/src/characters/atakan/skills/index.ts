@@ -10,7 +10,7 @@ export const atakanSkills = makeSkills("warrior", [
   // Metal Kalkan (yuva 1): sekmeden silahlandirilmiyor, haritada basili tutup
   // surukleyerek cekiliyor. Kural ve jest `metal-shield.ts`te.
   ["Metal Kalkan", "Haritada basılı tutup sürükleyerek 3 saniyeliğine yıkılmaz bir metal kalkan çeker. Yer düşmanları içinden geçemez; karşı atağın kalkana denk gelen kısmını durdurur. Bekleme süresi 30 sn.", 30000],
-  ["Execute", "Seçtiğin tek bir düşmanı anında infaz eder. Ezicilere, şampiyonlara ve kule avcılarına etkisizdir; etkisiz ya da geçersiz hedefte bekleme süresi harcanmaz.", 32000]
+  ["Execute", "Seçtiğin tek bir düşmanı anında infaz eder. Ezici, şampiyon ve kule avcısı infaz edilemez; onlara zırhı aşan 40 hasar verir. Geçersiz hedefte bekleme süresi harcanmaz.", 32000]
 ]);
 
 /**
@@ -23,12 +23,11 @@ export const ATAKAN_EXECUTE_SLOT = 2;
 /** Oldurmenin kaynak kimligi: tasan hasar primi bunu yapay oldurme sayiyor. */
 export const ATAKAN_EXECUTE_SOURCE_ID = "warrior-skill-execute";
 
-/**
- * `skill:rejected` gerekcesi. "immune": hedef ezici (brute) ya da sampiyon;
- * istemci "Etkisiz" yaziyor. "invalid": hedef yok, olmus, hukmedilmis,
- * olumsuz ya da cevrilmis.
- */
-export type ExecuteRejectReason = "immune" | "invalid";
+/** Infaza bagisik hedefin (`isExecuteImmune`) aldigi duz gercek hasar. */
+export const EXECUTE_HEAVY_DAMAGE = 40;
+
+/** `skill:rejected` gerekcesi: hedef yok, olmus, hukmedilmis, olumsuz ya da cevrilmis. */
+export type ExecuteRejectReason = "invalid";
 
 /**
  * `skill:rejected`: beceri reddedildi, bekleme suresi harcanmadi. Yalnizca
@@ -38,13 +37,13 @@ export type ExecuteRejectReason = "immune" | "invalid";
 /** `paused`: kayittan donen mac baslat dugmesini bekliyor; hicbir sey harcanmadi (`slot` -1: ulti). */
 export type SkillRejectedMessage = { slot: number; reason: ExecuteRejectReason | MetalShieldRejectReason | "paused" };
 
-/** `skill:execute`: infaz gerceklesti. Herkese; atan kendi gorselini tam goruyor. */
+/** `skill:execute`: infaz ya da agir hedefe vurus gerceklesti. Herkese; atan kendi gorselini tam goruyor. */
 export type SkillExecuteMessage = { casterId: string; enemyId: string; x: number; y: number };
 
 /**
  * Infaza bagisik mi: "tank" sinifi yalnizca ezici (brute) dusman; sampiyon
  * turu ne olursa olsun bagisik; kule avcisi (sampiyon canli ozel dusman) da
- * bagisik. Kusatma, piyade, kosucu, nisanci ve ucan dusmanlar infaz
+ * bagisik; Execute bunlara `EXECUTE_HEAVY_DAMAGE` vuruyor. Kusatma, piyade, kosucu, nisanci ve ucan dusmanlar infaz
  * edilebilir. Sunucu ve istemci ayni kurali okuyor.
  */
 export function isExecuteImmune(enemy: { type: EnemyType; champion?: unknown; special?: string }) {
@@ -76,8 +75,7 @@ export type ExecuteTapCandidate = {
 /**
  * Execute hedeflemesinde dokunulan dusman: dokunusa en yakin, govdenin biraz
  * disi da sayiliyor (yaricap `max(minRadius, size * 0.75)`). Takimin
- * tarafindaki dusmanlar atlaniyor; bagisik (ezici, sampiyon, kule avcisi) olan seciliyor ki
- * oyuncu "Etkisiz" gorsun. Bos zeminde undefined.
+ * tarafindaki dusmanlar atlaniyor. Bos zeminde undefined.
  */
 export function pickExecuteTapTarget<T extends ExecuteTapCandidate>(candidates: Iterable<T>, x: number, y: number, minRadius: number): T | undefined {
   let best: T | undefined;
@@ -94,6 +92,6 @@ export function pickExecuteTapTarget<T extends ExecuteTapCandidate>(candidates: 
 }
 
 /** Red gerekcesinin oyuncuya gorunen metni. */
-export function getExecuteRejectText(reason: ExecuteRejectReason) {
-  return reason === "immune" ? lt("Etkisiz", "Immune") : lt("Hedef geçersiz", "Invalid target");
+export function getExecuteRejectText() {
+  return lt("Hedef geçersiz", "Invalid target");
 }

@@ -1,4 +1,4 @@
-import { ULTIMATE_POWER_MAX_LEVEL, getUltimatePowerMultiplier } from "../balance/index.js";
+import { ULTIMATE_POWER_MAX_LEVEL, getAtakanAutomationMs, getUltimatePowerMultiplier } from "../balance/index.js";
 import type { CardTowerProfile } from "../cards/index.js";
 import { enPlural, lt } from "../i18n/index.js";
 import { HIRABLE_WORKER_ROLES, WORKER_ROLE_LABELS, type HirableWorkerRole } from "../logistics/index.js";
@@ -192,12 +192,15 @@ export function getStructureRepairAllCue(message: StructureRepairedAllMessage): 
  * "Ulti Gücü ×N" yazisiyla ayni dilde. Kademe buyudukce ses yukseliyor:
  * yatirimin buyudugu kulakla da duyulsun.
  */
-export function getUltimateUpgradeCue(message: UltimateUpgradedMessage): ServerConfirmationCue | undefined {
+export function getUltimateUpgradeCue(message: UltimateUpgradedMessage, characterId?: string): ServerConfirmationCue | undefined {
   const level = Math.floor(Number(message?.level));
   if (!Number.isFinite(level) || level < 1) return undefined;
   const clamped = Math.min(ULTIMATE_POWER_MAX_LEVEL, level);
   return {
-    text: lt(
+    text: characterId === "warrior" ? lt(
+      `Tam Otomasyon ${(getAtakanAutomationMs(clamped) / 1000).toLocaleString("tr-TR")} sn! · kademe ${clamped}/${ULTIMATE_POWER_MAX_LEVEL}`,
+      `Full Automation ${getAtakanAutomationMs(clamped) / 1000} s! · tier ${clamped}/${ULTIMATE_POWER_MAX_LEVEL}`
+    ) : lt(
       `Ulti Gücü ×${getUltimatePowerMultiplier(clamped)}! · kademe ${clamped}/${ULTIMATE_POWER_MAX_LEVEL}`,
       `Ultimate Power ×${getUltimatePowerMultiplier(clamped)}! · tier ${clamped}/${ULTIMATE_POWER_MAX_LEVEL}`
     ),

@@ -277,7 +277,7 @@ const STATUS_SAMPLES = [
   "Devre Disi", "Cephane Hammaddesi Yok", "Fabrika 12/40", "Fabrika Enerjisiz", "Fabrika 3/40 · Kalkan 25",
   "Cephane Hammaddesi Yok · Kalkan 4", "Enerji Deposu 80/100", "Beklemede", "Acil Şarjör 3", "Özel mühimmat 6",
   "Saldırı Kervanı", "Tahliye Kervanı", "Tahkimat 30", "Gedik Mühendisi", "Isiniyor 2sn", "Acil Köprü", "Son Çekirdek",
-  "İletken Damar", "Röle hattı", "Yük kesildi", "Frekans paylaşımı", "Tukenmis", "Hararet", "Performans Kapali",
+  "İletken Damar", "Röle hattı", "Yük kesildi", "Frekans paylaşımı", "Otomasyon", "Tukenmis", "Hararet", "Performans Kapali",
   "Asiri Sicak", "Muhimmat Yok", "Enerji Yok", "Odaklan", "Odaklan x5", "Gotik Kabus", "Ucgen bekliyor",
   "Isı freni %40", "Ayna 55% · Isı freni %12", "Bag 1/2 | Ruh 4 | Onay · Isı freni %30", "Bag 0/1 | Ruh 0 | Stres",
   "Favori Evrim 2", "Evrim 3", "Favori", "Link 2/2", "Sentez 1+1", "Sentez 2+2", "Kopya 1", "Sunucu",

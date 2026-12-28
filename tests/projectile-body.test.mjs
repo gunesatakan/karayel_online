@@ -23,7 +23,6 @@ import { importWebModule } from "./helpers/web-module.mjs";
 import { readFileSync } from "node:fs";
 import { createGeometryRecorder, isBodyPrim, THIN_LINE } from "./helpers/geometry-recorder.mjs";
 import {
-  ATAKAN_ATTACK_DRONE_BODY,
   COMBAT_BODY,
   LANCE_SHOT_BODY,
   PROJECTILE_SLUG,
@@ -361,23 +360,3 @@ test("Melis'in dokulu mermileri: dokunun govdesi ve on diski paylasilan piksel s
   }
 });
 
-test("AttackLord ulti dronu: dokunun govdesinin ortalama golge yaricapi paylasilan sayi", () => {
-  const prims = measureTexture((scene) => scene.createDroneTexture("drone-attack", 0xfb7185, 0xfacc15));
-  const size = ATAKAN_ATTACK_DRONE_BODY.texture;
-  const points = prims.filter((prim) => isBodyPrim(prim)).flatMap((prim) => prim.points).map(([x, y]) => [x - size / 2, y - size / 2]);
-  let width = 0;
-  const directions = 360;
-  for (let index = 0; index < directions; index += 1) {
-    const angle = (index / directions) * Math.PI;
-    let low = Infinity;
-    let high = -Infinity;
-    for (const [x, y] of points) {
-      const projection = x * Math.cos(angle) + y * Math.sin(angle);
-      low = Math.min(low, projection);
-      high = Math.max(high, projection);
-    }
-    width += high - low;
-  }
-  const radius = width / directions / 2;
-  assert.ok(Math.abs(radius - ATAKAN_ATTACK_DRONE_BODY.radius) <= TOLERANCE, `dron ${radius} / ${ATAKAN_ATTACK_DRONE_BODY.radius}`);
-});

@@ -47,7 +47,7 @@ import { activityLabels, createDefenseRow, deliveryScore, type DefenseRow, type 
 import { RunLedger, createRunId, getRunMapKey, type MatchResultPayload } from "@karayel/shared";
 // Istemciye giden sabit metinler: Turkcesi buradan, yaninda anahtari (`key`).
 import { PREVIEW_EQUIP_REJECTED_KEY, SERVER_TEXT, type ServerTextKey } from "@karayel/shared";
-import { ATAKAN_EXECUTE_SLOT, ATAKAN_EXECUTE_SOURCE_ID, isExecuteImmune, type ExecuteRejectReason, type SkillExecuteMessage, type SkillRejectedMessage } from "@karayel/shared";
+import { ATAKAN_EXECUTE_SLOT, ATAKAN_EXECUTE_SOURCE_ID, EXECUTE_HEAVY_DAMAGE, isExecuteImmune, type ExecuteRejectReason, type SkillExecuteMessage, type SkillRejectedMessage } from "@karayel/shared";
 // Operator bedeni (ZentaX, AttackLord): isi varinca yapan govde.
 import {
   OPERATOR_BODY_CONTACT_RADIUS,
@@ -142,7 +142,6 @@ import {
   createPlateOutlineBody,
   getAegisFrontFace,
   getAegisPostOutline,
-  getAttackDroneBodyRadius,
   getBodyCentreX,
   getBodyCentreY,
   getBodyProjectionMax,
@@ -327,7 +326,7 @@ import {
   ZEYNEP_RAY_SYNTHESIS_LENGTH_CELLS,
   ZEYNEP_COLUMN_ULTIMATE_BEAM_MS,
   ZEYNEP_COLUMN_ULTIMATE_DAMAGE,
-  ATAKAN_ULTIMATE_DRONE_DAMAGE,
+  getAtakanAutomationMs,
   ULTIMATE_POWER_MAX_LEVEL,
   getUltimatePowerMultiplier,
   getUltimateVisualTier,
@@ -1257,9 +1256,8 @@ const DEBUG_LASER_TIER_COLORS: Record<number, { beam: number; overdrive: number 
 };
 const TOWER_DPS_WINDOW_MS = 5000;
 const UCUBE_STACK_INTERVAL_REDUCTION = (1 - 300 / 940) / 15;
-const ATAKAN_ULTIMATE_EXHAUSTION_MS = 3000;
 /**
- * AttackLord ultisinde ardisik drone'larin cikis araligi (oyun ms).
+ * AttackLord ultisinin Tamir modunda ardisik drone'larin cikis araligi (oyun ms).
  *
  * Drone'lar ayni anda cikinca ust uste biniyor ve tek drone gibi
  * gorunuyordu. Ilki atis aninda, gerisi kule sirasiyla bu arayla cikiyor.
@@ -1268,10 +1266,7 @@ const ATAKAN_ULTIMATE_EXHAUSTION_MS = 3000;
  * karede en fazla bir yeni drone beliriyor.
  */
 export const ATAKAN_ULTIMATE_DRONE_LAUNCH_GAP_MS = 60;
-/** AttackLord saldiri drone'unun hasar kaynagi (tamir drone'u hasar vermiyor). */
-const ATAKAN_ULTIMATE_DRONE_SOURCE_ID = "warrior-ultimate-drone";
 const ATAKAN_DRONE_REPAIR_AMOUNT = 3;
-const ATAKAN_DRONE_ATTACK_SPEED = 180;
 const ATAKAN_DRONE_REPAIR_SPEED = 150;
 const ATAKAN_ULTIMATE_CHARGE_MULTIPLIER = 1 / 3;
 // Seri kademeleri, buff suresi ve kilit @karayel/shared'de: istemcinin afisi
@@ -1669,23 +1664,20 @@ type UltimateReport = {
    * Karne bunlar da cikip (ya da atlanip) dusmeden gitmiyor.
    */
   pendingDrones?: number;
-  /** Sureli ulti (Kabus, Sempati): bu andan sonra rapor gidiyor. */
+  /** Sureli ulti (Kabus, Sempati, Otomasyon): bu andan sonra rapor gidiyor. */
   until?: number;
   /** Sempati: baga takilip kanayan dusmanlar; olumler bunlardan sayiliyor. */
   markedIds?: Set<string>;
 };
 
 /**
- * AttackLord ultisinin sirasi gelmemis drone'u.
+ * AttackLord ultisinin (Tamir) sirasi gelmemis drone'u.
  *
  * Kule kimligi tutuluyor, kule degil: sirasini beklerken satilan kulenin
- * drone'u cikmiyor. Hasar atistaki ulti gucuyle; hedef ve cikis noktasi
- * (beden ya da kule) cikis aninda seciliyor.
+ * drone'u cikmiyor. Cikis noktasi (beden ya da kule) cikis aninda seciliyor.
  */
 type PendingAtakanDrone = {
   towerId: string;
-  repairNexus: boolean;
-  damage: number;
   /** Cikisa kalan oyun suresi (ms); drone omru gibi `updateDrones` sayiyor. */
   delayMs: number;
   report: UltimateReport;
@@ -2624,6 +2616,8 @@ type TowerModel = EconomyStock & {
   silencedUntil?: number;
   /** Sonsuz Serit: bedava atesin sonu ve yeniden baslayabilecegi an (duvar saati). */
   endlessBeltUntil?: number;
+  /** Tam Otomasyon (AttackLord ultisi): bedava ve isisiz atesin sonu (duvar saati). */
+  automationUntil?: number;
   endlessBeltReadyAt?: number;
   /** Ust uste iska sayisi (Duzeltme Vidasi, Biriken Hinc); isabet sifirliyor. Esyasi olmayan kulede yazilmiyor. */
   missStreak?: number;
@@ -8405,10 +8399,10 @@ export class MatchRoom extends Room<MatchState> {
     const scenarioCharge = (tower.energyScenarioCharge ?? 0) > 0;
     const emergencyShots = (tower.ammoEmergencyShots ?? 0) > 0;
     const source = this.getTowerEnergySource(tower, now);
-    const freeBelt = this.isEndlessBeltActive(tower, now);
-    const freeEnergy = (source.energyFreeUntil ?? 0) > now || freeBelt || this.isLastMagazineActive(tower, now);
+    const freeFire = this.isFreeFireActive(tower, now);
+    const freeEnergy = (source.energyFreeUntil ?? 0) > now || freeFire || this.isLastMagazineActive(tower, now);
     return (bridge || scenarioCharge || freeEnergy || getTowerEnergyState(this.getTowerAvailableEnergy(tower, now), tower.energyDepletedAt, now) === "powered")
-      && (emergencyShots || freeBelt || tower.ammo >= this.getTowerAmmoCost(tower))
+      && (emergencyShots || freeFire || tower.ammo >= this.getTowerAmmoCost(tower))
       && (bridge || scenarioCharge || freeEnergy || this.getTowerAvailableEnergy(tower, now) >= this.getTowerEnergyCost(tower));
   }
 
@@ -8422,19 +8416,29 @@ export class MatchRoom extends Room<MatchState> {
     return (tower.endlessBeltUntil ?? 0) > now;
   }
 
+  /** Muhimmatsiz, enerjisiz ve isisiz ates: Sonsuz Serit ya da Tam Otomasyon. */
+  private isFreeFireActive(tower: TowerModel, now: number) {
+    return this.isEndlessBeltActive(tower, now) || this.isAutomationActive(tower, now);
+  }
+
+  /** AttackLord ultisi (Tam Otomasyon, Saldiri) bu kulede suruyor mu. */
+  private isAutomationActive(tower: TowerModel, now: number) {
+    return (tower.automationUntil ?? 0) > now;
+  }
+
   /**
    * Son Sarjor'un ve Sonsuz Serit'in saati. Salvo suresi dolunca ya da
    * muhimmat bitince kapaniyor ve kule susuyor; serit bos kalan kulede hazir
    * oldukca yeniden basliyor.
    */
   private updateMagazineItems(tower: TowerModel, now: number) {
-    if (tower.lastMagazineUntil !== undefined && (tower.lastMagazineUntil <= now || (this.isTowerOutOfAmmo(tower) && !this.isEndlessBeltActive(tower, now)))) {
+    if (tower.lastMagazineUntil !== undefined && (tower.lastMagazineUntil <= now || (this.isTowerOutOfAmmo(tower) && !this.isFreeFireActive(tower, now)))) {
       tower.lastMagazineUntil = undefined;
       tower.silencedUntil = now + scaleGameDuration(LAST_MAGAZINE_SILENCE_MS);
     }
     if (tower.equippedShopItemIds.length === 0 || this.setupPhase || (tower.endlessBeltReadyAt ?? 0) > now || (tower.silencedUntil ?? 0) > now) return;
     const seconds = getModifierAdd(this.getTowerRunModifiers(tower), "endlessBelt");
-    if (seconds <= 0 || tower.maxAmmo <= 0 || !this.isTowerOutOfAmmo(tower)) return;
+    if (seconds <= 0 || tower.maxAmmo <= 0 || !this.isTowerOutOfAmmo(tower) || this.isFreeFireActive(tower, now)) return;
     // Vuracak dusman yokken ya da kule baska bir nedenle susarken serit harcanmiyor.
     if (![...this.enemies.values()].some((enemy) => this.canTowerReachEnemy(tower, enemy))) return;
     tower.endlessBeltUntil = now + scaleGameDuration(seconds * 1000);
@@ -8507,20 +8511,20 @@ export class MatchRoom extends Room<MatchState> {
   private consumeTowerResources(tower: TowerModel, secondBarrel = false) {
     const now = this.runtime.now();
     const hadAmmo = !this.isTowerOutOfAmmo(tower);
-    const lastShots = hadAmmo && isAmongLastShots(tower.ammo, this.isTowerOnBackupLine(tower, now) ? BACKUP_LINE_AMMO_PER_SHOT : this.getTowerAmmoCost(tower));
+    const lastShots = hadAmmo && !this.isAutomationActive(tower, now) && isAmongLastShots(tower.ammo, this.isTowerOnBackupLine(tower, now) ? BACKUP_LINE_AMMO_PER_SHOT : this.getTowerAmmoCost(tower));
     const wasHeatLocked = tower.heatLocked;
     const onBackupLine = this.isTowerOnBackupLine(tower, now);
     const bridge = tower.energyBridgeUntil && tower.energyBridgeUntil > now && tower.energy <= 0;
-    const freeBelt = this.isEndlessBeltActive(tower, now);
+    const freeFire = this.isFreeFireActive(tower, now);
     const lastMagazine = this.isLastMagazineActive(tower, now);
-    const emergencyShot = !freeBelt && (tower.ammoEmergencyShots ?? 0) > 0 && tower.ammo < this.getTowerAmmoCost(tower);
+    const emergencyShot = !freeFire && (tower.ammoEmergencyShots ?? 0) > 0 && tower.ammo < this.getTowerAmmoCost(tower);
     const ammoBefore = tower.ammo;
-    tower.ammo = Math.max(0, tower.ammo - (freeBelt ? 0 : onBackupLine ? BACKUP_LINE_AMMO_PER_SHOT : emergencyShot ? 0 : this.getTowerAmmoCost(tower)));
+    tower.ammo = Math.max(0, tower.ammo - (freeFire ? 0 : onBackupLine ? BACKUP_LINE_AMMO_PER_SHOT : emergencyShot ? 0 : this.getTowerAmmoCost(tower)));
     tower.currentShot = { ammo: ammoBefore - tower.ammo, open: 0, hit: false };
     if (emergencyShot) tower.ammoEmergencyShots = Math.max(0, (tower.ammoEmergencyShots ?? 0) - 1);
     const scenarioCharge = (tower.energyScenarioCharge ?? 0) > 0;
     const source = this.getTowerEnergySource(tower, now);
-    const freeEnergy = (source.energyFreeUntil ?? 0) > now || freeBelt || lastMagazine;
+    const freeEnergy = (source.energyFreeUntil ?? 0) > now || freeFire || lastMagazine;
     if (!onBackupLine && !bridge && !scenarioCharge && !freeEnergy && this.getTowerEnergyCost(tower) > 0) this.consumeTowerEnergy(tower, this.getTowerEnergyCost(tower), now);
     if (scenarioCharge) tower.energyScenarioCharge = 0;
     if ((tower.ammoPayloadShots ?? 0) > 0) {
@@ -8531,7 +8535,7 @@ export class MatchRoom extends Room<MatchState> {
     // Soguk Salvo ve Yeniden Atesleme Bobini: hakki olan atis isi uretmiyor.
     // Hak burada harcaniyor, yani Cifte Namlu'nun ikinci mermisi de bir hak.
     let heat = this.getTowerShotHeat(tower) * (secondBarrel ? DOUBLE_SHOT_HEAT_SHARE : 1);
-    if (freeBelt || lastMagazine) {
+    if (freeFire || lastMagazine) {
       heat = 0;
     } else if ((tower.coldSalvoShots ?? 0) > 0) {
       tower.coldSalvoShots = (tower.coldSalvoShots ?? 0) - 1;
@@ -9385,7 +9389,8 @@ export class MatchRoom extends Room<MatchState> {
       // Aktarimin enerjisi Sunucu'dan: 12 x atanin atis araligi (sn). Ayni
       // tikte ayni Sunucu'dan ceken baska bir kule depoyu bitirmis olabilir;
       // yetmiyorsa atis yok, kule hicbir sey harcamiyor.
-      const relayEnergy = relay ? getServerRelayShotEnergy(this.getTowerFireInterval(tower)) : 0;
+      // Tam Otomasyon'da aktarim da bedava.
+      const relayEnergy = relay && !this.isAutomationActive(tower, now) ? getServerRelayShotEnergy(this.getTowerFireInterval(tower)) : 0;
       if (relay && this.getTowerAvailableEnergy(relay.server, now) < relayEnergy) {
         continue;
       }
@@ -9511,7 +9516,8 @@ export class MatchRoom extends Room<MatchState> {
       return true;
     }
     const energyState = getTowerEnergyState(tower.energy, tower.energyDepletedAt, this.runtime.now());
-    if (energyState === "tracking-off" || energyState === "offline") return false;
+    // Tam Otomasyon surerken bos depo namluyu da durdurmuyor.
+    if ((energyState === "tracking-off" || energyState === "offline") && !this.isAutomationActive(tower, this.runtime.now())) return false;
 
     // Oncul nisan: namlu hedefin kendisine degil, merminin ona varacagi ana
     // kadar gidecegi yere doner. Iskayi ucus suresi uretiyor (ates konisi
@@ -11843,7 +11849,8 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   private updateDebugLaserOverdriveHeat(tower: TowerModel, now: number) {
-    if (tower.debugOverdriveHeatLastAt <= 0 || tower.debugOverdriveHeatLastAt > now) {
+    // Tam Otomasyon isitmiyor: o surede asiri yukleme sayaci da islemiyor.
+    if (tower.debugOverdriveHeatLastAt <= 0 || tower.debugOverdriveHeatLastAt > now || this.isAutomationActive(tower, now)) {
       tower.debugOverdriveHeatLastAt = now;
       this.pruneDebugLaserHeatSegments(tower, now);
       return false;
@@ -12323,43 +12330,6 @@ export class MatchRoom extends Room<MatchState> {
         continue;
       }
       drone.ttlMs -= deltaTime;
-
-      if (drone.mode === "attack") {
-        const target = this.findDroneEnemy(drone.x, drone.y, drone);
-        if (!target) {
-          drone.targetId = undefined;
-          // Yalnizca hedeflenemeyen dusman kaldiysa drone bekliyor (omru akiyor).
-          if (this.enemies.size === 0 || drone.ttlMs <= 0) this.drones.delete(id);
-          continue;
-        }
-
-        drone.targetId = target.id;
-        const dx = target.x - drone.x;
-        const dy = target.y - drone.y;
-        const length = Math.max(1, Math.hypot(dx, dy));
-        const speed = this.scaleWorldSpeed(ATAKAN_DRONE_ATTACK_SPEED);
-        drone.vx = (dx / length) * speed;
-        drone.vy = (dy / length) * speed;
-        drone.x += drone.vx * seconds;
-        drone.y += drone.vy * seconds;
-
-        // Dron hedefine bakan bir govde: cizilen govdesi (2/3 boyda doku) gorunen
-        // govdeye degdiginde vuruyor (dronun diski govdeye degiyor); eskiden her
-        // dusmana merkezden 18 birimdi.
-        if (isPointInBody(target.body, drone.x, drone.y, getAttackDroneBodyRadius(getMapGridSize(this.activeMap)))) {
-          const report = this.findDroneUltimateReport(id);
-          if (report) {
-            this.strikeForUltimate(report, target, drone.damage, 0, ATAKAN_ULTIMATE_DRONE_SOURCE_ID, drone.ownerId);
-          } else {
-            this.damageEnemy(target, drone.damage, 0, ATAKAN_ULTIMATE_DRONE_SOURCE_ID, drone.ownerId);
-          }
-          this.drones.delete(id);
-        }
-        if (drone.ttlMs <= 0) {
-          this.drones.delete(id);
-        }
-        continue;
-      }
 
       // Tamir dronu sahibinin ussune donuyor (us duzeni); eski kuralda nexusa.
       const home = this.isBaseMode() ? this.getHomePoint() : { x: nexusX, y: nexusY };
@@ -21209,9 +21179,10 @@ export class MatchRoom extends Room<MatchState> {
    * coktan baska bir dusman (ya da hic) olabiliyor. Kimlik oyuncunun gordugu
    * dusmani seciyor.
    *
-   * Hedef ezici (brute) ya da sampiyonsa "immune", yoksa / olmus /
-   * hukmedilmis / olumsuz / cevrilmisse "invalid" ile reddediliyor; ikisinde
-   * de `useSkill` bekleme suresini geri aliyor. Oldurme normal yoldan:
+   * Ezici, sampiyon ve kule avcisi aninda olmuyor: `EXECUTE_HEAVY_DAMAGE` duz
+   * gercek hasar aliyor ve bekleme harcaniyor. Hedef yoksa / olmus /
+   * hukmedilmis / olumsuz / cevrilmisse "invalid" ile reddediliyor;
+   * `useSkill` bekleme suresini geri aliyor. Oldurme normal yoldan:
    * `damageEnemy` -> `finishEnemyKill` (altin, XP, seri, asist, defter,
    * sampiyon). Hasar yapay oldugu icin tasan hasar primi sayilmiyor
    * (`SYNTHETIC_KILL_SOURCES`).
@@ -21225,9 +21196,20 @@ export class MatchRoom extends Room<MatchState> {
     }
     const x = enemy.x;
     const y = enemy.y;
+    const heavy = isExecuteImmune({ type: enemy.type, champion: enemy.champion, special: enemy.special?.kind });
+    const vitality = enemy.hp + enemy.shield;
     // Kalkanin iki kati, ustune can ve azami can: pay birakiyor. "true" hasar zirhi ve direnci asiyor.
-    const killed = this.damageEnemy(enemy, enemy.hp + enemy.shield * 2 + enemy.maxHp + 1, 0, ATAKAN_EXECUTE_SOURCE_ID, client.sessionId, "true");
-    if (!killed) {
+    const damage = heavy ? EXECUTE_HEAVY_DAMAGE : enemy.hp + enemy.shield * 2 + enemy.maxHp + 1;
+    // Sabit hasar: isaret, kirilganlik ve yuzdeler 40'i buyutmuyor.
+    this.fixedDamageActive = true;
+    let killed = false;
+    try {
+      killed = this.damageEnemy(enemy, damage, 0, ATAKAN_EXECUTE_SOURCE_ID, client.sessionId, "true") === true;
+    } finally {
+      this.fixedDamageActive = false;
+    }
+    // Agir hedef sag kalabilir; hicbir sey islemediyse (bagisiklik) beceri harcanmiyor.
+    if (!killed && !(heavy && enemy.hp + enemy.shield < vitality)) {
       this.rejectSkill(client, ATAKAN_EXECUTE_SLOT, "invalid");
       return false;
     }
@@ -21238,8 +21220,6 @@ export class MatchRoom extends Room<MatchState> {
 
   private getExecuteRejectReason(enemy: EnemyModel | undefined, now: number): ExecuteRejectReason | undefined {
     if (!enemy || enemy.hp <= 0 || this.enemies.get(enemy.id) !== enemy) return "invalid";
-    // Bagisiklik once: ezici ya da sampiyon hukmedilmis olsa da "etkisiz".
-    if (isExecuteImmune({ type: enemy.type, champion: enemy.champion, special: enemy.special?.kind })) return "immune";
     // Kulelerin hedef kurali (`canTowerTargetEnemy`): hukmedilen, olumsuz ve
     // cevrilmis dusman takimin tarafinda, ona dokunulmuyor. Ucan dusman serbest.
     if (enemy.dominatedUntil > now || enemy.melisUndeadUntil > now || enemy.melisWhisperTurnedUntil > now) return "invalid";
@@ -21577,6 +21557,7 @@ export class MatchRoom extends Room<MatchState> {
    * Kabus: sahibinin Melis kulelerinin suredeki kendi vuruslari -- ultinin
    * guclendirdigi sey tam olarak bu. Durum tikleri (kanama, yanma) ne gercek
    * hasara geciyor ne hizlaniyor; sayilmiyor, sayi sisirilmesin.
+   * Otomasyon: sahibinin AttackLord kulelerinin bedava ates suresindeki vuruslari.
    * Sempati: baga takilip kanayan dusmanlardan suredeki olumler.
    */
   private tallyTimedUltimateHit(enemy: EnemyModel, sourceDefinitionId: string, sourceTower: TowerModel | undefined, killed: boolean, now: number) {
@@ -21586,6 +21567,14 @@ export class MatchRoom extends Room<MatchState> {
       }
       if (report.kind === "nightmare") {
         if (!sourceTower || sourceTower.ownerId !== report.ownerId || sourceTower.characterId !== "archer" || sourceDefinitionId.startsWith("status:")) {
+          continue;
+        }
+        report.hits += 1;
+        if (killed) {
+          report.kills += 1;
+        }
+      } else if (report.kind === "automation") {
+        if (!sourceTower || sourceTower.ownerId !== report.ownerId || sourceTower.characterId !== "warrior" || sourceDefinitionId.startsWith("status:")) {
           continue;
         }
         report.hits += 1;
@@ -21737,37 +21726,37 @@ export class MatchRoom extends Room<MatchState> {
   }
 
   /**
-   * Atakan ultisi: her Atakan kulesinden bir drone, kule sirasiyla birer birer.
+   * AttackLord ultisi, Tam Otomasyon.
    *
-   * Ilk drone atis aninda, gerisi `ATAKAN_ULTIMATE_DRONE_LAUNCH_GAP_MS` arayla
-   * cikiyor (`launchPendingAtakanDrones`): ayni anda cikan drone'lar bedenin
-   * icinde ust uste biniyor ve tek drone gibi gorunuyordu. Her drone'un
-   * hedefi, cikis noktasi ve omru kendi cikisindan; hasari atistaki ulti
-   * gucuyle. Kulelerin yorgunlugu atis aninda, eskisi gibi.
+   * Saldiri: AttackLord kuleleri kisa sure muhimmat ve enerji harcamadan,
+   * isinmadan ates ediyor (`automationUntil`). Atis hizi degismiyor; sureyi
+   * ulti gucu uzatiyor (`getAtakanAutomationMs`). Karne suredeki kule
+   * vuruslarini sayiyor.
    *
-   * Drone'lar zamanla sonuclaniyor; atis hicbir seyi beklemiyor. Karne bu
-   * atisin drone'larini tutuyor ve sonuncusu cikip dusunce (vurdu, hedefsiz
-   * kaldi ya da suresi bitti) raporlaniyor. Hic drone cikmayacaksa hemen.
+   * Tamir: her Atakan yapisindan nexusa giden bir drone, kule sirasiyla birer
+   * birer. Ilki atis aninda, gerisi `ATAKAN_ULTIMATE_DRONE_LAUNCH_GAP_MS`
+   * arayla (`launchPendingAtakanDrones`): ayni anda cikan drone'lar ust uste
+   * binip tek drone gibi gorunuyordu. Karne son drone cikip dusunce gidiyor.
    */
   private useAtakanUltimate(client: Client, mode: "attack" | "repair", report: UltimateReport) {
     const ownTowers = Array.from(this.towers.values()).filter((tower) => tower.ownerId === client.sessionId && tower.characterId === "warrior");
-    const repairNexus = mode === "repair";
-    const droneDamage = this.getAtakanDroneDamage(client.sessionId);
 
-    if (repairNexus) {
-      report.heal = 0;
+    if (mode === "attack") {
+      const armed = ownTowers.filter((tower) => !towerNeverAttacks(tower.definition));
+      const until = this.runtime.now() + scaleGameDuration(getAtakanAutomationMs(this.state.players.get(client.sessionId)?.ultimatePower ?? 0));
+      for (const tower of armed) {
+        tower.automationUntil = Math.max(tower.automationUntil ?? 0, until);
+      }
+      this.openTimedUltimateReport(report, until);
+      return;
     }
+
+    report.heal = 0;
     const droneIds = new Set<string>();
     report.droneIds = droneIds;
     let pendingDrones = 0;
     ownTowers.forEach((tower, index) => {
-      const launch: PendingAtakanDrone = {
-        towerId: tower.id,
-        repairNexus,
-        damage: droneDamage,
-        delayMs: index * ATAKAN_ULTIMATE_DRONE_LAUNCH_GAP_MS,
-        report
-      };
+      const launch: PendingAtakanDrone = { towerId: tower.id, delayMs: index * ATAKAN_ULTIMATE_DRONE_LAUNCH_GAP_MS, report };
       if (index === 0) {
         this.launchAtakanDrone(launch);
       } else {
@@ -21776,11 +21765,6 @@ export class MatchRoom extends Room<MatchState> {
       }
     });
     report.pendingDrones = pendingDrones;
-
-    const now = this.runtime.now();
-    for (const tower of ownTowers) {
-      tower.offlineUntil = Math.max(tower.offlineUntil, now + ATAKAN_ULTIMATE_EXHAUSTION_MS);
-    }
 
     if (droneIds.size === 0 && pendingDrones === 0) {
       this.finishUltimateReport(report);
@@ -21795,8 +21779,7 @@ export class MatchRoom extends Room<MatchState> {
    * Kule sirasini beklerken satildi ya da yikildiysa drone'u da yok: yikilan
    * yapi haritadan kalkiyor (enkaz yok, 2026-12-08), satilan gibi.
    *
-   * Drone AttackLord'un bedeninden cikip sahaya yayiliyor, hedefini yine
-   * kendi kulesinin yakinindan seciyor; beden cikis aninda dustuyse ya da
+   * Drone AttackLord'un bedeninden cikiyor; beden cikis aninda dustuyse ya da
    * yoksa kuleden. Beden ve sahip kuleden okunuyor: yeniden baglanan
    * oyuncunun kulesi ve bedeni yeni oturuma geciyor (`transferPlayerSession`).
    */
@@ -21805,14 +21788,13 @@ export class MatchRoom extends Room<MatchState> {
     if (!tower) return;
     const body = this.operatorBodies.get(tower.ownerId);
     const origin = body && !body.dead ? { x: body.x, y: body.y } : undefined;
-    const droneId = this.spawnAtakanDrone(tower, launch.repairNexus, launch.damage, origin);
-    if (droneId) launch.report.droneIds?.add(droneId);
+    launch.report.droneIds?.add(this.spawnAtakanDrone(tower, origin));
   }
 
   /**
    * Siradaki ulti drone'larinin sayaci; `updateDrones` drone omruyle ayni oyun
    * suresiyle (`deltaTime`) cagiriyor. Vakti gelenler atis ve kule sirasiyla
-   * cikiyor; hedef yoksa saldiri drone'u atistaki gibi atlaniyor.
+   * cikiyor.
    */
   private launchPendingAtakanDrones(deltaTime: number) {
     const waiting: PendingAtakanDrone[] = [];
@@ -21841,17 +21823,12 @@ export class MatchRoom extends Room<MatchState> {
     this.pendingAtakanDrones = [];
   }
 
-  private spawnAtakanDrone(tower: TowerModel, repairNexus: boolean, damage: number, origin?: { x: number; y: number }) {
-    const target = repairNexus ? undefined : this.findDroneEnemy(origin?.x ?? tower.x, origin?.y ?? tower.y);
-    if (!repairNexus && !target) {
-      return undefined;
-    }
-
-    const nexus = repairNexus && this.isBaseMode() ? this.getHomePoint() : this.activePaths[0]?.points.at(-1);
+  private spawnAtakanDrone(tower: TowerModel, origin?: { x: number; y: number }) {
+    const nexus = this.isBaseMode() ? this.getHomePoint() : this.activePaths[0]?.points.at(-1);
     const bounds = this.getActiveWorldBounds();
-    const targetX = repairNexus ? nexus?.x ?? bounds.left + bounds.width / 2 : target?.x ?? tower.x;
-    const targetY = repairNexus ? nexus?.y ?? bounds.bottom - getMapGridSize(this.activeMap) / 2 : target?.y ?? tower.y;
-    const speed = this.scaleWorldSpeed(repairNexus ? ATAKAN_DRONE_REPAIR_SPEED : ATAKAN_DRONE_ATTACK_SPEED);
+    const targetX = nexus?.x ?? bounds.left + bounds.width / 2;
+    const targetY = nexus?.y ?? bounds.bottom - getMapGridSize(this.activeMap) / 2;
+    const speed = this.scaleWorldSpeed(ATAKAN_DRONE_REPAIR_SPEED);
     const startX = origin?.x ?? tower.x;
     const startY = origin?.y ?? tower.y;
     const dx = targetX - startX;
@@ -21862,21 +21839,16 @@ export class MatchRoom extends Room<MatchState> {
     this.drones.set(id, {
       id,
       ownerId: tower.ownerId,
-      targetId: target?.id,
-      mode: repairNexus ? "repair" : "attack",
+      mode: "repair",
       x: startX,
       y: startY,
       vx: (dx / length) * speed,
       vy: (dy / length) * speed,
-      damage,
+      damage: 0,
       repairAmount: ATAKAN_DRONE_REPAIR_AMOUNT,
-      ttlMs: repairNexus ? 6500 : 8500
+      ttlMs: 6500
     });
     return id;
-  }
-
-  private getAtakanDroneDamage(ownerId: string) {
-    return Math.max(1, Math.round(ATAKAN_ULTIMATE_DRONE_DAMAGE * this.getUltimatePowerMultiplierFor(ownerId)));
   }
 
   /** Oyuncunun aldigi ulti gucu kademelerinin hasar carpani. */
@@ -21907,20 +21879,6 @@ export class MatchRoom extends Room<MatchState> {
     player.goldSpent += cost;
     player.ultimatePower += 1;
     client.send("ultimate:upgraded", { level: player.ultimatePower, cost });
-  }
-
-  private findDroneEnemy(x: number, y: number, current?: DroneModel) {
-    const assigned = new Map<string, number>();
-    for (const drone of this.drones.values()) {
-      if (drone === current || drone.mode !== "attack" || drone.ttlMs <= 0 || !drone.targetId) continue;
-      assigned.set(drone.targetId, (assigned.get(drone.targetId) ?? 0) + 1);
-    }
-    // Once en az dronun gittigi hedef; esitlikte mevcut hedefi koru, sonra mesafe.
-    return Array.from(this.enemies.values())
-      .filter((enemy) => enemy.hp > 0 && !enemy.untargetable)
-      .sort((a, b) => (assigned.get(a.id) ?? 0) - (assigned.get(b.id) ?? 0)
-        || Number(b.id === current?.targetId) - Number(a.id === current?.targetId)
-        || distanceSq(x, y, a.x, a.y) - distanceSq(x, y, b.x, b.y))[0];
   }
 
   /**
@@ -26400,7 +26358,7 @@ export class MatchRoom extends Room<MatchState> {
       if (tower.serverRelayLock) tower.serverRelayLock = undefined;
       return undefined;
     }
-    const cost = getServerRelayShotEnergy(this.getTowerFireInterval(tower));
+    const cost = this.isAutomationActive(tower, now) ? 0 : getServerRelayShotEnergy(this.getTowerFireInterval(tower));
     const routes: Array<{ partner: TowerModel; server: TowerModel }> = [];
     for (const server of servers) {
       if (!this.isServerLinkActive(server, now) || this.getTowerAvailableEnergy(server, now) < cost) continue;
@@ -26540,6 +26498,7 @@ export class MatchRoom extends Room<MatchState> {
     if (!tower.definition.resourceProvider && tower.heatLocked) {
       return "Asiri Sicak";
     }
+    if (this.isAutomationActive(tower, now)) return tower.definition.id === "warrior-5" && tower.debugOverdriveUntil > now ? "Overdrive" : "Otomasyon";
     // Hic ates etmeyen yapinin (Sunucu) mermi deposu yok: eksigi de yok.
     if (!towerNeverAttacks(tower.definition) && tower.ammo < this.getTowerAmmoCost(tower)) {
       return "Muhimmat Yok";
@@ -26799,7 +26758,7 @@ export class MatchRoom extends Room<MatchState> {
       tower.focusStacks = desiredStacks;
     }
 
-    if (!hasUcubePerk(tower, "endurance") && tower.activeMs >= getUcubeForcedShutdownMs(tower)) {
+    if (!hasUcubePerk(tower, "endurance") && !this.isAutomationActive(tower, this.runtime.now()) && tower.activeMs >= getUcubeForcedShutdownMs(tower)) {
       tower.overheatMs = 10000;
       tower.activeMs = 0;
       tower.focusStacks = 0;
@@ -28816,11 +28775,9 @@ function isSyntheticKillSource(sourceDefinitionId: string) {
  *   meteoru, Tank kilit alani ve tanimsiz karakterin duz vurusu. Kulesiz
  *   vurus: durum, isaret, sicrama ve efsanevi tetik tasimiyor, yalnizca
  *   yavaslatma (o da hasar vermiyor).
- * - `warrior-ultimate-drone`: AttackLord'un saldiri drone'u. Tamir drone'u
- *   hasar vermiyor.
  * - `ultimate:sympathy`: Onur Sempati'sinin kanamasi. Hasari `status:bleed`
  *   tiki; ultiden geldigi durum kaydinin `originSourceId`sinde.
- * Hasarsiz ultiler: Healer can dalgasi (`ultimate:healer` yavaslatmasi) ve
+ * Hasarsiz ultiler: AttackLord (bedava ates; olduren kulenin kendisi), Healer can dalgasi (`ultimate:healer` yavaslatmasi) ve
  * Melis Gotik Kabus (kendi kulelerini guclendiriyor; oldurme kulenin, sarj
  * veriyor -- guclendirilen ya da yavaslatilan dusmani kule oldurdugunde
  * oldurme ultinin degil).
@@ -28829,7 +28786,7 @@ function isSyntheticKillSource(sourceDefinitionId: string) {
  * eklenirse bu listeye yazilmali. tests/ultimate-own-kill-charge.test.mjs
  * her karakterin ultisini surup kulesiz hasarin kaynagini buradan soruyor.
  */
-const ULTIMATE_DAMAGE_SOURCE_IDS: ReadonlySet<string> = new Set(["ultimate", ATAKAN_ULTIMATE_DRONE_SOURCE_ID]);
+const ULTIMATE_DAMAGE_SOURCE_IDS: ReadonlySet<string> = new Set(["ultimate"]);
 const ULTIMATE_SOURCE_PREFIX = "ultimate:";
 export function isUltimateDamageSource(sourceId: string | undefined) {
   return sourceId !== undefined && (ULTIMATE_DAMAGE_SOURCE_IDS.has(sourceId) || sourceId.startsWith(ULTIMATE_SOURCE_PREFIX));

@@ -425,7 +425,7 @@ test("istemci: jest paylasilan makineden, sekmedeki dugmeyle ayni useSkill mesaj
   assert.match(cast, /send\("useSkill", \{ slot: ATAKAN_EXECUTE_SLOT, enemyId: enemy\.id \}\)/, "Execute dusmanla gitmiyor");
   assert.match(cast, /send\("useSkill", \{ slot: cast\.slot, commandTier: tier \}\)/, "ZentaX kademesi gitmiyor");
   assert.ok(cast.includes("this.findEnemyAt(cast.x, cast.y)"), "Execute birakis noktasindaki dusmani secmiyor");
-  assert.ok(cast.includes("isExecuteImmune("), "bagisik hedefe istek gidiyor");
+  assert.ok(!cast.includes("isExecuteImmune("), "agir hedefe istek gitmiyor (40 hasar almali)");
   assert.ok(cast.includes("ZEYNEP_COMMAND_TIER_COST[tier]") && cast.includes("gestureNoReputation"), "yetmeyen itibar kontrolu yok");
   // Basis, hareket ve birakis haritanin tek giris yolundan.
   const down = scene.slice(scene.indexOf("private handleMapPointerDown("), scene.indexOf("private describeTapOutcome("));

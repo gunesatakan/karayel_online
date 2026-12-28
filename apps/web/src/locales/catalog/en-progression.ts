@@ -303,7 +303,7 @@ export const enRunRoleTitles: Readonly<Record<keyof typeof RUN_ROLE_TITLES, stri
 
 export const enUltimateResultLabels: Readonly<Record<UltimateResultKind, string>> = {
   column: "COLUMN",
-  drones: "DRONES",
+  automation: "AUTOMATION",
   repair: "REPAIR",
   meteor: "METEOR",
   lock: "LOCK FIELD",

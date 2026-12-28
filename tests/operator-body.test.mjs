@@ -402,17 +402,11 @@ test("Execute: AttackLord dusmana ucup varinca infaz ediyor; bekleme komutta bas
   }
 });
 
-test("Execute: hedef yolda olurse bekleme geri, red; bagisik hedef komutta reddediliyor", async () => {
+test("Execute: hedef yolda olurse bekleme geri, red", async () => {
   const { room, clients: [client] } = await startedRoom(["warrior"]);
   const clock = withClock();
   try {
     const player = room.state.players.get("p1");
-    const brute = spawnEnemy(room, { type: "brute" });
-    send(room, client, "useSkill", { slot: ATAKAN_EXECUTE_SLOT, enemyId: brute.id });
-    assert.equal(player.skill3CooldownMs, 0);
-    assert.equal(bodyOf(room).tasks.length, 0);
-    assert.equal(messages(client, "skill:rejected").at(-1)?.reason, "immune");
-
     const enemy = spawnEnemy(room);
     send(room, client, "useSkill", { slot: ATAKAN_EXECUTE_SLOT, enemyId: enemy.id });
     assert.ok(player.skill3CooldownMs > 0);
@@ -438,22 +432,22 @@ test("AttackLord ultisi: drone'lar bedeninden cikiyor; sarj komutta harcaniyor",
     for (const spot of spots(room, "warrior-1", 2)) room.placeTower(client, { ...spot, definitionId: "warrior-1" });
     spawnEnemy(room);
     player.ultimateCharge = 100;
-    send(room, client, "useUltimate", { mode: "attack" });
+    send(room, client, "useUltimate", { mode: "repair" });
     assert.equal(player.ultimateCharge, 0, "sarj ayrilmadi");
     const body = bodyOf(room);
     const at = { x: body.x, y: body.y };
     fly(room, clock, 50);
-    const attackDrones = () => [...room.drones.values()].filter((drone) => drone.mode === "attack");
+    const repairDrones = () => [...room.drones.values()].filter((drone) => drone.mode === "repair");
     // Drone'lar birer birer cikiyor: ilki atis aninda, ikincisi sirasi gelince.
-    assert.equal(attackDrones().length, 1, "ilk drone atis aninda cikmali");
+    assert.equal(repairDrones().length, 1, "ilk drone atis aninda cikmali");
     room.updateDrones(60, 0.06);
-    const drones = attackDrones();
+    const drones = repairDrones();
     assert.equal(drones.length, 2, "her kuleden bir drone");
     for (const drone of drones) {
       assert.ok(Math.hypot(drone.x - at.x, drone.y - at.y) <= 40, "drone bedenden cikmadi");
     }
     // Yeniden atis bedeni ayni ultiyle tekrar kuyruga sokmuyor (sarj yok).
-    send(room, client, "useUltimate", { mode: "attack" });
+    send(room, client, "useUltimate", { mode: "repair" });
     assert.equal(body.tasks.length, 0);
   } finally {
     clock.restore();
@@ -474,8 +468,8 @@ test("AttackLord ultisi: drone bedenin cikis anindaki yerinden; beden yoksa kend
     spawnEnemy(room, { hp: 1_000_000, maxHp: 1_000_000 });
     const body = bodyOf(room);
     player.ultimateCharge = 100;
-    room.useUltimate(client, { mode: "attack" });
-    const launched = () => [...room.drones.values()].filter((drone) => drone.mode === "attack");
+    room.useUltimate(client, { mode: "repair" });
+    const launched = () => [...room.drones.values()].filter((drone) => drone.mode === "repair");
     assert.equal(launched().length, 1);
 
     // Beden sirada yer degistirdi: ikinci drone yeni yerinden cikiyor.
@@ -509,7 +503,7 @@ test("AttackLord ultisi: beden duserse (yenilgi) sirasi gelmemis drone cikmiyor,
     const body = bodyOf(room);
     const enemy = spawnEnemy(room, { hp: 1_000_000, maxHp: 1_000_000, attack: 50 });
     player.ultimateCharge = 100;
-    room.useUltimate(client, { mode: "attack" });
+    room.useUltimate(client, { mode: "repair" });
     assert.equal(room.pendingAtakanDrones.length, 2);
 
     // Dusman bedenin ustunde: beden duser, mac biter.
@@ -521,13 +515,13 @@ test("AttackLord ultisi: beden duserse (yenilgi) sirasi gelmemis drone cikmiyor,
     assert.equal(room.matchResult, "defeat");
     assert.equal(room.pendingAtakanDrones.length, 0, "mac bittikten sonra yeni drone cikmamali");
 
-    // Havadaki tek drone hedefine iniyor; karne onunla gidiyor.
-    for (let tick = 0; tick < 400 && [...room.drones.values()].some((drone) => drone.mode === "attack"); tick += 1) {
+    // Havadaki tek drone usse iniyor; karne onunla gidiyor.
+    for (let tick = 0; tick < 400 && [...room.drones.values()].some((drone) => drone.mode === "repair"); tick += 1) {
       room.updateDrones(50, 0.05);
       room.settleUltimateReports();
     }
     room.settleUltimateReports();
-    assert.deepEqual(messages(client, "ultimate:result"), [{ kind: "drones", hits: 1, kills: 0 }]);
+    assert.deepEqual(messages(client, "ultimate:result"), [{ kind: "repair", hits: 0, kills: 0, heal: 0 }]);
   } finally {
     clock.restore();
     cleanup(room);

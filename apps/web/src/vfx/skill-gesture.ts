@@ -257,12 +257,12 @@ export class SkillGestureView {
   }
 
   /**
-   * Execute adayi: dusmanin etrafinda dort kose isareti. Bagisiksa (ezici,
-   * sampiyon, kule avcisi) kirmizi; birakmak "Etkisiz" der, istek gitmez.
+   * Execute adayi: dusmanin etrafinda dort kose isareti; agir
+   * hedefte (ezici, sampiyon, kule avcisi) etiket inecek hasari da yaziyor.
    */
-  drawEnemyReticle(x: number, y: number, size: number, immune: boolean, ready: boolean) {
+  drawEnemyReticle(x: number, y: number, size: number, ready: boolean) {
     this.drawn = true;
-    const color = immune ? SKILL_GESTURE_DENY_COLOR : ready ? SKILL_TIER_COLORS.big : SKILL_GESTURE_IDLE_COLOR;
+    const color = ready ? SKILL_TIER_COLORS.big : SKILL_GESTURE_IDLE_COLOR;
     this.gfx.lineStyle(2, color, 0.95);
     drawCornerReticle(this.gfx, x, y, size);
   }

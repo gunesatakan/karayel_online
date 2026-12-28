@@ -669,3 +669,16 @@ test("istemci sunucunun her yeni mesajini dinliyor ve tetigi yolluyor", async ()
   for (const type of ["projectile:turn", "item:activated", "item:rejected"]) assert.ok(scene.includes(`room.onMessage("${type}"`), type);
   assert.ok(scene.includes('send("item:activate"'));
 });
+
+test("Sonsuz Serit, Tam Otomasyon (AttackLord ultisi) surerken bosa harcanmiyor", () => saatli(() => {
+  const { room, tower } = menzilde("warrior-1", ["yedek-sarjor", "soguk-hazne"]);
+  tower.reserveMagazineWave = room.wave;
+  tower.ammo = 0;
+  dusman(room, tower.x, tower.y - cell(room));
+  tower.automationUntil = Date.now() + 1000;
+  room.updateMagazineItems(tower, Date.now());
+  assert.equal(tower.endlessBeltReadyAt, undefined);
+  tower.automationUntil = Date.now();
+  room.updateMagazineItems(tower, Date.now());
+  assert.ok(tower.endlessBeltReadyAt > Date.now());
+}));

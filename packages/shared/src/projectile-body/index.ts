@@ -246,14 +246,6 @@ export const PROJECTILE_SPRITE_BODIES: Readonly<Record<string, { texture: number
   "archer-6": { texture: 24, tip: 9.9, tail: 9.9, half: 9.9, nose: 9.9, wide: 0 }
 };
 
-/**
- * AttackLord ultisinin saldiri dronu (PreloaderScene `drone-attack`, 30 px):
- * elmas ve halkanin ortalama golge genisliginin yarisi (piksel). Sahnede
- * `spriteScale x ATAKAN_ULTIMATE_DRONE_VISUAL_SCALE` ile ciziliyor; nabiz
- * (+/-%8, duvar saati) ortalamada 1. Soluk hale (alfa 0,18) govde degil.
- */
-export const ATAKAN_ATTACK_DRONE_BODY = { texture: 30, radius: 10.35, spriteScale: 1.55 } as const;
-
 /** AttackLord ultisinin dronlari gorunuste 2/3 (sahibin istegi). */
 export const ATAKAN_ULTIMATE_DRONE_VISUAL_SCALE = 2 / 3;
 
@@ -1057,9 +1049,4 @@ export function writeProjectileSupport<T extends { x: number; y: number }>(shape
   out.x = ux * bestAlong - uy * bestSide;
   out.y = uy * bestAlong + ux * bestSide;
   return out;
-}
-
-/** Saldiri dronunun govde yaricapi (dunya birimi): ortalama nabizda. */
-export function getAttackDroneBodyRadius(cellSize = TOWER_GRID_SIZE) {
-  return ATAKAN_ATTACK_DRONE_BODY.radius * ATAKAN_ATTACK_DRONE_BODY.spriteScale * ATAKAN_ULTIMATE_DRONE_VISUAL_SCALE * (cellSize / TOWER_GRID_SIZE);
 }

@@ -1002,7 +1002,8 @@ export function createBot(ctx, rawOptions = {}) {
     const leading = threats.map((entry) => entry.enemy);
     if (operator === "warrior") {
       if (p.skill3CooldownMs <= 0) {
-        const target = leading.find((enemy) => !isExecuteImmune({ type: enemy.type, champion: enemy.champion, special: enemy.special?.kind }));
+        // Agir hedefe 40 gercek hasar inen tek yer burasi; agir yoksa en ondeki.
+        const target = leading.find((enemy) => isExecuteImmune({ type: enemy.type, champion: enemy.champion, special: enemy.special?.kind })) ?? leading[0];
         if (target) send("useSkill", { slot: 2, enemyId: target.id });
       }
       if (p.skill2CooldownMs <= 0) {

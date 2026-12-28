@@ -20,7 +20,7 @@ import type { CharacterId } from "../index.js";
 /** Ultinin sonuc turu; karakterden (ve Atakan'in kipinden) cikiyor. */
 export type UltimateResultKind =
   | "column"
-  | "drones"
+  | "automation"
   | "repair"
   | "meteor"
   | "lock"
@@ -32,8 +32,8 @@ export type UltimateResultKind =
 /**
  * Sunucunun `ultimate:result` yuku: yalnizca ultiyi atana, ulti sonuclaninca.
  *
- * Aninda sonuclanan ultilerde atis aninda; drone ve sureli ultilerde (Kabus,
- * Sempati) etki bitince. Mac basina birkac kez gidiyor, sicak yolda degil.
+ * Aninda sonuclanan ultilerde atis aninda; tamir ve sureli ultilerde (Kabus,
+ * Sempati, Otomasyon) etki bitince. Mac basina birkac kez gidiyor, sicak yolda degil.
  */
 export type UltimateResultMessage = {
   kind: UltimateResultKind;
@@ -66,7 +66,7 @@ export type UltimateCastMessage = {
 /** Karnedeki ultinin adi; karakter kartindaki adlarin kisasi. */
 export const ULTIMATE_RESULT_LABELS: Readonly<Record<UltimateResultKind, string>> = {
   column: "SÜTUN",
-  drones: "DRONLAR",
+  automation: "OTOMASYON",
   repair: "TAMİR",
   meteor: "METEOR",
   lock: "KİLİT ALAN",
@@ -85,7 +85,7 @@ export const ULTIMATE_RESULT_LABELS: Readonly<Record<UltimateResultKind, string>
 export function getUltimateResultKind(characterId: CharacterId | string | undefined, mode?: "attack" | "repair"): UltimateResultKind {
   switch (characterId) {
     case "zeynep": return "column";
-    case "warrior": return mode === "repair" ? "repair" : "drones";
+    case "warrior": return mode === "repair" ? "repair" : "automation";
     case "mage": return "meteor";
     case "tank": return "lock";
     case "healer": return "heal";
