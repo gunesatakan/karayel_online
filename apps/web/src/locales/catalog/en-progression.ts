@@ -337,7 +337,7 @@ export const enClassTypeCodex: Readonly<Record<string, CodexEntry>> = {
 export const enDamageTypeCodex: Readonly<Record<DamageType, CodexEntry>> = {
   physical: { name: "Physical", text: "Golems are weak to it; Fourth Dimension natives resist it." },
   electric: { name: "Electric", text: "Mechs are weak to it; the Fallen resist it." },
-  psychic: { name: "Psychic", text: "Fourth Dimension natives are weak to it; Mechs resist it." },
+  psychic: { name: "Psychic", text: "Fourth Dimension natives are weak to it; Mechs resist it. A tower that uses Aura crystals gets 1 back when its psychic hit lands the kill." },
   fire: { name: "Fire", text: "Holy Guardians are weak to it; Space Bugs resist it." },
   light: { name: "Light", text: "The Fallen are weak to it; Holy Guardians resist it." },
   cellular: { name: "Cellular", text: "Space Bugs are weak to it; Golems resist it." },

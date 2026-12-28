@@ -24,7 +24,7 @@ Her dusman artik yalnizca HP ve hizdan olusmaz. Temel alanlar:
 |---|---|
 | `physical` | Mermi, takipci gibi fiziksel hasarlar. |
 | `electric` | Sunucu, Ucube ve elektrik zinciri. |
-| `psychic` | Obsesyon ve zihinsel/CC temali hasarlar. |
+| `psychic` | Obsesyon ve zihinsel/CC temali hasarlar. Temel ozelligi: son vurus psisikse olduren kuleye 1 Aura Kristali doner (2026-12-28). Baska tur oldurduyse donmez; enerjiyle atan ya da baska mühimmat yakan kuleye de donmez. |
 | `light` | Debug Lazer ve Gösteri Kulesi ışınları. |
 | `fire` | Yanma ve ısı patlaması hasarı. |
 | `true` | Zirh yok sayan saf hasar. Skill ve ulti hasarlari simdilik varsayilan olarak bu gruptadir. |
