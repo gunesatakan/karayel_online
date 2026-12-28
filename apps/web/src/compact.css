@@ -1,0 +1,246 @@
+/*
+ * Kucuk paneller: bilgi satiri ve simge karolari (`panel-kit.ts`). En son
+ * yukleniyor; `.game-controls button` kurallarini burada eziyor.
+ */
+.game-controls :is(.pk-drawer, .tower-sheet) {
+  --pk-line: #2a3b5a;
+  --pk-tile: #131e33;
+  color: #c4d1e6;
+  background: #0a1120f2;
+  border: 1px solid var(--pk-line);
+  border-radius: 10px;
+  box-shadow: 0 -6px 20px #02061799;
+  font-family: system-ui, sans-serif;
+  scrollbar-width: thin;
+  scrollbar-color: #4e7093 transparent;
+}
+.game-controls .game-controls__drawer.pk-drawer {
+  display: flex;
+  gap: 6px;
+  max-height: min(46dvh, 380px);
+  margin-inline: auto;
+  max-width: 720px;
+  padding: 0 6px 6px;
+}
+.pk-drawer > * { flex-shrink: 0; }
+
+/* ---- bilgi satiri */
+.pk-head { background: #0a1120; }
+.pk-drawer > .pk-head { position: sticky; top: 0; z-index: 2; margin-inline: -6px; padding: 6px 6px 0; }
+.pk-head__row { display: flex; align-items: center; gap: 6px; min-height: 34px; }
+.pk-tabs { display: flex; gap: 4px; flex: none; }
+.pk-info {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 500 13px/1.3 system-ui;
+  color: #c4d1e6;
+}
+.pk-info strong { font-weight: 700; color: #fff; }
+.pk-info strong:not([hidden]) + .pk-info__note:not(:empty)::before { content: " · "; }
+/* Uzun aciklama kendi icinde kayar: panel haritayi yutmasin. */
+.pk-detail {
+  margin: 0;
+  padding: 3px 2px 2px;
+  max-height: 88px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  font: 500 13px/1.35 system-ui;
+  color: #c4d1e6;
+}
+.pk-detail[hidden] { display: none; }
+.game-controls button.pk-tab {
+  flex: none;
+  width: 34px;
+  min-height: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--pk-line);
+  border-radius: 8px;
+  background: var(--pk-tile);
+}
+/* Dokunma alani simgeden genis: komsu bosluk da dugmenin. */
+.game-controls button:is(.pk-tab, .pk-go) { position: relative; }
+.game-controls button:is(.pk-tab, .pk-go)::before { content: ""; position: absolute; inset: -5px -2px; }
+.game-controls button.pk-tab:is([aria-pressed="true"], [aria-selected="true"]) { border-color: #7fd0ff; background: #1b3151; }
+.game-controls button.pk-go {
+  flex: none;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid #59c783;
+  border-radius: 8px;
+  background: #17402f;
+  color: #dcffe9;
+  font: 700 13px/1 system-ui;
+  white-space: nowrap;
+}
+.game-controls button.pk-go[hidden] { display: none; }
+
+/* ---- karolar */
+.pk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 5px; }
+.pk-grid--dense { grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 4px; }
+.pk-grid--items { grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 4px; }
+.game-controls button.pk-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 62px;
+  padding: 3px 2px;
+  border: 1px solid var(--pk-line, #2a3b5a);
+  border-radius: 8px;
+  background: var(--pk-tile, #131e33);
+  color: #dfe9f7;
+  touch-action: pan-y;
+}
+.pk-tile > .ic { width: 34px; height: 34px; }
+.pk-tile > .pk-img { width: 40px; height: 40px; object-fit: contain; pointer-events: none; }
+.pk-tile__below { min-height: 12px; font: 700 12px/1 system-ui; color: #f3cf6b; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pk-tile__corner { position: absolute; left: 3px; top: 2px; font: 700 11px/1 system-ui; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.pk-tile__badge { position: absolute; right: 2px; top: 2px; padding: 1px; border-radius: 5px; background: #0a1120d9; }
+.pk-tile__badge .ic { width: 15px; height: 15px; }
+.game-controls :is(.pk-grid--dense, .pk-grid--items) button.pk-tile { min-height: 44px; }
+:is(.pk-grid--dense, .pk-grid--items) .pk-tile > .ic { width: 27px; height: 27px; }
+:is(.pk-grid--dense, .pk-grid--items) .pk-tile > .pk-img { width: 25px; height: 25px; }
+:is(.pk-grid--dense, .pk-grid--items) .pk-tile__below { font-size: 11px; }
+.game-controls button.pk-tile--legendary { border-color: #d7ad42; background: #2b2411; }
+/* Destansi: kart arsivindeki koyu kirmizi cift cizgi. */
+.game-controls button.pk-tile--epic { border-color: #b91c1c; box-shadow: inset 0 0 0 2px rgba(15, 23, 42, .9), inset 0 0 0 3px rgba(185, 28, 28, .55); }
+.game-controls button.pk-tile--good { border-color: #59c783; }
+.game-controls button.pk-tile--bad { border-color: #6b5a3f; }
+.game-controls button.pk-tile--empty { border-style: dashed; background: transparent; }
+.game-controls button.pk-tile.is-on { border-color: #7fd0ff; background: #1b3151; }
+.game-controls button.pk-tile.is-focused { outline: 2px solid #fff; outline-offset: -2px; }
+.pk-tile.is-off > :is(.ic, .pk-img, .pk-tile__below) { opacity: .42; }
+
+/* ---- yuvarlak beceri dugmesi: halka bekleme ve sarj */
+.pk-grid--round { display: flex; flex-wrap: wrap; justify-content: space-evenly; gap: 6px; }
+.game-controls button.pk-round {
+  --ring-color: #8ce0c2;
+  width: 58px;
+  height: 58px;
+  min-height: 58px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #131e33 86%, transparent 88%), conic-gradient(var(--ring-color) var(--ring, 100%), #22304a 0);
+  box-shadow: none;
+}
+.game-controls button.pk-round--wait { --ring-color: #7fd0ff; }
+.game-controls button.pk-round--ult { --ring-color: #c9a4ff; }
+.game-controls button.pk-round--chain { --ring-color: #f3cf6b; }
+.pk-round > .ic { width: 32px; height: 32px; }
+.pk-round--wait > .ic { opacity: .4; }
+.pk-round > .pk-tile__below { position: absolute; bottom: 5px; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 3px #000; }
+.pk-round > .pk-tile__below:empty { display: none; }
+.game-controls button.pk-round.is-focused { outline-offset: 1px; }
+.pk-grid--round > .pk-tile:not(.pk-round) { min-width: 58px; min-height: 58px; }
+
+/* ---- alt bar */
+.game-controls button.game-controls__launch { gap: 1px; min-height: 48px; padding: 3px 1px; font: 600 11px/1.15 system-ui; }
+.game-controls__launch > .ic { width: 25px; height: 25px; fill: none; stroke-width: 3.4; }
+.combat-bar { display: flex; justify-content: space-evenly; gap: 6px; }
+.game-controls button.combat-key.pk-round { width: 50px; height: 50px; min-height: 50px; }
+.combat-key > .ic { width: 28px; height: 28px; }
+.game-controls button.combat-key:disabled { opacity: 1; }
+.game-controls button.combat-ult:disabled > .ic { opacity: .4; }
+.supply-line span::before { content: none; }
+.supply-line .ic { width: 16px; height: 16px; }
+
+/* ---- isci */
+.worker-row.is-depleted > .pk-img { opacity: .35; }
+.worker-row__reserve { color: #9fb2ca; }
+/* Alt cizgi haritadaki iscinin renginde (`WORKER_LOOKS`). */
+.game-controls button.worker-row { border-bottom-width: 3px; }
+.game-controls button.worker-row--gatherer { border-bottom-color: rgba(155, 126, 224, .85); }
+.game-controls button.worker-row--carrier { border-bottom-color: rgba(224, 166, 58, .8); }
+.game-controls button.worker-row--repairer { border-bottom-color: rgba(76, 199, 122, .8); }
+.game-controls button.worker-row--idle { border-bottom-color: rgba(139, 148, 163, .85); }
+.worker-development__viewport { display: flex; gap: 6px; touch-action: pan-y; }
+.worker-development__roles { display: grid; gap: 4px; align-content: center; }
+.worker-development__tree { display: grid; flex: 1; min-width: 0; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
+.worker-development__cell { display: grid; gap: 4px; }
+.game-controls button.game-controls__worker-development { min-height: 44px; padding: 2px 0; touch-action: pan-y; }
+.game-controls__worker-development > :is(.ic, .pk-img) { width: 25px; height: 25px; }
+.worker-development__cell--gamechanger > .pk-tile { box-shadow: inset 0 -2px #c9a4ff66; }
+.game-controls button.game-controls__worker-development.is-selected { border-color: #f3cf6b; background: #33290f; }
+.game-controls button.game-controls__worker-development.is-selected > :is(.ic, .pk-img) { opacity: 1; }
+.game-controls button.game-controls__worker-development.is-available { border-color: #59c783; }
+
+/* ---- secim seritleri */
+.game-controls__drawer.worker-pick { max-width: 720px; margin-inline: auto; padding: 5px 6px; border-radius: 10px; }
+.worker-pick .worker-pick__line { gap: 8px; }
+.worker-pick .worker-pick__line > .ic { width: 26px; height: 26px; }
+
+/* ---- kule paneli */
+.game-controls .tower-sheet {
+  max-width: 720px;
+  max-height: min(41dvh, 340px, var(--tower-sheet-room, 100vh));
+  margin-inline: auto;
+  padding: 6px;
+  gap: 6px;
+  border-top: 2px solid var(--tower-color, #7dd3fc);
+}
+/* Ustte duran panelde bilgi satiri altta: aciklama uzayinca karolar oynamasin. */
+.game-controls .tower-sheet--top { flex-direction: column-reverse; }
+.tower-sheet .pk-head { flex: none; background: none; }
+.tower-sheet__body { flex: 0 1 auto; min-height: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.ts-pane { display: grid; gap: 5px; }
+.ts-pane[hidden] { display: none; }
+.ts-stock, .ts-section--controls { display: grid; gap: 5px; }
+.pk-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 4px; }
+.game-controls button.pk-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  min-height: 34px;
+  padding: 2px 5px;
+  overflow: hidden;
+  border: 1px solid var(--pk-line);
+  border-radius: 8px;
+  background: var(--pk-tile);
+  color: #fff;
+  font: 700 13px/1 system-ui;
+  font-variant-numeric: tabular-nums;
+  touch-action: pan-y;
+}
+.pk-chip > .ic { width: 20px; height: 20px; }
+.pk-chip > .pk-img { width: 21px; height: 21px; object-fit: contain; }
+.pk-chip__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-chip__value:empty { display: none; }
+.pk-chip__bar { position: absolute; inset: auto 0 0; height: 4px; background: #22304a; }
+.pk-chip__fill { display: block; height: 100%; background: #8ce0c2; transform: scaleX(var(--fill, 0)); transform-origin: left; }
+.pk-chip__marker { position: absolute; top: 0; width: 2px; height: 100%; background: #fff; }
+.pk-chip[data-tone="up"] .pk-chip__value { color: #8ce0c2; }
+.pk-chip[data-tone="down"] .pk-chip__value, .pk-chip[data-tone="warn"] .pk-chip__value { color: #f3cf6b; }
+.pk-chip[data-tone="warn"] .pk-chip__fill { background: #e0a84a; }
+.pk-chip[data-tone="hot"] .pk-chip__value { color: #ffb061; }
+.pk-chip[data-tone="hot"] .pk-chip__fill { background: #f08a3a; }
+.game-controls button.pk-chip[data-active="true"] { border-color: #59c783; }
+.game-controls button.pk-chip.is-focused { outline: 2px solid #fff; outline-offset: -2px; }
+.tower-sheet__actions { flex: none; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; padding: 0; border: 0; }
+.game-controls .tower-sheet__actions button.pk-tile { flex-direction: row; gap: 5px; min-height: 44px; }
+.tower-sheet__actions .pk-tile > .ic { width: 26px; height: 26px; }
+.tower-sheet__actions .pk-tile__below { min-height: 0; }
+.game-controls .tower-sheet__actions button.game-controls__action--upgrade:not(.is-off) { border-color: #59c783; background: #17402f; }
+.game-controls__performance { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 8px; margin: 0; padding: 0 4px; }
+.game-controls__performance-label { min-width: 44px; text-align: right; font: 700 13px/1 system-ui; color: #fff; }
+.game-controls__performance-slider { height: 40px; }
+
+.game-controls :is(.pk-tile, .pk-chip, .pk-tab, .pk-go):focus-visible { outline: 2px solid #8cdbff; outline-offset: -2px; }
+
+@media (max-height: 540px) {
+  .game-controls .game-controls__drawer.pk-drawer { max-height: min(62dvh, 380px); }
+  .game-controls button.game-controls__launch { min-height: 40px; }
+  .game-controls__launch > .ic { display: block; width: 20px; height: 20px; }
+  .game-controls button.combat-key.pk-round { width: 42px; height: 42px; min-height: 42px; }
+  .pk-detail { max-height: 54px; }
+}

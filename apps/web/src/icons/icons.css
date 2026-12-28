@@ -1,0 +1,29 @@
+/* Simge dili: iki ton, renk aileyi soyluyor. Kirmizi yok; o yalniz dusmanda. */
+.ic {
+  display: block;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  fill: none;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.ic .f { fill: var(--c); }
+.ic .s { stroke: var(--c); }
+.ic .A { fill: var(--d); }
+.ic .a { stroke: var(--d); }
+.ic .k { stroke: #0d1626; }
+.ic .h { fill: #0d1626; }
+.ic--buz { --c: #5fb4e8; --d: #dff6ff; }
+.ic--ates { --c: #e39a3c; --d: #ffe39a; }
+.ic--sok { --c: #39c6dc; --d: #d8fbff; }
+.ic--zirh { --c: #8b9ab2; --d: #9fe8d2; }
+.ic--nisan { --c: #55bd86; --d: #d9ffb0; }
+.ic--mermi { --c: #b6a98c; --d: #fff2cd; }
+.ic--bosluk { --c: #9a78e6; --d: #e8d9ff; }
+.ic--ganimet { --c: #d3ad42; --d: #fff0b0; }
+.ic--isi { --c: #e07f3a; --d: #ffd08a; }
+.ic--can { --c: #4fb8a4; --d: #c9fff0; }
+.ic--ulti { --c: #c9a4ff; --d: #fff; }

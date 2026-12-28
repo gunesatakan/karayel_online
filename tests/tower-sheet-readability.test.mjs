@@ -76,12 +76,11 @@ test("cephaneligin uretim secicisi panelin en ustunde, Ayarlar bolumunde degil",
   assert.doesNotMatch(controls, /productionAmmo|setFactoryProduction/, "secici hala Ayarlar bolumunde");
   const sheetStart = ui.indexOf("const buildTowerSheet = ");
   const sheet = ui.slice(sheetStart, ui.indexOf("renderTowerSheet(sheet", sheetStart));
-  assert.match(sheet, /const production = buildProductionPicker\(state\);\n\s*if \(production\) lead\.unshift\(production\);/);
+  assert.match(sheet, /const production = buildProductionPicker\(state, info\);\n\s*if \(production\) lead\.unshift\(production\);/);
   const render = read("apps/web/src/tower-sheet.ts");
-  const bodyStart = render.indexOf('const body = el("div", "tower-sheet__body");');
-  const body = render.slice(bodyStart, render.indexOf("body.append(status, insight);", bodyStart));
+  const body = render.slice(render.indexOf('const body = el("div", "tower-sheet__body");'));
   // Govdenin sirasi: lead (secici) -> stok -> durum.
-  assert.ok(body.indexOf("slots.lead") < body.indexOf("buildStockBlock"), "secici stoktan sonra");
+  assert.ok(body.indexOf("slots.lead") < body.indexOf("content.stock.length"), "secici stoktan sonra");
 });
 
 // ---------------------------------------------------------------- 3. Stok
@@ -140,13 +139,9 @@ test("stok: canli sayi ve uretim secimi paneli yeniden kurdurmuyor; stok govdede
   const later = getTowerSheetStructureKey(buildTowerSheetModel(input({ productionAmmo: "auraCrystal", ammoStock: { bullet: 40, auraCrystal: 3 }, energy: 0, materials: { mystic: 9 } })));
   assert.equal(first, later);
   const sheet = read("apps/web/src/tower-sheet.ts");
-  assert.match(sheet, /patchStock\(registry, model\.stock\);/, "stok yerinde yazilmiyor");
+  assert.match(sheet, /for \(const chip of \[\.\.\.chips\.stock\.flat\(\), \.\.\.chips\.basic,/, "stok yerinde yazilmiyor");
   // Stok Genel sekmesinin en ustunde (uretim secicisinden hemen sonra).
-  assert.match(sheet, /if \(model\.stock\) basic\.append\(buildStockBlock\(model, model\.stock, keep\)\);/);
-  const css = read("apps/web/src/style.css");
-  const sheetCss = css.slice(css.indexOf("/* Kule paneli"), css.indexOf("/* Kule paneli sonu */"));
-  for (const selector of [".ts-stock {", ".ts-tile__number {", ".ts-production {"]) assert.ok(sheetCss.includes(selector), selector);
-  assert.equal(/animation:|glow|sparkle/i.test(sheetCss), false);
+  assert.match(sheet, /panes\.basic\.append\(\.\.\.\(slots\.lead \?\? \[\]\)\);\n[^\n]*\n\s+if \(content\.stock\.length > 0\) \{/);
 });
 
 test("sunucu blogu uretim hizini tasiyor (pp): cephanelik ve Tamir Merkezi", () => {

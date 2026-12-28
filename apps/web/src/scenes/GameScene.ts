@@ -1338,7 +1338,9 @@ export class GameScene extends Phaser.Scene {
    * Arayuzun bildirdigi panel: gorunur mu (baska bir cekmece onune gecmis
    * olabilir) ve tavan boyu tuvalin ne kadari. Yer karari bundan.
    */
-  private towerSheetReport: TowerSheetReport = { visible: true, heightRatio: 0.41, expanded: false };
+  /** Becerinin bu beklemesinin en uzun hali (sn): dugmenin halkasi buna gore doluyor. */
+  private skillCooldownPeaks: number[] = [];
+  private towerSheetReport: TowerSheetReport = { visible: true, heightRatio: 0.41 };
   /**
    * Kule panelinin (ya da onune gecen cekmecenin) ekrandaki gercek yeri,
    * tuvale gore oranla. Harita paneli bununla ortusmeyen yere cizilir.
@@ -3652,7 +3654,7 @@ export class GameScene extends Phaser.Scene {
     if (pendingUntil !== undefined && pendingUntil > performance.now()) return { label: t("scene.surround.pending"), enabled: false, done: false };
     if (pendingUntil !== undefined) this.pendingWallRects.delete(pendingKey);
     const cost = preview.validCount * preview.unit;
-    return { label: t(labelKey, { cost }), enabled: preview.placed.length === preview.validCount, done: false };
+    return { label: t(labelKey, { cost }), enabled: preview.placed.length === preview.validCount, done: false, price: `${cost}g` };
   }
 
   /** Ayakta duvarlarin kenarlari (kimin oldugu fark etmez), `orientation:col:row`. */
@@ -5139,7 +5141,7 @@ export class GameScene extends Phaser.Scene {
       selectedTower.repairCostMultiplier ?? 1
     );
     const affordable = (this.localPlayerSnapshot?.gold ?? 0) >= cost;
-    return { label: t("scene.repair.action", { cost }), enabled: affordable && cost > 0 };
+    return { label: t("scene.repair.action", { cost }), enabled: affordable && cost > 0, price: `${cost}g` };
   }
 
   /**
@@ -14382,6 +14384,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     this.game.events.emit("game:controls-state", {
       visible: true,
       characterName: this.selectedCharacter.displayName,
+      characterId: this.selectedCharacter.id,
       stage: this.roomStage ?? this.selectedStage,
       setup: this.latestPerfSnapshot?.setupPhase,
       waiting: this.hudState.continueWaiting,
@@ -14406,6 +14409,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       })),
       skills: this.selectedCharacter.skills.map((skill, index) => {
         const cooldown = cooldowns[index] ?? 0;
+        this.skillCooldownPeaks[index] = cooldown > 0 ? Math.max(cooldown, this.skillCooldownPeaks[index] ?? 0) : 0;
         const zeynepCommand = this.localPlayerSnapshot?.characterId === "zeynep" ? getZeynepCommandButtonState(authorityChain) : undefined;
         // Execute hedeflemesi acikken dugme ikinci basisin iptal ettigini soyluyor.
         const executeArmed = index === ATAKAN_EXECUTE_SLOT && this.selectedCharacterId === "warrior" && this.pendingAction?.type === "execute";
@@ -14419,6 +14423,9 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
           name: skill.name,
           label: cooldown > 0 ? `${cooldown}s` : zeynepCommand ? `${skill.name}\n${zeynepCommand.label}` : executeArmed ? `${skill.name}\n${t("scene.skill.cancel")}` : skill.name,
           disabled: cooldown > 0,
+          description: skill.description,
+          cooldown,
+          cooldownTotal: this.skillCooldownPeaks[index],
           ...(mapHint && !shieldGesture ? { mapHint } : {}),
           ...(shieldGesture ? {
             gesture: {
@@ -14553,14 +14560,16 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       tutorialFacts: this.tutorialMode ? this.getTutorialFacts() : undefined,
       upgrade: {
         label: selectedTower && definition && selectedTower.level >= getTowerMaxLevel(definition) ? t("scene.upgrade.max") : selectedTower ? t("scene.upgrade.action", { price: upgradePriceLabel }) : t("scene.upgrade.noTower"),
-        enabled: canUpgrade
+        enabled: canUpgrade,
+        price: selectedTower && definition && selectedTower.level < getTowerMaxLevel(definition) ? (upgradeGoldCost > 0 ? `${upgradeGoldCost}g` : `${upgradeCost} XP`) : ""
       },
       sell: {
         // "Geri Al" ve "Sat" ayni dugme ama ayni sey degil: biri alimi
         // iptal ediyor, digeri zarara satiyor. Oyuncunun hangisini
         // yaptigini basmadan once bilmesi gerekiyor.
         label: canSell ? `${refundState?.undoable ? t("scene.tower.undo") : t("scene.tower.sell")} ${sellRefund}g` : t("scene.tower.sell"),
-        enabled: canSell
+        enabled: canSell,
+        price: canSell ? `+${sellRefund}g` : ""
       },
       repair: repairState,
       // "Duvarla çevrele": kulenin ayak izinin cevresi tek cerceve, bir parcasi kapi.
@@ -14690,7 +14699,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     if (!report || !Number.isFinite(report.heightRatio)) return;
     const becameVisible = report.visible && !this.towerSheetReport.visible;
     const visibilityChanged = report.visible !== this.towerSheetReport.visible;
-    const resized = Math.abs(report.heightRatio - this.towerSheetReport.heightRatio) >= 0.01 || report.expanded !== this.towerSheetReport.expanded;
+    const resized = Math.abs(report.heightRatio - this.towerSheetReport.heightRatio) >= 0.01;
     this.towerSheetReport = { ...report, heightRatio: report.heightRatio > 0 ? report.heightRatio : this.towerSheetReport.heightRatio };
     if (becameVisible && this.selectedPlacedTowerId) this.requestTowerStats(this.selectedPlacedTowerId);
     if (resized && report.visible && this.selectedPlacedTowerId) this.emitControlState();

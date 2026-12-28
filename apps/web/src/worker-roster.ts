@@ -213,6 +213,14 @@ export function describeWorkerRow(row: WorkerRosterRow): { title: string; detail
   return { title, detail: target };
 }
 
+/** Iscinin simgesi: toplayicida kaynagin resmi, tasiyicida yuku; kosede isi. */
+export function getWorkerIcons(row: { role: WorkerRosterRole; resource?: ResourceKind; postKind?: WorkerPostKind }): { icon: string; resource?: ResourceKind; badge?: string } {
+  if (row.role === "idle") return { icon: "bosta" };
+  if (row.role === "repairer") return { icon: "onar" };
+  if (row.role === "gatherer") return row.resource ? { icon: "topla", resource: row.resource, badge: "topla" } : { icon: "topla" };
+  return { icon: row.postKind === "warehouse" ? "hammadde" : row.postKind === "factory" ? "kursun" : "enerji", badge: "tasi" };
+}
+
 /** Canli sayi: tasinan yuk. */
 export function formatWorkerCargo(row: WorkerRosterRow): string {
   return t("controls.roster.cargo", { n: row.cargo });

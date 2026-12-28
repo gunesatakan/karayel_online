@@ -14,6 +14,8 @@ import { arcade } from "./arcade";
 import "./style.css";
 import "./interface.css";
 import "./panels.css";
+import "./icons/icons.css";
+import "./compact.css";
 
 const initialCanvas = getCanvasSize();
 

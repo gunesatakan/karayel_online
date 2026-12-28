@@ -53,5 +53,5 @@ export function describeLiveAttack(tower: TowerDefinition, stats?: TowerStatsWir
   const summary = profile.delivery === "none" && tower.id !== "zeynep-3" ? ""
     : result.filter(row => row.key === "delivery" || (row.key === "damageType" && profile.damageType !== "none"))
       .map(row => row.value).join(" · ");
-  return { rows: result, summary };
+  return { rows: result, summary, damageType: profile.damageType };
 }

@@ -11,8 +11,11 @@
   --panel-gold: #ffda83;
 }
 
-.game-controls__drawer:not(.build-drawer, .worker-pick),
-.game-hud__popup, .gold-shop, .card-draft__panel, .run-report__panel, .defense-dialog {
+.game-controls__drawer:not(.worker-pick),
+.game-hud__popup,
+.card-draft__panel,
+.run-report__panel,
+.defense-dialog {
   color: var(--panel-text);
   background: var(--panel-bg);
   border: 1px solid var(--panel-line);
@@ -21,13 +24,13 @@
   scrollbar-width: thin;
   scrollbar-color: #4e7093 transparent;
 }
-.game-controls__drawer:not(.build-drawer, .worker-pick) {
+.game-controls__drawer:not(.worker-pick) {
   max-height: min(54dvh, 464px);
   padding: 0 8px 9px;
   gap: 7px;
 }
-.game-controls__drawer:not(.build-drawer, .worker-pick) > * { flex-shrink: 0; }
-.game-controls__drawer:not(.build-drawer) .game-controls__drawer-header {
+.game-controls__drawer:not(.worker-pick) > * { flex-shrink: 0; }
+.game-controls__drawer .game-controls__drawer-header {
   position: sticky;
   top: 0;
   z-index: 4;
@@ -38,11 +41,6 @@
   color: var(--panel-text);
   text-transform: none;
 }
-.game-controls :is(.game-controls__drawer:not(.build-drawer), .gold-shop) button {
-  border-radius: 8px;
-  font-family: inherit;
-}
-.game-controls .game-controls__drawer:not(.build-drawer) button.game-controls__drawer-close,
 .game-hud__popup > button:first-child {
   width: 44px;
   height: 44px;
@@ -53,8 +51,7 @@
   font: 500 23px/1 system-ui;
   color: var(--panel-text);
 }
-.game-controls .game-controls__drawer:not(.build-drawer) button:disabled,
-.game-controls .gold-shop button:disabled {
+.game-controls .game-controls__drawer button:disabled {
   opacity: 1;
   color: #a8b9ce;
   background: #101928;
@@ -89,24 +86,7 @@
   background: #103653;
   border-color: var(--panel-blue);
 }
-.game-controls__drawer :is(.owned-cards__empty, .worker-list__intro, .worker-hire__intro, .worker-hire__note, .worker-development__intro, .worker-development__hint) {
-  margin: 0 3px 3px;
-  font: 500 13px/1.45 system-ui;
-  color: var(--panel-muted);
-}
-.game-controls__drawer .owned-cards__empty {
-  padding: 14px;
-  border: 1px dashed #3b536f;
-  border-radius: 8px;
-  text-align: center;
-}
-.game-controls__skills {
-  display: grid;
-  grid-auto-flow: row;
-  grid-template-columns: 1fr;
-  gap: 6px;
-}
-.game-controls :is(.game-controls__skills, .game-controls__drawer > .game-controls__row) button {
+.game-controls :is(.game-controls__drawer > .game-controls__row) button {
   padding: 9px 12px;
   font-size: 14px;
   line-height: 1.3;
@@ -114,60 +94,7 @@
   white-space: pre-line;
   touch-action: pan-y;
 }
-.game-controls .game-controls__skills button {
-  flex-direction: row;
-  text-align: left;
-  gap: 12px;
-  justify-content: flex-start;
-  min-height: 54px;
-}
-.game-controls__skill-hint { color: var(--panel-muted); font: 500 13px/1.35 system-ui; }
-.game-controls__skill-status { font-size: 12px; color: var(--panel-mint); margin-left: auto; }
-.game-controls__skill--item:disabled :is(.game-controls__skill-name, .game-controls__skill-status) { color: var(--panel-muted); }
-.game-controls__skills :is(.game-controls__skill-label, .game-controls__skill-name) { flex: 0 0 35%; }
-.game-controls__skills button.game-controls__skill--chain-ready { border-color: #f9a8d4; background: #372039; }
-.game-controls__drawer .game-controls__chain { font-size: 13px; padding: 3px; }
-
-.game-controls .game-controls__drawer button.game-controls__worker-hire,
-.game-controls .gold-shop__actions button.gold-shop__open:enabled {
-  background: var(--panel-mint);
-  border-color: var(--panel-mint);
-  color: #052825;
-  font-size: 15px;
-}
-.game-controls .game-controls__drawer--worker button:not(.game-controls__worker-development) { touch-action: pan-y; }
-.game-controls__drawer.game-controls__drawer--worker-tree:not(.worker-pick) { max-height: min(61dvh, 510px); }
-.worker-development__detail-state { font-size: 13px; }
-.game-controls .worker-development__unlock { min-height: 40px; font-size: 14px; }
-.game-controls__drawer.game-controls__drawer--worker-tree .worker-development__viewport { flex-shrink: 1; }
-.worker-list { gap: 6px; }
-.game-controls button.worker-row {
-  padding: 9px 11px;
-  background: var(--panel-tile);
-  min-height: 54px;
-}
-.worker-row__main > strong { font-size: 14px; }
-.worker-row__main > small, .worker-row__live, .worker-row__reserve { color: var(--panel-muted); font-size: 12px; }
 .worker-pick .worker-pick__hint { font: 500 13px/1.3 system-ui; }
-.worker-development__viewport { height: min(36dvh, 310px); min-height: 180px; }
-.worker-development__tree { grid-template-columns: repeat(3, 288px); }
-.game-controls .game-controls__worker-development { font-size: 11px; min-height: 42px; }
-.game-controls .game-controls__worker-development.is-locked {
-  opacity: 1;
-  color: #b2c2d6;
-  background: #101928;
-  border-color: #354961;
-}
-.worker-development__detail {
-  padding: 12px 48px 12px 12px;
-  font-size: 13px;
-  background: #102039;
-  max-height: calc(100% - 12px);
-  box-sizing: border-box;
-  overflow-y: auto;
-}
-.worker-development__detail strong { font-size: 15px; }
-.game-controls .worker-development__detail-close { width: 40px; height: 40px; font-size: 19px; }
 
 /* The HUD can sit below a second line of indicators on narrow screens. */
 .game-hud__popup { max-height: calc(var(--app-height, 100dvh) - 100% - 18px - env(safe-area-inset-bottom)); }
@@ -235,66 +162,6 @@
 .game-hud__stats-list .game-hud__stats-name { white-space: normal; overflow-wrap: anywhere; }
 .game-hud__stats-rank, .game-hud__stats-name em { font-size: 12px; color: #a6bcd4; }
 .game-hud__stats-list b { font-variant-numeric: tabular-nums; }
-
-/* Keep price and quantity in the category row. Item names and descriptions
-   use the whole card width at the existing large type sizes. */
-.game-controls .gold-shop {
-  /* Oyun arkada akiyor: panel alta yasli ve icerigi kadar, dusmanin geldigi ust yari acik. */
-  inset: auto 8px max(10px, env(safe-area-inset-bottom));
-  max-width: 1080px;
-  margin-inline: auto;
-  box-sizing: border-box;
-  min-height: 0;
-  max-height: min(66dvh, calc(100dvh - var(--tutorial-overlay-top, 10px) - 20px));
-  box-shadow: 0 -8px 30px rgba(0, 0, 0, .5);
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  gap: 10px;
-  padding: clamp(10px, 2vw, 18px);
-}
-.gold-shop header { color: var(--panel-text); font: 750 18px/1.3 system-ui; letter-spacing: normal; }
-.gold-shop header strong { color: var(--panel-gold); font-variant-numeric: tabular-nums; }
-.gold-shop > p { font: 500 14px/1.4 system-ui; color: var(--panel-muted); }
-.gold-shop__offers { margin-bottom: var(--shop-notice-height, 0px); }
-.gold-shop__offers { gap: 8px; max-height: none; min-height: 0; }
-.game-controls .gold-shop__offers button.gold-shop__item {
-  grid-template-columns: 1fr auto;
-  align-items: start;
-  background: var(--panel-tile);
-  row-gap: 6px;
-  padding: 12px;
-  border-color: var(--panel-line);
-}
-.game-controls .gold-shop__offers button.gold-shop__item > span {
-  padding: 0;
-  align-self: center;
-  font-weight: 650;
-}
-.game-controls .gold-shop__offers button.gold-shop__item > b {
-  position: static;
-  grid-area: 1 / 2;
-  align-self: start;
-  color: var(--panel-gold);
-  line-height: 1.1;
-}
-.game-controls .gold-shop__offers button.gold-shop__item > :is(strong, small) { grid-column: 1 / -1; }
-.gold-shop__item > small { color: #d1deed; font-weight: 500; }
-.game-controls .gold-shop__offers button.gold-shop__item:disabled { color: #c1cfe0; background: #0d1726; }
-.game-controls .gold-shop__offers button.gold-shop__item:disabled > b { color: #ffa1a9; }
-.game-controls button.gold-shop__item.gold-shop__item--risk > span { color: #ffa1a9; }
-.game-controls button.gold-shop__item.gold-shop__item--class > span { color: #d1baff; }
-.game-controls .gold-shop__offers button.gold-shop__item--legendary { border-color: var(--panel-gold); }
-.game-controls .gold-shop__actions button.gold-shop__reroll:enabled {
-  background: #312a1b;
-  border-color: #886833;
-  color: var(--panel-gold);
-}
-.game-controls .gold-shop__actions button { height: auto; min-height: 44px; font-size: 14px; }
-.owned-cards { gap: 7px; border: none; padding-top: 0; }
-.owned-cards .tower-items__header { font: 650 13px/1.35 system-ui; color: var(--panel-muted); }
-.owned-cards .owned-cards__card { padding: 11px; border-radius: 8px; gap: 4px; }
-.owned-cards__card > strong { font-size: 16px; }
-.owned-cards__tags { font-size: 12px; }
-.owned-cards__card > small { color: #d1deed; font: 500 14px/1.45 system-ui; }
 
 .card-draft__panel {
   top: var(--tutorial-overlay-top, max(14px, env(safe-area-inset-top)));
@@ -487,7 +354,7 @@
 .screen .card-archive__meter span { letter-spacing: normal; }
 .screen .badge-board__hint { color: var(--ink-2); font-size: 13px; line-height: 1.45; }
 
-:is(.game-controls__drawer, .gold-shop, .defense-dialog, .game-hud__popup, .card-draft__panel) :focus-visible {
+:is(.game-controls__drawer, .defense-dialog, .game-hud__popup, .card-draft__panel) :focus-visible {
   outline: 2px solid #8cdbff;
   outline-offset: -3px;
 }
@@ -496,16 +363,10 @@
   .creative__spawn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-height: 560px) {
-  .game-controls__drawer:not(.build-drawer, .worker-pick) { max-height: min(60dvh, calc(100dvh - 160px)); }
-  .game-controls__drawer:not(.build-drawer) .game-controls__drawer-header { padding-block: 4px; }
+  .game-controls__drawer:not(.worker-pick) { max-height: min(60dvh, calc(100dvh - 160px)); }
+  .game-controls__drawer .game-controls__drawer-header { padding-block: 4px; }
   .game-controls .creative__tabs { top: 51px; }
   .game-controls .creative__target { margin-bottom: 0; }
-  .game-controls__skills { grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); }
-  .game-controls .game-controls__skills button { flex-direction: column; align-items: start; gap: 4px; padding: 7px; }
-  .game-controls__skills :is(.game-controls__skill-label, .game-controls__skill-name) { flex-basis: auto; white-space: normal; }
-  .game-controls .gold-shop { padding: 7px; grid-template-rows: auto minmax(0, 1fr) auto; gap: 6px; }
-  .gold-shop > p { display: none; }
-  .gold-shop__offers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); }
   .tutorial__box { width: min(680px, calc(100vw - 24px)); margin-left: calc(min(680px, calc(100vw - 24px)) / -2); }
   .tutorial__body { font-size: 14px; }
   .card-draft__header .card-draft__eyebrow { display: none; }
@@ -515,18 +376,11 @@
   .run-report__actions { padding: 7px; gap: 5px; }
 }
 @media (min-width: 820px) {
-  .game-controls__skills { grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); }
-  .game-controls__drawer:not(.build-drawer, .worker-pick) { padding-inline: 12px; max-width: 1020px; margin-inline: auto; }
+  .game-controls__drawer:not(.worker-pick) { padding-inline: 12px; max-width: 1020px; margin-inline: auto; }
 }
 
 @media (max-height: 590px) {
-  body:has(.game-controls__drawer:not(.build-drawer) .game-controls__drawer-header) :is(.game-hud__atlas, .game-hud__forecast) { visibility: hidden; }
-  .game-controls__drawer.game-controls__drawer--worker-tree:not(.worker-pick) { max-height: calc(100dvh - 155px); gap: 3px; }
-  .worker-development__viewport { min-height: 130px; }
-  .worker-development__tree { top: 0; padding-top: 4px; }
-  .worker-development__origin { display: none; }
-  .worker-development__detail { padding: 7px 44px 7px 9px; }
-  .game-controls__drawer .worker-development__hint { font-size: 12px; }
+  body:has(.game-controls__drawer .game-controls__drawer-header) :is(.game-hud__atlas, .game-hud__forecast) { visibility: hidden; }
 }
 
 #vfx-gallery-controls.show-reactions [data-vfx]:not([data-vfx="transfers"], [data-vfx="reactions"], [data-vfx="prev"], [data-vfx="page"], [data-vfx="next"], [data-vfx="pause"], [data-vfx="slow"]) { display: none; }

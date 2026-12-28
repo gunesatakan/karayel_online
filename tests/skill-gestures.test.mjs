@@ -456,7 +456,7 @@ test("sekme: her becerinin altinda haritadaki jesti; iki dilde", () => {
   const hud = readSource("apps/web/src/game-control-ui.ts");
   const locale = readSource("apps/web/src/locales/areas/scene.ts");
   assert.ok(scene.includes("...(mapHint && !shieldGesture ? { mapHint } : {}),"));
-  assert.ok(hud.includes("mapHint?: string;") && hud.includes("hint.textContent = skill.mapHint;"));
+  assert.ok(hud.includes("mapHint?: string;") && hud.includes("text: [skill.mapHint ?? skill.gesture?.hint, skill.description]"));
   for (const line of [
     `"scene.skill.mapHintHold": "Haritada: basılı tut + sürükle (aşağı hariç)"`,
     `"scene.skill.mapHintDrag": "Haritada: sürükle"`,

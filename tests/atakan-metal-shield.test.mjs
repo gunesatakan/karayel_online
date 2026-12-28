@@ -1062,7 +1062,7 @@ test("istemci: jest paylasilan kuraldan, istek baslangic ve ucla gidiyor; sekmed
   assert.ok(locale.includes(`"scene.skill.shieldHint": "Metal Kalkan: haritada basılı tutup sürükle"`));
   assert.ok(locale.includes(`"scene.skill.shieldHint": "Metal Shield: press and drag on the map"`));
   assert.ok(locale.includes(`"scene.skill.shieldCooldown": "Metal Kalkan {seconds} sn sonra hazır"`));
-  assert.ok(hud.includes("game-controls__skill--gesture"), "sekmede bilgi satiri yok");
+  assert.ok(hud.includes("skill.mapHint ?? skill.gesture?.hint"), "sekmede bilgi satiri yok");
   // Iptal yollari: tuvalin pointercancel / yakalama kaybi jesti de kapatiyor.
   const abandon = scene.slice(scene.indexOf("private abandonMapGesture()"), scene.indexOf("private getCanvasRect()"));
   assert.ok(abandon.includes("this.cancelShieldGesture()"), "pointercancel kalkan jestini kapatmiyor");

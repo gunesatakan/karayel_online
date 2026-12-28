@@ -303,11 +303,11 @@ test("kaynak: depo surumlu ve try icinde, yaratici kapisi yazmadan once, etiket 
   assert.ok(scene.includes("recordArchiveRunResult(getArchiveRun("), "kosu sonunda secim sayaci");
 
   const controls = (await readFile(new URL("../apps/web/src/game-control-ui.ts", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
-  assert.ok(controls.includes("gold-shop__new"), "sandikta etiket");
+  assert.ok(controls.includes('corner: item.fresh ? t("controls.shop.new") : undefined'), "sandikta etiket");
 
   // Etiket sessiz: parlama, hareket yok; nadirlik altiniyla yarismiyor.
   const css = (await readFile(new URL("../apps/web/src/style.css", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
-  for (const selector of [".run-card__new {", ".gold-shop__new {"]) {
+  for (const selector of [".run-card__new {"]) {
     const block = css.slice(css.indexOf(selector), css.indexOf("}", css.indexOf(selector)));
     assert.ok(block.length > selector.length, selector);
     assert.equal(/animation|box-shadow|fbbf24|glow/.test(block), false, `${selector} sessiz`);

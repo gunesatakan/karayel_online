@@ -83,8 +83,8 @@ test("uretim secicisi, egitimin urun adi, muhimmat cipi ve kule satiri ammoTypeL
   const ui = read("apps/web/src/game-control-ui.ts");
   const picker = ui.slice(ui.indexOf("const buildProductionPicker = "), ui.indexOf("Secili kulenin paneli."));
   assert.ok(picker.length > 200, "uretim secicisi bulunamadi");
-  assert.match(picker, /AMMO_TYPE_ORDER\.map\(ammoType =>/);
-  assert.match(picker, /makeActionButton\(ammoTypeLabels\[ammoType\],/);
+  assert.match(picker, /AMMO_TYPE_ORDER\.map\(\(ammoType\) => info\.tile\(/);
+  assert.match(picker, /title: ammoTypeLabels\[ammoType\],/);
   assert.doesNotMatch(picker, /controls\.tower\.production\./);
   assert.match(ui, /const ammoLabel = AMMO_TYPE_ORDER\.map\(\(type\) => ammoTypeLabels\[type\]\)\.join\(" · "\);/);
   assert.match(read("apps/web/src/worker-roster.ts"), /return ammoTypeLabels\[product\];/);

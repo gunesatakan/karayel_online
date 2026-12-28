@@ -1,6 +1,6 @@
 import { fullscreenState, onFullscreenChange, toggleGameFullscreen } from "./game-fullscreen";
 import { buildGroupFor, getRaceMatch, type BuildGroup, type getSupplyOverview } from "./match-overview";
-import { type AmmoType, type ResourceKind, ACTIVE_WORKER_ROLES, RESOURCE_NAMES, RESOURCE_NAMES_EN, percentToPerformance } from "@karayel/shared";
+import { characters, type AmmoType, type ResourceKind, ACTIVE_WORKER_ROLES, RESOURCE_NAMES, RESOURCE_NAMES_EN, percentToPerformance } from "@karayel/shared";
 import { assetUrl } from "./asset-url";
 import type { WavePatternId } from "@karayel/shared";
 import type Phaser from "phaser";
@@ -11,16 +11,18 @@ import { describeTowerAmmo, makeAmmoMarker } from "./tower-ammo";
 import { getLocale, numberLocale, onLocaleChange, t, tMaybe, upper, type MessageKey } from "./i18n";
 import { createThrottlePedal, formatPerformancePercent } from "./throttle-ui";
 import { readTelemetrySetting, setTelemetryEnabled } from "./telemetry";
-import { clampTreePan, exceedsTreeDragThreshold, formatTreePanTransform, type TreePan, type TreePanBounds } from "./worker-tree-pan";
-import { describeWorkerRow, formatWorkerCargo, formatWorkerReserve, formatWorkerRole, getWorkerPickHint, getWorkerRosterStructureKey, type WorkerRosterState } from "./worker-roster";
-import { buildTowerSheetModel, createTowerSheetPanel, getTowerSheetStructureKey, isTowerSheetExpanded, patchTowerSheet, renderTowerSheet, type TowerSheetInput, type TowerSheetModel } from "./tower-sheet";
+import { describeWorkerRow, formatWorkerCargo, formatWorkerReserve, formatWorkerRole, getWorkerIcons, getWorkerPickHint, getWorkerRosterStructureKey, type WorkerRosterState } from "./worker-roster";
+import { buildTowerSheetModel, getTowerPortrait, getTowerSheetIntro, getTowerSheetStructureKey, patchTowerSheet, renderTowerSheet, type TowerSheetInput, type TowerSheetModel } from "./tower-sheet";
+import { createPanelInfo, makeGrid, makeIconTab, makeImage, makeTileButton, onPress, setRing, type PanelInfo, type TileSpec } from "./panel-kit";
+import { iconMarkup, makeIcon } from "./icons";
+import { AMMO_ICONS, BUILD_GROUP_ICONS, DAMAGE_ICONS, LAUNCH_ICONS, SKILL_ICONS, TARGETING_ICONS, ULTIMATE_ICONS, WORKER_ROLE_ICONS, getWorkerSkillIcon } from "./icon-map";
 
 /**
  * Kule panelinin yeri ve gorunurlugu; sahne bunu okuyup paneli kuleyi
  * kapatmayacak tarafa yasliyor ve panel gizliyken sunucuyu yoklamiyor.
  * `heightRatio`: panelin tavan yuksekligi / tuval yuksekligi.
  */
-export type TowerSheetReport = { visible: boolean; heightRatio: number; expanded: boolean };
+export type TowerSheetReport = { visible: boolean; heightRatio: number };
 
 /**
  * Kule panelinin (ya da onune gecen cekmecenin) ekrandaki gercek
@@ -69,22 +71,8 @@ export function parseForecastEdges(key: string | undefined): number[] {
   return edges;
 }
 
-/**
- * Kilidi kartlardan zaten gelen esyanin etiketi (vitrin).
- * Satin almayi engellemiyor; yalnizca bir sey eklemeyecegini soyluyor.
- * Fonksiyon: metin cizim aninda secili dilden okunuyor.
- */
-const ALREADY_UNLOCKED_TAG = () => `<i class="gold-shop__new gold-shop__unlocked">${t("controls.alreadyUnlocked")}</i>`;
-
-/**
- * Efsanevi esya: kart secimindeki efsanevi kartla ayni soguk cift kenar ve
- * "EFSANEVİ" etiketi. Nadirligi olmayan esyalarda bos; cerceveleri eskisi gibi.
- */
+/** Efsanevi esya: karosunun kenari altin rengi. */
 const isLegendaryShopItem = (itemId: string) => getChestItem(itemId)?.rarity === "legendary";
-const NO_TOWER_TAG = () => `<i class="gold-shop__new gold-shop__no-tower">${t("controls.shop.noTower")}</i>`;
-const LEGENDARY_ITEM_TAG = () => `<i class="gold-shop__new gold-shop__legendary">${upper(cardRarityLabels.legendary)}</i>`;
-const shopItemClass = (itemId: string, category: string) =>
-  `gold-shop__item gold-shop__item--${category}${isLegendaryShopItem(itemId) ? " gold-shop__item--legendary" : ""}`;
 
 /**
  * Hedefleme kipinin adi (`controls.targeting.<kip>`); Debug Lazer'in
@@ -101,6 +89,8 @@ function getTowerDefinitionById(id: string) {
   return towerDefinitionsById.get(id);
 }
 
+/** Isci agacinda rol degistiren yana kaydirma. */
+const TREE_SWIPE_PX = 40;
 /** Basili gorunumun en az ne kadar surdugu; altinda goz secmiyor. */
 const BUTTON_PRESS_FLASH_MS = 140;
 /** Kule dugmesinde kaydirma ile surukleme ayrimi: bu kadar kipirti karar sayilmiyor. */
@@ -158,6 +148,7 @@ export type TeamAssistToast = { text: string; color: string };
 type ControlState = {
   visible: boolean;
   characterName?: string;
+  characterId?: string;
   stage?: number;
   setup?: boolean;
   waiting?: boolean;
@@ -180,6 +171,10 @@ type ControlState = {
     name: string;
     label: string;
     disabled: boolean;
+    description?: string;
+    /** Kalan bekleme ve tamami (sn): dugmenin halkasi. */
+    cooldown?: number;
+    cooldownTotal?: number;
     /**
      * Beceri sekmeden atilmiyor, haritada bir jestle kullaniliyor (AttackLord
      * Metal Kalkan): satir bilgi -- nasil kullanildigi ve bekleme durumu.
@@ -245,12 +240,13 @@ type ControlState = {
     selectedSkillIds: string[];
     open: boolean;
   };
-  upgrade?: { label: string; enabled: boolean };
-  sell?: { label: string; enabled: boolean };
+  /** `price`: karonun altindaki kisa bedel. */
+  upgrade?: { label: string; enabled: boolean; price?: string };
+  sell?: { label: string; enabled: boolean; price?: string };
   /** Hasarli yapiyi onarma; yikilan yapi onarilamaz, yeniden insa edilir. */
-  repair?: { label: string; enabled: boolean };
+  repair?: { label: string; enabled: boolean; price?: string };
   /** "Duvarla çevrele": kulenin cevresi tek cerceve (bir parcasi kapi); kendi, kare kaplayan yapida. */
-  surround?: { label: string; enabled: boolean };
+  surround?: { label: string; enabled: boolean; price?: string };
   /** Performans kolu; kaynak binalarinda yok. Yuzde: varsayilan 0, tam acik 100, kapali -100. */
   performance?: { percent: number; canEdit: boolean };
   /** Kapi yalnizca duvarda cikar: gecisi olmayan yapida kapi da yok. */
@@ -485,8 +481,8 @@ export function setupGameControlUi(game: Phaser.Game) {
     const rootHeight = root.getBoundingClientRect().height;
     const cap = visible && sheetElement ? Number.parseFloat(getComputedStyle(sheetElement).maxHeight) : 0;
     const heightRatio = rootHeight > 0 && Number.isFinite(cap) ? cap / rootHeight : 0;
-    const report: TowerSheetReport = { visible, heightRatio: Math.round(heightRatio * 100) / 100, expanded: isTowerSheetExpanded() };
-    const key = `${report.visible}|${report.heightRatio}|${report.expanded}`;
+    const report: TowerSheetReport = { visible, heightRatio: Math.round(heightRatio * 100) / 100 };
+    const key = `${report.visible}|${report.heightRatio}`;
     reportTowerSheetRect();
     if (key === lastSheetReport) return;
     lastSheetReport = key;
@@ -553,9 +549,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     for (const row of state.workerRoster?.rows ?? []) {
       const cells = workerLiveCells.get(row.id);
       if (!cells || !cells.cargo.isConnected) continue;
-      const cargo = formatWorkerCargo(row);
+      const cargo = row.cargo > 0 ? String(row.cargo) : "";
       if (cells.cargo.textContent !== cargo) cells.cargo.textContent = cargo;
-      const reserve = formatWorkerReserve(row);
+      const reserve = row.depleted ? "0" : row.remaining === undefined ? "" : String(row.remaining);
       if (cells.reserve.textContent !== reserve) cells.reserve.textContent = reserve;
     }
   };
@@ -746,6 +742,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     if (Math.abs(speed) >= 0.05) towerScrollMomentum = requestAnimationFrame(step);
   };
 
+  /** Kule cekmecesinin bilgi satiri; dokunusu suruklemeyi yoneten kod birakista soruyor. */
+  let towerInfo: PanelInfo | undefined;
+
   const clearTowerGesture = () => {
     if (towerGesture) window.clearTimeout(towerGesture.holdTimer);
     towerGesture = undefined;
@@ -867,9 +866,8 @@ export function setupGameControlUi(game: Phaser.Game) {
     const gesture = towerGesture;
     if (gesture) {
       if (gesture.mode === "pending" && event.type === "pointerup") {
-        // Dokunup birakmak: yalnizca secim; harita acilsin diye cekmece kapaniyor.
-        dispatch({ action: "selectTower", towerId: activeTowerId });
-        closeTowersDrawer();
+        // Dokunup birakmak: ilki karonun bilgisini yazar, ikincisi kuleyi secer.
+        towerInfo?.press(activeTowerId);
       } else if (gesture.mode === "scroll" && performance.now() - gesture.lastAt < 80) {
         startTowerScrollMomentum(gesture.velocity);
       }
@@ -921,27 +919,25 @@ export function setupGameControlUi(game: Phaser.Game) {
   let workerPickActive = false;
   let drawerBeforePick: DrawerId | undefined;
   let pickEndDrawer: { drawer: DrawerId | undefined } | undefined;
-  /**
-   * Isci agacinin kaydirmasi. Cekmecenin icinde dursaydi her yeniden kurulumda
-   * (parmak kalkinca bekleyen kurulum dahil) agac baslangica donerdi.
-   * Cekmece kapaninca sifirlaniyor (`render`).
-   */
-  let workerTreePan: TreePan = { x: 0, y: 0 };
-  /**
-   * Agacta incelenen secenek. Dokunus secimi hemen acmiyor (geri alinamaz ve
-   * telefonda aciklamayi gormenin baska yolu yok): once aciklama, sonra "Ac".
-   */
-  let workerTreeFocus: WorkerSkillId | undefined;
+  /** Agacin gorunen rolu; cekmece kapansa da hatirlaniyor. */
+  let workerTreeRole: (typeof ACTIVE_WORKER_ROLES)[number] = ACTIVE_WORKER_ROLES[0];
   /** Yaratici cekmecenin acik sekmesi; cekmece kapansa da hatirlaniyor. */
   let creativeTab: "cards" | "items" | "wave" = "cards";
   /**
-   * Kule panelindeki "Kartlar ve eşyalar" bolumunde aciklamasi acik olan
-   * kalem. Panel beceri sayaclari yuzunden saniyede bir yeniden kurulabiliyor;
-   * bu durum elemanin kendisinde dursaydi oyuncu okurken aciklama kapanirdi.
-   * Baska bir kule secilince sifirlanir (`render`). Bolumun kendisinin acik
-   * olup olmadigi panelin oteki bolumleri gibi yerel depoda.
+   * Panelde secili karo. Panel beceri sayaclari yuzunden saniyede bir yeniden
+   * kurulabiliyor; secim elemanin kendisinde dursaydi oyuncu okurken aciklama
+   * kapanir, ikinci dokunus yine "ilk" sayilirdi. Baska panel acilinca siliniyor.
    */
-  let towerEffectFocus: string | undefined;
+  let tileFocus: { panel: string; key: string } | undefined;
+
+  const openInfo = (panel: string, intro: string, introTitle?: string, introDetail?: string) => {
+    if (tileFocus && tileFocus.panel !== panel) tileFocus = undefined;
+    return createPanelInfo({
+      focusKey: tileFocus?.key,
+      onFocus: (key) => { tileFocus = key === undefined ? undefined : { panel, key }; },
+      intro, introTitle, introDetail
+    });
+  };
 
   const toggleDrawer = (next: DrawerId) => {
     openDrawer = openDrawer === next ? undefined : next;
@@ -961,22 +957,39 @@ export function setupGameControlUi(game: Phaser.Game) {
     }
   };
 
-  /** Cekmece kabugu: baslik satiri ve icerik. Baslik metin ya da hazir bir eleman (Isci cekmecesinin sekmeleri). */
-  const makeDrawer = (title: string | HTMLElement, body: HTMLElement[], onClose: () => void) => {
+  /** Cekmece kabugu: baslik satiri ve icerik (yaratici mod). */
+  const makeDrawer = (title: string, body: HTMLElement[], onClose: () => void) => {
     const drawer = document.createElement("div");
     drawer.className = "game-controls__drawer";
     const header = document.createElement("div");
     header.className = "game-controls__drawer-header";
-    const label = typeof title === "string" ? document.createElement("span") : title;
-    if (typeof title === "string") label.textContent = title;
-    const close = document.createElement("button");
-    close.type = "button";
-    close.className = "game-controls__drawer-close";
-    close.setAttribute("aria-label", t("controls.drawer.close"));
-    close.textContent = "×";
-    close.addEventListener("pointerup", onClose);
-    header.append(label, close);
+    const label = document.createElement("span");
+    label.textContent = title;
+    header.append(label, makeCloseButton(onClose));
     drawer.append(header, ...body);
+    return drawer;
+  };
+
+  const makeCloseButton = (onClose: () => void) => {
+    const close = makeIconTab("kapat", t("controls.drawer.close"), "pk-close");
+    onPress(close, onClose);
+    return close;
+  };
+
+  /** Kucuk cekmece: ustte sekmeler, bilgi satiri ve kapatma; altta karolar. */
+  const makeTileDrawer = (label: string, tabs: HTMLElement | undefined, info: PanelInfo, body: HTMLElement[], onClose: () => void) => {
+    const drawer = document.createElement("div");
+    drawer.className = "game-controls__drawer pk-drawer";
+    drawer.setAttribute("role", "group");
+    drawer.setAttribute("aria-label", label);
+    const head = document.createElement("div");
+    head.className = "pk-head";
+    const row = document.createElement("div");
+    row.className = "pk-head__row";
+    if (tabs) row.append(tabs);
+    row.append(info.line, info.go, makeCloseButton(onClose));
+    head.append(row, info.detail);
+    drawer.append(head, ...body);
     return drawer;
   };
 
@@ -1006,167 +1019,161 @@ export function setupGameControlUi(game: Phaser.Game) {
 
   const buildTowersDrawer = (state: ControlState) => {
     const grid = document.createElement("div");
-    grid.className = "game-controls__tower-grid";
+    grid.className = "pk-grid game-controls__tower-grid";
     const groups = [
       ["towers", t("controls.drawer.towers")], ["wall", t("controls.build.wall")], ["supply", t("controls.build.supply")]
     ] as const;
-    const tabs = groups.map(([id, label]) => {
-      const button = makeActionButton(label, "build-group", true, () => {
+    const tabs = makeRow(groups.map(([id, label]) => {
+      const button = makeIconTab(BUILD_GROUP_ICONS[id], label);
+      button.setAttribute("aria-pressed", String(buildGroup === id));
+      button.dataset.buildGroup = id;
+      onPress(button, () => {
         buildGroup = id;
         render(latestState);
       });
-      button.setAttribute("aria-pressed", String(buildGroup === id));
-      button.dataset.buildGroup = id;
       return button;
-    });
-    const hint = document.createElement("p");
-    hint.className = "build-guide";
-    hint.textContent = t("controls.build.drag");
+    }), "pk-tabs");
     const stage = getStage(state.stage);
-    if (buildGroup === "towers") {
-      const race = document.createElement("b");
-      race.textContent = t("controls.build.race", { race: stage.raceName });
-      hint.append(race);
-    }
+    const info = openInfo("towers:" + buildGroup, "", groups.find(([id]) => id === buildGroup)?.[1], t("controls.build.drag"));
+    towerInfo = info;
     for (const tower of state.towers ?? []) {
       const definition = getTowerDefinitionById(tower.id);
-      if (definition && buildGroupFor(definition) === buildGroup) grid.append(makeTowerButton(tower, stage.race));
+      if (definition && buildGroupFor(definition) === buildGroup) grid.append(makeTowerButton(tower, stage.race, info));
     }
-    return { tabs: makeRow(tabs, "build-groups"), body: [hint, grid] };
+    return makeTileDrawer(t("controls.drawer.towers"), tabs, info, [grid], () => toggleDrawer("towers"));
   };
 
-  /** Elle tetiklenen esyanin dugmesi: ad, ne yaptigi ve bu dalganin hakki. */
-  const makeActiveItemButton = (item: ActiveItemButton, towerId?: string) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "game-controls__skill game-controls__skill--item";
-    button.disabled = item.used;
-    const name = document.createElement("span");
-    name.className = "game-controls__skill-name";
-    name.textContent = item.name;
-    const hint = document.createElement("span");
-    hint.className = "game-controls__skill-hint";
-    hint.textContent = item.description;
-    const status = document.createElement("span");
-    status.className = "game-controls__skill-status";
-    status.textContent = item.used ? t("controls.item.used") : item.pending ? t("controls.item.cancel") : t("controls.item.use");
-    button.append(name, hint, status);
-    button.addEventListener("pointerup", () => dispatch({ action: "activateItem", itemId: item.id, ...(towerId ? { towerId } : {}) }));
-    return button;
+  /** Elle tetiklenen esyanin karosu: ad, ne yaptigi ve bu dalganin hakki. */
+  const activeItemTile = (item: ActiveItemButton, towerId?: string): TileSpec => ({
+    key: "use:" + item.id,
+    title: item.name,
+    text: item.description,
+    note: item.used ? t("controls.item.used") : undefined,
+    icon: item.id,
+    className: "pk-tile--use",
+    enabled: !item.used,
+    selected: item.pending,
+    use: () => dispatch({ action: "activateItem", itemId: item.id, ...(towerId ? { towerId } : {}) }),
+    useLabel: item.pending ? t("controls.item.cancel") : t("controls.item.use")
+  });
+
+  type SkillState = NonNullable<ControlState["skills"]>[number];
+
+  /** Becerinin halkasi ve altindaki saniye; cekmece ve savas cubugu ayni hali yaziyor. */
+  const skillFace = (skill: SkillState) => {
+    const cooldown = skill.cooldown ?? 0;
+    const waiting = cooldown > 0;
+    const total = Math.max(cooldown, skill.cooldownTotal ?? 0);
+    return {
+      icon: SKILL_ICONS[latestState.characterId ?? ""]?.[skill.slot] ?? "beceri",
+      waiting,
+      ratio: waiting && total > 0 ? 1 - cooldown / total : 1,
+      below: waiting ? String(cooldown) : ""
+    };
   };
 
   const buildSkillsDrawer = (state: ControlState) => {
     const body: HTMLElement[] = [];
+    const chain = state.zeynepChain ? t("controls.zeynep.chain", { value: state.zeynepChain.value }) : undefined;
+    const info = openInfo("skills", chain ?? "", t("controls.drawer.skills"), t("controls.skills.intro"));
 
-    const skills = (state.skills ?? []).map((skill) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      if (skill.gesture) {
-        // Jestle kullanilan beceri: silahlandirma dugmesi degil, bilgi satiri.
-        // Dokunus yalnizca ipucunu gosterir; beklemede de okunur kalir.
-        button.className = `game-controls__skill game-controls__skill--gesture${skill.gesture.ready ? "" : " game-controls__skill--gesture-cooldown"}`;
-        const name = document.createElement("span");
-        name.className = "game-controls__skill-name";
-        name.textContent = skill.name;
-        const hint = document.createElement("span");
-        hint.className = "game-controls__skill-hint";
-        hint.textContent = skill.gesture.hint;
-        const status = document.createElement("span");
-        status.className = "game-controls__skill-status";
-        status.textContent = skill.gesture.status;
-        button.append(name, hint, status);
-        button.addEventListener("pointerup", () => {
+    const tiles = (state.skills ?? []).map((skill) => {
+      const face = skillFace(skill);
+      const button = info.tile({
+        key: "skill:" + skill.slot,
+        title: skill.name,
+        text: [skill.mapHint ?? skill.gesture?.hint, skill.description].filter(Boolean).join(". "),
+        note: face.waiting ? t("scene.skill.gestureCooldown", { seconds: skill.cooldown ?? 0 }) : undefined,
+        icon: face.icon,
+        below: face.below,
+        className: state.zeynepChain?.ready && !skill.disabled ? "pk-round--chain" : undefined,
+        enabled: Boolean(skill.gesture) || !skill.disabled,
+        use: () => {
           // Hazir jest becerisi haritada cekiliyor (Metal Kalkan): cekmece
           // kapaniyor ki harita acik kalsin. Beklemedeyken yalnizca bilgi.
           if (skill.gesture?.ready && openDrawer === "skills") toggleDrawer("skills");
           dispatch({ action: "useSkill", slot: skill.slot });
-        });
-        return button;
-      }
-      button.className = `game-controls__skill${state.zeynepChain?.ready && !skill.disabled ? " game-controls__skill--chain-ready" : ""}${skill.mapHint ? " game-controls__skill--map-hint" : ""}`;
-      button.disabled = skill.disabled;
-      const skillLabel = skill.disabled ? skill.name + "\n" + skill.label : skill.label;
-      if (skill.mapHint) {
-        // Dugme etiketi ustte, haritadaki jest altta soluk tek satir.
-        const label = document.createElement("span");
-        label.className = "game-controls__skill-label";
-        label.textContent = skillLabel;
-        const hint = document.createElement("span");
-        hint.className = "game-controls__skill-hint";
-        hint.textContent = skill.mapHint;
-        button.append(label, hint);
-      } else {
-        button.textContent = skillLabel;
-      }
-      button.addEventListener("pointerup", () => dispatch({ action: "useSkill", slot: skill.slot }));
+        },
+        useLabel: t("controls.item.use")
+      });
+      setRing(button, face.ratio, face.waiting ? "wait" : "ready");
       return button;
     });
-    if (skills.length > 0) {
-      body.push(makeRow(skills, "game-controls__skills"));
-    }
 
-    if (state.globalActiveItems) {
-      body.push(makeRow(state.globalActiveItems.map((item) => makeActiveItemButton(item)), "game-controls__skills"));
+    const ulti = state.ultimate;
+    if (ulti) {
+      const button = info.tile({
+        key: "ultimate",
+        title: t("controls.quick.ult"),
+        text: ultimateText(state.characterId),
+        note: t("controls.ultimate.charge", { charge: ulti.charge }),
+        icon: ULTIMATE_ICONS[state.characterId ?? ""] ?? "etki",
+        below: ulti.ready ? "" : String(ulti.charge),
+        className: "game-controls__action--ultimate",
+        enabled: ulti.ready,
+        use: () => dispatch({ action: "useUltimate" }),
+        useLabel: t("controls.item.use")
+      });
+      setRing(button, ulti.charge / 100, "ult");
+      applyUltimateReadyPulse(button, ulti.readyPulseAt);
+      tiles.push(button);
+      tiles.push(info.tile(ultimatePowerTile(ulti)));
     }
+    for (const item of state.globalActiveItems ?? []) tiles.push(info.tile(activeItemTile(item)));
+    body.push(makeGrid(tiles, "game-controls__skills pk-grid--round"));
 
-    // Ulti: kip secimi ya da Zeynep kademesi acikken onun yerini aliyor.
-    if (state.ultimate?.choiceOpen && state.ultimate.needsChoice) {
-      body.push(makeRow([
-        makeActionButton(t("controls.ultimate.attack"), "game-controls__action--attack", true, () => dispatch({ action: "useUltimateMode", mode: "attack" })),
-        makeActionButton(t("controls.ultimate.repair"), "game-controls__action--repair", true, () => dispatch({ action: "useUltimateMode", mode: "repair" }))
-      ]));
+    // Ikinci secim (Zeynep'in kademesi, ulti kipi) tek dokunusla: beceriye zaten iki kez dokunuldu.
+    const choices: HTMLElement[] = [];
+    if (ulti?.choiceOpen && ulti.needsChoice) {
+      choices.push(
+        info.tile({ key: "mode:attack", title: t("controls.ultimate.attack"), icon: "saldiriKipi", instant: true, use: () => dispatch({ action: "useUltimateMode", mode: "attack" }) }),
+        info.tile({ key: "mode:repair", title: t("controls.ultimate.repair"), icon: "tamirKipi", instant: true, use: () => dispatch({ action: "useUltimateMode", mode: "repair" }) })
+      );
     } else if (state.zeynepTier) {
-      body.push(makeRow([
-        makeTierButton(t("controls.zeynep.low"), "small", 10, state.zeynepTier.reputation, state.zeynepTier.chainReady),
-        makeTierButton(t("controls.zeynep.medium"), "medium", 40, state.zeynepTier.reputation, state.zeynepTier.chainReady),
-        makeTierButton(t("controls.zeynep.high"), "big", 80, state.zeynepTier.reputation, state.zeynepTier.chainReady)
-      ]));
-    } else if (state.ultimate) {
-      const ultimateButton = makeActionButton(t("controls.ultimate.charge", { charge: state.ultimate.charge }), "game-controls__action--ultimate", state.ultimate.ready, () => dispatch({ action: "useUltimate" }));
-      applyUltimateReadyPulse(ultimateButton, state.ultimate.readyPulseAt);
-      body.push(makeRow([ultimateButton]));
-    }
-    if (state.ultimate) body.push(buildUltimatePowerRow(state.ultimate));
-
-    // Surekli gorunen gostergeler de burada: alt barin tek satir kalmasi icin
-    // her biri bir cekmecede durmali.
-    const indicators: HTMLElement[] = [];
-    if (state.zeynepChain) {
-      const chain = document.createElement("span");
-      chain.className = `game-controls__chain${state.zeynepChain.ready ? " game-controls__chain--ready" : ""}`;
-      chain.textContent = t("controls.zeynep.chain", { value: state.zeynepChain.value });
-      indicators.push(chain);
+      const { reputation, chainReady } = state.zeynepTier;
+      for (const [tier, icon, label, cost] of [
+        ["small", "kademe1", t("controls.zeynep.low"), 10],
+        ["medium", "kademe2", t("controls.zeynep.medium"), 40],
+        ["big", "kademe3", t("controls.zeynep.high"), 80]
+      ] as const) {
+        choices.push(info.tile({
+          key: "tier:" + tier, title: label, note: t("controls.zeynep.cost", { cost }), icon, below: String(cost),
+          className: `game-controls__tier--${tier}${chainReady && reputation >= cost ? " pk-tile--good" : ""}`,
+          enabled: reputation >= cost, instant: true, use: () => dispatch({ action: "useZeynepTier", tier })
+        }));
+      }
     }
     if (state.showOrientationToggle) {
-      indicators.push(makeActionButton(
-        state.orientation === "vertical" ? t("controls.orientation.vertical") : t("controls.orientation.horizontal"),
-        "game-controls__orientation",
-        true,
-        () => dispatch({ action: "toggleAbartiOrientation" })
-      ));
+      const vertical = state.orientation === "vertical";
+      choices.push(info.tile({
+        key: "orientation", title: vertical ? t("controls.orientation.vertical") : t("controls.orientation.horizontal"),
+        icon: vertical ? "dikey" : "yatay", instant: true, use: () => dispatch({ action: "toggleAbartiOrientation" })
+      }));
     }
+    if (choices.length > 0) body.push(makeGrid(choices));
+
     if (state.melisStance) {
       const stance = state.melisStance;
       const toStress = stance.current === "approval";
       const side = stance.current === "stress" ? t("controls.mode.stress") : t("controls.mode.approval");
-      indicators.push(makeActionButton(
+      body.push(makeRow([makeActionButton(
         stance.evolutionCost !== undefined
           ? t("controls.melis.stance", { side, stress: Math.floor(stance.stress), cost: stance.evolutionCost })
           : t("controls.melis.stanceDone", { side }),
         "game-controls__melis-stance",
         true,
         () => dispatch({ action: "setMelisStance", stance: toStress ? "stress" : "approval" })
-      ));
-    }
-    if (indicators.length > 0) {
-      body.push(makeRow(indicators));
+      )]));
     }
     if (state.melisSpectrum) {
       body.push(makeMelisSpectrum(state.melisSpectrum));
     }
 
-    return body;
+    return makeTileDrawer(t("controls.drawer.skills"), undefined, info, body, () => toggleDrawer("skills"));
   };
+
+  /** Ultinin aciklamasi: karakterin kendi metni. */
+  const ultimateText = (characterId: string | undefined) => characters.find((character) => character.id === characterId)?.ultimate;
 
   /** Acik bolum: oyuncunun sectigi, yoksa iscisi olana Yonetim, olmayana Ise Al. */
   const getWorkerTab = (state: ControlState): WorkerTab => workerTab ?? ((state.workerRoster?.rows.length ?? 0) > 0 ? "manage" : "hire");
@@ -1184,19 +1191,16 @@ export function setupGameControlUi(game: Phaser.Game) {
     if (picking) return { id: "worker:pick", drawer: buildWorkerPickStrip(picking) };
     const tab = getWorkerTab(state);
     const tabs = document.createElement("div");
-    tabs.className = "worker-tabs";
+    tabs.className = "pk-tabs worker-tabs";
     tabs.setAttribute("role", "tablist");
     tabs.setAttribute("aria-label", t("controls.workerTab.label"));
     const makeTab = (id: WorkerTab, label: string) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = `worker-tab${tab === id ? " is-active" : ""}`;
+      const button = makeIconTab({ manage: "liste", hire: "isciEkle", tree: "agac" }[id], label);
       button.setAttribute("role", "tab");
       button.setAttribute("aria-selected", String(tab === id));
-      button.textContent = label;
       // Brifing (tutorial.ts) bolum dugmesini etiketinden bagimsiz bulsun.
       button.dataset.workerTab = id;
-      button.addEventListener("pointerup", () => {
+      onPress(button, () => {
         if (tab === id) return;
         workerTab = id;
         latestKey = "";
@@ -1209,54 +1213,54 @@ export function setupGameControlUi(game: Phaser.Game) {
       makeTab("hire", t("controls.workerTab.hire")),
       makeTab("tree", t("controls.workerTab.tree"))
     );
-    const body = tab === "manage" ? buildWorkerManageSection(state) : tab === "hire" ? buildWorkerHireSection(state) : buildWorkerDevelopmentDrawer(state);
-    const drawer = makeDrawer(tabs, body, () => toggleDrawer("worker"));
-    drawer.classList.add("game-controls__drawer--worker", `game-controls__drawer--worker-${tab}`);
-    drawer.setAttribute("aria-label", t("controls.drawer.worker"));
+    const info = openInfo("worker:" + tab, "", t(`controls.workerTab.${tab}`), workerIntro(state, tab));
+    const body = tab === "manage" ? buildWorkerManageSection(state, info) : tab === "hire" ? buildWorkerHireSection(state, info) : buildWorkerDevelopmentDrawer(state, info);
+    const drawer = makeTileDrawer(t("controls.drawer.worker"), tabs, info, body, () => toggleDrawer("worker"));
     return { id: `worker:${tab}`, drawer };
   };
 
+  const workerIntro = (state: ControlState, tab: WorkerTab) => {
+    if (tab === "hire") return t("controls.workerHire.intro", { hired: state.workerHire?.hired ?? 0 });
+    if (tab === "tree") return t("controls.workerTree.intro", { xp: Math.floor(state.workerDevelopment?.experience ?? 0) });
+    return t((state.workerRoster?.rows.length ?? 0) > 0 ? "controls.roster.intro" : "controls.roster.empty");
+  };
+
   /**
-   * Yonetim: oyuncunun iscileri. Satira dokunmak isciyi secer; hedef haritada
-   * gosterilir. Satirlar yalnizca yapi degisince (isci, is, hedef) yeniden
-   * kurulur -- o da parmak basili degilken (`render`). Yuk ve kalan miktar
+   * Yonetim: oyuncunun iscileri. Karoya dokunmak isciyi hemen secer (atama
+   * geri alinabilir; adi secim seridinde yaziyor); hedef haritada gosterilir.
+   * Karolar yalnizca yapi degisince (isci, is, hedef) yeniden kurulur -- o da
+   * parmak basili degilken (`render`). Yuk ve kalan miktar
    * `syncWorkerRosterLive` ile yerinde yazilir.
    */
-  const buildWorkerManageSection = (state: ControlState) => {
-    const rows = state.workerRoster?.rows ?? [];
-    const intro = document.createElement("p");
-    intro.className = "worker-list__intro";
-    intro.textContent = t(rows.length > 0 ? "controls.roster.intro" : "controls.roster.empty");
+  const buildWorkerManageSection = (state: ControlState, info: PanelInfo) => {
     const list = document.createElement("div");
-    list.className = "worker-list";
-    for (const row of rows) {
+    list.className = "pk-grid pk-grid--dense worker-list";
+    for (const row of state.workerRoster?.rows ?? []) {
       const text = describeWorkerRow(row);
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = `worker-row worker-row--${row.role}${row.depleted ? " is-depleted" : ""}`;
+      const icons = getWorkerIcons(row);
+      const button = makeTileButton({
+        key: "worker:" + row.id,
+        title: `${text.title}, ${text.detail}`,
+        note: [formatWorkerCargo(row), formatWorkerReserve(row)].filter(Boolean).join(", "),
+        icon: icons.resource ? makeImage(assetUrl(`images/resources/resource-${icons.resource}.png`)) : icons.icon,
+        badge: icons.badge,
+        className: `worker-row worker-row--${row.role}${row.depleted ? " is-depleted" : ""}`
+      });
       button.dataset.workerId = row.id;
-      const main = document.createElement("span");
-      main.className = "worker-row__main";
-      const title = document.createElement("strong");
-      title.textContent = text.title;
-      const detail = document.createElement("small");
-      detail.textContent = text.detail;
-      main.append(title, detail);
-      const live = document.createElement("span");
-      live.className = "worker-row__live";
+      button.title = `${text.title} · ${text.detail}`;
       const cargo = document.createElement("span");
-      cargo.textContent = formatWorkerCargo(row);
+      cargo.className = "pk-tile__corner";
+      cargo.textContent = row.cargo > 0 ? String(row.cargo) : "";
       const reserve = document.createElement("span");
-      reserve.className = "worker-row__reserve";
-      reserve.textContent = formatWorkerReserve(row);
-      live.append(cargo, reserve);
-      button.append(main, live);
+      reserve.className = "pk-tile__below worker-row__reserve";
+      reserve.textContent = row.depleted ? "0" : row.remaining === undefined ? "" : String(row.remaining);
+      button.append(cargo, reserve);
       button.addEventListener("pointerup", () => dispatch({ action: "selectWorker", workerId: row.id }));
       workerLiveCells.set(row.id, { cargo, reserve });
       list.append(button);
     }
-    const ban = state.workerBan ? [buildWorkerBanRow(state.workerBan)] : [];
-    return rows.length > 0 ? [intro, list, ...ban] : [intro, ...ban];
+    if (state.workerBan) list.append(info.tile(workerBanTile(state.workerBan)));
+    return [list];
   };
 
   /**
@@ -1279,8 +1283,9 @@ export function setupGameControlUi(game: Phaser.Game) {
     const what = document.createElement("span");
     what.textContent = getWorkerPickHint();
     hint.append(who, what);
+    const icons = getWorkerIcons(picking);
     // Vazgec secimin basladigi yere donduruyor (liste ya da harita).
-    line.append(hint, makeActionButton(t("controls.roster.cancel"), "worker-pick__cancel", true, () => {
+    line.append(makeIcon(icons.badge ?? icons.icon), hint, makeActionButton(t("controls.roster.cancel"), "worker-pick__cancel", true, () => {
       pickEndDrawer = { drawer: drawerBeforePick };
       dispatch({ action: "cancelWorkerAssign" });
     }));
@@ -1310,7 +1315,7 @@ export function setupGameControlUi(game: Phaser.Game) {
     const how = document.createElement("span");
     how.textContent = pick.targets > 0 ? t("controls.equip.pickHint", { n: pick.targets }) : t("controls.equip.noTarget");
     hint.append(what, how);
-    line.append(hint, makeActionButton(t("controls.equip.cancel"), "worker-pick__cancel", true, () => dispatch({ action: "cancelEquip" })));
+    line.append(makeIcon(pick.itemId), hint, makeActionButton(t("controls.equip.cancel"), "worker-pick__cancel", true, () => dispatch({ action: "cancelEquip" })));
     strip.append(line);
     return strip;
   };
@@ -1337,35 +1342,22 @@ export function setupGameControlUi(game: Phaser.Game) {
    * (sahibin istegi 2026-11-24): uzmanlik secimi yok; alinan isci secili
    * geliyor ve haritada bir kaynaga ya da binaya dokunmak isini veriyor.
    */
-  const buildWorkerHireSection = (state: ControlState) => {
+  const buildWorkerHireSection = (state: ControlState, info: PanelInfo) => {
     const hire = state.workerHire;
     if (!hire) return [];
-    const body: HTMLElement[] = [];
-    const intro = document.createElement("p");
-    intro.className = "worker-hire__intro";
-    intro.textContent = t("controls.workerHire.intro", { hired: hire.hired });
-    body.push(intro);
-    body.push(makeActionButton(
-      t("controls.workerHire.button", { cost: hire.cost }),
-      "game-controls__worker-hire",
-      hire.affordable,
-      () => dispatch({ action: "hireWorker" })
-    ));
-    const note = document.createElement("p");
-    note.className = "worker-hire__note";
-    note.textContent = t("controls.workerHire.description");
-    body.push(note);
-    return body;
-  };
-
-  /** Agactaki secenegin rolu ve hucresi. */
-  const findWorkerDevelopmentOption = (skillId: WorkerSkillId) => {
-    for (const role of ACTIVE_WORKER_ROLES) {
-      const index = WORKER_DEVELOPMENT_CELLS[role].findIndex((cell) => cell.options?.some((option) => option.id === skillId));
-      const option = index < 0 ? undefined : WORKER_DEVELOPMENT_CELLS[role][index].options?.find((entry) => entry.id === skillId);
-      if (option) return { role, index, option };
-    }
-    return undefined;
+    return [makeGrid([info.tile({
+      key: "hire",
+      title: t("controls.workerHire.button"),
+      text: t("controls.workerHire.description"),
+      note: `${hire.cost}g`,
+      icon: "isciEkle",
+      below: `${hire.cost}g`,
+      className: "game-controls__worker-hire",
+      enabled: hire.affordable,
+      repeat: true,
+      use: () => dispatch({ action: "hireWorker" }),
+      useLabel: t("controls.shop.buy", { price: hire.cost })
+    })])];
   };
 
   /**
@@ -1390,470 +1382,303 @@ export function setupGameControlUi(game: Phaser.Game) {
     return { kind: "available", text: t("controls.workerTree.available", { cost }) };
   };
 
-  const buildWorkerDevelopmentDrawer = (state: ControlState) => {
+  /**
+   * Agac: ayni anda tek rol. Solda rol simgeleri, yaninda dokuz sutun; her
+   * sutundan bir secenek alinir. Yana kaydirmak rolu degistirir. Ilk dokunus
+   * aciklama, ikincisi secenegi acar (geri alinamaz).
+   */
+  const buildWorkerDevelopmentDrawer = (state: ControlState, info: PanelInfo) => {
     const development = state.workerDevelopment;
     if (!development) return [];
-    const intro = document.createElement("p");
-    intro.className = "worker-development__intro";
-    intro.textContent = t("controls.workerTree.intro", { xp: Math.floor(development.experience) });
     const viewport = document.createElement("div");
     viewport.className = "worker-development__viewport";
-    viewport.title = t("controls.workerTree.pan");
-    const canvas = document.createElement("div");
-    canvas.className = "worker-development__tree";
-    const origin = document.createElement("div");
-    origin.className = "worker-development__origin";
-    const originLabel = document.createElement("span");
-    originLabel.append(t("controls.workerTree.originTop"), document.createElement("br"), t("controls.workerTree.originBottom"));
-    origin.append(originLabel);
-    canvas.append(origin);
+    const roles = document.createElement("div");
+    roles.className = "worker-development__roles";
+    const showRole = (role: typeof workerTreeRole) => {
+      workerTreeRole = role;
+      latestKey = "";
+      render(latestState);
+    };
     for (const role of ACTIVE_WORKER_ROLES) {
-      const section = document.createElement("section");
-      section.className = `worker-development__role worker-development__role--${role}`;
-      const heading = document.createElement("strong");
-      heading.textContent = WORKER_ROLE_LABELS[role];
-      section.append(heading);
-      const path = document.createElement("div");
-      path.className = "worker-development__path";
-      WORKER_DEVELOPMENT_CELLS[role].forEach((cell, index) => {
-        const row = document.createElement("div");
-        const gamechanger = index % 3 === 2;
-        row.className = `worker-development__cell worker-development__cell--choice${gamechanger ? " worker-development__cell--gamechanger" : ""}`;
-        const marker = document.createElement("span");
-        marker.className = "worker-development__marker";
-        marker.textContent = String(index + 1);
-        row.append(marker);
-        const fork = document.createElement("div");
-        fork.className = "worker-development__fork";
-        for (const option of cell.options ?? []) {
-          const status = getWorkerDevelopmentStatus(development, role, index, option);
-          const button = makeActionButton(`${option.name}${status.kind === "selected" ? " ✓" : ""}`, `game-controls__worker-development is-${status.kind}`, true, () => {
-            workerTreeFocus = option.id;
-            for (const focused of canvas.querySelectorAll(".is-focused")) focused.classList.remove("is-focused");
-            button.classList.add("is-focused");
-            renderWorkerTreeDetail();
-          });
-          button.dataset.skillId = option.id;
-          button.title = `${option.description} · ${WORKER_DEVELOPMENT_XP_COSTS[index]} XP`;
-          if (option.id === workerTreeFocus) button.classList.add("is-focused");
-          fork.append(button);
-        }
-        row.append(fork);
-        path.append(row);
-      });
-      section.append(path);
-      canvas.append(section);
+      const button = makeIconTab(WORKER_ROLE_ICONS[role], WORKER_ROLE_LABELS[role]);
+      button.setAttribute("aria-pressed", String(role === workerTreeRole));
+      onPress(button, () => showRole(role));
+      roles.append(button);
     }
-    viewport.append(canvas);
-    // Incelenen secenegin ayrintisi: aciklama, bedel, durum ve "Ac". Agacin
-    // penceresinin icinde: cekmece 300 px'te kesiliyor ve agacin altina konan
-    // bir kutu telefonda ancak kaydirinca gorunuyordu.
-    const detail = document.createElement("div");
-    detail.className = "worker-development__detail";
-    const renderWorkerTreeDetail = () => {
-      detail.replaceChildren();
-      const focus = workerTreeFocus ? findWorkerDevelopmentOption(workerTreeFocus) : undefined;
-      detail.hidden = !focus;
-      if (!focus) return;
-      const status = getWorkerDevelopmentStatus(development, focus.role, focus.index, focus.option);
-      const title = document.createElement("strong");
-      title.textContent = t("controls.workerTree.detailTitle", { role: WORKER_ROLE_LABELS[focus.role], n: focus.index + 1, name: focus.option.name });
-      const close = makeActionButton("×", "worker-development__detail-close", true, () => {
-        workerTreeFocus = undefined;
-        for (const focused of canvas.querySelectorAll(".is-focused")) focused.classList.remove("is-focused");
-        renderWorkerTreeDetail();
-      });
-      close.setAttribute("aria-label", t("controls.workerTree.closeDetail"));
-      const body = document.createElement("p");
-      body.textContent = focus.option.description;
-      const state = document.createElement("small");
-      state.className = `worker-development__detail-state is-${status.kind}`;
-      state.textContent = status.text;
-      detail.append(close, title, body, state);
-      if (status.kind === "available") {
-        detail.append(makeActionButton(t("controls.workerTree.unlock", { cost: WORKER_DEVELOPMENT_XP_COSTS[focus.index] }), "worker-development__unlock", true, () => {
-          dispatch({ action: "unlockWorkerDevelopment", role: focus.role, skillId: focus.option.id });
-        }));
+    const tree = document.createElement("div");
+    tree.className = "worker-development__tree";
+    WORKER_DEVELOPMENT_CELLS[workerTreeRole].forEach((cell, index) => {
+      const column = document.createElement("div");
+      // 3, 6 ve 9. sutunlar ozel.
+      column.className = `worker-development__cell${index % 3 === 2 ? " worker-development__cell--gamechanger" : ""}`;
+      for (const option of cell.options ?? []) {
+        const role = workerTreeRole;
+        const status = getWorkerDevelopmentStatus(development, role, index, option);
+        const cost = WORKER_DEVELOPMENT_XP_COSTS[index];
+        const icon = getWorkerSkillIcon(option.id);
+        const button = info.tile({
+          key: option.id,
+          title: option.name,
+          text: option.description,
+          note: status.text,
+          icon: icon.resource ? makeImage(assetUrl(`images/resources/resource-${icon.resource}.png`)) : icon.icon,
+          badge: icon.badge,
+          corner: icon.corner,
+          className: `game-controls__worker-development is-${status.kind}`,
+          enabled: status.kind === "available",
+          use: () => dispatch({ action: "unlockWorkerDevelopment", role, skillId: option.id }),
+          useLabel: t("controls.workerTree.unlock", { cost })
+        });
+        button.dataset.skillId = option.id;
+        column.append(button);
       }
-    };
-    renderWorkerTreeDetail();
-    viewport.append(detail);
-    // Kaydirma `workerTreePan`ta: cekmece yeniden kurulunca agac yerinde kaliyor.
-    const applyTransform = () => { canvas.style.transform = formatTreePanTransform(workerTreePan); };
-    applyTransform();
-    // Surukleme her yerden basliyor, dugmenin ustunden de: esigi asinca
-    // isaretci pencereye yakalaniyor ve dugmenin `pointerup`u hic gelmiyor.
-    let activePointer: number | undefined;
-    let dragging = false;
-    let startX = 0;
-    let startY = 0;
-    let originPan: TreePan = { x: 0, y: 0 };
-    let bounds: TreePanBounds | undefined;
-    viewport.addEventListener("pointerdown", (event) => {
-      // Ayrinti kutusu agacin ustunde duruyor ama agacin parcasi degil.
-      if (event.target instanceof Element && event.target.closest(".worker-development__detail")) return;
-      if (activePointer !== undefined) return;
-      activePointer = event.pointerId;
-      dragging = false;
-      startX = event.clientX;
-      startY = event.clientY;
-      originPan = { ...workerTreePan };
-      bounds = undefined;
+      tree.append(column);
     });
-    viewport.addEventListener("pointermove", (event) => {
-      if (event.pointerId !== activePointer) return;
-      const dx = event.clientX - startX;
-      const dy = event.clientY - startY;
-      if (!dragging) {
-        if (!exceedsTreeDragThreshold(dx, dy)) return;
-        dragging = true;
-        viewport.setPointerCapture(event.pointerId);
-        viewport.classList.add("is-dragging");
-      }
-      // Olculer surukleme basina bir kez: her harekette okumak yerlesimi zorlar.
-      bounds ??= {
-        treeWidth: canvas.offsetWidth,
-        treeHeight: canvas.offsetHeight,
-        viewportWidth: viewport.clientWidth,
-        viewportHeight: viewport.clientHeight
-      };
-      workerTreePan = clampTreePan({ x: originPan.x + dx, y: originPan.y + dy }, bounds);
-      applyTransform();
-    });
-    const release = (event: PointerEvent) => {
-      if (event.pointerId !== activePointer) return;
-      activePointer = undefined;
-      if (!dragging) return;
-      dragging = false;
-      if (viewport.hasPointerCapture?.(event.pointerId)) viewport.releasePointerCapture(event.pointerId);
-      viewport.classList.remove("is-dragging");
-    };
-    viewport.addEventListener("pointerup", release);
-    viewport.addEventListener("pointercancel", release);
-    const hint = document.createElement("small");
-    hint.className = "worker-development__hint";
-    hint.textContent = t("controls.workerTree.hint");
-    return [intro, viewport, hint];
+    viewport.append(roles, tree);
+    // Yana kaydirma: karonun kendi birakisindan once (yakalama), yoksa
+    // kaydirmanin bittigi karo dokunulmus sayilirdi.
+    let swipe: { pointerId: number; x: number } | undefined;
+    viewport.addEventListener("pointerdown", (event) => { swipe = { pointerId: event.pointerId, x: event.clientX }; });
+    viewport.addEventListener("pointercancel", () => { swipe = undefined; });
+    viewport.addEventListener("pointerup", (event) => {
+      const moved = swipe && swipe.pointerId === event.pointerId ? event.clientX - swipe.x : 0;
+      swipe = undefined;
+      if (Math.abs(moved) < TREE_SWIPE_PX) return;
+      // Olay kokteki `releasePointer`a ulasmayacak; parmak basili sanilirsa
+      // yeniden kurulus ertelenir ve dal degismezdi.
+      event.stopPropagation();
+      releasePointer(event);
+      const next = ACTIVE_WORKER_ROLES[ACTIVE_WORKER_ROLES.indexOf(workerTreeRole) + (moved < 0 ? 1 : -1)];
+      if (next) showRole(next);
+    }, { capture: true });
+    return [viewport];
   };
 
   /** Isci yol yasagi kipi: Isci cekmecesinin Yonetim bolumunun sonunda. */
-  const buildWorkerBanRow = (ban: NonNullable<ControlState["workerBan"]>) => makeRow([makeActionButton(
-    ban.active ? t("controls.workerBan.active") : ban.count > 0 ? t("controls.workerBan.idleCount", { count: ban.count }) : t("controls.workerBan.idle"),
-    "game-controls__worker-ban",
-    true,
-    () => dispatch({ action: "toggleWorkerBanMode" })
-  )]);
+  const workerBanTile = (ban: NonNullable<ControlState["workerBan"]>): TileSpec => ({
+    key: "ban",
+    title: t("controls.workerBan.idle"),
+    note: ban.active ? t("controls.workerBan.active") : undefined,
+    icon: "yasak",
+    corner: ban.count > 0 ? String(ban.count) : undefined,
+    className: "game-controls__worker-ban",
+    selected: ban.active,
+    instant: true,
+    use: () => dispatch({ action: "toggleWorkerBanMode" })
+  });
 
-  /**
-   * Ulti gucu: mevcut carpan ve siradaki bedel ayni dugmede. Oyuncunun
-   * karsilastirdigi sey bu ikisi. Beceriler cekmecesinde ultinin altinda.
-   */
-  const buildUltimatePowerRow = (ulti: NonNullable<ControlState["ultimate"]>) => makeRow([makeActionButton(
-    ulti.powerSeconds
+  /** Ulti gucu: simdiki ve siradaki deger, bedel. Beceriler cekmecesinde ultinin yaninda. */
+  const ultimatePowerTile = (ulti: NonNullable<ControlState["ultimate"]>): TileSpec => ({
+    key: "ultimate-power",
+    title: ulti.powerSeconds
       ? ulti.upgradeCost === undefined
         ? t("controls.ultimate.secondsMax", { seconds: formatSeconds(ulti.powerSeconds.now) })
-        : t("controls.ultimate.seconds", { seconds: formatSeconds(ulti.powerSeconds.now), next: formatSeconds(ulti.powerSeconds.next), cost: ulti.upgradeCost })
+        : t("controls.ultimate.seconds", { seconds: formatSeconds(ulti.powerSeconds.now), next: formatSeconds(ulti.powerSeconds.next) })
       : ulti.upgradeCost === undefined
-      ? t("controls.ultimate.powerMax", { multiplier: ulti.powerMultiplier })
-      : t("controls.ultimate.power", { multiplier: ulti.powerMultiplier, next: ulti.powerMultiplier * 2, cost: ulti.upgradeCost }),
-    "game-controls__ultimate-power",
-    ulti.canUpgrade,
-    () => dispatch({ action: "upgradeUltimatePower" })
-  )]);
+        ? t("controls.ultimate.powerMax", { multiplier: ulti.powerMultiplier })
+        : t("controls.ultimate.power", { multiplier: ulti.powerMultiplier, next: ulti.powerMultiplier * 2 }),
+    icon: "yukselt",
+    badge: ULTIMATE_ICONS[latestState.characterId ?? ""] ?? "etki",
+    below: ulti.upgradeCost === undefined ? "" : `${ulti.upgradeCost}g`,
+    className: "game-controls__ultimate-power",
+    enabled: ulti.canUpgrade,
+    repeat: true,
+    use: () => dispatch({ action: "upgradeUltimatePower" }),
+    useLabel: t("controls.shop.buy", { price: ulti.upgradeCost ?? 0 })
+  });
 
-  /**
-   * Oyuncunun sectigi kartlar (Kartlar cekmecesi).
-   *
-   * Kart secildikten sonra ne yaptigini gormenin bir yolu yoktu; oyuncu kendi
-   * kurulusunu hatirlamak zorundaydi. Aciklama hep acik: satirlar dugme
-   * degil, uzerinden surukleyince cekmece kayiyor, uzerine gelmek de
-   * dokunmatikte yok.
-   */
+  /** Kartin karosu: adet kosede, epik ve efsanevi kendi kenar rengiyle. */
+  const cardTile = (cardId: string, count: number): TileSpec => {
+    const card = getCardDefinition(cardId);
+    const rarity = card ? getCardRarity(card) : undefined;
+    return {
+      key: "card:" + cardId,
+      title: card?.name ?? cardId,
+      text: card?.description,
+      note: card ? formatCardTags(card) : undefined,
+      icon: cardId,
+      corner: count > 1 ? `×${count}` : undefined,
+      className: rarity === "epic" || rarity === "legendary" ? `pk-tile--${rarity}` : undefined
+    };
+  };
+
+  /** Oyuncunun genel esyalari; dokununca ne yaptigi. */
   const buildOwnedCards = (state: ControlState) => {
     const ids = state.ownedCardIds ?? [];
-    const section = document.createElement("div");
-    section.className = "owned-cards";
-    if (ids.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "owned-cards__empty";
-      empty.textContent = t("controls.ownedCards.empty");
-      section.append(empty);
-      return section;
-    }
-    for (const [cardId, count] of countIds(ids)) {
-      const card = getCardDefinition(cardId);
-      const name = card?.name ?? cardId;
-      const row = document.createElement("div");
-      // Epik kartin satiri kendi cercevesiyle: destede cevrim kartini
-      // digerlerinden ayirmanin tek isareti etiket olmasin.
-      const rarity = card ? getCardRarity(card) : undefined;
-      row.className = rarity === "epic" ? "owned-cards__card owned-cards__card--epic"
-        : rarity === "legendary" ? "owned-cards__card owned-cards__card--legendary"
-          : "owned-cards__card";
-      const title = document.createElement("strong");
-      title.textContent = count > 1 ? `${name} ×${count}` : name;
-      row.append(title);
-      if (card) {
-        const tags = document.createElement("span");
-        tags.className = "owned-cards__tags";
-        tags.textContent = formatCardTags(card);
-        const description = document.createElement("small");
-        description.textContent = card.description;
-        row.append(tags, description);
-      }
-      section.append(row);
-    }
-    return section;
+    const info = openInfo("cards", "", t("controls.ownedCards.header", { count: ids.length }), t(ids.length === 0 ? "controls.ownedCards.empty" : "controls.ownedCards.intro"));
+    const grid = makeGrid(Array.from(countIds(ids), ([cardId, count]) => info.tile(cardTile(cardId, count))), "owned-cards");
+    return makeTileDrawer(t("controls.launch.cards"), undefined, info, ids.length > 0 ? [grid] : [], () => toggleDrawer("cards"));
   };
 
   /**
-   * "Bu kuleye etki edenler": sahibinin destesinden bu kuleye isleyen
-   * kartlar ve takili esyalar.
-   *
-   * Aciklama dokununca aciliyor. Esyalar bir donem yalnizca `title` ile
-   * aciklaniyordu ve telefonda o metne ulasmanin yolu yoktu. Kule panelinin
-   * bir bolumu: baslik satiri kapaliyken de sayilari ve esya yuvasini
-   * gosteriyor; kalemler kompakt cipler.
+   * Sandik: oyun duruyorken acik. Ilk dokunus esyayi anlatir, ikincisi alir;
+   * kule esyasi sonra haritada bir kule bekler, genel esya hemen isler.
    */
-  const buildTowerEffects = (state: ControlState) => {
+  const buildShopDrawer = (shop: NonNullable<ControlState["goldShop"]>) => {
+    const info = openInfo("shop", `${shop.gold}g`, t("controls.shop.title"), t(shop.offers.length > 0 ? "controls.shop.intro" : "controls.shop.empty"));
+    const offers = shop.offers.map((item) => {
+      // Takilacak kulesi olmayan esya satin alinamaz (envanter yok).
+      const enabled = item.affordable && item.noTower !== true;
+      return info.tile({
+        key: item.id,
+        title: item.name,
+        text: item.reach ? `${item.description} ${item.reach}` : item.description,
+        note: item.noTower ? t("controls.shop.noTower") : item.alreadyUnlocked ? t("controls.alreadyUnlocked") : formatShopCategory(item.category),
+        icon: item.id,
+        // "YENİ": bu tarayicida ilk kez gorulen esya (Kart Arsivi).
+        corner: item.fresh ? t("controls.shop.new") : undefined,
+        below: `${item.price}g`,
+        className: `gold-shop__item${item.legendary ? " pk-tile--legendary" : ""}`,
+        enabled,
+        use: () => dispatch({ action: "buyShopItem", itemId: item.id }),
+        useLabel: t("controls.shop.buy", { price: item.price })
+      });
+    });
+    const canOpen = !shop.opening && shop.gold >= shop.chestPrice;
+    const canReroll = shop.offers.length > 0 && shop.gold >= shop.rerollPrice;
+    const actions = [
+      info.tile({
+        key: "reroll", title: t("controls.shop.reroll"), text: t("controls.shop.rerollText"), icon: "yenile", below: `${shop.rerollPrice}g`,
+        className: "gold-shop__reroll", enabled: canReroll, use: () => dispatch({ action: "rerollShop" }), useLabel: t("controls.shop.buy", { price: shop.rerollPrice })
+      }),
+      info.tile({
+        key: "open", title: t("controls.shop.openChest"), text: t("controls.shop.empty"), icon: "sandik", below: `${shop.chestPrice}g`,
+        className: "gold-shop__open", enabled: canOpen, use: () => dispatch({ action: "openChest" }), useLabel: t("controls.shop.buy", { price: shop.chestPrice })
+      })
+    ];
+    const drawer = makeTileDrawer(t("controls.shop.title"), undefined, info,
+      [makeGrid([...offers, ...actions], "gold-shop__actions")], () => dispatch({ action: "closeShop" }));
+    drawer.classList.add("gold-shop");
+    return drawer;
+  };
+
+  /** Bu kuleye isleyen genel esyalar ve takili esyalar (Etkiler sekmesi). */
+  const buildTowerEffects = (state: ControlState, info: PanelInfo) => {
     const ownerIds = state.towerCards?.ownerCardIds ?? [];
     const items = state.equippedItems ?? [];
-    const capacity = state.equippedCapacity ?? 0;
-
-    const panel = createTowerSheetPanel(
-      state.selectedTowerId ?? "",
-      "cards",
-      t("controls.towerEffects.title"),
-      t("controls.towerEffects.summary", { cards: ownerIds.length, items: capacity > 0 ? `${items.length}/${capacity}` : items.length })
-    );
-    const section = panel.content;
-    section.classList.add("tower-effects");
-
-    type Entry = { key: string; name: string; count: number; description: string; legendary?: boolean };
-    const cardEntries = (prefix: string, ids: readonly string[]): Entry[] => Array.from(countIds(ids), ([cardId, count]) => {
-      const card = getCardDefinition(cardId);
-      return { key: `${prefix}:${cardId}`, name: card?.name ?? cardId, count, description: card?.description ?? "", legendary: card ? getCardRarity(card) === "legendary" : false };
-    });
-    const itemCounts = countIds(items.map((item) => item.id));
-    const itemEntries: Entry[] = Array.from(itemCounts, ([itemId, count]) => {
+    const itemTiles = Array.from(countIds(items.map((item) => item.id)), ([itemId, count]) => {
       const item = items.find((candidate) => candidate.id === itemId);
-      return { key: `item:${itemId}`, name: item?.name ?? itemId, count, description: item?.description ?? "", legendary: isLegendaryShopItem(itemId) };
+      return info.tile({
+        key: "item:" + itemId, title: item?.name ?? itemId, text: item?.description, icon: itemId,
+        corner: count > 1 ? `×${count}` : undefined, className: isLegendaryShopItem(itemId) ? "pk-tile--legendary" : undefined
+      });
     });
-
-    const shown: Entry[] = [];
-    const addGroup = (label: string, entries: Entry[], emptyText?: string, items = false) => {
-      if (entries.length === 0 && !emptyText) return;
-      const group = document.createElement("div");
-      // Esya grubu iki kat yaziyla (bkz. style.css `tower-effects__group--items`).
-      group.className = items ? "tower-effects__group tower-effects__group--items" : "tower-effects__group";
-      const header = document.createElement("span");
-      header.className = "tower-items__header";
-      header.textContent = label;
-      group.append(header);
-      if (entries.length === 0) {
-        const empty = document.createElement("span");
-        empty.className = "tower-items__empty";
-        empty.textContent = emptyText ?? "";
-        group.append(empty);
-      }
-      for (const entry of entries) {
-        shown.push(entry);
-        const active = towerEffectFocus === entry.key;
-        const chip = document.createElement("button");
-        chip.type = "button";
-        chip.className = `tower-effects__chip${entry.legendary ? " tower-effects__chip--legendary" : ""}${active ? " is-active" : ""}`;
-        chip.setAttribute("aria-pressed", String(active));
-        chip.textContent = entry.count > 1 ? `${entry.name} ×${entry.count}` : entry.name;
-        chip.addEventListener("pointerup", () => {
-          towerEffectFocus = active ? undefined : entry.key;
-          latestKey = "";
-          render(latestState);
-        });
-        group.append(chip);
-      }
-      section.append(group);
-    };
-
-    addGroup(t("controls.towerEffects.cards"), cardEntries("card", ownerIds), t("controls.towerEffects.noCards"));
-    addGroup(
-      capacity > 0 ? t("controls.towerEffects.itemsCapacity", { count: items.length, capacity }) : t("controls.towerEffects.items"),
-      itemEntries,
-      t("controls.towerEffects.noItems"),
-      true
-    );
-
-    const focused = shown.find((entry) => entry.key === towerEffectFocus);
-    if (focused) {
-      const detail = document.createElement("p");
-      detail.className = focused.key.startsWith("item:") ? "tower-effects__detail tower-effects__detail--item" : "tower-effects__detail";
-      detail.textContent = `${focused.name}: ${focused.description}`;
-      section.append(detail);
+    // Bos yuvalar: kulenin daha kac esya alabilecegi sayiyla degil yerle okunuyor.
+    const free = Math.max(0, (state.equippedCapacity ?? 0) - items.length);
+    for (let index = 0; index < free; index += 1) {
+      itemTiles.push(info.tile({
+        key: "slot:" + index, title: t("controls.towerEffects.slot"), text: t("controls.towerEffects.slotText"), icon: "esyaYuvasi", className: "pk-tile--empty"
+      }));
     }
-    return panel.wrapper;
-  };
-
-  /** Etiketli bir ayar satiri: solda ad, sagda denetim. */
-  const makeControlRow = (label: string, control: HTMLElement, id?: string) => {
-    const row = document.createElement("div");
-    row.className = "ts-control";
-    const name = document.createElement(id ? "label" : "span");
-    name.className = "ts-control__label";
-    name.textContent = label;
-    if (id && name instanceof HTMLLabelElement) name.htmlFor = id;
-    row.append(name, control);
-    return row;
+    const cardTiles = Array.from(countIds(ownerIds), ([cardId, count]) => info.tile(cardTile(cardId, count)));
+    return { items: makeGrid(itemTiles, "pk-grid--items"), cards: cardTiles.length > 0 ? makeGrid(cardTiles, "pk-grid--items") : undefined };
   };
 
   /**
-   * Kulenin ayarlari: performans kolu, hedefleme, lojistik, bekleme, kapi,
-   * Yeralti kipi. Hepsi eskiden cekmecede alt alta duruyordu; simdi panelin
-   * katlanir bir bolumu, etiketli satirlar. Sahibi olmayan oyuncuda
-   * denetimler kapali ama gorunur: takim arkadasi ne secildigini okuyabiliyor.
+   * Kulenin ayarlari: hedefleme, kapi, akis, bekleme, oncelik, kol. Secimler
+   * geri alinabilir: tek dokunus. Sahibi olmayan oyuncuda kapali ama gorunur:
+   * takim arkadasi ne secildigini okuyabiliyor.
    */
-  const buildTowerControls = (state: ControlState) => {
+  const buildTowerControls = (state: ControlState, info: PanelInfo) => {
     const rows: HTMLElement[] = [];
     if (state.targeting) {
-      const id = "tower-sheet-targeting";
-      const select = document.createElement("select");
-      select.id = id;
-      select.className = "game-controls__targeting";
-      for (const mode of state.targeting.modes) {
-        const option = document.createElement("option");
-        option.value = mode;
-        option.textContent = formatTargeting(mode);
-        option.selected = mode === state.targeting.current;
-        select.append(option);
-      }
-      select.disabled = Boolean(state.towerSheet?.readOnly);
-      select.addEventListener("change", () => dispatch({ action: "setTargeting", targetingMode: select.value }));
-      rows.push(makeControlRow(t("controls.targeting.label"), select, id));
+      const targeting = state.targeting;
+      const group = makeGrid(targeting.modes.map((mode) => info.tile({
+        key: "targeting:" + mode, title: formatTargeting(mode), note: t("controls.targeting.label"), icon: TARGETING_ICONS[mode] ?? "hedef",
+        className: "game-controls__targeting", selected: mode === targeting.current, enabled: !state.towerSheet?.readOnly, instant: true,
+        use: () => dispatch({ action: "setTargeting", targetingMode: mode })
+      })), "pk-grid--dense");
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", t("controls.targeting.label"));
+      rows.push(group);
     }
-    if (state.performance) {
-      rows.push(makePerformanceSlider(state.performance));
-    }
-    if (state.underworldMode) {
-      rows.push(makeControlRow(t("controls.tower.underworldMode"), makeRow([
-        makeUnderworldModeButton(t("controls.mode.approval"), "approval", state.underworldMode),
-        makeUnderworldModeButton(t("controls.mode.stress"), "stress", state.underworldMode)
-      ], "game-controls__underworld-mode")));
-    }
+    const toggles: HTMLElement[] = [];
     if (state.gate) {
       const gate = state.gate;
-      rows.push(makeControlRow(gate.open ? t("controls.tower.gateOpen") : t("controls.tower.gateClosed"), makeActionButton(
-        gate.open ? t("controls.tower.gateSeal") : t("controls.tower.gateBuild"),
-        "game-controls__underworld-mode-button",
-        gate.canEdit,
-        () => dispatch({ action: "toggleWallGate" })
-      )));
+      toggles.push(info.tile({
+        key: "gate", title: gate.open ? t("controls.tower.gateOpen") : t("controls.tower.gateClosed"), icon: gate.open ? "kapiAcik" : "kapiKapali",
+        selected: gate.open, enabled: gate.canEdit, instant: true, use: () => dispatch({ action: "toggleWallGate" })
+      }));
     }
     if (state.ammoLogistics) {
-      const onOff = state.ammoLogistics.enabled ? t("controls.tower.on") : t("controls.tower.off");
-      const logistics = makeActionButton(
-        onOff,
-        `game-controls__underworld-mode-button ts-toggle${state.ammoLogistics.enabled ? " is-active" : ""}`,
-        state.ammoLogistics.canEdit,
-        () => dispatch({ action: "toggleAmmoLogistics" })
-      );
-      logistics.setAttribute("aria-pressed", String(state.ammoLogistics.enabled));
-      logistics.setAttribute("aria-label", t("controls.tower.ammoFlowState", { state: onOff }));
-      rows.push(makeControlRow(t("controls.tower.ammoFlow"), logistics));
-    }
-    if (state.logisticsPriority) {
-      const priority = state.logisticsPriority;
-      const group = makeRow((["critical", "normal", "low"] as const).map((value) => {
-        const button = makeActionButton(
-          { critical: t("controls.tower.priorityCritical"), normal: t("controls.tower.priorityNormal"), low: t("controls.tower.priorityLow") }[value],
-          `game-controls__underworld-mode-button ts-toggle${priority.value === value ? " is-active" : ""}`,
-          priority.canEdit,
-          () => dispatch({ action: "setLogisticsPriority", priority: value })
-        );
-        button.setAttribute("aria-pressed", String(priority.value === value));
-        return button;
-      }), "game-controls__underworld-mode ts-segmented");
-      group.setAttribute("role", "group");
-      group.setAttribute("aria-label", t("controls.tower.priority"));
-      rows.push(makeControlRow(t("controls.tower.priority"), group));
+      const flow = state.ammoLogistics;
+      toggles.push(info.tile({
+        key: "ammoFlow", title: t("controls.tower.ammoFlowState", { state: flow.enabled ? t("controls.tower.on") : t("controls.tower.off") }),
+        icon: flow.enabled ? "akis" : "akisKapali", selected: flow.enabled, enabled: flow.canEdit, instant: true, use: () => dispatch({ action: "toggleAmmoLogistics" })
+      }));
     }
     if (state.standby) {
       const standby = state.standby;
-      rows.push(makeControlRow(standby.active ? t("controls.tower.standby") : standby.waking ? t("controls.tower.warming") : t("controls.tower.running"), makeActionButton(
-        standby.active ? t("controls.tower.wake") : standby.waking ? t("controls.tower.warmingButton") : t("controls.tower.sleep"),
-        "game-controls__underworld-mode-button",
-        standby.canEdit && !standby.waking,
-        () => dispatch({ action: "toggleTowerStandby" })
-      )));
+      toggles.push(info.tile({
+        key: "standby", title: standby.active ? t("controls.tower.standby") : standby.waking ? t("controls.tower.warming") : t("controls.tower.running"),
+        icon: standby.active ? "uyku" : standby.waking ? "isiniyor" : "uyan", selected: !standby.active, enabled: standby.canEdit && !standby.waking,
+        instant: true, use: () => dispatch({ action: "toggleTowerStandby" })
+      }));
     }
+    if (state.logisticsPriority) {
+      const priority = state.logisticsPriority;
+      for (const [value, icon, label] of [
+        ["critical", "oncelikKritik", t("controls.tower.priorityCritical")],
+        ["normal", "oncelikNormal", t("controls.tower.priorityNormal")],
+        ["low", "oncelikDusuk", t("controls.tower.priorityLow")]
+      ] as const) {
+        toggles.push(info.tile({
+          key: "priority:" + value, title: label, note: t("controls.tower.priority"), icon, selected: priority.value === value,
+          enabled: priority.canEdit, instant: true, use: () => dispatch({ action: "setLogisticsPriority", priority: value })
+        }));
+      }
+    }
+    if (toggles.length > 0) rows.push(makeGrid(toggles, "pk-grid--dense"));
+    if (state.underworldMode) {
+      rows.push(makeRow([
+        makeUnderworldModeButton(t("controls.mode.approval"), "approval", state.underworldMode),
+        makeUnderworldModeButton(t("controls.mode.stress"), "stress", state.underworldMode)
+      ], "game-controls__underworld-mode"));
+    }
+    if (state.performance) rows.push(makePerformanceSlider(state.performance));
     if (rows.length === 0) return undefined;
-    const summary = [
-      state.targeting ? formatTargeting(state.targeting.current) : undefined,
-      state.performance ? t("controls.tower.summaryPerformance", { v: formatPerformancePercent(state.performance.percent) }) : undefined,
-      state.standby?.active ? t("controls.tower.summaryStandby") : undefined
-    ].filter(Boolean).join(" · ");
-    const panel = createTowerSheetPanel(state.selectedTowerId ?? "", "controls", t("controls.tower.settings"), summary);
-    panel.content.append(...rows);
-    return panel.wrapper;
+    const section = document.createElement("section");
+    section.className = "ts-section ts-section--controls";
+    section.append(...rows);
+    return section;
   };
 
-  /**
-   * Cephaneligin uretim secicisi. Ayarlar bolumunun en altindaydi: oyuncu
-   * binaya ilk dokundugunda en cok degistirdigi sey bu, ve kaydirmadan
-   * gorunmuyordu. Simdi basligin hemen altinda, katlanmayan tek satir.
-   * Secenekler kule cekmecesi ve panelinin okudugu isaretle eslesiyor.
-   */
-  const buildProductionPicker = (state: ControlState) => {
+  /** Cephaneligin uretim secicisi: otomatik ya da tek tur; simgeler kule karolarindakiyle ayni. */
+  const buildProductionPicker = (state: ControlState, info: PanelInfo) => {
     if (!state.productionAmmo) return undefined;
     const production = state.productionAmmo;
-    const block = document.createElement("div");
-    block.className = "ts-production";
-    const label = document.createElement("span");
-    label.className = "ts-production__label";
-    label.id = `ts-production-${state.selectedTowerId ?? ""}`.replace(/[^a-zA-Z0-9_-]/g, "_");
-    label.textContent = t("controls.tower.production");
-    const selected = (ammoType: AmmoType) => !production.auto && production.value === ammoType;
-    const auto = makeActionButton(t("controls.tower.productionAuto"),
-      `game-controls__underworld-mode-button ts-toggle ts-production__auto${production.auto ? " is-active" : ""}`,
-      production.canEdit, () => dispatch({ action: "setFactoryProduction", ammoType: "auto" }));
-    auto.setAttribute("aria-pressed", String(production.auto));
-    const group = makeRow([auto, ...AMMO_TYPE_ORDER.map(ammoType => {
-      // Ad tek kaynaktan: tasiyicinin urun dugmesi, kule cekmecesi, panel ve
-      // ogretici ayni `ammoTypeLabels` adini yaziyor.
-      const button = makeActionButton(ammoTypeLabels[ammoType],
-        `game-controls__underworld-mode-button ts-toggle${selected(ammoType) ? " is-active" : ""}`,
-        production.canEdit, () => dispatch({ action: "setFactoryProduction", ammoType }));
-      // Kule cekmecesi ve paneli turu katalog adiyla ve bu isaretle yaziyor;
-      // oyuncu kuleyle cephaneligi isaretten eslestiriyor.
-      button.prepend(makeAmmoMarker(ammoType));
-      button.setAttribute("aria-pressed", String(selected(ammoType)));
-      return button;
-    })], "game-controls__underworld-mode ts-segmented ts-production__options");
-    group.setAttribute("role", "group");
-    group.setAttribute("aria-labelledby", label.id);
-    const plan = document.createElement("p");
-    plan.className = "ts-production__plan";
-    plan.textContent = t(production.types.length > 1 ? "controls.tower.productionTurns" : "controls.tower.productionOnly",
+    const plan = t(production.types.length > 1 ? "controls.tower.productionTurns" : "controls.tower.productionOnly",
       { ammo: production.types.map((type) => ammoTypeLabels[type]).join(" → ") });
-    block.append(label, group, plan);
-    return block;
+    const group = makeGrid([
+      info.tile({
+        key: "production:auto", title: t("controls.tower.productionAuto"), text: plan, icon: "otomatik", selected: production.auto,
+        enabled: production.canEdit, instant: true, use: () => dispatch({ action: "setFactoryProduction", ammoType: "auto" })
+      }),
+      ...AMMO_TYPE_ORDER.map((ammoType) => info.tile({
+        key: "production:" + ammoType, title: ammoTypeLabels[ammoType], text: plan, icon: AMMO_ICONS[ammoType],
+        selected: !production.auto && production.value === ammoType,
+        enabled: production.canEdit, instant: true, use: () => dispatch({ action: "setFactoryProduction", ammoType })
+      }))
+    ], "pk-grid--dense ts-production");
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", t("controls.tower.production"));
+    return group;
   };
 
   /**
-   * Secili kulenin paneli.
-   *
-   * Eskiden tek satira " | " ile dizilmis bir metin ("Toplam hasar: 412 |
-   * Anlik DPS: 3.1 | Muhimmat: 12/40 | ...") ve altinda alt alta dugmelerdi.
-   * Simdi ust satirda dort ana sayi, altinda katlanir bolumler (Saldiri,
-   * Nisan, Etkiler, Kaynak, Gelisim, Kartlar ve esyalar, Ayarlar), en altta
-   * sabit Gelistir/Onar/Sat seridi: kaydirma ne kadar asagida olursa olsun
-   * ana dugmeler gorunur. Sayilar sunucunun blogundan (`tower:stats`).
+   * Secili kulenin paneli: sayilar cip, esyalar ve eylemler karo. Hepsinin
+   * aciklamasi ustteki bilgi satirinda; sayilar sunucunun blogundan (`tower:stats`).
    */
   const buildTowerSheet = (state: ControlState, model: TowerSheetModel) => {
+    const intro = getTowerSheetIntro(model);
+    const info = openInfo("tower:" + model.towerId, intro.intro, intro.introTitle, intro.introDetail);
     const lead: HTMLElement[] = [];
     // Yaratici modda seviye bir dugme dizisi: yukseltme yolu tek tek ilerliyor
     // ve bedel istiyor, burasi dogrudan yaziyor.
     if (state.creative && state.selectedPlacedTowerId) {
       const levels = document.createElement("div");
       levels.className = "creative__levels";
-      const definition = Object.values(towerCatalog).flat().find((tower) => tower.id === state.towerSheet?.definitionId);
+      const definition = getTowerDefinitionById(state.towerSheet?.definitionId ?? "");
       const maxLevel = definition ? getTowerMaxLevel(definition) : 10;
       for (let level = 1; level <= maxLevel; level += 1) {
         const button = document.createElement("button");
@@ -1866,47 +1691,52 @@ export function setupGameControlUi(game: Phaser.Game) {
       lead.push(levels);
     }
     // Cephaneligin uretim secimi en ustte: basligin hemen altinda, stoktan once.
-    const production = buildProductionPicker(state);
+    const production = buildProductionPicker(state, info);
     if (production) lead.unshift(production);
-    // Elle tetiklenen takili esyalar: savasta aranmasin diye sekmelerin ustunde.
-    if (state.towerActiveItems) {
-      lead.push(makeRow(state.towerActiveItems.map((item) => makeActiveItemButton(item, state.selectedTowerId)), "game-controls__skills"));
-    }
 
-    // Takili esyalar da burada: takilan esya sokulemedigi icin liste salt
-    // okunur, yalnizca aciklamasi acilir.
-    // Kartlar ve esyalar Etkiler sekmesinde, ayarlar Ayarlar sekmesinde (`tower-sheet`).
-    const effects = buildTowerEffects(state);
-    effects.dataset.sheetTab = "effects";
-    const tail: HTMLElement[] = [effects];
-    const controls = buildTowerControls(state);
+    const effects = buildTowerEffects(state, info);
+    // Elle tetiklenen takili esyalar savasta aranmasin: Genel'de, sayilarin altinda.
+    const active = (state.towerActiveItems ?? []).map((item) => info.tile(activeItemTile(item, state.selectedTowerId)));
+    const basic: HTMLElement[] = active.length > 0 ? [makeGrid(active, "pk-grid--items")] : [];
+    const tail: HTMLElement[] = [effects.items, ...(effects.cards ? [effects.cards] : [])];
+    for (const element of tail) element.dataset.sheetTab = "effects";
+    const controls = buildTowerControls(state, info);
     if (controls) {
       controls.dataset.sheetTab = "settings";
       tail.push(controls);
     }
 
-    // Satis haritadaki kule panelinde de duruyor ama tek yeri orasi olamaz:
-    // haritanin alt sirasindaki bir kulenin paneli tam bu panelin altina
-    // dusuyor. Serit sabit: bolumler ne kadar uzarsa uzasin gorunur.
-    const actions: HTMLElement[] = [
-      makeActionButton(state.upgrade?.label ?? t("controls.tower.upgrade"), "game-controls__action--upgrade", Boolean(state.upgrade?.enabled), () => dispatch({ action: "upgradeTower" }))
-    ];
+    // Eylemler sabit seritte: bolumler ne kadar uzarsa uzasin gorunur.
+    const actions = [info.tile({
+      key: "upgrade", title: state.upgrade?.label ?? t("controls.tower.upgrade"), icon: "yukselt", below: state.upgrade?.price ?? "",
+      className: "game-controls__action--upgrade", enabled: Boolean(state.upgrade?.enabled), repeat: true,
+      use: () => dispatch({ action: "upgradeTower" }), useLabel: t("controls.tower.upgrade")
+    })];
     if (state.repair) {
-      actions.push(makeActionButton(state.repair.label, "game-controls__action--repair", state.repair.enabled, () => dispatch({ action: "repairStructure" })));
+      actions.push(info.tile({
+        key: "repair", title: state.repair.label, icon: "onar", below: state.repair.price ?? "", className: "game-controls__action--repair",
+        enabled: state.repair.enabled, use: () => dispatch({ action: "repairStructure" }), useLabel: t("controls.item.use")
+      }));
     }
     if (state.surround) {
-      actions.push(makeActionButton(state.surround.label, "game-controls__action--surround", state.surround.enabled, () => dispatch({ action: "surroundTower" })));
+      actions.push(info.tile({
+        key: "surround", title: state.surround.label, text: t("controls.tower.surroundText"), icon: "cevrele", below: state.surround.price ?? "",
+        className: "game-controls__action--surround", enabled: state.surround.enabled, use: () => dispatch({ action: "surroundTower" }), useLabel: t("controls.item.use")
+      }));
     }
     if (state.sell) {
-      actions.push(makeActionButton(state.sell.label, "game-controls__action--sell", state.sell.enabled, () => dispatch({ action: "sellTower" })));
+      actions.push(info.tile({
+        key: "sell", title: state.sell.label, icon: "sat", below: state.sell.price ?? "", className: "game-controls__action--sell",
+        enabled: state.sell.enabled, use: () => dispatch({ action: "sellTower" }), useLabel: t("controls.tower.sell")
+      }));
     }
-    const footer = makeRow(actions, "tower-sheet__actions");
+    const footer = makeGrid(actions, "tower-sheet__actions");
 
     const sheet = document.createElement("section");
-    const body = renderTowerSheet(sheet, model, {
+    const body = renderTowerSheet(sheet, model, info, {
       close: () => dispatch({ action: "clearTowerSelection" }),
       resize: () => window.requestAnimationFrame(reportTowerSheet)
-    }, { lead, tail, footer });
+    }, { lead: [...lead, ...basic], tail, footer });
     return { sheet, body };
   };
 
@@ -2055,23 +1885,30 @@ export function setupGameControlUi(game: Phaser.Game) {
     return row;
   };
 
-  // The same commands as the full skills drawer. Gesture-only skills still show their hint.
+  /** Savas cubugu: cekmecedeki becerilerin aynisi, tek dokunusla. Adi ve ne yaptigi cekmecede. */
   const buildCombatBar = (state: ControlState) => {
     const actions = (state.skills ?? []).map((skill) => {
-      const label = skill.gesture
-        ? skill.name + "\n" + (skill.gesture.ready ? t("controls.quick.drag") : skill.gesture.status)
-        : skill.disabled ? skill.name + "\n" + skill.label : skill.label;
-      const button = makeActionButton(label, "combat-key", Boolean(skill.gesture) || !skill.disabled, () =>
-        dispatch({ action: "useSkill", slot: skill.slot }));
-      const hint = skill.mapHint ?? skill.gesture?.hint;
-      if (hint) button.title = hint;
+      const face = skillFace(skill);
+      const button = makeTileButton({
+        key: "combat:" + skill.slot, title: skill.name, note: skill.gesture ? skill.gesture.status : skill.disabled ? skill.label : undefined,
+        icon: face.icon, below: face.below, className: "combat-key"
+      });
+      button.disabled = !skill.gesture && skill.disabled;
+      button.title = [skill.name, skill.mapHint ?? skill.gesture?.hint].filter(Boolean).join(" · ");
+      setRing(button, face.ratio, face.waiting ? "wait" : "ready");
+      onPress(button, () => dispatch({ action: "useSkill", slot: skill.slot }));
       return button;
     });
     if (state.ultimate) {
       const ult = state.ultimate;
-      const button = makeActionButton(t("controls.quick.ult") + " " + ult.charge + "%", "combat-key combat-ult", ult.ready,
-        () => dispatch({ action: "useUltimate" }));
+      const button = makeTileButton({
+        key: "combat:ult", title: t("controls.ultimate.charge", { charge: ult.charge }), icon: ULTIMATE_ICONS[state.characterId ?? ""] ?? "etki",
+        below: ult.ready ? "" : String(ult.charge), className: "combat-key combat-ult"
+      });
+      button.disabled = !ult.ready;
+      setRing(button, ult.charge / 100, "ult");
       applyUltimateReadyPulse(button, ult.readyPulseAt);
+      onPress(button, () => dispatch({ action: "useUltimate" }));
       actions.push(button);
     }
     return makeRow(actions, "combat-bar");
@@ -2090,10 +1927,11 @@ export function setupGameControlUi(game: Phaser.Game) {
     const items: HTMLElement[] = [];
     for (const resource of ["energy", "ammo"] as const) {
       const level = state.supply?.[resource];
-      if (!level) continue;
+      // Yeterliyse satir yok: yalnizca eksik olan yer kaplasin.
+      if (!level || level === "ok") continue;
       const item = document.createElement("span");
       item.dataset.level = level;
-      item.textContent = t(`controls.supply.${resource}`) + " · " + t(`controls.supply.${level}`);
+      item.append(makeIcon(resource === "energy" ? "enerji" : "kursun"), t(`controls.supply.${resource}`) + " · " + t(`controls.supply.${level}`));
       items.push(item);
     }
     return makeRow(items, "supply-line");
@@ -2104,30 +1942,17 @@ export function setupGameControlUi(game: Phaser.Game) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = `game-controls__launch${openDrawer === id ? " game-controls__launch--open" : ""}`;
-      button.textContent = label;
       // Brifing (tutorial.ts) dugmeyi etiketinden bagimsiz bulsun.
       button.dataset.launch = id;
       button.addEventListener("pointerup", () => toggleDrawer(id));
       button.setAttribute("aria-expanded", String(openDrawer === id));
-      button.prepend(makeLaunchIcon(id));
+      button.append(makeIcon(LAUNCH_ICONS[id]), launchLabel(label));
       return button;
     };
-    const makeLaunchIcon = (id: DrawerId | "chest") => {
-      const paths: Record<DrawerId | "chest", string> = {
-        chest: "M4 10V8a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2M3 10h18v10H3zM10 10v4h4v-4",
-        towers: "M4 3v7l3 3-2 8h14l-2-8 3-3V3h-4v4h-2V3h-4v4H8V3H4ZM7 13h10M12 17v4",
-        skills: "M14 2 4 14h7l-1 8 10-13h-7Z",
-        worker: "M3 13v-2a9 9 0 0 1 18 0v2M2 13h20v3H2zM9 3v5m6-5v5M6 16a6 6 0 0 0 12 0",
-        cards: "M8 3h12v15H8zM8 6H4v15h12v-3M11 7h6M11 11h6",
-        creative: "M3 21l4-1 13-13-3-3L4 17zM14 7l3 3M5 3v6M2 6h6"
-      };
-      const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      icon.setAttribute("viewBox", "0 0 24 24");
-      icon.setAttribute("aria-hidden", "true");
-      const path = document.createElementNS(icon.namespaceURI!, "path");
-      path.setAttribute("d", paths[id]);
-      icon.append(path);
-      return icon;
+    const launchLabel = (text: string) => {
+      const label = document.createElement("span");
+      label.textContent = text;
+      return label;
     };
 
     // Ulti dugmesi Beceriler cekmecesinin icinde; cekmece kapaliyken "hazir"
@@ -2145,7 +1970,8 @@ export function setupGameControlUi(game: Phaser.Game) {
       else dispatch({ action: "openShop" });
     });
     chestButton.dataset.launch = "chest";
-    chestButton.prepend(makeLaunchIcon("chest"));
+    chestButton.replaceChildren(makeIcon(LAUNCH_ICONS.chest), launchLabel(`${state.chest?.price ?? 0}g`));
+    chestButton.setAttribute("aria-label", t("controls.launch.chest", { price: state.chest?.price ?? 0 }));
     const buttons = [
       makeLaunchButton(t("controls.launch.towers"), "towers"),
       skillsButton,
@@ -2154,7 +1980,11 @@ export function setupGameControlUi(game: Phaser.Game) {
       makeLaunchButton(t("controls.launch.cards"), "cards")
     ];
     if (state.creative) buttons.push(makeLaunchButton(t("controls.launch.creative"), "creative"));
-    if (state.defenseSummaryAvailable) buttons.push(makeActionButton(t("controls.launch.defenseSummary"), "game-controls__launch", true, () => dispatch({ action: "showDefenseSummary" })));
+    if (state.defenseSummaryAvailable) {
+      const summary = makeActionButton("", "game-controls__launch", true, () => dispatch({ action: "showDefenseSummary" }));
+      summary.replaceChildren(makeIcon("ozet"), launchLabel(t("controls.launch.defenseSummary")));
+      buttons.push(summary);
+    }
     return makeRow(buttons, "game-controls__launcher");
   };
 
@@ -2177,7 +2007,6 @@ export function setupGameControlUi(game: Phaser.Game) {
     if (state.selectedTowerId !== lastSelectedTowerId) {
       lastSelectedTowerId = state.selectedTowerId;
       if (state.selectedTowerId) openDrawer = undefined;
-      towerEffectFocus = undefined;
     }
     // Secim basliyor: Vazgec'in donecegi yer. Secim bitiyor: atama haritaya
     // doner (cekmece kapanir); arayuz bitirdiyse (Vazgec, cekmece dugmesi)
@@ -2254,46 +2083,7 @@ export function setupGameControlUi(game: Phaser.Game) {
       return;
     }
 
-    // Keep the reading position on live updates, start a fresh roll at the top.
-    const previousOffers = state.goldShop ? root.querySelector<HTMLElement>(".gold-shop__offers") : null;
-    const offerIds = state.goldShop?.offers.map((item) => item.id).join(",") ?? "";
-    const shopScroll = previousOffers && previousOffers.dataset.offers === offerIds ? previousOffers.scrollTop : 0;
     clearPanel();
-
-    // Tam ekran cekmeceler kendi kapatma dugmeleriyle geliyor; alt barla
-    // iliskileri yok.
-    // Kule secilirken magaza perdesi kalkiyor: harita gorunur ve dokunulur.
-    const shop = state.goldShop;
-    if (shop && !state.equipPick) {
-      const drawer = document.createElement("section");
-      drawer.className = "gold-shop";
-      drawer.innerHTML = `<header><span>${t("controls.shop.title")}</span><strong>${shop.gold}g</strong></header><p>${t(shop.offers.length > 0 ? "controls.shop.intro" : "controls.shop.empty")}</p><div class="gold-shop__offers"></div>`;
-      const offers = drawer.querySelector<HTMLElement>(".gold-shop__offers");
-      for (const item of shop.offers) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = shopItemClass(item.id, item.category);
-        // Takilacak kulesi olmayan esya satin alinamaz (envanter yok).
-        button.disabled = !item.affordable || item.noTower === true;
-        // "YENİ": bu tarayicida ilk kez gorulen esya (Kart Arsivi). Fiyat ve
-        // cerceve ayni kaliyor; etiket sessiz, secimi one cekmesin.
-        button.innerHTML = `<span>${formatShopCategory(item.category)}${item.legendary ? LEGENDARY_ITEM_TAG() : ""}${item.fresh ? `<i class="gold-shop__new">${t("controls.shop.new")}</i>` : ""}${item.alreadyUnlocked ? ALREADY_UNLOCKED_TAG() : ""}${item.noTower ? NO_TOWER_TAG() : ""}</span><strong>${item.name}</strong><small>${item.description}${item.reach ? `<em class="gold-shop__reach">${item.reach}</em>` : ""}</small><b>${item.price}g</b>`;
-        button.addEventListener("pointerup", () => dispatch({ action: "buyShopItem", itemId: item.id }));
-        offers?.append(button);
-      }
-      const open = makeActionButton(t("controls.shop.openChest", { price: shop.chestPrice }), "gold-shop__open", !shop.opening && shop.gold >= shop.chestPrice, () => dispatch({ action: "openChest" }));
-      const reroll = makeActionButton(t("controls.shop.reroll", { price: shop.rerollPrice }), "gold-shop__reroll", shop.offers.length > 0 && shop.gold >= shop.rerollPrice, () => dispatch({ action: "rerollShop" }));
-      const close = makeActionButton(t("controls.shop.close"), "gold-shop__close", true, () => dispatch({ action: "closeShop" }));
-      const actions = document.createElement("div");
-      actions.className = "gold-shop__actions";
-      actions.append(open, reroll, close);
-      drawer.append(actions);
-      root.append(drawer);
-      if (offers) {
-        offers.dataset.offers = offerIds;
-        offers.scrollTop = shopScroll;
-      }
-    }
 
     const panel = document.createElement("section");
     panel.className = `game-controls__panel${state.towerSheet ? " game-controls__panel--tower-selected" : ""}`;
@@ -2308,8 +2098,14 @@ export function setupGameControlUi(game: Phaser.Game) {
     let scroller: HTMLElement | undefined;
     let drawerId = "";
     sheetElement = undefined;
+    towerInfo = undefined;
     workerLiveCells.clear();
-    if (state.equipPick && !openDrawer) {
+    // Kule secilirken sandik kalkiyor: harita gorunur ve dokunulur.
+    const shop = state.goldShop && !state.equipPick ? state.goldShop : undefined;
+    if (shop) {
+      drawerId = "shop";
+      drawer = buildShopDrawer(shop);
+    } else if (state.equipPick && !openDrawer) {
       drawerId = "equip:pick";
       drawer = buildEquipPickStrip(state.equipPick);
     } else if (state.starterBuild && !openDrawer && !state.towerSheet) {
@@ -2320,15 +2116,13 @@ export function setupGameControlUi(game: Phaser.Game) {
       drawer = makeDrawer(t("controls.drawer.creative"), buildCreativeDrawer(state), () => toggleDrawer("creative"));
     } else if (openDrawer === "towers") {
       drawerId = "towers:" + buildGroup;
-      const build = buildTowersDrawer(state);
-      drawer = makeDrawer(build.tabs, build.body, () => toggleDrawer("towers"));
-      drawer.classList.add("build-drawer");
+      drawer = buildTowersDrawer(state);
     } else if (openDrawer === "skills") {
       drawerId = "skills";
-      drawer = makeDrawer(t("controls.drawer.skills"), buildSkillsDrawer(state), () => toggleDrawer("skills"));
+      drawer = buildSkillsDrawer(state);
     } else if (openDrawer === "cards") {
       drawerId = "cards";
-      drawer = makeDrawer(t("controls.ownedCards.header", { count: state.ownedCardIds?.length ?? 0 }), [buildOwnedCards(state)], () => toggleDrawer("cards"));
+      drawer = buildOwnedCards(state);
     } else if (openDrawer === "worker") {
       const built = buildWorkerDrawer(state);
       drawerId = built.id;
@@ -2343,14 +2137,12 @@ export function setupGameControlUi(game: Phaser.Game) {
       panel.append(drawer);
       scroller = drawer;
     }
-    if (drawerId !== "worker:tree") {
-      workerTreePan = { x: 0, y: 0 };
-      workerTreeFocus = undefined;
-    }
+    if (!drawer && !sheetElement) tileFocus = undefined;
 
     const waveActions = state.setup === true && !state.goldShop && !state.choosingCard && !state.starterBuild;
     panel.append(buildSupply(state));
-    panel.append(buildLauncher(state));
+    // Sandik acikken alt bar yok: baska cekmeceye dokunmak odenmis esyalari kapatirdi.
+    if (!shop) panel.append(buildLauncher(state));
     if (waveActions) {
       const label = state.waiting ? t("hud.waiting") : state.tutorial ? t("hud.continue")
         : state.multiplayer ? t("controls.wave.ready") : t("controls.wave.start");
@@ -2411,13 +2203,6 @@ export function setupGameControlUi(game: Phaser.Game) {
     return button;
   };
 
-  const makeTierButton = (label: string, tier: ZeynepTier, cost: number, reputation: number, chainReady = false) => {
-    const button = makeActionButton(t("controls.zeynep.tierCost", { label, cost }), `game-controls__tier game-controls__tier--${tier}${chainReady && reputation >= cost ? " game-controls__tier--chain-ready" : ""}`, reputation >= cost, () => {
-      dispatch({ action: "useZeynepTier", tier });
-    });
-    return button;
-  };
-
   /**
    * Performans kolu.
    *
@@ -2431,7 +2216,7 @@ export function setupGameControlUi(game: Phaser.Game) {
     row.className = "game-controls__performance";
     const label = document.createElement("span");
     label.className = "game-controls__performance-label";
-    label.textContent = t("controls.performance.label", { v: formatPerformancePercent(performance.percent) });
+    label.textContent = formatPerformancePercent(performance.percent);
     const slider = document.createElement("input");
     slider.type = "range";
     // Adim 2: telde kol iki haneli (0,01), ekranda iki puan.
@@ -2450,10 +2235,10 @@ export function setupGameControlUi(game: Phaser.Game) {
       // yutuluyor. Klavyede degil: ok tusu sifirdan hic cikamazdi.
       if (dragging && Math.abs(Number(slider.value)) <= 4) slider.value = "0";
       const percent = Number(slider.value);
-      label.textContent = t("controls.performance.label", { v: formatPerformancePercent(percent) });
+      label.textContent = formatPerformancePercent(percent);
       dispatch({ action: "setTowerPerformance", performance: percentToPerformance(percent) });
     });
-    row.append(label, slider);
+    row.append(makeIcon("performans"), slider, label);
     return row;
   };
 
@@ -2468,53 +2253,41 @@ export function setupGameControlUi(game: Phaser.Game) {
     return button;
   };
 
-  const makeTowerButton = (tower: NonNullable<ControlState["towers"]>[number], race: EnemyRace) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `game-controls__tower${tower.selected ? " game-controls__tower--selected" : ""}`;
-    button.style.setProperty("--tower-color", tower.color);
-    button.setAttribute("aria-pressed", String(Boolean(tower.selected)));
-    const name = document.createElement("span");
-    name.textContent = tower.name;
-    const price = document.createElement("strong");
-    price.textContent = `${tower.cost}g`;
-    // Hangi mühimmati yaktigi: kurmadan once cephaneligin neyi uretmesi gerektigi.
+  const makeTowerButton = (tower: NonNullable<ControlState["towers"]>[number], race: EnemyRace, info: PanelInfo) => {
     const definition = getTowerDefinitionById(tower.id);
+    // Hangi mühimmati yaktigi: kurmadan once cephaneligin neyi uretmesi gerektigi.
     const ammo = definition ? describeTowerAmmo(definition) : undefined;
-    button.title = ammo ? `${tower.name} · ${ammo.label}` : tower.name;
-    const foot = document.createElement("div");
-    foot.className = "game-controls__tower-foot";
-    if (ammo && ammo.key !== "none") {
-      const tag = document.createElement("small");
-      tag.className = `game-controls__tower-ammo game-controls__tower-ammo--${ammo.key}`;
-      tag.append(makeAmmoMarker(ammo.key), ammo.label);
-      foot.append(tag);
-    }
-    foot.append(price);
-    button.append(name);
     const match = definition && getRaceMatch(definition, race);
-    if (match) {
-      const { burst, type, bonus } = match;
-      const line = document.createElement("small");
-      line.className = "build-match";
-      const name = damageTypeCodex[type].name;
-      line.textContent = (burst ? t("controls.build.curse") + " · " : "") + name + " · " +
-        (bonus > 0 ? `×${1 + bonus / 100}` : bonus < 0 ? `÷${1 / (1 + bonus / 100)}` : t("controls.build.neutral"));
-      if (bonus > 0) {
-        button.dataset.match = "strong";
-        const badge = document.createElement("b");
-        badge.textContent = t("controls.build.strong");
-        line.append(badge);
-      } else if (bonus < 0) button.dataset.match = "weak";
-      button.append(line);
-    }
-    if (definition && buildGroupFor(definition) !== "towers") {
-      const role = document.createElement("small");
-      role.className = "build-match";
-      role.textContent = definition.role;
-      button.append(role);
-    }
-    button.append(foot);
+    const power = !match || match.bonus === 0 ? undefined : match.bonus > 0 ? `×${1 + match.bonus / 100}` : `÷${1 / (1 + match.bonus / 100)}`;
+    const portrait = getTowerPortrait(tower.id, 1, latestState.characterId ?? "");
+    const spec: TileSpec = {
+      key: tower.id,
+      title: tower.name,
+      note: [
+        `${tower.cost}g`,
+        ammo && ammo.key !== "none" ? ammo.label : undefined,
+        match ? [match.burst ? t("controls.build.curse") : undefined, damageTypeCodex[match.type].name, power].filter(Boolean).join(" ") : undefined
+      ].filter(Boolean).join(" · "),
+      text: definition?.role,
+      icon: portrait ? makeImage(portrait) : definition && buildGroupFor(definition) === "wall" ? "duvar" : "kulem",
+      badge: ammo && ammo.key !== "none" ? AMMO_ICONS[ammo.key] : match ? DAMAGE_ICONS[match.type] : undefined,
+      corner: power,
+      below: `${tower.cost}g`,
+      className: `game-controls__tower${match && match.bonus > 0 ? " pk-tile--good" : match && match.bonus < 0 ? " pk-tile--bad" : ""}`,
+      selected: Boolean(tower.selected),
+      use: () => {
+        // Harita acilsin diye cekmece kapaniyor.
+        dispatch({ action: "selectTower", towerId: tower.id });
+        closeTowersDrawer();
+      },
+      useLabel: t("controls.build.place")
+    };
+    const button = makeTileButton(spec);
+    button.style.setProperty("--tower-color", tower.color);
+    info.register(button, spec);
+    button.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") info.press(tower.id);
+    });
     button.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       clearActiveTowerDrag();

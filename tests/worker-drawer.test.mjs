@@ -54,7 +54,7 @@ const between = (source, from, to) => {
 const drawerBuilder = between(ui, "const buildWorkerDrawer = ", "const buildWorkerManageSection = ");
 const manageBuilder = between(ui, "const buildWorkerManageSection = ", "const buildWorkerPickStrip = ");
 const pickBuilder = between(ui, "const buildWorkerPickStrip = ", "const buildWorkerHireSection = ");
-const hireBuilder = between(ui, "const buildWorkerHireSection = ", "const findWorkerDevelopmentOption = ");
+const hireBuilder = between(ui, "const buildWorkerHireSection = ", "const getWorkerDevelopmentStatus = ");
 const cardsBuilder = between(ui, "const buildOwnedCards = ", "const buildTowerEffects = ");
 const launcher = between(ui, "const buildLauncher = ", "const render = (state: ControlState) => {");
 const render = between(ui, "const render = (state: ControlState) => {", "const keepDrawerScroll = ");
@@ -93,9 +93,9 @@ test("cekmece: uc bolum baslik satirinda, TR ve EN adlariyla", () => {
     assert.match(drawerBuilder, new RegExp(`makeTab\\("${id}", [^\\n]*controls\\.workerTab\\.${id}`), `${id} bolum dugmesi yok`);
   }
   // Uc bolumun govdesi: kadro, alim, agac.
-  assert.match(drawerBuilder, /tab === "manage" \? buildWorkerManageSection\(state\) : tab === "hire" \? buildWorkerHireSection\(state\) : buildWorkerDevelopmentDrawer\(state\)/);
+  assert.match(drawerBuilder, /tab === "manage" \? buildWorkerManageSection\(state, info\) : tab === "hire" \? buildWorkerHireSection\(state, info\) : buildWorkerDevelopmentDrawer\(state, info\)/);
   // Sekmeler cekmecenin baslik satirina giriyor (ayri satir agacin yerini yerdi).
-  assert.match(drawerBuilder, /const drawer = makeDrawer\(tabs, body, \(\) => toggleDrawer\("worker"\)\);/);
+  assert.match(drawerBuilder, /const drawer = makeTileDrawer\(t\("controls\.drawer\.worker"\), tabs, info, body, \(\) => toggleDrawer\("worker"\)\);/);
   assert.match(drawerBuilder, /tabs\.setAttribute\("role", "tablist"\);/);
   assert.match(drawerBuilder, /button\.setAttribute\("aria-selected", String\(tab === id\)\);/);
   // Brifing bolum dugmesini etiketinden bagimsiz buluyor.
@@ -119,13 +119,12 @@ test("isci alimi Kartlar'da degil; tam ekran perde ve uzmanlik secimi kalkti", (
   assert.doesNotMatch(cardsBuilder, /workerHire|worker-hire|hireWorker/);
   // Alim dugmesi tek yerde, Ise Al bolumunde.
   assert.equal((ui.match(/game-controls__worker-hire\b(?!-)/g) ?? []).length, 1);
-  assert.match(hireBuilder, /"game-controls__worker-hire",/);
-  assert.match(hireBuilder, /\(\) => dispatch\(\{ action: "hireWorker" \}\)/);
+  assert.match(hireBuilder, /className: "game-controls__worker-hire",/);
   // Tek kademe (2026-12-26): normal/gelismis secimi yok.
   assert.doesNotMatch(ui + scene, /makeWorkerTierButton|setWorkerTier|workerHireAdvanced|tierAdvanced/);
-  assert.match(hireBuilder, /\n\s+hire\.affordable,\n\s+\(\) => dispatch\(\{ action: "hireWorker" \}\)/);
-  assert.match(hireBuilder, /intro\.textContent = t\("controls\.workerHire\.intro", \{ hired: hire\.hired \}\);/);
-  assert.match(hireBuilder, /note\.textContent = t\("controls\.workerHire\.description"\);/);
+  assert.match(hireBuilder, /enabled: hire\.affordable,\n\s+repeat: true,\n\s+use: \(\) => dispatch\(\{ action: "hireWorker" \}\)/);
+  assert.match(ui, /if \(tab === "hire"\) return t\("controls\.workerHire\.intro", \{ hired: state\.workerHire\?\.hired \?\? 0 \}\);/);
+  assert.match(hireBuilder, /text: t\("controls\.workerHire\.description"\),/);
   assert.doesNotMatch(hireBuilder, /pending|[sS]pecializ/);
   // Bekleyen uzmanlik durumu ne arayuzun durumunda ne sahnenin urettiginde.
   assert.doesNotMatch(between(ui, "workerHire?: {", "};"), /pendingSpecialization|generic|roles/);
@@ -206,7 +205,7 @@ test("dokunma: parmak basiliyken kadro yeniden kurulmuyor", () => {
   assert.ok(guard < render.indexOf("clearPanel();"), "erteleme paneli bosalttiktan sonra");
   assert.ok(guard < render.indexOf("buildWorkerDrawer(state)"), "kadro ertelemeden once kuruluyor");
   assert.equal((ui.match(/buildWorkerDrawer\(state\)/g) ?? []).length, 1, "kadro render disinda da kuruluyor");
-  assert.equal((ui.match(/buildWorkerManageSection\(state\)/g) ?? []).length, 1);
+  assert.equal((ui.match(/buildWorkerManageSection\(state, info\)/g) ?? []).length, 1);
   // Kendi dinleyicisi, zamanlayicisi ya da yeniden kurmasi yok.
   assert.doesNotMatch(manageBuilder + pickBuilder + hireBuilder, /replaceChildren|innerHTML|setInterval|requestAnimationFrame|render\(/);
   // Satirlar ve serit dugmeleri `pointerup`ta calisiyor: `click` yok,
@@ -336,21 +335,13 @@ test("haritada isciye dokunmak onu seciyor; ozel kipler once; hedef beklerken ka
 });
 
 test("gorunum: oteki cekmecelerle ayni dil, 44 px dokunma hedefi", () => {
-  // Dokunma hedefi taban kuraldan geliyor; isci kurallari onu kucultmuyor.
-  const base = between(css, "\n.game-controls button {", "}");
-  assert.match(base, /min-height: 44px;/);
-  assert.match(base, /border-radius: 0;/);
-  const block = between(css, " * Isci cekmecesi: Yonetim · Ise Al · Agac.", "\n.game-controls__ultimate-power {");
-  assert.doesNotMatch(block, /(^|[\s;{])(min-height|height):/m, "isci kurallari dugme boyunu degistiriyor");
-  // Tek boy kurali cekmecenin tavani: Yonetim alti isciyi kaydirmadan gostersin.
-  assert.deepEqual(block.match(/max-height:[^;]+;/g), ["max-height: min(54vh, 380px);"]);
-  assert.match(between(block, ".game-controls__drawer--worker-manage {", "}"), /max-height: min\(54vh, 380px\);/);
-  assert.doesNotMatch(block, /border-radius|animation|transition|box-shadow/, "kose, parilti ya da hareket eklenmis");
-  for (const selector of [".worker-tabs {", ".game-controls button.worker-tab {", ".game-controls button.worker-row {", ".game-controls button.worker-row--idle {", ".game-controls__drawer.worker-pick {", ".game-controls button.game-controls__worker-hire {"]) {
-    assert.ok(block.includes(selector), `kural yok: ${selector}`);
-  }
-  // Uzun listede parmak satirin ustunden cekmeceyi kaydirabiliyor.
-  assert.match(between(block, ".game-controls button.worker-row {", "}"), /touch-action: pan-y;/);
+  const compact = read("apps/web/src/compact.css");
+  assert.match(between(css, "\n.game-controls button {", "}"), /min-height: 44px;/);
+  assert.match(compact, /:is\(\.pk-grid--dense, \.pk-grid--items\) button\.pk-tile \{ min-height: 44px; \}/);
+  assert.match(compact, /button\.game-controls__worker-development \{ min-height: 44px;/);
+  // Karonun ustunden parmak cekmeceyi kaydirabiliyor.
+  assert.match(between(compact, ".game-controls button.pk-tile {", "}"), /touch-action: pan-y;/);
+  assert.doesNotMatch(compact, /animation|transition/, "parilti ya da hareket eklenmis");
 });
 
 test("egitim: isci adimlari Isci cekmecesi -> bolum -> asil dugme", () => {
@@ -376,8 +367,8 @@ test("egitim: isci adimlari Isci cekmecesi -> bolum -> asil dugme", () => {
   // Hedeflerin sahipleri arayuzde gercekten var.
   assert.match(ui, /button\.dataset\.launch = id;/);
   assert.match(drawerBuilder, /button\.dataset\.workerTab = id;/);
-  assert.match(hireBuilder, /"game-controls__worker-hire",/);
-  assert.match(manageBuilder, /list\.className = "worker-list";/);
+  assert.match(hireBuilder, /className: "game-controls__worker-hire",/);
+  assert.match(manageBuilder, /list\.className = "pk-grid pk-grid--dense worker-list";/);
   assert.match(ui, /viewport\.className = "worker-development__viewport";/);
   // Hedef secimi tabloyu okuyor; Envanter'e bakan isci hedefi yok.
   assert.match(tutorial, /pickTutorialTarget\(getTutorialTargets\(id, controls\.tutorialFacts\)/);
@@ -401,5 +392,5 @@ test("egitim: isci adimlari Isci cekmecesi -> bolum -> asil dugme", () => {
       setLocaleForTest("tr");
     }
   }
-  assert.equal(getTutorialCopy("hire").body, "İşçi › İşe Al'da İşçi Al'a bas. Yeni işçi seçili gelir: bir kaynağa ya da binaya dokun. Her alım bir sonrakini pahalılaştırır.");
+  assert.equal(getTutorialCopy("hire").body, "İşçi › İşe Al'da İşçi Al'a iki kez dokun. Yeni işçi seçili gelir: bir kaynağa ya da binaya dokun. Her alım bir sonrakini pahalılaştırır.");
 });

@@ -25,7 +25,10 @@ import {
 } from "@karayel/shared";
 import { describeLiveAttack } from "./tower-attack-profile";
 import { ammoTypeLabels, hitTypeCodex } from "./codex";
-import { describeTowerAmmo, makeAmmoMarker, type TowerAmmoKey } from "./tower-ammo";
+import { describeTowerAmmo, type TowerAmmoKey } from "./tower-ammo";
+import { AMMO_ICONS, DAMAGE_ICONS, getStatIcon } from "./icon-map";
+import { makeIcon } from "./icons";
+import { makeIconTab, makeImage, onPress, type PanelInfo } from "./panel-kit";
 import { assetUrl } from "./asset-url";
 import { lower, numberLocale, t, tMaybe, upper } from "./i18n";
 import { formatPerformancePercent } from "./throttle-ui";
@@ -231,11 +234,10 @@ export type TowerSheetModel = {
   title: string;
   subtitle: string;
   attackProfile: ReturnType<typeof describeLiveAttack>["rows"];
+  damageType: string;
   owner?: string;
   readOnly: boolean;
   color: string;
-  portrait?: string;
-  monogram: string;
   dock: "top" | "bottom";
   /** Sunucunun blogu henuz gelmedi: sayilar "—". */
   pending: boolean;
@@ -266,7 +268,8 @@ const PORTRAITS: Readonly<Record<string, string>> = {
   "zeynep-7": assetUrl("images/towers/tower-zeynep-7.webp")
 };
 
-function getPortrait(definitionId: string, level: number, characterId: string) {
+/** Kulenin resmi; boyali resmi olmayan kulede yok. */
+export function getTowerPortrait(definitionId: string, level: number, characterId: string) {
   const tiered = getTieredTowerArtPath(definitionId, level) ?? getSupplyTowerArtPath(definitionId, level, characterId);
   return tiered ? assetUrl(tiered) : PORTRAITS[definitionId];
 }
@@ -455,8 +458,8 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
   const notesFor = (section: TowerSheetNote["section"]) => input.notes.filter((note) => note.section === section).map((note) => note.text);
 
   const neverAttacks = towerNeverAttacks({ id: input.definitionId });
-  const { rows: attackProfile, summary: typeText } = definition
-    ? describeLiveAttack(definition, stats) : { rows: [], summary: "" };
+  const { rows: attackProfile, summary: typeText, damageType } = definition
+    ? describeLiveAttack(definition, stats) : { rows: [], summary: "", damageType: "none" };
   const tier = getTowerTier(input.level);
   const ownerText = input.ownerName ? t("sheet.ownerReadOnly", { owner: input.ownerName }) : input.readOnly ? t("sheet.readOnly") : undefined;
   const subtitle = [ownerText, t("sheet.level", { level: input.level, max: getTowerMaxLevel(definition ?? { id: input.definitionId }) }), t("sheet.tier", { tier: tierNames[tier - 1] }), typeText].filter(Boolean).join(" · ");
@@ -865,11 +868,10 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
     title: input.name,
     subtitle,
     attackProfile,
+    damageType,
     owner: input.ownerName,
     readOnly: Boolean(input.readOnly ?? stats?.ro),
     color: input.color,
-    portrait: getPortrait(input.definitionId, input.level, input.characterId),
-    monogram: upper(input.name.trim().charAt(0)) || "?",
     dock: input.dock ?? "bottom",
     pending,
     status,
@@ -1092,145 +1094,159 @@ function buildRelaySection(relay: TowerSheetRelay, extraNotes: string[]) {
   return { section, figures };
 }
 
-/** Ust satirdaki sayilarin aciklamalari: "DPS: tek hedef · Atış hızı: ısı sınırı …". */
-export function getFigureNote(model: TowerSheetModel) {
-  return model.figures.filter((figure) => figure.sub).map((figure) => `${figure.label}: ${figure.sub}`).join(" · ");
-}
-
 function ratioOf(value: number | undefined, max: number | undefined) {
   if (!max || max <= 0) return 0;
   return Math.max(0, Math.min(1, (value ?? 0) / max));
 }
 
+// ------------------------------------------------------------------ Cipler
+
+type SheetTone = "ok" | "warn" | "hot" | "up" | "down";
+
 /**
- * Panelin yapisi: hangi satir, hangi cubuk, hangi dokum kalemi var.
- * Canli sayilar disarida; bu anahtar degismedikce panel yeniden kurulmuyor.
+ * Panelin her sayisi bir cip: simge ve deger. Adi, artisi ve dokumu dokununca
+ * bilgi satirinda. Varligi yapiya giriyor (`getTowerSheetStructureKey`),
+ * degeri yerinde yaziliyor (`patchTowerSheet`).
+ */
+export type TowerSheetChip = {
+  /** Panelde benzersiz; ayni sayi iki sekmede olabiliyor. */
+  id: string;
+  key: string;
+  icon: string;
+  /** Hammaddede simge yerine kendi resmi. */
+  resource?: ResourceKind;
+  title: string;
+  value: string;
+  bonus?: string;
+  text: string;
+  tone?: SheetTone;
+  /** 0..1: alttaki ince cubuk. */
+  ratio?: number;
+  marker?: number;
+  color?: string;
+  active?: boolean;
+};
+
+export type TowerSheetChips = { stock: TowerSheetChip[][]; basic: TowerSheetChip[]; advanced: TowerSheetChip[]; effects: TowerSheetChip[] };
+
+const joinText = (parts: readonly (string | undefined)[]) => parts.filter(Boolean).join(" · ");
+
+function rowChip(pane: string, row: TowerSheetRow): TowerSheetChip {
+  return {
+    id: `${pane}:${row.key}`,
+    key: row.key,
+    icon: row.ammoMarker && row.ammoMarker !== "none" ? AMMO_ICONS[row.ammoMarker] : getStatIcon(row.key),
+    title: row.label,
+    value: row.value,
+    bonus: row.bonus,
+    text: joinText([row.sub, ...row.detail.map((line) => `${line.label} ${line.value}`)]),
+    tone: row.tone
+  };
+}
+
+function barChip(pane: string, bar: TowerSheetBar): TowerSheetChip {
+  return {
+    id: `${pane}:bar:${bar.key}`, key: bar.key, icon: getStatIcon(bar.key), title: bar.label, value: bar.value,
+    text: joinText([bar.sub, bar.markerLabel]), tone: bar.tone, ratio: bar.ratio, marker: bar.marker, color: bar.color
+  };
+}
+
+function noteChip(pane: string, id: string, title: string, notes: readonly string[]): TowerSheetChip[] {
+  const text = notes.filter((note) => note.trim()).join(" ");
+  return text ? [{ id: `${pane}:note:${id}`, key: `note:${id}`, icon: "not", title, value: "", text }] : [];
+}
+
+const STOCK_MARKER_ICONS: Readonly<Record<string, string>> = { ...AMMO_ICONS, parts: "parca", none: "none" };
+
+/** Modelin butun sayilari, sekmelere dagitilmis. */
+export function getTowerSheetChips(model: TowerSheetModel): TowerSheetChips {
+  const stock = (model.stock?.groups ?? []).map((group) => group.items.map((item): TowerSheetChip => ({
+    id: `stock:${group.key}:${item.key}`,
+    key: item.key,
+    icon: STOCK_MARKER_ICONS[item.marker] ?? "hammadde",
+    resource: item.marker in STOCK_MARKER_ICONS ? undefined : item.marker as ResourceKind,
+    title: item.label,
+    value: `${item.value}${item.max}`,
+    text: joinText([item.sub, `${group.title}: ${group.summary}`]),
+    tone: item.tone,
+    ratio: item.ratio,
+    active: item.active
+  })));
+
+  const resources = model.sections.find((section) => section.id === "resources");
+  const basic = [
+    ...model.figures.filter((row) => row.key !== "dps").map((row) => rowChip("basic", row)),
+    ...(resources?.bars ?? []).map((bar) => barChip("basic", bar))
+  ];
+
+  const advanced: TowerSheetChip[] = model.figures.filter((row) => row.key === "dps").map((row) => rowChip("advanced", row));
+  const effects: TowerSheetChip[] = [];
+  for (const section of model.sections) {
+    if (section.id === "resources") {
+      // Mühimmat turu mühimmat kartinda, performans Ayarlar'daki kolda;
+      // kartsiz binada (duvar) turu yine yaziliyor.
+      if (model.specs.length === 0) advanced.push(...section.rows.filter((row) => row.key !== "perf").map((row) => rowChip("advanced", row)));
+      advanced.push(...noteChip("advanced", section.id, section.title, section.notes));
+      continue;
+    }
+    // Bagli kulede aktarim etkilerin yaninda; Sunucu'nun kendisinde Gelismis'te.
+    const toEffects = section.id === "effects" || (section.id === "relay" && section.title !== t("sheet.section.relay"));
+    const pane = toEffects ? "effects" : "advanced";
+    // Gelistirme bedeli ve iade alttaki eylemlerde zaten yaziyor.
+    const rows = section.rows.filter((row) => row.key !== "next" && row.key !== "refund");
+    (toEffects ? effects : advanced).push(
+      ...rows.map((row) => rowChip(pane, row)),
+      ...section.bars.map((bar) => barChip(pane, bar)),
+      ...noteChip(pane, section.id, section.title, section.notes)
+    );
+  }
+  for (const card of model.specs) {
+    advanced.push({
+      id: `advanced:spec:${card.key}`, key: card.key, icon: card.ammoMarker && card.ammoMarker !== "none" ? AMMO_ICONS[card.ammoMarker] : getStatIcon(card.key),
+      title: card.title, value: card.value, text: joinText([card.caption, card.markerLabel]), tone: card.tone, ratio: card.ratio, marker: card.marker, color: card.color
+    });
+    advanced.push(...card.items.map((item): TowerSheetChip => ({
+      id: `advanced:spec:${card.key}:${item.key}`, key: item.key, icon: getStatIcon(item.key), title: `${card.title}: ${item.label}`, value: item.value, text: "", tone: item.tone
+    })));
+  }
+  advanced.push(...model.attackProfile.map((row): TowerSheetChip => ({
+    id: `advanced:profile:${row.key}`, key: row.key, icon: row.key === "damageType" ? DAMAGE_ICONS[model.damageType] ?? "none" : getStatIcon(row.key),
+    title: row.label, value: row.value, text: row.hint ?? ""
+  })));
+  advanced.push(...noteChip("advanced", "insight", t("sheet.insight"), [model.insight]));
+  return { stock, basic, advanced, effects };
+}
+
+/**
+ * Panelin yapisi: hangi cip var, hangi simgeyle. Canli sayilar disarida; bu
+ * anahtar degismedikce panel yeniden kurulmuyor.
  */
 export function getTowerSheetStructureKey(model: TowerSheetModel) {
-  // Dokum kalemleri yapiya girmiyor: isi freni, kol, kosullu paylar birkac
-  // saniyede bir girip cikiyor ve her biri paneli yikip acik secimi kapatirdi.
-  // Kalemler `patchTowerSheet` icinde yerinde yeniden yaziliyor.
-  const rowKey = (row: TowerSheetRow) => `${row.key}${row.expandable ? "+" : ""}`;
-  return [
-    model.towerId,
-    model.dock,
-    model.readOnly ? "ro" : "rw",
-    model.portrait ?? model.monogram,
-    model.owner ?? "",
-    // Stok: tur ve kalemler; sayi, secili uretim ve aciklama yerinde yaziliyor.
-    model.stock ? `${model.stock.kind}{${model.stock.groups.map((group) => `${group.key}:${group.items.map((item) => item.key).join(",")}`).join(";")}}` : "",
-    model.figures.map(rowKey).join(";"),
-    model.sections.map((section) => `${section.id}[${section.rows.map(rowKey).join(";")}|${section.bars.map((bar) => `${bar.key}${bar.marker === undefined ? "" : "^"}`).join(",")}|${section.notes.length}]`).join(""),
-    // Kaynak kartlari: kart, olcu ve isaret varligi; degerler yerinde.
-    model.specs.map((card) => `${card.key}${card.marker === undefined ? "" : "^"}${card.ammoMarker ?? ""}:${card.items.map((item) => item.key).join(",")}`).join(";")
-  ].join("|");
+  const chips = getTowerSheetChips(model);
+  const key = (list: readonly TowerSheetChip[]) => list.map((chip) => `${chip.id}=${chip.icon}${chip.ratio === undefined ? "" : "~"}${chip.marker === undefined ? "" : "^"}`).join(";");
+  return [model.towerId, model.dock, model.readOnly ? "ro" : "rw", model.owner ?? "",
+    chips.stock.map(key).join("/"), key(chips.basic), key(chips.advanced), key(chips.effects)].join("|");
 }
-
-// ------------------------------------------------------------------ Bolum durumu
-
-const SECTION_STORAGE_KEY = "uzay_tower_sheet_sections_v1";
-// Kaynak (isi, mühimmat, enerji) varsayilan acik: harita paneli kule
-// paneliyle ortusecekken gizleniyor ve ayni sayilar burada okunuyor. Nisan
-// ayrinti: varsayilan kapali, ozeti basliginda.
-// Kartlar ve esyalar artik kendi sekmesinde (Etkiler): varsayilan acik.
-const DEFAULT_OPEN: Readonly<Record<string, boolean>> = { attack: true, aim: false, effects: true, resources: true, progress: false, cards: true, controls: true };
-let sectionState: Record<string, boolean> | undefined;
-
-/** Bolumlerin acik/kapali durumu; depo yoksa (gizli pencere) varsayilan. */
-function readSectionState(): Record<string, boolean> {
-  if (sectionState) return sectionState;
-  sectionState = { ...DEFAULT_OPEN };
-  try {
-    const raw = window.localStorage.getItem(SECTION_STORAGE_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : undefined;
-    if (parsed && typeof parsed === "object") {
-      for (const [id, open] of Object.entries(parsed as Record<string, unknown>)) {
-        if (typeof open === "boolean") sectionState[id] = open;
-      }
-    }
-  } catch {
-    // Depo kapali ya da bozuk: varsayilanla devam.
-  }
-  return sectionState;
-}
-
-function writeSectionState(id: string, open: boolean) {
-  const state = readSectionState();
-  state[id] = open;
-  try {
-    window.localStorage.setItem(SECTION_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Kaydedilemedi; bu oturumda yine de hatirlaniyor.
-  }
-}
-
-export function isTowerSheetSectionOpen(id: string) {
-  return readSectionState()[id] ?? true;
-}
-
-
-export function setTowerSheetSectionOpen(id: string, open: boolean) {
-  writeSectionState(id, open);
-}
-
-// ------------------------------------------------------------------ Boy
-
-const EXPANDED_STORAGE_KEY = "uzay_tower_sheet_expanded_v1";
-let expandedState: boolean | undefined;
-
-/** Panel genis mi (yaklasik 75vh); depo yoksa dar baslar. */
-export function isTowerSheetExpanded() {
-  if (expandedState !== undefined) return expandedState;
-  expandedState = false;
-  try {
-    expandedState = window.localStorage.getItem(EXPANDED_STORAGE_KEY) === "1";
-  } catch {
-    // Depo kapali: dar baslar.
-  }
-  return expandedState;
-}
-
-function writeExpandedState(expanded: boolean) {
-  expandedState = expanded;
-  try {
-    window.localStorage.setItem(EXPANDED_STORAGE_KEY, expanded ? "1" : "0");
-  } catch {
-    // Kaydedilemedi; bu oturumda yine de hatirlaniyor.
-  }
-}
-
-/** Acik dokum: ayni anda tek satir. Panel yeniden kurulunca da acik kaliyor. */
-let focusedRowKey: string | undefined;
 
 // ------------------------------------------------------------------ DOM
 
 export type TowerSheetHandlers = {
   close: () => void;
-  /** Panel daraldi ya da genisledi; boy degisti, yer yeniden olculmeli. */
-  resize?: (expanded: boolean) => void;
+  /** Sekme degisti: boy degisti, yer yeniden olculmeli. */
+  resize?: () => void;
 };
 
 export type TowerSheetSlots = {
-  /** Basligin altinda, sayilardan once (yaratici mod seviye satiri). */
+  /** Genel sekmesinin basinda, sayilardan once (uretim secimi, etkin esyalar). */
   lead?: HTMLElement[];
-  /** Bolumlerden sonra: kartlar/esyalar ve kule ayarlari. */
+  /** Kendi sekmesine giden eklentiler (`data-sheet-tab`): esyalar, ayarlar. */
   tail?: HTMLElement[];
   /** Sabit alt serit: Gelistir, Onar, Sat. */
   footer?: HTMLElement;
 };
 
-const registries = new WeakMap<HTMLElement, Map<string, HTMLElement>>();
-
-/** Pointer ve klavye: dugmeler pointerup ile calisiyor (panelin geri kalani gibi). */
-export function onActivate(element: HTMLElement, action: () => void) {
-  element.addEventListener("pointerup", action);
-  element.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      action();
-    }
-  });
-}
+type BuiltSheet = { info: PanelInfo; chips: Map<string, HTMLElement> };
+const builtSheets = new WeakMap<HTMLElement, BuiltSheet>();
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) {
   const element = document.createElement(tag);
@@ -1239,263 +1255,155 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return element;
 }
 
-function setText(element: HTMLElement | undefined, text: string) {
-  if (element && element.textContent !== text) element.textContent = text;
-}
-
-function setHidden(element: HTMLElement | undefined, hidden: boolean) {
-  if (element && element.hidden !== hidden) element.hidden = hidden;
-}
-
-function setTone(element: HTMLElement | undefined, tone: string | undefined) {
-  if (!element) return;
-  const next = tone ?? "";
-  if (element.dataset.tone !== next) element.dataset.tone = next;
-}
-
-function setFill(element: HTMLElement | undefined, tone: string | undefined, color: string | undefined) {
-  setTone(element, tone);
-  if (!element || element.dataset.color === (color ?? "")) return;
-  element.dataset.color = color ?? "";
-  element.style.background = color ?? "";
-}
+const TAB_ICONS: Readonly<Record<TowerSheetTab, string>> = { basic: "genel", advanced: "ayrinti", effects: "etkiler", settings: "ayarlar" };
 
 const domId = (model: TowerSheetModel, suffix: string) => `ts-${model.towerId}-${suffix}`.replace(/[^a-zA-Z0-9_-]/g, "_");
 
+/** Bilgi satirinda sayi secili degilken: kulenin adi, altinda seviyesi ve durumu. */
+export function getTowerSheetIntro(model: TowerSheetModel) {
+  return { intro: "", introTitle: model.title, introDetail: joinText([model.subtitle, model.status]) };
+}
+
+const chipNote = (chip: TowerSheetChip) => [chip.value, chip.bonus].filter(Boolean).join(" ");
+
+/** Cipin canli yani: deger, renk, cubuk. Degismeyen yazilmiyor. */
+function paintChip(element: HTMLElement, chip: TowerSheetChip) {
+  const value = element.querySelector<HTMLElement>(".pk-chip__value");
+  if (value && value.textContent !== chip.value) value.textContent = chip.value;
+  const label = `${chip.title} ${chipNote(chip)}`.trim();
+  if (element.getAttribute("aria-label") !== label) element.setAttribute("aria-label", label);
+  if (element.dataset.tone !== (chip.tone ?? "")) element.dataset.tone = chip.tone ?? "";
+  if (element.dataset.active !== String(chip.active === true)) element.dataset.active = String(chip.active === true);
+  const fill = element.querySelector<HTMLElement>(".pk-chip__fill");
+  if (!fill || chip.ratio === undefined) return;
+  const ratio = chip.ratio.toFixed(3);
+  if (fill.style.getPropertyValue("--fill") !== ratio) fill.style.setProperty("--fill", ratio);
+  if (fill.dataset.color === (chip.color ?? "")) return;
+  fill.dataset.color = chip.color ?? "";
+  fill.style.background = chip.color ?? "";
+}
+
+function buildChip(chip: TowerSheetChip, info: PanelInfo, className = "") {
+  const button = el("button", `pk-chip${className ? ` ${className}` : ""}`);
+  button.type = "button";
+  button.dataset.key = chip.key;
+  button.append(chip.resource ? makeImage(assetUrl(`images/resources/resource-${chip.resource}.png`)) : makeIcon(chip.icon), el("span", "pk-chip__value"));
+  if (chip.ratio !== undefined) {
+    const track = el("span", "pk-chip__bar");
+    track.append(el("span", "pk-chip__fill"));
+    if (chip.marker !== undefined) {
+      const marker = el("span", "pk-chip__marker");
+      marker.style.left = `${(chip.marker * 100).toFixed(1)}%`;
+      track.append(marker);
+    }
+    button.append(track);
+  }
+  paintChip(button, chip);
+  info.register(button, { key: chip.id, title: chip.title, note: chipNote(chip), text: chip.text, icon: chip.icon });
+  onPress(button, () => info.press(chip.id));
+  return button;
+}
+
 /**
- * Paneli `sheet` icine kurar. Dondurulen eleman `patchTowerSheet` ile
- * tazeleniyor; yapi anahtari degismedikce yeniden kurmaya gerek yok.
+ * Paneli `sheet` icine kurar; `patchTowerSheet` ile tazeleniyor, yapi anahtari
+ * degismedikce yeniden kurmaya gerek yok. Govdeyi dondurur (kaydirma yeri).
  */
-export function renderTowerSheet(sheet: HTMLElement, model: TowerSheetModel, handlers: TowerSheetHandlers, slots: TowerSheetSlots = {}) {
-  const registry = new Map<string, HTMLElement>();
-  registries.set(sheet, registry);
-  const keep = (key: string, element: HTMLElement) => {
-    registry.set(key, element);
-    return element;
+export function renderTowerSheet(sheet: HTMLElement, model: TowerSheetModel, info: PanelInfo, handlers: TowerSheetHandlers, slots: TowerSheetSlots = {}) {
+  const chips = new Map<string, HTMLElement>();
+  builtSheets.set(sheet, { info, chips });
+  const make = (list: readonly TowerSheetChip[], className = "", chipClass = "") => {
+    const grid = el("div", `pk-chips${className ? ` ${className}` : ""}`);
+    for (const chip of list) {
+      const element = buildChip(chip, info, chip.ratio === undefined ? chipClass : `ts-bar ${chipClass}`.trim());
+      chips.set(chip.id, element);
+      grid.append(element);
+    }
+    return grid;
   };
-  const expanded = isTowerSheetExpanded();
   sheet.replaceChildren();
-  sheet.className = `tower-sheet tower-sheet--${model.dock}${expanded ? " tower-sheet--expanded" : ""}${model.readOnly ? " tower-sheet--readonly" : ""}`;
+  sheet.className = `tower-sheet tower-sheet--${model.dock}${model.readOnly ? " tower-sheet--readonly" : ""}`;
   sheet.setAttribute("aria-label", t("sheet.aria.tower", { name: model.title }));
   sheet.style.setProperty("--tower-color", model.color);
 
-  // Baslik: dokunmak paneli buyutup kucultur (kapatma dugmesi haric).
-  const head = el("header", "tower-sheet__head");
-  const grip = el("span", "tower-sheet__grip");
-  grip.setAttribute("aria-hidden", "true");
-  const portrait = el("span", "tower-sheet__portrait");
-  portrait.setAttribute("aria-hidden", "true");
-  if (model.portrait) {
-    const image = el("img");
-    image.src = model.portrait;
-    image.alt = "";
-    image.decoding = "async";
-    image.draggable = false;
-    portrait.append(image);
-  } else {
-    portrait.textContent = model.monogram;
-  }
-  const titles = el("div", "tower-sheet__titles");
-  const title = el("h2", "tower-sheet__title", model.title);
-  title.id = domId(model, "title");
-  const subtitle = keep("subtitle", el("p", "tower-sheet__subtitle", model.subtitle));
-  titles.append(title, subtitle);
-
-  const expand = el("button", "tower-sheet__expand");
-  expand.type = "button";
-  expand.setAttribute("aria-expanded", String(expanded));
-  expand.setAttribute("aria-label", expanded ? t("sheet.aria.collapse") : t("sheet.aria.expand"));
-  expand.append(el("span", "tower-sheet__expand-icon"));
-  const toggleExpanded = () => {
-    const next = !sheet.classList.contains("tower-sheet--expanded");
-    sheet.classList.toggle("tower-sheet--expanded", next);
-    expand.setAttribute("aria-expanded", String(next));
-    expand.setAttribute("aria-label", next ? t("sheet.aria.collapse") : t("sheet.aria.expand"));
-    writeExpandedState(next);
-    handlers.resize?.(next);
-  };
-  onActivate(expand, toggleExpanded);
-  head.addEventListener("pointerup", (event) => {
-    if (event.target instanceof Element && event.target.closest("button")) return;
-    toggleExpanded();
-  });
-
-  const close = el("button", "tower-sheet__close", "×");
-  close.type = "button";
-  close.setAttribute("aria-label", t("sheet.aria.close"));
-  onActivate(close, handlers.close);
-  head.append(grip, portrait, titles, expand, close);
-  sheet.append(head);
-
-  // Govde: sekmeler. Genel (ana sayilar ve canli kaynaklar) kaydirmadan
-  // okunuyor; ayrinti Gelismis'te kartlar halinde, etkiler ve ayarlar kendi
-  // sekmelerinde. Eskiden yedi katlanir bolum alt alta, panelin alti kati
-  // kaydirma istiyordu.
+  const content = getTowerSheetChips(model);
   const body = el("div", "tower-sheet__body");
   const panes: Record<TowerSheetTab, HTMLElement> = {
-    basic: el("div", "ts-pane ts-pane--basic"),
-    advanced: el("div", "ts-pane ts-pane--advanced"),
-    effects: el("div", "ts-pane ts-pane--effects"),
-    settings: el("div", "ts-pane ts-pane--settings")
+    basic: el("div", "ts-pane"), advanced: el("div", "ts-pane"), effects: el("div", "ts-pane"), settings: el("div", "ts-pane")
   };
-  const basic = panes.basic;
-  basic.append(...(slots.lead ?? []));
-  // Binanin stoku: basligin (ve cephanelikte uretim secicisinin) hemen altinda.
-  if (model.stock) basic.append(buildStockBlock(model, model.stock, keep));
-  // Canli bolge degil: sayilar saniyede birkac kez degisiyor ve ekran
-  // okuyucu her birini okurdu. Oyuncu baktiginda okunuyor. Durum ve okuma
-  // ayri sekmelerde. Uzun ikmal ve savunma raporu Gelismis bolumunde.
-  const status = keep("status", el("p", "tower-sheet__status", model.status));
-  status.setAttribute("aria-live", "off");
-  status.hidden = !model.status;
-  const insight = keep("insight", el("p", "tower-sheet__insight", model.insight));
-  insight.setAttribute("aria-live", "off");
-  insight.hidden = !model.insight;
-  basic.append(status);
-  panes.advanced.append(insight);
-  if (model.attackProfile.length) {
-    const profile = el("dl", "ts-attack-profile");
-    for (const row of model.attackProfile) {
-      const field = el("div", "ts-attack-profile__field");
-      field.append(el("dt", "", row.label), keep("profile:" + row.key, el("dd", "", row.value)));
-      profile.append(field);
-    }
-    panes.advanced.append(profile);
+  panes.basic.append(...(slots.lead ?? []));
+  // Binanin stoku once: oyuncu binaya dokundugu anda ne kadar tuttugunu gormeli.
+  if (content.stock.length > 0) {
+    const stock = el("section", "ts-stock");
+    stock.setAttribute("aria-label", t("sheet.stock.aria"));
+    stock.append(...content.stock.map((group) => make(group, "pk-chips--stock")));
+    panes.basic.append(stock);
   }
-
-  if (model.figures.length > 0) {
-    const figures = el("div", "ts-figures");
-    figures.dataset.count = String(model.figures.filter((row) => row.key !== "dps").length);
-    const details: HTMLElement[] = [];
-    for (const figure of model.figures) {
-      if (figure.key === "dps") {
-        panes.advanced.append(buildRow(model, figure, "ts-row", keep).row);
-        continue;
-      }
-      const cell = buildRow(model, figure, "ts-fig", keep);
-      figures.append(cell.row);
-      if (cell.detail) details.push(cell.detail);
-    }
-    basic.append(figures, ...details);
-  }
-  // Canli kaynaklar tek sirada: govde, isi, mühimmat, enerji. Ayrintisi Gelismis'te.
-  const resources = model.sections.find((section) => section.id === "resources");
-  if (resources && resources.bars.length > 0) {
-    const vitals = el("div", "ts-vitals");
-    vitals.dataset.count = String(resources.bars.length);
-    for (const bar of resources.bars) vitals.append(buildBar(bar, keep, true));
-    basic.append(vitals);
-  }
-
-  // Gelismis: ana sayilarin aciklamasi, kaynak kartlari, saldiri, nisan, gelisim.
-  const advanced = panes.advanced;
-  const figureNote = keep("fignote", el("p", "ts-pane__lead", getFigureNote(model)));
-  figureNote.hidden = !figureNote.textContent;
-  advanced.append(figureNote);
-  if (model.specs.length > 0) {
-    const specs = el("div", "ts-specs");
-    for (const card of model.specs) specs.append(buildSpecCard(card, keep));
-    advanced.append(specs);
-  }
-  // Kaynak bolumunun satirlari: mühimmat turu mühimmat kartinda, performans
-  // Ayarlar'daki kolda; kartsiz binada (duvar) turu yine yaziliyor.
-  if (resources && model.specs.length === 0) {
-    const rows = resources.rows.filter((row) => row.key !== "perf");
-    if (rows.length > 0) advanced.append(buildCard(model, { ...resources, rows, bars: [], notes: [] }, keep, "grid"));
-  }
-  for (const section of model.sections) {
-    if (section.id === "resources") continue;
-    if (section.id === "relay") {
-      // Sunucu'nun aktarimi isi: Genel'de. Bagli kulede etkilerin yaninda.
-      const own = section.title === t("sheet.section.relay");
-      (own ? basic : panes.effects).append(buildCard(model, section, keep, "list"));
-      continue;
-    }
-    if (section.id === "effects") {
-      panes.effects.append(buildCard(model, section, keep, "list"));
-      continue;
-    }
-    // Nisan Saldiri kartinin icinde (tek baslik): asagida birlikte.
-    if (section.id === "aim" && model.sections.some((other) => other.id === "attack")) continue;
-    let rows = section.rows;
-    let title = section.title;
-    if (section.id === "attack") {
-      // Hasar tipi basligin alt satirinda zaten yaziyor.
-      const aim = model.sections.find((other) => other.id === "aim");
-      if (aim) {
-        rows = [...rows, ...aim.rows];
-        title = t("sheet.section.attackAim");
-      }
-    }
-    // Gelisim: gelistirme bedeli ve iade alttaki seritte zaten yaziyor.
-    if (section.id === "progress") rows = rows.filter((row) => row.key !== "next" && row.key !== "refund");
-    if (rows.length === 0 && section.bars.length === 0 && section.notes.length === 0) continue;
-    advanced.append(buildCard(model, { ...section, title, rows }, keep, "grid"));
-  }
-  // Sahnenin eklentileri (kartlar ve esyalar, ayarlar) kendi sekmelerine.
+  if (content.basic.length > 0) panes.basic.append(make(content.basic));
+  if (content.advanced.length > 0) panes.advanced.append(make(content.advanced));
+  if (content.effects.length > 0) panes.effects.append(make(content.effects));
   for (const element of slots.tail ?? []) {
     const tab = element.dataset.sheetTab as TowerSheetTab | undefined;
-    (tab && panes[tab] ? panes[tab] : basic).append(element);
+    (tab && panes[tab] ? panes[tab] : panes.basic).append(element);
   }
 
-  const available = TOWER_SHEET_TABS.filter((tab) => panes[tab].childElementCount > 0 && hasVisibleContent(panes[tab]));
+  const available = TOWER_SHEET_TABS.filter((tab) => panes[tab].childElementCount > 0);
   let active = readTowerSheetTab();
   if (!available.includes(active)) active = available[0] ?? "basic";
-  if (available.length > 1) {
-    const bar = el("div", "ts-tabs");
-    bar.setAttribute("role", "tablist");
-    const buttons = new Map<TowerSheetTab, HTMLButtonElement>();
-    const select = (tab: TowerSheetTab) => {
-      for (const [id, button] of buttons) {
-        const on = id === tab;
-        button.setAttribute("aria-selected", String(on));
-        button.tabIndex = on ? 0 : -1;
-        panes[id].hidden = !on;
-      }
-      writeTowerSheetTab(tab);
-      sheet.dataset.tab = tab;
-      body.scrollTop = 0;
-      handlers.resize?.(sheet.classList.contains("tower-sheet--expanded"));
-    };
-    for (const tab of available) {
-      const button = el("button", "ts-tab", t(`sheet.tab.${tab}`));
-      button.type = "button";
-      button.setAttribute("role", "tab");
-      button.dataset.section = tab;
-      button.id = domId(model, `tab-${tab}`);
-      button.addEventListener("keydown", (event) => {
-        const index = available.indexOf(tab);
-        const next = event.key === "Home" ? 0 : event.key === "End" ? available.length - 1
-          : event.key === "ArrowRight" ? (index + 1) % available.length
-          : event.key === "ArrowLeft" ? (index + available.length - 1) % available.length : -1;
-        if (next < 0) return;
-        event.preventDefault();
-        select(available[next]);
-        buttons.get(available[next])?.focus();
-      });
-      button.setAttribute("aria-controls", domId(model, `pane-${tab}`));
-      onActivate(button, () => select(tab));
-      buttons.set(tab, button);
-      bar.append(button);
-    }
-    sheet.dataset.tabs = "1";
-    sheet.dataset.tab = active;
-    for (const tab of TOWER_SHEET_TABS) {
-      panes[tab].id = domId(model, `pane-${tab}`);
-      panes[tab].setAttribute("role", "tabpanel");
-      panes[tab].hidden = tab !== active;
-    }
-    for (const [id, button] of buttons) {
-      button.setAttribute("aria-selected", String(id === active));
-      button.tabIndex = id === active ? 0 : -1;
-    }
-    head.after(bar);
-    body.append(...TOWER_SHEET_TABS.filter((tab) => available.includes(tab)).map((tab) => panes[tab]));
-  } else {
-    body.append(...TOWER_SHEET_TABS.filter((tab) => available.includes(tab)).map((tab) => panes[tab]));
-  }
 
-  sheet.append(body);
+  const bar = el("div", "pk-tabs");
+  bar.setAttribute("role", "tablist");
+  const buttons = new Map<TowerSheetTab, HTMLButtonElement>();
+  const show = (tab: TowerSheetTab) => {
+    for (const [id, button] of buttons) {
+      const on = id === tab;
+      button.setAttribute("aria-selected", String(on));
+      button.tabIndex = on ? 0 : -1;
+      panes[id].hidden = !on;
+    }
+    sheet.dataset.tab = tab;
+  };
+  const select = (tab: TowerSheetTab) => {
+    if (sheet.dataset.tab === tab) return;
+    show(tab);
+    writeTowerSheetTab(tab);
+    info.clear();
+    body.scrollTop = 0;
+    handlers.resize?.();
+  };
+  for (const tab of available) {
+    const button = makeIconTab(TAB_ICONS[tab], t(`sheet.tab.${tab}`));
+    button.setAttribute("role", "tab");
+    button.dataset.section = tab;
+    button.id = domId(model, `tab-${tab}`);
+    button.setAttribute("aria-controls", domId(model, `pane-${tab}`));
+    button.addEventListener("keydown", (event) => {
+      const index = available.indexOf(tab);
+      const next = event.key === "Home" ? 0 : event.key === "End" ? available.length - 1
+        : event.key === "ArrowRight" ? (index + 1) % available.length
+        : event.key === "ArrowLeft" ? (index + available.length - 1) % available.length : -1;
+      if (next < 0) return;
+      event.preventDefault();
+      select(available[next]);
+      buttons.get(available[next])?.focus();
+    });
+    onPress(button, () => select(tab));
+    buttons.set(tab, button);
+    panes[tab].id = domId(model, `pane-${tab}`);
+    panes[tab].setAttribute("role", "tabpanel");
+    panes[tab].setAttribute("aria-labelledby", button.id);
+    bar.append(button);
+    body.append(panes[tab]);
+  }
+  show(active);
+
+  const close = makeIconTab("kapat", t("sheet.aria.close"), "pk-close");
+  onPress(close, handlers.close);
+  const head = el("header", "pk-head");
+  const row = el("div", "pk-head__row");
+  if (available.length > 1) row.append(bar);
+  row.append(info.line, info.go, close);
+  head.append(row, info.detail);
+  sheet.append(head, body);
   if (slots.footer) sheet.append(slots.footer);
   return body;
 }
@@ -1529,364 +1437,16 @@ function writeTowerSheetTab(tab: TowerSheetTab) {
   }
 }
 
-/** Sekmede gizli olmayan bir sey var mi (yalnizca gizli durum satiri bos sayiliyor). */
-function hasVisibleContent(pane: HTMLElement) {
-  for (const child of Array.from(pane.children)) {
-    if (!(child as HTMLElement).hidden) return true;
-  }
-  return false;
-}
-
-/**
- * Bolumun kart hali (sekmelerin icinde katlanmiyor): baslik ve ozet, sonra
- * satirlar -- "grid" iki sutunlu olcu kutulari (saldiri, nisan, gelisim),
- * "list" tam genislikte satirlar (etkiler, bilgi) -- cubuklar ve notlar.
- */
-function buildCard(model: TowerSheetModel, section: TowerSheetSection, keep: (key: string, element: HTMLElement) => HTMLElement, layout: "grid" | "list") {
-  const card = el("section", `ts-card ts-card--${section.id}`);
-  const head = el("header", "ts-card__head");
-  head.append(el("h3", "ts-card__title", section.title), keep(`sum:${section.id}`, el("span", "ts-card__summary", section.summary)));
-  card.append(head);
-  if (section.rows.length > 0) {
-    const rows = el("div", layout === "grid" ? "ts-metrics" : "ts-list");
-    const details: HTMLElement[] = [];
-    for (const row of section.rows) {
-      const built = buildRow(model, row, layout === "grid" ? "ts-metric" : "ts-row", keep);
-      // Uzun deger ("Fiziksel mermi", alt metinli satir) iki kutu genisliginde.
-      if (layout === "grid" && (row.value.length > 11 || row.sub)) built.row.classList.add("is-wide");
-      rows.append(built.row);
-      if (built.detail) details.push(built.detail);
-    }
-    card.append(rows, ...details);
-  }
-  for (const bar of section.bars) card.append(buildBar(bar, keep));
-  const notes = section.notes.map((note, index) => keep(`n:${section.id}:${index}`, el("p", "ts-note", note)));
-  if (section.id === "relay" && notes.length > 1) {
-    // Aktarimin nasil calistigi uzun: varsayilan kapali tek satir.
-    const more = el("details", "ts-card__more");
-    more.append(el("summary", "ts-card__more-toggle", t("sheet.relay.how")), ...notes);
-    card.append(more);
-  } else {
-    card.append(...notes);
-  }
-  return card;
-}
-
-/** Kaynak karti: baslik ve buyuk deger, cubuk (isi freni cizgisi), olculer. */
-function buildSpecCard(card: TowerSheetSpecCard, keep: (key: string, element: HTMLElement) => HTMLElement) {
-  const wrapper = el("section", `ts-spec ts-spec--${card.key}`);
-  const head = el("header", "ts-spec__head");
-  const title = el("h3", "ts-spec__title", card.title);
-  head.append(title, keep(`spv:${card.key}`, el("span", "ts-spec__value", card.value)));
-  const track = keep(`spt:${card.key}`, el("div", "ts-spec__track"));
-  track.setAttribute("role", "meter");
-  track.setAttribute("aria-label", card.title);
-  track.setAttribute("aria-valuemin", "0");
-  track.setAttribute("aria-valuemax", "100");
-  track.setAttribute("aria-valuenow", String(Math.round(card.ratio * 100)));
-  const fill = keep(`spf:${card.key}`, el("span", "ts-spec__fill"));
-  fill.style.setProperty("--fill", card.ratio.toFixed(3));
-  setFill(fill, card.tone, card.color);
-  track.append(fill);
-  if (card.marker !== undefined) {
-    const marker = el("span", "ts-spec__marker");
-    marker.style.left = `${(card.marker * 100).toFixed(1)}%`;
-    marker.title = card.markerLabel ?? "";
-    track.append(marker);
-  }
-  wrapper.append(head, track);
-  const caption = keep(`spc:${card.key}`, el("p", "ts-spec__caption", card.caption ?? ""));
-  if (card.ammoMarker) caption.prepend(makeAmmoMarker(card.ammoMarker));
-  caption.hidden = !card.caption;
-  const items = el("dl", "ts-spec__items");
-  for (const item of card.items) {
-    const cell = el("div", "ts-spec__item");
-    const value = keep(`spi:${card.key}:${item.key}`, el("dd", "ts-spec__item-value", item.value));
-    setTone(value, item.tone);
-    cell.append(el("dt", "ts-spec__item-label", item.label), value);
-    items.append(cell);
-  }
-  wrapper.append(items, caption);
-  return wrapper;
-}
-
-/**
- * Dokum kalemlerini yazar. Kalemler (isi freni, kol, kosullu paylar)
- * degisirse yalnizca bu kutu yeniden doluyor; panel yikilmiyor.
- */
-function fillBreakdown(container: HTMLElement, lines: readonly TowerSheetLine[]) {
-  const signature = lines.map((line) => line.label).join("\u0001");
-  if (container.dataset.signature !== signature) {
-    container.dataset.signature = signature;
-    container.replaceChildren(...lines.map((line) => {
-      const item = el("div", "ts-breakdown__line");
-      item.append(el("span", "ts-breakdown__label", line.label), el("span", "ts-breakdown__value", line.value));
-      return item;
-    }));
-    return;
-  }
-  lines.forEach((line, index) => {
-    const value = container.children[index]?.lastElementChild;
-    if (value instanceof HTMLElement) setText(value, line.value);
-  });
-}
-
-function buildRow(model: TowerSheetModel, row: TowerSheetRow, className: string, keep: (key: string, element: HTMLElement) => HTMLElement) {
-  const interactive = Boolean(row.expandable);
-  const element = interactive ? el("button", `${className} is-expandable`) : el("div", className);
-  if (element instanceof HTMLButtonElement) element.type = "button";
-  element.dataset.key = row.key;
-  const label = el("span", `${className}__label`, row.label);
-  if (row.ammoMarker) label.prepend(makeAmmoMarker(row.ammoMarker));
-  const value = keep(`v:${row.key}`, el("span", `${className}__value`, row.value));
-  const bonus = keep(`b:${row.key}`, el("span", `${className}__bonus`, row.bonus ?? ""));
-  bonus.hidden = !row.bonus;
-  setTone(bonus, row.tone);
-  const sub = keep(`s:${row.key}`, el("span", `${className}__sub`, row.sub ?? ""));
-  sub.hidden = !row.sub;
-  element.append(label, value, bonus, sub);
-  if (!interactive) return { row: element };
-
-  const detail = keep(`dc:${row.key}`, el("div", "ts-breakdown"));
-  detail.id = domId(model, `d-${row.key}`);
-  detail.setAttribute("role", "region");
-  detail.setAttribute("aria-label", t("sheet.aria.breakdown", { label: row.label }));
-  fillBreakdown(detail, row.detail);
-  const focusKey = `${model.towerId}:${row.key}`;
-  const open = focusedRowKey === focusKey;
-  detail.hidden = !open;
-  element.setAttribute("aria-expanded", String(open));
-  element.setAttribute("aria-controls", detail.id);
-  onActivate(element, () => {
-    const next = focusedRowKey === focusKey ? undefined : focusKey;
-    // Tek acik dokum: oncekini kapat.
-    const scope = element.closest(".tower-sheet");
-    scope?.querySelectorAll<HTMLElement>(".is-expandable[aria-expanded=\"true\"]").forEach((other) => {
-      if (other === element) return;
-      other.setAttribute("aria-expanded", "false");
-      const controlled = other.getAttribute("aria-controls");
-      const panel = controlled ? scope.querySelector<HTMLElement>(`#${controlled}`) : null;
-      if (panel) panel.hidden = true;
-    });
-    focusedRowKey = next;
-    element.setAttribute("aria-expanded", String(Boolean(next)));
-    detail.hidden = !next;
-  });
-  return { row: element, detail };
-}
-
-/**
- * Katlanir bolum kabugu. Acik/kapali durumu yerel depoda (`writeSectionState`);
- * katlamak paneli yeniden kurmuyor, yalnizca govdeyi gizliyor.
- * `onToggle` verilirse durum degistikten sonra cagriliyor.
- */
-export function createTowerSheetPanel(towerId: string, id: string, title: string, summary: string, onToggle?: (open: boolean) => void) {
-  const wrapper = el("section", `ts-section ts-section--${id}`);
-  const heading = el("h3", "ts-section__heading");
-  const toggle = el("button", "ts-section__toggle");
-  toggle.type = "button";
-  const bodyId = `ts-${towerId}-sec-${id}`.replace(/[^a-zA-Z0-9_-]/g, "_");
-  const open = isTowerSheetSectionOpen(id);
-  toggle.setAttribute("aria-expanded", String(open));
-  toggle.setAttribute("aria-controls", bodyId);
-  const summaryElement = el("span", "ts-section__summary", summary);
-  toggle.append(el("span", "ts-section__title", title), summaryElement, el("span", "ts-section__chevron"));
-  heading.append(toggle);
-  const content = el("div", "ts-section__body");
-  content.id = bodyId;
-  content.hidden = !open;
-  onActivate(toggle, () => {
-    const next = toggle.getAttribute("aria-expanded") !== "true";
-    toggle.setAttribute("aria-expanded", String(next));
-    content.hidden = !next;
-    writeSectionState(id, next);
-    onToggle?.(next);
-  });
-  wrapper.append(heading, content);
-  return { wrapper, content, summary: summaryElement };
-}
-
-function buildSection(model: TowerSheetModel, section: TowerSheetSection, keep: (key: string, element: HTMLElement) => HTMLElement) {
-  const { wrapper, content, summary } = createTowerSheetPanel(model.towerId, section.id, section.title, section.summary);
-  keep(`sum:${section.id}`, summary);
-  // Kaynak bolumunde cubuklar (govde, isi, mühimmat, enerji) once: satirlar ayrinti.
-  if (section.id === "resources") for (const bar of section.bars) content.append(buildBar(bar, keep));
-  for (const row of section.rows) {
-    const built = buildRow(model, row, "ts-row", keep);
-    content.append(built.row);
-    if (built.detail) content.append(built.detail);
-  }
-  if (section.id !== "resources") for (const bar of section.bars) content.append(buildBar(bar, keep));
-  section.notes.forEach((note, index) => content.append(keep(`n:${section.id}:${index}`, el("p", "ts-note", note))));
-  return wrapper;
-}
-
-function buildBar(bar: TowerSheetBar, keep: (key: string, element: HTMLElement) => HTMLElement, compact = false) {
-  const wrapper = el("div", compact ? "ts-bar ts-bar--compact" : "ts-bar");
-  wrapper.dataset.key = bar.key;
-  const top = el("div", "ts-bar__top");
-  top.append(el("span", "ts-bar__label", bar.label), keep(`bv:${bar.key}`, el("span", "ts-bar__value", bar.value)));
-  const track = keep(`bt:${bar.key}`, el("div", "ts-bar__track"));
-  track.setAttribute("role", "meter");
-  track.setAttribute("aria-label", bar.label);
-  track.setAttribute("aria-valuemin", "0");
-  track.setAttribute("aria-valuemax", "100");
-  track.setAttribute("aria-valuenow", String(Math.round(bar.ratio * 100)));
-  const fill = keep(`bf:${bar.key}`, el("span", "ts-bar__fill"));
-  fill.style.setProperty("--fill", bar.ratio.toFixed(3));
-  setFill(fill, bar.tone, bar.color);
-  track.append(fill);
-  if (bar.marker !== undefined) {
-    const marker = el("span", "ts-bar__marker");
-    marker.style.left = `${(bar.marker * 100).toFixed(1)}%`;
-    marker.title = bar.markerLabel ?? "";
-    track.append(marker);
-  }
-  const sub = keep(`bs:${bar.key}`, el("small", "ts-bar__sub", bar.sub ?? ""));
-  // Kucuk hal (Genel'deki canli sira): alt metin Gelismis'in kartinda.
-  sub.hidden = compact || !bar.sub;
-  wrapper.append(top, track, sub);
-  return wrapper;
-}
-
-/** Hammadde, mühimmat, enerji ve parca isareti; anlam metinde. */
-function makeStockMarker(marker: TowerSheetStockMarker) {
-  if (marker === "bullet" || marker === "auraCrystal" || marker === "powerCrystal" || marker === "energy" || marker === "none") return makeAmmoMarker(marker);
-  const element = el("i", `res-mark res-mark--${marker}`);
-  element.setAttribute("aria-hidden", "true");
-  return element;
-}
-
-function buildStockBlock(model: TowerSheetModel, stock: TowerSheetStock, keep: (key: string, element: HTMLElement) => HTMLElement) {
-  const block = el("section", `ts-stock ts-stock--${stock.kind}`);
-  block.setAttribute("aria-label", t("sheet.stock.aria"));
-  for (const group of stock.groups) {
-    const wrapper = el("div", "ts-stock__group");
-    const head = el("div", "ts-stock__head");
-    const title = el("h3", "ts-stock__title", group.title);
-    title.id = domId(model, `stock-${group.key}`);
-    head.append(title, keep(`sg:${group.key}`, el("span", "ts-stock__summary", group.summary)));
-    const grid = el("div", "ts-stock__grid");
-    grid.dataset.cols = String(group.columns);
-    grid.setAttribute("role", "list");
-    grid.setAttribute("aria-labelledby", title.id);
-    for (const item of group.items) {
-      const tile = keep(`st:${item.key}`, el("div", "ts-tile"));
-      tile.setAttribute("role", "listitem");
-      tile.dataset.key = item.key;
-      tile.dataset.active = item.active ? "true" : "false";
-      const label = el("span", "ts-tile__label");
-      label.append(makeStockMarker(item.marker), el("span", "ts-tile__name", item.label));
-      const value = el("span", "ts-tile__value");
-      value.append(keep(`sv:${item.key}`, el("b", "ts-tile__number", item.value)), keep(`sm:${item.key}`, el("small", "ts-tile__max", item.max)));
-      const track = keep(`str:${item.key}`, el("span", "ts-tile__track"));
-      track.setAttribute("role", "meter");
-      track.setAttribute("aria-label", item.label);
-      track.setAttribute("aria-valuemin", "0");
-      track.setAttribute("aria-valuemax", "100");
-      track.setAttribute("aria-valuenow", String(Math.round(item.ratio * 100)));
-      const fill = keep(`sf:${item.key}`, el("span", "ts-tile__fill"));
-      fill.style.setProperty("--fill", item.ratio.toFixed(3));
-      setTone(fill, item.tone);
-      track.append(fill);
-      const sub = keep(`ss:${item.key}`, el("small", "ts-tile__sub", item.sub ?? ""));
-      sub.hidden = !item.sub;
-      tile.append(label, value, track, sub);
-      grid.append(tile);
-    }
-    wrapper.append(head, grid);
-    block.append(wrapper);
-  }
-  return block;
-}
-
-function patchStock(registry: Map<string, HTMLElement>, stock: TowerSheetStock | undefined) {
-  for (const group of stock?.groups ?? []) {
-    setText(registry.get(`sg:${group.key}`), group.summary);
-    for (const item of group.items) {
-      const tile = registry.get(`st:${item.key}`);
-      const active = item.active ? "true" : "false";
-      if (tile && tile.dataset.active !== active) tile.dataset.active = active;
-      setText(registry.get(`sv:${item.key}`), item.value);
-      setText(registry.get(`sm:${item.key}`), item.max);
-      const fill = registry.get(`sf:${item.key}`);
-      const ratio = item.ratio.toFixed(3);
-      if (fill && fill.style.getPropertyValue("--fill") !== ratio) fill.style.setProperty("--fill", ratio);
-      setTone(fill, item.tone);
-      const track = registry.get(`str:${item.key}`);
-      const now = String(Math.round(item.ratio * 100));
-      if (track && track.getAttribute("aria-valuenow") !== now) track.setAttribute("aria-valuenow", now);
-      const sub = registry.get(`ss:${item.key}`);
-      setText(sub, item.sub ?? "");
-      setHidden(sub, !item.sub);
-    }
-  }
-}
-
-/** Yalnizca degisen metni, dokumu ve cubugu yazar; yapi ayni varsayiliyor. */
+/** Yalnizca degisen degeri yazar; yapi ayni varsayiliyor. */
 export function patchTowerSheet(sheet: HTMLElement, model: TowerSheetModel) {
-  const registry = registries.get(sheet);
-  if (!registry) return;
-  setText(registry.get("subtitle"), model.subtitle);
-  for (const row of model.attackProfile) setText(registry.get("profile:" + row.key), row.value);
-  const status = registry.get("status");
-  setText(status, model.status);
-  setHidden(status, !model.status);
-  const insight = registry.get("insight");
-  setText(insight, model.insight);
-  setHidden(insight, !model.insight);
-  patchStock(registry, model.stock);
-  const patchRow = (row: TowerSheetRow) => {
-    setText(registry.get(`v:${row.key}`), row.value);
-    const bonus = registry.get(`b:${row.key}`);
-    setText(bonus, row.bonus ?? "");
-    setHidden(bonus, !row.bonus);
-    setTone(bonus, row.tone);
-    const sub = registry.get(`s:${row.key}`);
-    setText(sub, row.sub ?? "");
-    setHidden(sub, !row.sub);
-    const detail = registry.get(`dc:${row.key}`);
-    if (detail) fillBreakdown(detail, row.detail);
-  };
-  model.figures.forEach(patchRow);
-  const note = registry.get("fignote");
-  const noteText = getFigureNote(model);
-  setText(note, noteText);
-  setHidden(note, !noteText);
-  for (const section of model.sections) {
-    setText(registry.get(`sum:${section.id}`), section.summary);
-    section.rows.forEach(patchRow);
-    for (const bar of section.bars) {
-      setText(registry.get(`bv:${bar.key}`), bar.value);
-      const fill = registry.get(`bf:${bar.key}`);
-      const ratio = bar.ratio.toFixed(3);
-      if (fill && fill.style.getPropertyValue("--fill") !== ratio) fill.style.setProperty("--fill", ratio);
-      setFill(fill, bar.tone, bar.color);
-      const track = registry.get(`bt:${bar.key}`);
-      const now = String(Math.round(bar.ratio * 100));
-      if (track && track.getAttribute("aria-valuenow") !== now) track.setAttribute("aria-valuenow", now);
-      const sub = registry.get(`bs:${bar.key}`);
-      setText(sub, bar.sub ?? "");
-      setHidden(sub, !bar.sub || Boolean(sub?.closest(".ts-bar--compact")));
-    }
-    section.notes.forEach((note, index) => setText(registry.get(`n:${section.id}:${index}`), note));
-  }
-  for (const card of model.specs) {
-    setText(registry.get(`spv:${card.key}`), card.value);
-    const fill = registry.get(`spf:${card.key}`);
-    const ratio = card.ratio.toFixed(3);
-    if (fill && fill.style.getPropertyValue("--fill") !== ratio) fill.style.setProperty("--fill", ratio);
-    setFill(fill, card.tone, card.color);
-    const track = registry.get(`spt:${card.key}`);
-    const now = String(Math.round(card.ratio * 100));
-    if (track && track.getAttribute("aria-valuenow") !== now) track.setAttribute("aria-valuenow", now);
-    const caption = registry.get(`spc:${card.key}`);
-    if (caption && caption.lastChild && caption.lastChild.nodeType === 3 && caption.lastChild.textContent !== (card.caption ?? "")) caption.lastChild.textContent = card.caption ?? "";
-    setHidden(caption, !card.caption);
-    for (const item of card.items) {
-      const value = registry.get(`spi:${card.key}:${item.key}`);
-      setText(value, item.value);
-      setTone(value, item.tone);
-    }
+  const built = builtSheets.get(sheet);
+  if (!built) return;
+  built.info.setIntro(getTowerSheetIntro(model));
+  const chips = getTowerSheetChips(model);
+  for (const chip of [...chips.stock.flat(), ...chips.basic, ...chips.advanced, ...chips.effects]) {
+    const element = built.chips.get(chip.id);
+    if (!element) continue;
+    paintChip(element, chip);
+    built.info.refresh(chip.id, { title: chip.title, note: chipNote(chip), text: chip.text });
   }
 }
