@@ -253,6 +253,9 @@ export const trControls = {
   "hud.audio.hit": "Vuruş sesleri",
   "hud.audio.hitNote": "Efektler kapalı: vuruş sesleri de duyulmaz (Efektler ile birlikte ölçeklenir).",
   "hud.audio.vibration": "Titreşim",
+  // Telefonda oyunu ekranin gercek cozunurlugunde cizen dugme; not acinca cikar.
+  "hud.clarity.label": "Yüksek netlik",
+  "hud.clarity.note": "Görüntü daha keskin olur; telefon daha çok ısınabilir ve pil daha hızlı biter.",
   // ATLAS telsiz anonslari: ac/kapat kutusu ve konusurken ust bilgideki gostergenin ekran okuyucu adi.
   "hud.audio.atlas": "ATLAS sesi",
   "hud.atlas.speaking": "ATLAS telsizde konuşuyor",
@@ -513,6 +516,8 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   "hud.audio.hit": "Hit sounds",
   "hud.audio.hitNote": "Effects off: hit sounds are muted too (they scale with Effects).",
   "hud.audio.vibration": "Vibration",
+  "hud.clarity.label": "High clarity",
+  "hud.clarity.note": "Sharper picture; your phone may run hotter and drain the battery faster.",
   "hud.audio.atlas": "ATLAS voice",
   "hud.atlas.speaking": "ATLAS is speaking on the radio",
   "hud.vesayet.speaking": "Enemy AI VESAYET has breached the radio",

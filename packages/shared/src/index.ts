@@ -314,6 +314,9 @@ export function getArenaCameraView(
  */
 export const MAX_TOUCH_RENDER_SCALE = 2;
 
+/** "Yuksek netlik" acikken dokunmatik tavan: oyuncunun kendi secimi, kapali gelir. */
+export const MAX_CLEAR_TOUCH_RENDER_SCALE = 3;
+
 /** Fare kullanan cihazlarda tuvalin cihaz pikseli cinsinden en genis hali. */
 export const MAX_RENDER_CANVAS_WIDTH = 2560;
 
@@ -335,17 +338,20 @@ export function getRenderScale(options: {
   hostWidth: number;
   devicePixelRatio: number;
   finePointer: boolean;
+  /** Oyuncu "Yuksek netlik" secti; yalnizca dokunmatik cihazi etkiler. */
+  highClarity?: boolean;
   worldWidth?: number;
   maxCanvasWidth?: number;
 }) {
   const pixelRatio = Math.max(1, options.devicePixelRatio || 1);
   const touchScale = Math.min(pixelRatio, MAX_TOUCH_RENDER_SCALE);
-  if (!options.finePointer) return touchScale;
+  if (!options.finePointer && !options.highClarity) return touchScale;
   const worldWidth = Math.max(1, options.worldWidth ?? GAME_WORLD_WIDTH);
   const maxCanvasWidth = Math.max(worldWidth, options.maxCanvasWidth ?? MAX_RENDER_CANVAS_WIDTH);
   // Ekrani birebir kaplayan olcek: tuvalin cihaz pikseli sayisi ekranin cihaz
   // pikseli sayisina esitlenir. Asagi dogru asla eski degerin altina inmiyor.
   const coverScale = (Math.max(1, options.hostWidth) * pixelRatio) / worldWidth;
+  if (!options.finePointer) return Math.max(touchScale, Math.min(coverScale, MAX_CLEAR_TOUCH_RENDER_SCALE));
   return Math.min(Math.max(touchScale, coverScale), maxCanvasWidth / worldWidth);
 }
 

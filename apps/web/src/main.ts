@@ -8,6 +8,8 @@ import { setupTutorial } from "./tutorial";
 import { installCatalogLocale } from "./catalog-locale";
 import { getCanvasSize, hasFinePointer } from "./rendering";
 import { installFrameCap } from "./frame-cap";
+import { installSharpTextures } from "./sharp-textures";
+import { RENDER_SCALE_EVENT } from "./high-clarity";
 import { fullscreenState, onFullscreenChange, toggleGameFullscreen } from "./game-fullscreen";
 import { startTelemetry } from "./telemetry-boot";
 import { arcade } from "./arcade";
@@ -18,6 +20,8 @@ import "./icons/icons.css";
 import "./compact.css";
 
 const initialCanvas = getCanvasSize();
+
+installSharpTextures();
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -144,6 +148,7 @@ window.visualViewport?.addEventListener("scroll", refreshScaleBounds);
 window.addEventListener("orientationchange", refreshScaleBounds);
 window.addEventListener("pageshow", refreshScaleBounds);
 window.addEventListener("resize", refreshScaleBounds);
+window.addEventListener(RENDER_SCALE_EVENT, refreshScaleBounds);
 
 /**
  * Tam ekrana girip cikmak tuvali yeniden olcmeyi gerektirir.
