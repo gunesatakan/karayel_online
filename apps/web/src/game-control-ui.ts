@@ -1,3 +1,5 @@
+import { readHighClarity, setHighClarity } from "./high-clarity";
+import { canUseHighClarity } from "./rendering";
 import { fullscreenState, onFullscreenChange, toggleGameFullscreen } from "./game-fullscreen";
 import { buildGroupFor, getRaceMatch, type BuildGroup, type getSupplyOverview } from "./match-overview";
 import { characters, type AmmoType, type ResourceKind, ACTIVE_WORKER_ROLES, RESOURCE_NAMES, RESOURCE_NAMES_EN, percentToPerformance } from "@karayel/shared";
@@ -3316,7 +3318,9 @@ export function setupGameHudUi(game: Phaser.Game) {
       + toggleTile(t("hud.audio.atlas"), "atlas", next.atlasVoice, "atlas")
       // Gizlilik: oyuncu tercihi dogrudan depoya; sahneye gitmiyor. Ne gonderildigi dokununca yaziyor.
       + toggleTile(t("menu.telemetry.label"), "telemetry", readTelemetrySetting(), "veri", ` aria-describedby="game-hud-telemetry-note"`)
+      + (canUseHighClarity() ? toggleTile(t("hud.clarity.label"), "clarity", readHighClarity(), "netlik", ` aria-describedby="game-hud-clarity-note"`) : "")
       + `<button type="button" class="hud-toggle game-hud__fullscreen" data-hud="fullscreen">${iconMarkup("tamEkran")}<span class="sr-only"></span></button></div>`
+      + `<p id="game-hud-clarity-note" class="game-hud__popup-note game-hud__popup-note--muted" hidden>${escapeHudText(t("hud.clarity.note"))}</p>`
       + `<p id="game-hud-telemetry-note" class="game-hud__popup-note game-hud__popup-note--muted" hidden>${escapeHudText(t("menu.telemetry.note"))}</p>`
       + `</section>`;
   };
@@ -3406,6 +3410,11 @@ export function setupGameHudUi(game: Phaser.Game) {
     popupsNode.querySelectorAll<HTMLInputElement>("[data-toggle=\"atlas\"]").forEach((input) => input.addEventListener("change", () => {
       tellToggle(input);
       dispatch("setAtlasVoice", input.checked ? 1 : 0);
+    }));
+    popupsNode.querySelectorAll<HTMLInputElement>("[data-toggle=\"clarity\"]").forEach((input) => input.addEventListener("change", () => {
+      tellToggle(input);
+      popupsNode.querySelector<HTMLElement>("#game-hud-clarity-note")!.hidden = !input.checked;
+      setHighClarity(input.checked);
     }));
     popupsNode.querySelectorAll<HTMLInputElement>("[data-toggle=\"telemetry\"]").forEach((input) => input.addEventListener("change", () => {
       tellToggle(input);

@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import {
   GAME_WORLD_WIDTH,
   MAX_RENDER_CANVAS_WIDTH,
+  MAX_CLEAR_TOUCH_RENDER_SCALE,
   MAX_TOUCH_RENDER_SCALE,
   getRenderScale
 } from "../packages/shared/dist/index.js";
@@ -78,4 +79,18 @@ test("cok buyuk ekranlarda tuval genisligi tavana vurur", () => {
   // 4K + retina: kaplama olcegi 19'a cikardi, tuval 33 megapiksel olurdu.
   const olcek = getRenderScale({ hostWidth: 3840, devicePixelRatio: 2, finePointer: true });
   assert.equal(GAME_WORLD_WIDTH * olcek, MAX_RENDER_CANVAS_WIDTH);
+});
+
+test("Yuksek netlik: telefonda ekranin gercek cozunurlugu, en cok 3 kat", () => {
+  const net = (cihaz) => getRenderScale({ ...cihaz, finePointer: false, highClarity: true });
+  assert.equal(net({ hostWidth: 390, devicePixelRatio: 3 }), 3);
+  assert.equal(net({ hostWidth: 844, devicePixelRatio: 3 }), MAX_CLEAR_TOUCH_RENDER_SCALE, "yatay telefonda tavan");
+  assert.equal(net({ hostWidth: 390, devicePixelRatio: 4 }), MAX_CLEAR_TOUCH_RENDER_SCALE);
+  assert.ok(Math.abs(GAME_WORLD_WIDTH * net({ hostWidth: 412, devicePixelRatio: 2.625 }) - 412 * 2.625) < 1e-9, "birebir kaplamali");
+  for (const cihaz of TELEFONLAR) assert.ok(net(cihaz) >= eskiHesap(cihaz.devicePixelRatio), `${cihaz.ad} geriledi`);
+});
+
+test("Yuksek netlik fareli cihazi degistirmez", () => {
+  const pc = { hostWidth: 1440, devicePixelRatio: 1, finePointer: true };
+  assert.equal(getRenderScale({ ...pc, highClarity: true }), getRenderScale(pc));
 });

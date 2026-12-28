@@ -99,6 +99,7 @@ export const glyphs = {
   geri: { family: "nisan", body: [p("s","M20 8L5 24l15 16M6 24h37")].join("") },
   cik: { family: "ates", body: [p("f","M6 5h20v38H6z"), p("a","M20 24h24M36 15l9 9-9 9")].join("") },
   tamEkran: { family: "sok", body: [p("s","M4 16V4h12M32 4h12v12M44 32v12H32M16 44H4V32"), p("f","M16 17h16v14H16z")].join("") },
+  netlik: { family: "buz", body: [p("f","M13 6h22l10 13-21 25L3 19z"), p("k","M3 19h42M17 19l7 23 7-23M13 6l4 13 7-13 7 13 4-13")].join("") },
   muzik: { family: "bosluk", body: [p("s","M17 37V8l22-5v28"), c("f",12,38,6), c("f",34,32,6)].join("") },
   seslendirme: { family: "sok", body: [p("f","M18 4h12v24H18z"), p("s","M9 22c0 10 6 15 15 15s15-5 15-15"), p("a","M24 37v8")].join("") },
   efektSes: { family: "ates", body: [p("f","M4 17h10L27 5v38L14 31H4z"), p("a","M33 16l9-7M35 24h10M33 32l9 7")].join("") },

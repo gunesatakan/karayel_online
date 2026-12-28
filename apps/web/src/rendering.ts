@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { GAME_WORLD_HEIGHT, GAME_WORLD_WIDTH, getRenderScale } from "@karayel/shared";
+import { highClarityMatters, readHighClarity } from "./high-clarity";
 
 /**
  * Cihazin birincil isaretcisi hassas mi (fare, izleme yuzeyi).
@@ -18,12 +19,20 @@ export function hasFinePointer() {
  * de o kadar pikseli olmasi gerekiyor. Boyut degistiginde yeniden okunmali.
  */
 export function getRenderScaleNow() {
-  const finePointer = hasFinePointer();
-  return getRenderScale({
+  return getRenderScale({ ...getScaleOptions(), highClarity: readHighClarity() });
+}
+
+function getScaleOptions() {
+  return {
     hostWidth: getHostSize().width,
     devicePixelRatio: window.devicePixelRatio || 1,
-    finePointer
-  });
+    finePointer: hasFinePointer()
+  };
+}
+
+/** "Yuksek netlik" bu ekranda bir sey degistiriyor mu; degistirmiyorsa dugmesi yok. */
+export function canUseHighClarity() {
+  return highClarityMatters(getScaleOptions());
 }
 
 /**
