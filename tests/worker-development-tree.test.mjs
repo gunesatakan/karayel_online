@@ -214,7 +214,7 @@ test("hedef kilidi hedef degisince birikimi koruyor", () => {
   const stacks = obsession.focusStacks;
   assert.ok(stacks > 0);
   room.prepareTowerShot(obsession, second);
-  assert.equal(obsession.focusStacks, 0, "kilitsiz hedef degisimi birikimi siler");
+  assert.equal(obsession.focusStacks, Math.floor(stacks / 2), "kilitsiz hedef degisimi birikimin yarisini birakir");
 
   for (let shot = 0; shot < 4; shot += 1) room.prepareTowerShot(obsession, first);
   room.applyEnergyWorkerArrival(addWorker(room, "energyTransport", ["energy-target-lock"]), obsession);

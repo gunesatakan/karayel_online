@@ -291,6 +291,7 @@ import {
   WALL_EDGE_LENGTH,
   validateEdgePlacement,
   validateTowerPlacement,
+  carryTowerStack,
   resetTowerStack,
   calculateTowerScaledBaseDamage,
   calculateTowerAmmoCost,
@@ -26367,7 +26368,7 @@ export class MatchRoom extends Room<MatchState> {
    * bu atisa yetmeyen Sunucu aday degil. Ortaklar Sunucu seviyesine gore
    * deneniyor. Hedef ortagin konumundan ve ortagin menzilinde, atan kulenin
    * hedefleme kipiyle ve atan kulenin hedefleyebildigi dusmanlar arasindan
-   * (Debug Lazer havayi vuramaz; siperin ardi ortagin yerinden bakiliyor).
+   * (havayi vuramayan kule oradan da vuramaz; siperin ardi ortagin yerinden bakiliyor).
    *
    * Hedef namlunun kilidi gibi tutuluyor (`serverRelayLock`): gecerli kaldikca
    * ve kule ona henuz atmadiysa ya da kilit suresi dolmadiysa ayni hedef.
@@ -27929,10 +27930,12 @@ export class MatchRoom extends Room<MatchState> {
       tower.focusStacks = state?.count ?? Math.min(10, tower.focusStacks + 1);
     } else {
       tower.focusTargetId = target.id;
-      tower.focusStacks = 0;
-      if (definition) {
-        this.resetEngineStack(tower.stackStates, definition, "targetChange");
-      }
+      const carried = definition?.carry
+        ? carryTowerStack(tower.stackStates[definition.id], definition, { now: this.runtime.now(), targetId: target.id, windowMs: scaleGameDuration(definition.carry.windowMs) })
+        : undefined;
+      tower.focusStacks = carried?.count ?? 0;
+      if (carried) tower.stackStates[carried.id] = carried;
+      else if (definition) this.resetEngineStack(tower.stackStates, definition, "targetChange");
     }
   }
 

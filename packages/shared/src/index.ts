@@ -742,9 +742,9 @@ export type TowerSnapshot = import("./resource-economy.js").EconomyStock & {
    * Kule kayitlari delta ile gittigi icin her biri yalnizca degistiginde
    * telde: Obsesyon vurus basina bir, Ucube saniyede bir.
    *
-   * - `o`: Obsesyon yigini (1-10; vurus basina +%20). 0'da yok.
+   * - `o`: Obsesyon yigini (1-10). 0'da yok.
    * - `t`: Obsesyon hedefi (dusman kimligi); yigin varken. Hedef degisince
-   *   sunucu yigini sifirliyor, `o` ve `t` birlikte dusuyor.
+   *   yarisi yeni hedefe geciyor; 2 sn gecikince `o` ve `t` birlikte dusuyor.
    * - `u`: Ucube atis hizi yigini. 0'da yok.
    * - `m`: Ucube yigin tavani; varsayilan 10 yazilmiyor (15 / 20 seviye
    *   ozelliginden).
@@ -1805,7 +1805,7 @@ export {
   noteSlowKind
 } from "./statuses/index.js";
 export type { ApplyStatusEffectOptions, StatusEffectLevel, StatusEffectRuntimeState } from "./statuses/index.js";
-export { applyTowerStack, getTowerStackFlatDamage, getTowerStackMultiplier, resetTowerStack } from "./stacks/index.js";
+export { applyTowerStack, carryTowerStack, getTowerStackFlatDamage, getTowerStackMultiplier, resetTowerStack } from "./stacks/index.js";
 export type { ApplyTowerStackOptions, TowerStackRuntimeState } from "./stacks/index.js";
 export {
   DEFAULT_MODIFIER_CAPS,

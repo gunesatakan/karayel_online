@@ -44,7 +44,7 @@ test("Obsesyon yığını ve hedefi telde; yığın yokken anahtar da yok", () =
   assert.ok(!("u" in wire) && !("m" in wire), "Ucube alanlari Obsesyon'da yok");
 });
 
-test("Obsesyon yığını aynı hedefte artıyor, hedef değişince ikisi birden düşüyor", () => {
+test("Obsesyon yığını aynı hedefte artıyor, hedef değişince yarısıyla yeni hedefe geçiyor, geç kalınca ikisi birden düşüyor", () => {
   const { room, tower } = placeTower("warrior-4");
   const first = { id: "e-bir" };
   const second = { id: "e-iki" };
@@ -61,11 +61,15 @@ test("Obsesyon yığını aynı hedefte artıyor, hedef değişince ikisi birden
 
   room.prepareTowerShot(tower, second);
   wire = record(room, tower);
-  assert.ok(!("o" in wire) && !("t" in wire), "hedef degisince yigin ve hedef birlikte dusmeli");
-  room.prepareTowerShot(tower, second);
-  wire = record(room, tower);
-  assert.equal(wire.o, 1);
+  assert.equal(wire.o, 5, "yeni hedefe yarim birikim gecmeli");
   assert.equal(wire.t, "e-iki");
+  room.prepareTowerShot(tower, second);
+  assert.equal(record(room, tower).o, 6);
+
+  tower.stackStates.obsession.updatedAt -= 60_000;
+  room.prepareTowerShot(tower, first);
+  wire = record(room, tower);
+  assert.ok(!("o" in wire) && !("t" in wire), "gec kalinca yigin ve hedef birlikte dusmeli");
 });
 
 test("Ucube yığını saniyede bir artıyor; tavan 10 yazılmıyor, 15 ve 20 yazılıyor", () => {

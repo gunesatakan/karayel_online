@@ -109,7 +109,7 @@ Sunucu kendi basina saldirmaz. Haritanin her yerinden en fazla iki kuleye baglan
 
 **Yuk Dengeleme (sahibin karari, 8 Aralik 2026):**
 
-- Bagli kule (A) once kendi menzilinde, normal hedef secimiyle bakar. Hedef yoksa ortaginin (B) konumundan ve B'nin menzilinde, A'nin kendi hedefleme kipiyle (ilk, en guclu, isaretli...) ve A'nin hedefleyebildigi dusmanlar arasindan secer (Debug Lazer havayi vuramaz; siperin ardi B'nin yerinden bakilir). B'nin alani Debug Lazer asiri yuklemesinde bile normal menzilidir (haritayi kaplamaz).
+- Bagli kule (A) once kendi menzilinde, normal hedef secimiyle bakar. Hedef yoksa ortaginin (B) konumundan ve B'nin menzilinde, A'nin kendi hedefleme kipiyle (ilk, en guclu, isaretli...) ve A'nin hedefleyebildigi dusmanlar arasindan secer (havayi vuramayan kule ortaginin yerinden de vuramaz; siperin ardi B'nin yerinden bakilir). B'nin alani Debug Lazer asiri yuklemesinde bile normal menzilidir (haritayi kaplamaz).
 - A hedefe doner (kendi donus hiziyla; kaba nisanda hedef konisine girene kadar); atis B'nin govde merkezinden cikar, B'den hedefe gider (namlu agzi ve koni sapmasi yok; oncul nisan varsa B'nin yerinden). A kendi atis araligiyla atar, kendi mermi/enerji/isisini harcar; B hicbir sey harcamaz, kendi atisi aksamaz.
 - Hedef namlunun kilidi gibi tutulur: hedef gecerli kaldikca ve A ona henuz atmadiysa ya da kilit suresi (1,5 sn + kart payi) dolmadiysa ayni hedef. A kendi menzilinde hedef bulunca aktarim biter.
 - Hasar = A'nin hasari eksi kayip (10 - Sunucu seviyesi, tablo asagida), en az 1. A'nin kart, esya ve yalnizlik (x1,25) carpanlari gecerli. Ayni cifti birden cok Sunucu bagliyorsa en yuksek seviyelisi (esitlikte once baglayan); enerjisi yetmeyen Sunucu aday degil.
@@ -206,13 +206,13 @@ Obsesyon Kulesi ayni hedefe odaklandikca guclenir. Tank dusmanlara oncelik verir
 
 - Ayni hedefe vurdukca `focusStacks` artar (yeni hedefe ilk vurus 0 yiginla).
 - Her stack vurusa duz hasar ekler: Lv1-4 `+1`, Lv5-9 `+2`, Lv10 `+3`; en fazla 10 stack (`+10 / +20 / +30`). Puan yalnizlik carpanindan sonra eklenir.
-- Hedef degisirse stack sifirlanir.
+- Hedef degisince birikimin yarisi (asagi yuvarli) 2 saniye korunur (`carry`; sahibin istegi, 2026-12-28): son vurustan sonra 2 saniye icinde yeni hedefe vurursa ilk vurus yarim birikimle, sonrakiler onun ustune `+1` ile gider. Gec kalirsa sifirdan baslar.
 - Tank dusmanlara oncelik verir (hedefleme `strongest`).
 
 **Korku mekanigi:**
 
 - Korku etkisi kule seviye 3 ve sonrasinda acilir.
-- Ayni hedefe 3. vurustan itibaren hedefe `Korku` uygulanir.
+- Birikim 2'ye ulasinca (sifirdan 3. vurus; yarim birikimle daha erken) hedefe `Korku` uygulanir.
 - Lv3-4 arasinda korku suresi 1.5 saniyedir.
 - Lv5-6 arasinda korku suresi 3 saniyeye cikar.
 - Lv7-9 arasinda korku suresi 4.5 saniyedir.
@@ -260,7 +260,7 @@ Debug Lazer, dusmana mermi firlatmak yerine kule ile hedef arasinda lazer baglan
   - Tick hasari normal vurustan 1 fazladir (`DEBUG_LASER_OVERDRIVE_DAMAGE_BONUS`).
   - Son tikten bu yana isinlarin taradigi yaydaki dusmanlar hasar alir; birden fazla isinin altindaki dusman tik basina bir kez vurulur.
   - Kaynak ve isi kule basina ve yalnizca atista: atis basina bir tuketim; ara tikte ve isin basina tuketim yok. Saniyedeki enerji ve isi normal lazerle ayni.
-  - Hava hedeflerini overdrive'da da vuramaz.
+  - Hava hedeflerini normal isinla da overdrive'da da vurur (2026-12-28).
 
 **Hararet:**
 

@@ -48,12 +48,12 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   "warrior-4": {
     name: "Obsession Tower",
     role: "Single-target damage",
-    description: "Each consecutive hit on the same enemy adds +1 damage (+2 at level 5, +3 at level 10), up to 10 times; switching targets resets the buildup. So it does not pick targets at random: it prioritizes the toughest enemy. As an impact tower, it gains damage rather than fire rate as it levels up."
+    description: "Each consecutive hit on the same enemy adds +1 damage (+2 at level 5, +3 at level 10), up to 10 times. When it switches targets, hitting again within 2 seconds continues from half the buildup; otherwise it resets. So it does not pick targets at random: it prioritizes the toughest enemy. As an impact tower, it gains damage rather than fire rate as it levels up."
   },
   "warrior-5": {
     name: "Debug Laser",
     role: "Sustained damage",
-    description: "Deals small amounts of light damage in rapid pulses. Hitting the same target as Tracker can trigger Splinter. Prioritizes Tracked enemies. Overdrive unlocks at level 5; at level 10 it splits into two beams. When it kills a marked enemy it enters overdrive for 3 seconds and becomes a beam reaching to the map edge: starting from the direction of the enemy it killed, it makes a full clockwise turn; it starts slow, speeds up, slows down again and ends where it started, hitting everyone it passes twice as often as its normal fire rate. At level 10, overdrive lasts 4 seconds and two beams replace the single beam: both start from the same direction, one turns clockwise and the other counterclockwise, and each makes a full turn back to where they started. An enemy under more than one beam is hit once per tick. It heats up under continuous fire: if it fills 10 seconds within a 20-second window, it overheats and goes quiet for 5 seconds. Cannot hit air targets."
+    description: "Deals small amounts of light damage in rapid pulses. Hitting the same target as Tracker can trigger Splinter. Prioritizes Tracked enemies. Overdrive unlocks at level 5; at level 10 it splits into two beams. When it kills a marked enemy it enters overdrive for 3 seconds and becomes a beam reaching to the map edge: starting from the direction of the enemy it killed, it makes a full clockwise turn; it starts slow, speeds up, slows down again and ends where it started, hitting everyone it passes twice as often as its normal fire rate. At level 10, overdrive lasts 4 seconds and two beams replace the single beam: both start from the same direction, one turns clockwise and the other counterclockwise, and each makes a full turn back to where they started. An enemy under more than one beam is hit once per tick. It heats up under continuous fire: if it fills 10 seconds within a 20-second window, it overheats and goes quiet for 5 seconds. It also hits flying enemies."
   },
   "warrior-6": {
     name: "Ucube",

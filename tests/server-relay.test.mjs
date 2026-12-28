@@ -259,9 +259,26 @@ test("kendi menzilinde hedefi olan kule aktarmiyor; enerjisi yetmeyen Sunucu akt
   }
 });
 
-test("A'nin hedefleyemedigi dusmana aktarim yok: Debug Lazer havayi vuramaz, Takipci vurur", () => {
+test("Debug Lazer ucani kendi menzilinde vuruyor", () => {
+  const { room, shooter, host } = setup("warrior-5", "warrior-1");
+  host.standby = true;
+  spawnAt(room, shooter.x + 4, shooter.y, { movementKind: "air" });
+  for (let index = 0; index < 80; index += 1) tick(room);
+  assert.ok(shooter.damageDealt > 0, "lazer ucani vurmadi");
+});
+
+test("Debug Lazer ortaginin menzilindeki ucana da aktariyor", () => {
+  const { room, shooter, host } = setup("warrior-5", "warrior-1");
+  host.standby = true;
+  spawnAt(room, host.x + 4, host.y, { movementKind: "air" });
+  for (let index = 0; index < 120; index += 1) tick(room);
+  assert.ok(shooter.damageDealt > 0, "lazer ucana aktarmadi");
+});
+
+test("A'nin hedefleyemedigi dusmana aktarim yok: havayi vuramayan lazer aktarmaz, Takipci aktarir", () => {
   {
-    const { room, messages, host } = setup("warrior-5", "warrior-1");
+    const { room, messages, shooter, host } = setup("warrior-5", "warrior-1");
+    shooter.definition = { ...shooter.definition, engine: { ...shooter.definition.engine, canHitAir: false } };
     host.standby = true;
     spawnAt(room, host.x + 4, host.y, { movementKind: "air" });
     for (let index = 0; index < 80; index += 1) tick(room);

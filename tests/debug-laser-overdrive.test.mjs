@@ -474,7 +474,7 @@ for (const level of [5, 10]) {
 }
 
 for (const level of [5, 10]) {
-  test(`${level}. seviye: overdrive kirişleri havadaki düşmanı vurmaz`, () => {
+  test(`${level}. seviye: overdrive kirişleri havadaki düşmanı da vurur`, () => {
     withClock((advance) => {
       const { room, tower, enemies } = overdriveScene([{ degrees: 0, distance: 60 }, { degrees: 0, distance: 120 }, { degrees: 180, distance: 90 }], { level });
       const air = [enemies[1], enemies[2]];
@@ -482,7 +482,7 @@ for (const level of [5, 10]) {
       const before = air.map((enemy) => enemy.hp);
       const hits = recordHits(room, tower, advance, (level >= 10 ? TWIN_REAL_MS : OVERDRIVE_REAL_MS) + 200);
       assert.ok(hits.some((hit) => hit.id === enemies[0].id), "yerdeki dusman vurulmadi");
-      air.forEach((enemy, index) => assert.equal(enemy.hp, before[index], `havadaki ${enemy.id} vuruldu`));
+      air.forEach((enemy, index) => assert.ok(enemy.hp < before[index], `havadaki ${enemy.id} vurulmadi`));
     });
   });
 }

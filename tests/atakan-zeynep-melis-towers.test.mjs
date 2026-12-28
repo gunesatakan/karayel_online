@@ -209,7 +209,7 @@ test("kule tanımlarında eski mechanics etiketi bulunmuyor", () => {
 test("ortak motor hedefleme ve saldırı profilleri kule davranışlarını koruyor", () => {
   const expected = {
     "warrior-4": ["strongest", "single", 1, true],
-    "warrior-5": ["marked", "beam", null, false],
+    "warrior-5": ["marked", "beam", null, true],
     "zeynep-1": ["first", "line", 2, true],
     "zeynep-6": ["first", "cone", null, true],
     "archer-3": ["first", "circle", null, false],
@@ -248,7 +248,8 @@ test("durum, birikim, aura, tetikleyici ve yerleşim sistemleri veriyle tanıml�
     perStack: 1,
     perLevelTier: true,
     max: 10,
-    resetOn: "targetChange"
+    resetOn: "targetChange",
+    carry: { share: 0.5, windowMs: 2000 }
   });
   assert.equal(byId["warrior-6"].stacks[0].trigger, "activeSecond");
   assert.equal(byId["archer-3"].stacks[0].stat, "storedDamage");

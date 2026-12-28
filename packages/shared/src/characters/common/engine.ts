@@ -117,10 +117,11 @@ const profiles: Record<string, EngineProfile> = {
   // `slowByLevel`den.
   "warrior-3": { targeting: "first", attack: { shape: "circle" }, canHitAir: false, statusEffects: [{ type: "slow", magnitude: 1, durationMs: 850, stacking: "refresh", slowByLevel: ISOLATION_SLOW_CURVE }], auras: [{ affects: "enemies", shape: "circle", radius: 52, stat: "slow", multiplier: 1 - ISOLATION_SLOW_CURVE.level1, slowByLevel: ISOLATION_SLOW_CURVE, stacking: "strongest", tickIntervalMs: 220, refreshDurationMultiplier: 2, activation: "isolated" }], placement: { minDistanceFromTowers: 1 }, resources: { ammoType: "auraCrystal" } },
   // Obsesyon: mercek namlusu boyali resimde diskin kenarinda (tower-warrior-4-*.webp).
-  "warrior-4": { targeting: "strongest", attack: { shape: "single", pierceCount: 1, muzzleOffset: 0.97 }, canHitAir: true, stacks: [{ id: "obsession", trigger: "sameTarget", stat: "damageFlat", perStack: 1, perLevelTier: true, max: 10, resetOn: "targetChange" }] },
+  "warrior-4": { targeting: "strongest", attack: { shape: "single", pierceCount: 1, muzzleOffset: 0.97 }, canHitAir: true, stacks: [{ id: "obsession", trigger: "sameTarget", stat: "damageFlat", perStack: 1, perLevelTier: true, max: 10, resetOn: "targetChange", carry: { share: 0.5, windowMs: 2000 } }] },
   // Debug Lazer: nozul ucu boyali resimde (tower-warrior-5-*.webp) yari cercevenin
   // ~%89'unda. Normal isin oradan cikiyor; asiri yuklemenin kirisleri ortadaki prizmadan.
-  "warrior-5": { targeting: "marked", attack: { shape: "beam", executor: "debug-laser", muzzleOffset: 0.89 }, canHitAir: false, triggers: [{ event: "overheat", effect: "disable" }, { event: "kill", effect: "marked-overdrive", condition: "targetMarked" }] , resources: { ammoType: "powerCrystal", heatMultiplier: DEBUG_LASER_HEAT_MULTIPLIER } },
+  // Ucani da vuruyor (sahibin karari, 2026-12-28).
+  "warrior-5": { targeting: "marked", attack: { shape: "beam", executor: "debug-laser", muzzleOffset: 0.89 }, canHitAir: true, triggers: [{ event: "overheat", effect: "disable" }, { event: "kill", effect: "marked-overdrive", condition: "targetMarked" }] , resources: { ammoType: "powerCrystal", heatMultiplier: DEBUG_LASER_HEAT_MULTIPLIER } },
   // Ucube 2x2: dort kare kaplar. Topun agzi boyali resimde diskin kenarinda
   // (tower-warrior-6-*.webp, yari cercevenin ~%97'si); mermi oradan cikiyor.
   "warrior-6": { targeting: "first", attack: { shape: "single", pierceCount: 1, muzzleOffset: 0.97 }, canHitAir: true, resources: { heatMultiplier: UCUBE_HEAT_MULTIPLIER }, stacks: [{ id: "ucube-fire-rate", trigger: "activeSecond", stat: "fireIntervalReduction", perStack: 0.04539007092198582, resetOn: "noTarget" }], triggers: [{ event: "overheat", effect: "disable" }], placement: { footprintSpan: 2 } },

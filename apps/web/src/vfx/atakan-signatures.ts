@@ -463,8 +463,8 @@ export class AtakanSignatureVfx {
    * cekirdek); paket, kosan parlama ya da kod biti yok.
    *
    * Hedef degisince (ya da yigin dusunce) ip kopuyor: iki yari 260 ms'de
-   * uclarina geri cekiliyor. Sunucu sifirladigi icin bir sonraki ip ince
-   * basliyor.
+   * uclarina geri cekiliyor. Bir sonraki ip sunucunun devrettigi yarim
+   * birikimle (gec kaldiysa sifirdan) basliyor.
    */
   private drawTether(tower: SignatureTower, frame: SignatureFrame, still: boolean) {
     const { now, scale } = frame;
