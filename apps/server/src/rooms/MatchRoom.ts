@@ -7522,8 +7522,7 @@ export class MatchRoom extends Room<MatchState> {
     // Dalgalar arasinda duraklama yok (sahibin karari, 2026-12-25). Saha iki
     // yerde bekleniyor: sag kenar acilmadan onceki kurulum molasinda ve
     // akisin sonunda (son dalganin dusmanlari bitince zafer).
-    const allSpawned = this.waveSpawned >= this.waveTarget;
-    if (allSpawned && (!this.wavesAdvance() || this.isSetupBreakNext())) {
+    if (this.isWaitingForClear()) {
       if (this.enemies.size > 0 || (this.isSetupBreakNext() && this.counterSurges.length > 0)) {
         // Sayaci sifirlamak sart: Melis bir dusmani kendi tarafina cevirip geri
         // koydugunda yarim kalmis bekleme bir sonraki temizlenmede aninda
@@ -7587,6 +7586,25 @@ export class MatchRoom extends Room<MatchState> {
   /** Dalga bitince kendiliginden sonrakine geciliyor mu (ogretici, yaratici mod ve son dalga: hayir). */
   private wavesAdvance() {
     return !this.tutorialMode && !this.creativeMode && this.wave < FINAL_WAVE;
+  }
+
+  /** Dalganin dogumlari bitti ve akis sahanin bosalmasini bekliyor: moladan once ve son dalgada. */
+  private isWaitingForClear() {
+    return this.waveSpawned >= this.waveTarget && (!this.wavesAdvance() || this.isSetupBreakNext());
+  }
+
+  /**
+   * Yikici ve Kundakci binalari birakip nexusa mi yuruyor (sahibin karari,
+   * 2026-12-28): saha bekleniyor ve onlardan baska dusman kalmadi. Kulelerin
+   * yetismedigi bir binayi tazeleyip duran Kundakci molayi ve zaferi
+   * kilitliyordu. Akista yeni dusman hep geldigi icin orada islemiyor.
+   */
+  private areFacilityRaidersReleased() {
+    if (!this.isWaitingForClear() || this.counterSurges.length > 0) return false;
+    for (const enemy of this.enemies.values()) {
+      if (enemy.special?.kind !== "wrecker" && enemy.special?.kind !== "arsonist") return false;
+    }
+    return true;
   }
 
   /** Siradaki dalgadan once kurulum molasi var mi (yalniz nexuslu arenada: eski haritada sag kenar yok). */
@@ -12391,6 +12409,7 @@ export class MatchRoom extends Room<MatchState> {
     if (this.counterSurges.length > 0 && !this.matchResult) this.updateCounterSurge(now);
     // Meka kalkanlari: inen kalkan atis kesmeye basliyor, suresi dolan kalkiyor.
     if (this.mekaShields.length > 0) this.updateMekaShields(now);
+    const raidersReleased = this.areFacilityRaidersReleased();
     for (const [id, enemy] of this.enemies) {
       // Hiz her tik yeniden yaziliyor; yurumeyen dal sifir birakiyor.
       if (enemy.moveVx || enemy.moveVy) enemy.moveVx = enemy.moveVy = 0;
@@ -12542,7 +12561,8 @@ export class MatchRoom extends Room<MatchState> {
         this.updateHarvester(enemy, seconds, isFeared ? 0 : speedMultiplier * terrainMultiplier);
         continue;
       }
-      const specialRoute = special && special.kind !== "heater" ? this.findSpecialEnemyRoute(enemy, special.kind) : undefined;
+      const released = raidersReleased && (special?.kind === "wrecker" || special?.kind === "arsonist");
+      const specialRoute = special && special.kind !== "heater" && !released ? this.findSpecialEnemyRoute(enemy, special.kind) : undefined;
       const route = specialRoute ?? this.findEnemyRoute(enemy);
       if (route.reachedGoal) {
         if (this.melisGothicNightmareUntil > now) {

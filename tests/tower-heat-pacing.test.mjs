@@ -95,5 +95,5 @@ test("performans kadrani isi pazarligini korur", () => {
   const hiza = findTower("zeynep-1");
   const taban = calculateTowerShotHeat(hiza, 0.5);
   assert.equal(calculateTowerShotHeat(hiza, 0), 0);
-  assert.ok(Math.abs(calculateTowerShotHeat(hiza, 1) - taban * 4) < 1e-9, "tam performans dort kat isitmali");
+  assert.ok(Math.abs(calculateTowerShotHeat(hiza, 1) - taban * 3) < 1e-9, "tam performans uc kat isitmali");
 });

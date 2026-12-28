@@ -130,7 +130,7 @@ export function getTowerItemCapabilities(tower: CardTowerProfile): TowerItemCapa
   const shape = engine?.attack.shape;
   const hitType = tower.hitType ?? "projectile";
   const heatPerShot = (TOWER_HEAT_BY_HIT_TYPE[hitType] ?? 0) * (engine?.resources.heatMultiplier ?? 1);
-  // Tam Boost: atis basina isi dorde, atis sikligi ikiye katlaniyor.
+  // Tam Boost: atis basina isi uce, atis sikligi ikiye katlaniyor.
   const boostHeatPerSecond = tower.fireIntervalMs ? heatPerShot * getTowerPerformanceHeatMultiplier(1) * 2000 / tower.fireIntervalMs : Infinity;
   const shotFuel = engine?.resources.shotFuel;
   const operatingEnergyPerSecond = engine?.resources.operatingEnergyPerSecond ?? 0;

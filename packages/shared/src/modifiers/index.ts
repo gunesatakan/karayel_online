@@ -100,8 +100,8 @@ export type ModifierStat =
   /**
    * Performans kolunun **ust yarisinin** bedeli.
    *
-   * Kol yarinin ustunde atis hizini iki katina cikarirken isiyi dorde,
-   * enerjiyi uce katliyor. Bu stat yalnizca o fazlaligi olcekliyor: kolu
+   * Kol yarinin ustunde atis hizini iki katina cikarirken atisin isisini ve
+   * enerjisini uce katliyor. Bu stat yalnizca o fazlaligi olcekliyor: kolu
    * asagida tutan bir kule hicbir sey hissetmiyor, yukari iten kule ise
    * bedeli daha ucuza oduyor. Duz bir `heat` indirimi ayni sey degil --
    * o egrinin seviyesini indirir, bu egrinin **egimini**.

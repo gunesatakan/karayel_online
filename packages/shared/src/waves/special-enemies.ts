@@ -152,12 +152,13 @@ export type TowerHunterBudget = {
 
 /**
  * Avcinin butcesi: o dalganin sampiyon plani (`getWaveChampionPlan`) ile
- * birebir ayni kat ve odul; sampiyonun ilk dalgasindan once de hesaplaniyor.
+ * birebir ayni kat ve odul (6. ve 7. dalgada sampiyonun yariya inmemis
+ * hali: `CHAMPION_SOFT_WAVES`); sampiyonun ilk dalgasindan once de hesaplaniyor.
  * Tam hava dalgasinda ve cok kucuk dalgada sampiyon plani yok; o zaman avci
  * da yok. Avcinin gercek cani bu katin `TOWER_HUNTER_HP_MULTIPLIER` kati.
  */
 export function getTowerHunterBudget(wave: number, slotCount: number): TowerHunterBudget | undefined {
-  const plan = getWaveChampionPlan(wave, slotCount, { firstWave: 1 });
+  const plan = getWaveChampionPlan(wave, slotCount, { firstWave: 1, fullBudget: true });
   if (!plan) return undefined;
   return {
     type: plan.type,

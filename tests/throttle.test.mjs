@@ -70,7 +70,7 @@ test("oda: gaz butun kulelerin hizini, isisini ve enerjisini yukseltiyor, kol ye
   assert.equal(gas(room), 1);
   assert.equal(tower.performance, 0.5, "kol degisti");
   assert.equal(room.getTowerPerformanceAttackMultiplier(tower, false), before.rate * 2);
-  assert.ok(room.getTowerShotHeat(tower) > before.heat * 3.9);
+  assert.ok(Math.abs(room.getTowerShotHeat(tower) / before.heat - 3) < 0.1);
   assert.ok(room.getTowerEnergyCost(tower) > before.energy * 2.9);
   room.setThrottle(client, { value: 0 });
   run(room, 500);

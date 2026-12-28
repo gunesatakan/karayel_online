@@ -300,7 +300,8 @@ test("avcının canı o dalganın şampiyonunun 1,5 katı, zırhı türünden 1 
     room.waveSpawned = 0;
     room.planWaveSpawns(wave);
     const slots = room.getScaledWaveEnemyCount(wave);
-    const champion = getWaveChampionPlan(wave, slots);
+    // Avci 6. ve 7. dalgada sampiyonun yariya inmemis butcesinde.
+    const champion = getWaveChampionPlan(wave, slots, { fullBudget: true });
     assert.ok(champion, `${wave}. dalgada sampiyon plani yok`);
     room.spawnEnemy(champion);
     const sampiyon = [...room.enemies.values()].at(-1);

@@ -137,6 +137,37 @@ test("bina kalmayinca ikisi de normal dusman gibi nexusa yuruyor", () => {
   }
 });
 
+test("saha beklenirken yalniz kalan akinci binayi birakip nexusa yuruyor; akista ya da baska dusman varken hayir", () => {
+  for (const kind of ["wrecker", "arsonist"]) {
+    const dene = (wave, { baska = false, dogumBitti = true } = {}) => {
+      const room = oda();
+      const depo = kur(room, "warehouse-1", 8, 3);
+      room.wave = wave;
+      room.planWaveSpawns(wave);
+      room.waveSpawned = dogumBitti ? room.waveTarget : room.waveTarget - 1;
+      const enemy = akinci(room, kind, 6, 3);
+      if (baska) {
+        room.spawnEnemy();
+        [...room.enemies.values()].at(-1).speed = 0;
+      }
+      const once = enemy.y;
+      const vurdu = sur(room, 12, () => depo.hp < depo.maxHp || !room.enemies.has(enemy.id));
+      return { hasarli: depo.hp < depo.maxHp, vurdu, indi: enemy.y - once, room, enemy, depo };
+    };
+    // Son dalga: ondan baska dusman yok, zafer onu bekliyor.
+    const son = dene(20);
+    assert.equal(son.hasarli, false, `${kind} yalnizken binaya vurdu`);
+    assert.ok(son.indi > 60, `${kind} nexusa yurumedi: ${son.indi}`);
+    assert.equal(son.enemy.special.drainId, undefined);
+    assert.ok(sur(son.room, 120, () => !son.room.enemies.has(son.enemy.id)), `${kind} sahada kaldi`);
+    assert.equal(son.depo.hp, son.depo.maxHp);
+    // Baska dusman, bitmemis dogum ya da suren akis: isi hala bina.
+    assert.ok(dene(20, { baska: true }).hasarli, `${kind} baska dusman varken binayi birakti`);
+    assert.ok(dene(20, { dogumBitti: false }).hasarli, `${kind} dogum surerken binayi birakti`);
+    assert.ok(dene(10).hasarli, `${kind} akista binayi birakti`);
+  }
+});
+
 test("Yikici'nin balyozu tam sayi, dalgayla sertlesiyor, duvara iki kat", () => {
   assert.deepEqual([1, 7, 20].map((wave) => getWreckerHitDamage(wave)), [24, 32, 48]);
   assert.equal(getWreckerHitDamage(7, true), 64);

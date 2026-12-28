@@ -2,7 +2,7 @@
  * Performans kolu ve ona dokunan icerik.
  *
  * Kol oyunun her dalga elle cektigi tek surekli degisken: yarinin ustunde atis
- * hizini ikiye katlarken isiyi dorde, enerjiyi uce katliyor. Uzun sure hicbir
+ * hizini ikiye katlarken atisin isisini ve enerjisini uce katliyor. Uzun sure hicbir
  * kart ya da esya ona dokunmuyordu, yani o egim pazarlik konusu degildi.
  *
  * Buradaki en onemli soz `performanceCost`in **yalnizca ust yariyi** olceklemesi.
@@ -40,9 +40,9 @@ test("kolun alt yarisi indirimden etkilenmez", () => {
 test("indirim ust yarinin egimini kirar, seviyesini degil", () => {
   // Yarida iki egri de 1'de bulusuyor: indirim orayi kaydirmamali.
   assert.equal(getTowerPerformanceHeatMultiplier(0.5, 0.5), 1);
-  // Sonuna kadar acik kolda tam bedel 4, yarim bedelde 2.5.
-  assert.equal(getTowerPerformanceHeatMultiplier(1), 4);
-  assert.equal(getTowerPerformanceHeatMultiplier(1, 0.5), 2.5);
+  // Sonuna kadar acik kolda tam bedel 3, yarim bedelde 2.
+  assert.equal(getTowerPerformanceHeatMultiplier(1), 3);
+  assert.equal(getTowerPerformanceHeatMultiplier(1, 0.5), 2);
   assert.equal(getTowerPerformanceEnergyMultiplier(1), 3);
   assert.equal(getTowerPerformanceEnergyMultiplier(1, 0.5), 2);
 });
