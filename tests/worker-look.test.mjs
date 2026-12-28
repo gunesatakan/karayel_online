@@ -117,7 +117,7 @@ test("baglanti: is dokulari pisiriliyor, sahne tint carpmiyor, Tamirci donmuyor,
   assert.match(preloader, /for \(const look of Object\.values\(WORKER_LOOKS\)\) this\.createWorkerTexture\(look\);/);
   assert.match(preloader, /this\.createDroneTexture\("drone-repair", 0x22d3ee, 0x86efac\);/, "AttackLord'un nexus dronu kendi dokusunda kalmali");
   const scene = read("apps/web/src/scenes/GameScene.ts");
-  assert.match(scene, /const texture = look \? look\.texture : drone\.mode === "repair" \? "drone-repair" : "drone-attack";/);
+  assert.match(scene, /const texture = look \? look\.texture : "drone-repair";/);
   assert.match(scene, /sprite\.clearTint\(\);/);
   assert.match(scene, /if \(look\?\.shape === "plus"\) \{\n\s+sprite\.setRotation\(0\);/);
   assert.match(scene, /sprite\.rotation, look\?\.shape\);/, "gelismis Tamirci kendi artisini cizmiyor");

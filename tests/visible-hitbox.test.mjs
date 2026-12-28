@@ -55,7 +55,6 @@ import {
   WIRE_POSITION_QUANTUM,
   createEnemyBody,
   fitProjectileFront,
-  getAttackDroneBodyRadius,
   getBodyHeadingMinStep,
   getBodyHeadingRotation,
   getBodyProjectionMax,
@@ -2446,18 +2445,6 @@ test("izgara: sayi anahtarli hucreler; ayni hucrede tasima hicbir seyi degistirm
   assert.deepEqual(grid.queryCircle(64, 64, 80).map((item) => item.id), ["a", "c"]);
   assert.deepEqual(grid.queryCircle(300, 20, 5).map((item) => item.id), ["b"]);
   assert.deepEqual(grid.queryCircle(-300, 400, 1).map((item) => item.id), ["d"], "eksi koordinat");
-});
-
-test("saldiri dronu cizilen govdesiyle vuruyor: dronun diski gorunen govdeye degdiginde", () => {
-  const radius = getAttackDroneBodyRadius();
-  // 30 piksellik doku x 1,55 x 2/3; ortalama golge yaricapi ~10,7.
-  assert.ok(radius > 10 && radius < 11.5, `${radius}`);
-  const body = Object.assign(createEnemyBody({ race: "holyGuardian", type: "runner" }, 34, 0, 0), { headingX: 1, headingY: 0 });
-  const front = getBodyProjectionMax(body, 1, 0);
-  const side = getBodyProjectionMax(body, 0, 1);
-  assert.ok(isPointInBody(body, front + radius - 0.01, 0, radius) && !isPointInBody(body, 0, side + radius + 0.01, radius));
-  const server = read("apps/server/src/rooms/MatchRoom.ts");
-  assert.match(server, /isPointInBody\(target\.body, drone\.x, drone\.y, getAttackDroneBodyRadius\(getMapGridSize\(this\.activeMap\)\)\)/);
 });
 
 test("istemci carpmanin dusmanini govdenin kenarindan buluyor: merkezi daha yakin dusman degil; buyuk govde de", () => {

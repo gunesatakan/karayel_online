@@ -67,7 +67,7 @@ function towerKill(room, tower, enemy) {
 }
 
 test("isUltimateDamageSource: ulti kaynaklari ve adlandirma kurali", () => {
-  for (const id of ["ultimate", "warrior-ultimate-drone", "ultimate:sympathy", "ultimate:healer", "ultimate:gelecek"]) {
+  for (const id of ["ultimate", "ultimate:sympathy", "ultimate:healer", "ultimate:gelecek"]) {
     assert.equal(isUltimateDamageSource(id), true, id);
   }
   for (const id of [undefined, "", "skill", "status:bleed", "status:burn", "legendary:chain", "legendary:link", "warrior-1", "archer-skill-bully", ATAKAN_EXECUTE_SOURCE_ID, "zeynep-ultimate-column-x"]) {
@@ -110,22 +110,13 @@ test("Mage meteoru ve Tank kilit alani (`ultimate`): oldurme sarj vermiyor", () 
   }
 });
 
-test("AttackLord drone'larinin oldurmesi sarj vermiyor", () => {
+test("AttackLord otomasyonu: bedava atesin oldurmesi kulenin, sarj veriyor (1/3)", () => {
   const { room, owner, p1, p2 } = setup("warrior");
-  const towers = placeTowers(room, "warrior-1", 2);
-  const targets = towers.map((tower) => enemyAt(room, tower.x, tower.y));
+  const [tower] = placeTowers(room, "warrior-1", 1);
   p1.ultimateCharge = 100;
   room.useUltimate(owner, { mode: "attack" });
-  for (let tick = 0; tick < 100 && (room.pendingAtakanDrones.length > 0 || [...room.drones.values()].some((drone) => drone.mode === "attack")); tick += 1) {
-    room.updateDrones(50, 0.05);
-    room.settleUltimateReports();
-  }
-  assert.ok(targets.every((enemy) => !room.enemies.has(enemy.id)), "drone'lar oldurmedi");
   assert.equal(p1.ultimateCharge, 0);
-  assert.equal(p2.ultimateCharge, 10);
-
-  // Ayni kulenin kendi oldurmesi sarj veriyor (AttackLord'da 1/3).
-  towerKill(room, towers[0], enemyAt(room, towers[0].x, towers[0].y));
+  towerKill(room, tower, enemyAt(room, tower.x, tower.y));
   assert.ok(Math.abs(p1.ultimateCharge - KILL_CHARGE / 3) < 1e-9);
   assert.equal(p2.ultimateCharge, 10 + KILL_CHARGE);
 });
@@ -234,7 +225,7 @@ test("her ultinin kulesiz hasari ulti kaynagi sayiliyor (yeni ulti yolu adsiz ka
     }
   }
   // Hasar veren ultiler gercekten hasar verdi (test bos gecmesin).
-  for (const characterId of ["zeynep", "warrior", "mage", "tank", "onur"]) {
+  for (const characterId of ["zeynep", "mage", "tank", "onur"]) {
     assert.ok(damaging.has(characterId), `${characterId} ultisi hasar vermedi`);
   }
 });

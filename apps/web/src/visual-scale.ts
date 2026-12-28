@@ -22,8 +22,8 @@
  *   can cubugu). Yol, temas yaricapi ve isci secme alani ayni. Operator
  *   bedenleri bundan bagimsiz: mutlak boylari degismiyor (operator-bodies).
  * - `ATAKAN_ULTIMATE_DRONE_VISUAL_SCALE`: AttackLord ultisinin dronlari
- *   (saldiri ve onarim). Sahibin istegi (2026-10): "dronlarin boyutunu 2/3
- *   yap". Hiz ve hedef sunucuda ayni; saldiri dronu cizilen govdesiyle vuruyor.
+ *   (onarim). Sahibin istegi (2026-10): "dronlarin boyutunu 2/3
+ *   yap". Hiz ve hedef sunucuda ayni.
  */
 export { ATAKAN_ULTIMATE_DRONE_VISUAL_SCALE, PROJECTILE_VISUAL_SCALE } from "@karayel/shared";
 export const TOWER_BODY_VISUAL_SCALE = 0.8;

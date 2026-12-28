@@ -18,7 +18,7 @@ import {
   ATAKAN_ISOLATION_FIRE_RATE_MULTIPLIER,
   ATAKAN_ISOLATION_DAMAGE_MULTIPLIER,
   ATAKAN_ISOLATION_RANGE_MULTIPLIER,
-  ATAKAN_ULTIMATE_DRONE_DAMAGE,
+  getAtakanAutomationMs,
   DEBUG_LASER_OVERDRIVE_DAMAGE_BONUS,
   DEBUG_LASER_OVERDRIVE_TICKS_PER_SHOT,
   GAME_SPEED_MULTIPLIER,
@@ -209,10 +209,10 @@ section("Guncel Denge Hedefleri", table(
 ));
 
 section("Ulti gucu", table(
-  ["Ulti gucu kademesi", "Drone hasari", "Sonraki kademe bedeli"],
+  ["Ulti gucu kademesi", "Sure (oyun sn)", "Sonraki kademe bedeli"],
   Array.from({ length: ULTIMATE_POWER_MAX_LEVEL + 1 }, (_, level) => {
     const cost = getUltimatePowerUpgradeCost(level);
-    return [level, Math.round(ATAKAN_ULTIMATE_DRONE_DAMAGE * getUltimatePowerMultiplier(level)), cost === undefined ? "-" : `${cost} altin`];
+    return [level, getAtakanAutomationMs(level) / 1000, cost === undefined ? "-" : `${cost} altin`];
   })
 ));
 

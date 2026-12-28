@@ -213,6 +213,8 @@ type ControlState = {
     /** Alinmis guc kademesi ve hasar carpani. */
     power: number;
     powerMultiplier: number;
+    /** AttackLord: kademe sureyi uzatiyor (sn); varsa carpanin yerine bu yaziliyor. */
+    powerSeconds?: { now: number; next: number };
     /** Siradaki kademenin bedeli; hepsi alinmissa yok. */
     upgradeCost?: number;
     canUpgrade: boolean;
@@ -1547,7 +1549,11 @@ export function setupGameControlUi(game: Phaser.Game) {
    * karsilastirdigi sey bu ikisi. Beceriler cekmecesinde ultinin altinda.
    */
   const buildUltimatePowerRow = (ulti: NonNullable<ControlState["ultimate"]>) => makeRow([makeActionButton(
-    ulti.upgradeCost === undefined
+    ulti.powerSeconds
+      ? ulti.upgradeCost === undefined
+        ? t("controls.ultimate.secondsMax", { seconds: formatSeconds(ulti.powerSeconds.now) })
+        : t("controls.ultimate.seconds", { seconds: formatSeconds(ulti.powerSeconds.now), next: formatSeconds(ulti.powerSeconds.next), cost: ulti.upgradeCost })
+      : ulti.upgradeCost === undefined
       ? t("controls.ultimate.powerMax", { multiplier: ulti.powerMultiplier })
       : t("controls.ultimate.power", { multiplier: ulti.powerMultiplier, next: ulti.powerMultiplier * 2, cost: ulti.upgradeCost }),
     "game-controls__ultimate-power",
@@ -2615,6 +2621,11 @@ export type HudStats = {
    */
   extras: Array<{ label: string; icon: string; value: string }>;
 };
+
+/** Kesirli sure: Turkcede virgul, Ingilizcede nokta. */
+function formatSeconds(value: number) {
+  return value.toLocaleString(numberLocale(), { maximumFractionDigits: 1 });
+}
 
 /**
  * Ust satirin sayi bicimi (altin ve deneyim).

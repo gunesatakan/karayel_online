@@ -58,7 +58,7 @@ export function dimWorkerColor(color: number, factor = WORKER_BRIGHTNESS) {
 
 /**
  * Iscinin gorunusu su anki isinden (atamasindan, `getWorkerJob`).
- * AttackLord'un ulti dronlari (`attack`, nexus onaran `repair`) isci degil:
+ * AttackLord'un ulti dronu (nexus onaran `repair`) isci degil:
  * `undefined`.
  */
 export function getWorkerLookRole(drone: Pick<DroneSnapshot, "mode" | "assignment">): WorkerLookRole | undefined {

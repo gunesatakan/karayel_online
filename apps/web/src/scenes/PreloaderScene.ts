@@ -96,7 +96,6 @@ export class PreloaderScene extends Phaser.Scene {
     this.createCircleTexture("projectile-chain", 0xfef08a, 5);
     this.createCircleTexture("projectile-enemy", 0xfb7185, 4);
     this.createCircleTexture("projectile-tower", 0xf8fafc, 4);
-    this.createDroneTexture("drone-attack", 0xfb7185, 0xfacc15);
     this.createDroneTexture("drone-repair", 0x22d3ee, 0x86efac);
     for (const look of Object.values(WORKER_LOOKS)) this.createWorkerTexture(look);
     // Efekt kitinin pisirilmis dokulari (2 kat): yumusak hale, kivilcim, halka.

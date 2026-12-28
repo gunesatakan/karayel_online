@@ -869,7 +869,7 @@ export type DroneSnapshot = {
    * yapi onaran isci. Ikisi ayri: biri bir kerelik bir yuk tasir, oteki
    * saniyede onarir.
    */
-  mode: "attack" | "repair" | "repairer" | "crystalCollector" | "ammoCollector" | "energyTransport" | "ammoTransport";
+  mode: "repair" | "repairer" | "crystalCollector" | "ammoCollector" | "energyTransport" | "ammoTransport";
   x: number;
   y: number;
   ownerId?: string;
@@ -1693,7 +1693,7 @@ export {
 export type { RunProgressSummary } from "./progress/run-progress.js";
 export { getTowerAttackProfile, getTowerAttackProfiles, type TowerAttackProfile, type TowerAttackMode, type ZeynepSynthesisMode } from "./characters/common/attack-profile.js";
 export type { CharacterDefinition, SkillDefinition, TowerDefinition } from "./characters/index.js";
-export { ATAKAN_EXECUTE_SLOT, ATAKAN_EXECUTE_SOURCE_ID, getExecuteRejectText, isExecuteImmune, isExecuteTeamSide, pickExecuteTapTarget } from "./characters/atakan/skills/index.js";
+export { ATAKAN_EXECUTE_SLOT, ATAKAN_EXECUTE_SOURCE_ID, EXECUTE_HEAVY_DAMAGE, getExecuteRejectText, isExecuteImmune, isExecuteTeamSide, pickExecuteTapTarget } from "./characters/atakan/skills/index.js";
 export type { ExecuteRejectReason, ExecuteTapCandidate, SkillExecuteMessage, SkillRejectedMessage } from "./characters/atakan/skills/index.js";
 export * from "./characters/atakan/skills/metal-shield.js";
 export * from "./waves/surge-absorption.js";
@@ -2017,7 +2017,9 @@ export {
   getUltimateVisualTier,
   getUltimatePowerUpgradeCost,
   canUpgradeUltimatePower,
-  ATAKAN_ULTIMATE_DRONE_DAMAGE,
+  ATAKAN_AUTOMATION_BASE_MS,
+  ATAKAN_AUTOMATION_STEP_MS,
+  getAtakanAutomationMs,
   ZEYNEP_COLUMN_ULTIMATE_DAMAGE,
   ZEYNEP_COLUMN_ULTIMATE_SLOW_MS,
   ZEYNEP_COLUMN_ULTIMATE_BEAM_MS,

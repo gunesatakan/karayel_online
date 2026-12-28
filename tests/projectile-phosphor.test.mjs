@@ -185,7 +185,7 @@ test("işçiler %25 sönük: ADD dokuda alfa, gelişmiş gövde aynı oranda", (
   const scene = read("apps/web/src/scenes/GameScene.ts");
   // Doku ADD karisimda: alfa isigin kendisi. Ulti dronlari eski parlakliginda.
   assert.match(scene, /sprite\.setBlendMode\(Phaser\.BlendModes\.ADD\);/);
-  assert.match(scene, /sprite\.setAlpha\(drone\.mode === "attack" \? 1 : isLogisticsWorker \? 0\.95 \* WORKER_BRIGHTNESS : 0\.95\);/);
+  assert.match(scene, /sprite\.setAlpha\(isLogisticsWorker \? 0\.95 \* WORKER_BRIGHTNESS : 0\.95\);/);
   assert.match(scene, /graphics\.fillStyle\(dimWorkerColor\(tint\), 0\.92\);/);
   assert.match(scene, /graphics\.lineStyle\(Math\.max\(1, radius \* 0\.18\), dimWorkerColor\(0xffffff\), 0\.7\);/);
 });

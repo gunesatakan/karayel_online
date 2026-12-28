@@ -530,19 +530,20 @@ export function canUpgradeUltimatePower(level: number, gold: number) {
   return cost !== undefined && gold >= cost;
 }
 
+/** Tam Otomasyon'un (AttackLord ultisi) gelistirmesiz suresi, oyun ms. */
+export const ATAKAN_AUTOMATION_BASE_MS = 3000;
+/** Ulti gucunun her kademesi bedava atesi bu kadar uzatiyor. */
+export const ATAKAN_AUTOMATION_STEP_MS = 500;
+
 /**
- * Atakan ultisinin drone basina hasari.
- *
- * Olcu ultinin kendi sozu: "her drone hedefini tek atar".
- *
- * Ilk dalganin en dayanikli dusmani brute (Zirhli Ezici): 214 can + 16 kalkan
- * (2026-12-09, Ezici'nin cani ve kalkani 1.5 kat oldu; once 142 + 11 ve hasar
- * 170, daha once 90 + 7 ve hasar 110). Ama kalkan yarim oranda soguruyor --
- * bir kalkan puani iki hasara mal oluyor -- yani onu dusurmek 246 hasar
- * istiyor, 230 degil. Can ile kalkani toplayip gecmek bu yuzden yanlis hesap:
- * drone gider, brute ayakta kalir.
+ * Tam Otomasyon'un suresi. Oteki ultilerde kademe hasari ikiye katliyor; bu
+ * ultinin hasari kulelerin kendisi, o yuzden kademe sureyi uzatiyor. Sure
+ * ikiye katlansa besinci kademe 96 saniye olurdu.
  */
-export const ATAKAN_ULTIMATE_DRONE_DAMAGE = 12;
+export function getAtakanAutomationMs(level: number) {
+  const safeLevel = Math.max(0, Math.min(ULTIMATE_POWER_MAX_LEVEL, Math.floor(level || 0)));
+  return ATAKAN_AUTOMATION_BASE_MS + ATAKAN_AUTOMATION_STEP_MS * safeLevel;
+}
 
 /**
  * Zeynep sutun ultisinin dusman basina hasari.

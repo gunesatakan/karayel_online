@@ -2,9 +2,10 @@
  * AttackLord'un ucuncu becerisi: Execute (Sessiz Mod'un yerine).
  *
  * Oyuncu beceriye basip bir dusmana dokunuyor; sunucu o dusmani normal
- * oldurme yolundan infaz ediyor. Ezici (brute) ve sampiyon bagisik; olu,
- * hukmedilmis, olumsuz ya da cevrilmis hedef gecersiz. Iki red durumunda da
- * bekleme suresi harcanmiyor ve atana `skill:rejected` gidiyor. Tasan hasar
+ * oldurme yolundan infaz ediyor. Ezici (brute), sampiyon ve kule avcisi infaz
+ * edilmiyor, duz 40 gercek hasar aliyor ve bekleme harcaniyor. Olu,
+ * hukmedilmis, olumsuz ya da cevrilmis hedef gecersiz: bekleme suresi
+ * harcanmiyor ve atana `skill:rejected` gidiyor. Tasan hasar
  * primi yok (yapay oldurme).
  *
  * Sessiz Mod tamamen gitti: `silent:*` mesaji, susturma ve 3x hizlanma yok.
@@ -15,6 +16,7 @@ import { readFileSync } from "node:fs";
 import {
   ATAKAN_EXECUTE_SLOT,
   ATAKAN_EXECUTE_SOURCE_ID,
+  EXECUTE_HEAVY_DAMAGE,
   FEEDBACK_KIND_RULES,
   characters,
   getExecuteRejectText,
@@ -81,8 +83,8 @@ test("Execute yuva 3'te Sessiz Mod'un yerinde: ad, Turkce aciklama, 32 sn", () =
   assert.deepEqual(names, ["Yönlendirme", "Metal Kalkan", "Execute"]);
   assert.equal(ATAKAN_EXECUTE_SLOT, 2);
   assert.equal(executeSkill.cooldownMs, 32000);
-  assert.equal(executeSkill.description, "Seçtiğin tek bir düşmanı anında infaz eder. Ezicilere, şampiyonlara ve kule avcılarına etkisizdir; etkisiz ya da geçersiz hedefte bekleme süresi harcanmaz.");
-  assert.equal(getExecuteRejectText("immune"), "Etkisiz");
+  assert.equal(executeSkill.description, "Seçtiğin tek bir düşmanı anında infaz eder. Ezici, şampiyon ve kule avcısı infaz edilemez; onlara zırhı aşan 40 hasar verir. Geçersiz hedefte bekleme süresi harcanmaz.");
+  assert.equal(getExecuteRejectText(), "Hedef geçersiz");
   assert.equal(ATAKAN_EXECUTE_SOURCE_ID, "warrior-skill-execute");
 });
 
@@ -139,75 +141,51 @@ for (const [label, overrides] of [
   });
 }
 
-test("Execute ezici (brute) dusmanda etkisiz: dusman yasiyor, bekleme harcanmiyor", () => {
-  const { room, clients, broadcasts, player } = executeRoom();
-  const brute = spawn(room, { type: "brute" });
-  const hp = brute.hp;
-  cast(room, clients[0], brute.id);
-  assert.equal(room.enemies.has(brute.id), true);
-  assert.equal(brute.hp, hp, "eziciye hasar gitti");
-  assert.equal(player.skill3CooldownMs, 0, "bekleme harcandi");
-  assert.deepEqual(rejections(clients[0]), [{ slot: ATAKAN_EXECUTE_SLOT, reason: "immune" }]);
-  assert.equal(broadcasts.filter((entry) => entry.type === "skill:execute").length, 0);
-  // Ucan ezici da bagisik.
-  const airBrute = spawn(room, { type: "brute", movementKind: "air" });
-  cast(room, clients[0], airBrute.id);
-  assert.equal(room.enemies.has(airBrute.id), true);
-  assert.equal(player.skill3CooldownMs, 0);
+test("Execute ezici, sampiyon ve kule avcisina 40 gercek hasar: zirh saymiyor, bekleme harcaniyor, isaret gidiyor", () => {
+  assert.equal(EXECUTE_HEAVY_DAMAGE, 40);
+  for (const [label, overrides] of [
+    ["ezici", { type: "brute" }],
+    ["ucan ezici", { type: "brute", movementKind: "air" }],
+    ["direncli ezici", { type: "brute", armor: 99, damageResistances: { physical: 0.9 } }],
+    ["kirilgan ezici", { type: "brute", exposedUntil: Date.now() + 60_000, reactions: { fracture: Date.now() + 60_000 } }],
+    ["sampiyon", { champion: { replaced: 3 } }],
+    ["kule avcisi", { special: { kind: "hunter" } }]
+  ]) {
+    const { room, clients, broadcasts, player } = executeRoom();
+    const enemy = spawn(room, overrides);
+    cast(room, clients[0], enemy.id);
+    assert.equal(room.enemies.has(enemy.id), true, `${label} infaz edildi`);
+    assert.equal(enemy.hp, 360, label);
+    assert.equal(player.skill3CooldownMs, executeSkill.cooldownMs, `${label}: bekleme harcanmadi`);
+    assert.deepEqual(rejections(clients[0]), [], label);
+    assert.equal(broadcasts.filter((entry) => entry.type === "skill:execute").length, 1, label);
+  }
 });
 
-test("Execute sampiyonda etkisiz (turu piyade olsa da); bekleme harcanmiyor", () => {
+test("Execute agir hedefte: 40 yetiyorsa olduruyor; kalkan once soguruyor ve bu da islemis sayiliyor", () => {
   const { room, clients, player } = executeRoom();
-  room.wave = 8;
-  room.planWaveSpawns(8);
-  const plan = room.waveChampionPlan;
-  assert.ok(plan, "8. dalgada sampiyon plani yok");
-  room.spawnEnemy(plan);
-  const champion = [...room.enemies.values()].at(-1);
-  assert.ok(champion.champion);
-  assert.notEqual(champion.type, "brute", "test turu ezici olmayan sampiyonu sinamali");
-  const hp = champion.hp;
-  cast(room, clients[0], champion.id);
-  assert.equal(room.enemies.has(champion.id), true);
-  assert.equal(champion.hp, hp);
-  assert.equal(player.skill3CooldownMs, 0);
-  assert.deepEqual(rejections(clients[0]), [{ slot: ATAKAN_EXECUTE_SLOT, reason: "immune" }]);
+  const weak = spawn(room, { type: "brute", hp: 30, maxHp: 400 });
+  cast(room, clients[0], weak.id);
+  assert.equal(room.enemies.has(weak.id), false);
+  player.skill3CooldownMs = 0;
+  const shielded = spawn(room, { type: "brute", shield: 300, maxShield: 300 });
+  cast(room, clients[0], shielded.id);
+  assert.ok(shielded.hp + shielded.shield < 700, "kalkanliya hicbir sey islemedi");
+  assert.equal(player.skill3CooldownMs, executeSkill.cooldownMs);
 });
 
-test("Execute kule avcisinda etkisiz; isitici ve enerji yiyici infaz ediliyor", () => {
-  const { room, clients, broadcasts, player } = executeRoom();
-  room.stage = 3;
-  const ozel = (kind) => {
-    room.spawnEnemy(undefined, { kind, type: "grunt", healthMultiplier: 1, start: { x: room.activePaths[0].points[0].x, y: room.activePaths[0].points[0].y } });
-    const enemy = [...room.enemies.values()].at(-1);
-    assert.equal(enemy.special?.kind, kind);
-    // Tur piyade: bagisiklik yalnizca avciliktan gelmeli.
-    assert.equal(enemy.type, "grunt");
-    assert.equal(enemy.champion, undefined);
-    return enemy;
-  };
-
-  const avci = ozel("hunter");
-  const hp = avci.hp;
-  const shield = avci.shield;
-  cast(room, clients[0], avci.id);
-  assert.equal(room.enemies.has(avci.id), true, "avci infaz edildi");
-  assert.equal(avci.hp, hp, "avciya hasar gitti");
-  assert.equal(avci.shield, shield);
-  assert.equal(player.skill3CooldownMs, 0, "bekleme harcandi");
-  assert.deepEqual(rejections(clients[0]), [{ slot: ATAKAN_EXECUTE_SLOT, reason: "immune" }]);
-  assert.equal(broadcasts.filter((entry) => entry.type === "skill:execute").length, 0);
-
+test("Execute hukmedilmis eziciyi gecersiz sayiyor; isitici ve enerji yiyici infaz ediliyor", () => {
+  const { room, clients, player } = executeRoom();
+  const ours = spawn(room, { type: "brute", dominatedUntil: Date.now() + 60_000, dominatedOwnerId: "p1" });
+  cast(room, clients[0], ours.id);
+  assert.equal(ours.hp, 400);
+  assert.deepEqual(rejections(clients[0]), [{ slot: ATAKAN_EXECUTE_SLOT, reason: "invalid" }]);
   for (const kind of ["heater", "eater"]) {
-    clients[0].sent = [];
     player.skill3CooldownMs = 0;
-    const enemy = ozel(kind);
+    const enemy = spawn(room, { special: { kind } });
     cast(room, clients[0], enemy.id);
     assert.equal(room.enemies.has(enemy.id), false, `${kind} infaz edilmedi`);
-    assert.equal(player.skill3CooldownMs, executeSkill.cooldownMs, `${kind}: bekleme uygulanmadi`);
-    assert.deepEqual(rejections(clients[0]), [], kind);
   }
-  assert.equal(broadcasts.filter((entry) => entry.type === "skill:execute").length, 2);
 });
 
 test("Execute olu, kayip, hukmedilmis, olumsuz ya da cevrilmis hedefi reddediyor; bekleme harcanmiyor", () => {
@@ -378,7 +356,7 @@ test("dokunus takimin tarafindaki dusmani (hukmedilmis, olumsuz, cevrilmis) atli
   const target = enemy("hedef", 8);
   assert.equal(pickExecuteTapTarget([blocker, target], 0, 0, 10)?.id, "hedef");
   assert.equal(pickExecuteTapTarget([enemy("hukmedilen", 0, { teamSide: true, type: "brute" })], 0, 0, 10), undefined, "yalnizca takim tarafi: bos zemin");
-  // En yakin dusman; ezici de seciliyor ("Etkisiz" gosterilsin diye).
+  // En yakin dusman; ezici de seciliyor (40 hasar aliyor).
   assert.equal(pickExecuteTapTarget([enemy("uzak", 12), enemy("ezici", 3, { type: "brute" })], 0, 0, 10)?.id, "ezici");
   // Yaricap: max(minRadius, boy * 0.75).
   assert.equal(pickExecuteTapTarget([enemy("disarida", 16)], 0, 0, 10), undefined);
