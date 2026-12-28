@@ -56,6 +56,23 @@ export function resetTowerStack(
   return definition.resetOn === reason ? undefined : current;
 }
 
+/**
+ * Hedef degisti: `carry` tanimliysa ve son vurus `windowMs` icindeyse yeni
+ * hedefe birikimin payi (asagi yuvarli) geciyor, sonraki vuruslar onun ustune
+ * ekliyor. Yoksa ya da pay sifirsa birikim bitiyor. `windowMs` cagiranin saatinde.
+ */
+export function carryTowerStack(
+  current: TowerStackRuntimeState | undefined,
+  definition: TowerStackDefinition,
+  options: { now: number; targetId: string; windowMs: number }
+): TowerStackRuntimeState | undefined {
+  if (!current || !definition.carry || options.now - current.updatedAt > options.windowMs) return undefined;
+  const count = Math.floor(current.count * definition.carry.share);
+  return count > 0
+    ? { ...current, count, value: count * definition.perStack, targetId: options.targetId, updatedAt: options.now }
+    : undefined;
+}
+
 /** `damageFlat` yigininin vurus basina ekledigi tam hasar puani; oteki yiginlarda 0. */
 export function getTowerStackFlatDamage(
   state: TowerStackRuntimeState | undefined,

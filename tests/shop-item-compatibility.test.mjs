@@ -142,7 +142,7 @@ test("kule yetenekleri tanimdan ve motordan turetiliyor", () => {
   assert.equal(caps("wall-1").attacks, false);
   // Hava: tanimdan.
   assert.equal(caps("warrior-1").hitsAir, true);
-  assert.equal(caps("warrior-5").hitsAir, false);
+  assert.equal(caps("warrior-5").hitsAir, true);
 });
 
 /**

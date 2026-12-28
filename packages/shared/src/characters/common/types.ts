@@ -69,6 +69,8 @@ export type TowerStackDefinition = {
   max?: number;
   decayMs?: number;
   resetOn?: TowerStackResetReason;
+  /** Hedef degisince birikimin kalan payi: son vurustan sonra `windowMs` (oyun ms) icinde yeni vurus gelirse. */
+  carry?: { share: number; windowMs: number };
 };
 export type TowerAuraStat = "damage" | "range" | "slow" | "armor" | "synthesis";
 export type TowerAuraDefinition = {
