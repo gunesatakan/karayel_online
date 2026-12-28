@@ -63,21 +63,23 @@ test("kartlar canli sayilarla degismeyen yapida; enerjiyle ates eden kulede müh
   assert.deepEqual(warehouse.specs, []);
 });
 
-test("sekmeli cizim: Genel/Gelismis/Etkiler/Ayarlar; secim saklaniyor; ayrinti sekmesinde panel uzayabiliyor; parilti yok", () => {
+test("sekmeli cizim: Genel/Gelismis/Etkiler/Ayarlar; secim saklaniyor; parilti yok", () => {
   const sheet = read("apps/web/src/tower-sheet.ts");
   assert.match(sheet, /export const TOWER_SHEET_TABS = \["basic", "advanced", "effects", "settings"\] as const;/);
   assert.match(sheet, /const TAB_STORAGE_KEY = "uzay_tower_sheet_tab_v1";/);
   assert.match(sheet, /function writeTowerSheetTab\(tab: TowerSheetTab\) \{\n\s+tabState = tab;\n\s+try \{\n\s+window\.localStorage\.setItem\(TAB_STORAGE_KEY, tab\);/);
-  // Genel: canli kaynaklar tek sirada (kucuk cubuk, alt metin Gelismis'te).
-  assert.match(sheet, /for \(const bar of resources\.bars\) vitals\.append\(buildBar\(bar, keep, true\)\);/);
   const controls = read("apps/web/src/game-control-ui.ts");
-  assert.match(controls, /effects\.dataset\.sheetTab = "effects";/);
+  assert.match(controls, /for \(const element of tail\) element\.dataset\.sheetTab = "effects";/);
   assert.match(controls, /controls\.dataset\.sheetTab = "settings";/);
-  const css = read("apps/web/src/style.css");
-  const sheetCss = css.slice(css.indexOf("/* Kule paneli"), css.indexOf("/* Kule paneli sonu */"));
-  for (const selector of [".ts-tabs {", ".ts-vitals {", ".ts-spec {", ".ts-spec__items {", ".ts-metrics {", ".ts-card {"]) assert.ok(sheetCss.includes(selector), selector);
-  assert.match(sheetCss, /\.tower-sheet\[data-tab="advanced"\]:not\(\.tower-sheet--expanded\)/);
-  assert.equal(/animation:|glow|sparkle/i.test(sheetCss), false);
+  assert.equal(/animation:|glow|sparkle/i.test(read("apps/web/src/compact.css")), false);
+  // Genel'de ana sayilar ve canli kaynaklar, kartlarin olculeri Gelismis'te.
+  const chips = sheetModule.getTowerSheetChips(buildTowerSheetModel(input()));
+  const keys = (list) => list.map((chip) => chip.key);
+  for (const key of ["hp", "heat", "ammo", "energy"]) assert.ok(keys(chips.basic).includes(key), key);
+  for (const key of ["hs", "hc", "ec"]) {
+    assert.ok(keys(chips.advanced).includes(key), key);
+    assert.equal(keys(chips.basic).includes(key), false, key);
+  }
   // Metinler iki dilde.
   setLocaleForTest("en");
   assert.equal(buildTowerSheetModel(input()).specs[0].items[0].label, "Per shot");

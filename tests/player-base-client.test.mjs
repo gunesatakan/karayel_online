@@ -271,7 +271,7 @@ test("HUD: kurulum kutusunda yon satiri; metinler iki dilde", async () => {
   assert.deepEqual(ui.parseForecastEdges(undefined), []);
   assert.deepEqual(ui.parseForecastEdges(""), []);
   const hud = read("apps/web/src/game-control-ui.ts");
-  assert.match(hud, /<p class="game-hud__forecast-edges" data-hud-forecast-edges hidden><\/p>/);
+  assert.match(hud, /<span class="game-hud__forecast-edges" data-hud-forecast-edges hidden><\/span>/);
   assert.match(hud, /root\.style\.setProperty\("--hud-forecast-drop", drop\)/);
   assert.match(read("apps/web/src/style.css"), /\.game-hud__forecast:not\(\[hidden\]\) ~ \.game-hud__team-streaks \{ top: calc\(100% \+ var\(--hud-forecast-drop, 38px\)\); \}/);
   assert.match(method("renderSetupPhase"), /forecastEdges: forecastVisible \? sanitizeArenaEdges\(snapshot\.team\.edges\)\.join\(","\) \|\| undefined : undefined,/);

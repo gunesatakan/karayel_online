@@ -112,7 +112,7 @@ test("arti: 12 kose, yaricap kadar uzaniyor, kol kalinligi orani, dort yonde sim
   for (const point of points) assert.ok(set.has(key({ x: -(point.y - 50), y: point.x - 100 })));
 });
 
-test("baglanti: is dokulari pisiriliyor, sahne tint carpmiyor, Tamirci donmuyor, liste ve agac ayni renkte", () => {
+test("baglanti: is dokulari pisiriliyor, sahne tint carpmiyor, Tamirci donmuyor, liste ayni renkte", () => {
   const preloader = read("apps/web/src/scenes/PreloaderScene.ts");
   assert.match(preloader, /for \(const look of Object\.values\(WORKER_LOOKS\)\) this\.createWorkerTexture\(look\);/);
   assert.match(preloader, /this\.createDroneTexture\("drone-repair", 0x22d3ee, 0x86efac\);/, "AttackLord'un nexus dronu kendi dokusunda kalmali");
@@ -125,19 +125,12 @@ test("baglanti: is dokulari pisiriliyor, sahne tint carpmiyor, Tamirci donmuyor,
   assert.equal((scene.match(/const lookRole = getWorkerLookRole\(drone\);/g) ?? []).length, 1, "isci gorunusu rolunden alinmali");
   assert.doesNotMatch(scene, /getWorkerLookRole\(drone\.mode\)/);
 
-  const css = read("apps/web/src/style.css");
+  const css = read("apps/web/src/compact.css");
   const rgb = (match) => (Number(match[1]) << 16) | (Number(match[2]) << 8) | Number(match[3]);
   // Bosta satir da haritadaki isciyle ayni gri.
   for (const [role, look] of Object.entries(WORKER_LOOKS)) {
-    const row = css.match(new RegExp(`\\.worker-row--${role} \\{ border-left-color: rgba\\((\\d+), (\\d+), (\\d+),`));
+    const row = css.match(new RegExp(`\\.worker-row--${role} \\{ border-bottom-color: rgba\\((\\d+), (\\d+), (\\d+),`));
     assert.ok(row, `${role} satir rengi yok`);
     assert.equal(rgb(row), look.color, `${role} satiri haritadaki renkte degil`);
-  }
-  // Agacin dallari is basina (bosta iscinin dali yok).
-  const treeRole = { gatherer: "crystalCollector", carrier: "energyTransport", repairer: "repairer" };
-  for (const [role, mode] of Object.entries(treeRole)) {
-    const header = css.match(new RegExp(`\\.worker-development__role--${mode} > strong \\{ border-color: rgba\\((\\d+), (\\d+), (\\d+),`));
-    assert.ok(header, `${role} agac basligi rengi yok`);
-    assert.equal(rgb(header), WORKER_LOOKS[role].color, `${role} agac basligi haritadaki renkte degil`);
   }
 });

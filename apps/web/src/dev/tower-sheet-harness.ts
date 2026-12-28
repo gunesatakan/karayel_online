@@ -10,10 +10,10 @@
  * Adres parametreleri: `?tower=warrior-1|warrior-3|warrior-5` ya da bina
  * (`warehouse-1`, `warrior-7` cephanelik, `repair-depot-1`, `warrior-8` enerji),
  * `dock=top|bottom`, `ro=1` (takim arkadasinin kulesi), `pending=1`,
- * `expanded=1|0` (panelin boyunu yerel depoya yazar).
+ * `mode=build` (kulesiz alt bar: butun cekmeceler), `shop=1` (sandik acik).
  */
 import type Phaser from "phaser";
-import { getShopItem, towerCatalog, MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER, type TowerStatsWire } from "@karayel/shared";
+import { characters, getChestItem, getShopItem, towerCatalog, MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER, type TowerStatsWire } from "@karayel/shared";
 import { setupGameControlUi } from "../game-control-ui";
 import type { TowerSheetInput } from "../tower-sheet";
 
@@ -65,14 +65,6 @@ const towerId = BLOCKS[params.get("tower") ?? ""] ? params.get("tower")! : "warr
 const dock = params.get("dock") === "top" ? "top" : "bottom";
 const readOnly = params.get("ro") === "1";
 const pending = params.get("pending") === "1";
-if (params.has("expanded")) {
-  try {
-    localStorage.setItem("uzay_tower_sheet_expanded_v1", params.get("expanded") === "1" ? "1" : "0");
-  } catch {
-    // depo kapali
-  }
-}
-
 const canvas = document.getElementById("fake-canvas")!;
 // Kulenin haritadaki yeri: panelin kapatmamasi gereken nokta.
 const marker = document.getElementById("tower-marker")!;
@@ -87,15 +79,44 @@ let energy = 72;
 let damage = 18_420;
 let tick = 0;
 
+/** Kulesiz alt bar: butun cekmeceler gercekci icerikle. */
+function buildModeState(): Record<string, unknown> {
+  const characterId = params.get("character") === "zeynep" ? "zeynep" : "warrior";
+  const character = characters.find((entry) => entry.id === characterId)!;
+  const cooldowns = [0, 7, 0];
+  const roles = ["gatherer", "gatherer", "gatherer", "carrier", "carrier", "carrier", "repairer", "idle"] as const;
+  const offers = ["peltier-plakasi", "graviton-cekirdegi", "bumerang-namlu"].map((id, index) => {
+    const item = getChestItem(id)!;
+    return { id, name: item.name, description: item.description, price: 180 + index * 240, category: item.category, legendary: item.rarity === "legendary", affordable: index < 2, fresh: index === 1, noTower: false };
+  });
+  return {
+    visible: true,
+    characterId,
+    characterName: character.displayName,
+    setup: false,
+    chest: { price: 150, enabled: true },
+    towers: towerCatalog[characterId].map((tower, index) => ({
+      id: tower.id, name: tower.name, cost: 120 + index * 25, color: typeof tower.color === "number" ? `#${tower.color.toString(16).padStart(6, "0")}` : tower.color, selected: index === 0
+    })),
+    skills: character.skills.map((skill, slot) => ({ slot, name: skill.name, label: skill.name, disabled: cooldowns[slot] > 0, description: skill.description, cooldown: cooldowns[slot], cooldownTotal: cooldowns[slot] ? 20 : 0 })),
+    ultimate: { charge: 62, ready: false, choiceOpen: false, needsChoice: false, power: 0, powerMultiplier: 1, upgradeCost: 900, canUpgrade: true },
+    globalActiveItems: [],
+    workerRoster: { rows: roles.map((role, index) => ({
+      id: `w${index}`, order: index + 1, role, auto: true, depleted: index === 2, cargo: index * 3, remaining: role === "gatherer" ? 400 - tick : undefined,
+      resource: role === "gatherer" ? (["energy", "gunpowder", "iron"] as const)[index] : undefined,
+      postKind: role === "carrier" ? (["warehouse", "factory", "provider"] as const)[index - 3] : undefined
+    })) },
+    workerHire: { cost: 140, hired: 2, affordable: true },
+    workerBan: { active: false, count: 2 },
+    workerDevelopment: { experience: 130, selectedSkillIds: ["gather-energy-1"], open: false },
+    ownedCardIds: ["nisan-takimi", "doner-kaide", "nisan-takimi"],
+    goldShop: params.get("shop") === "1" ? { gold: 640, opening: false, rerollPrice: 60, chestPrice: 150, offers } : undefined
+  };
+}
+
 function stateFor(): Record<string, unknown> {
   if (params.get("mode") === "build") {
-    return {
-      visible: true,
-      towers: towerCatalog.warrior.map((tower, index) => ({
-        id: tower.id, name: tower.name, cost: 120 + index * 25, color: typeof tower.color === "number" ? `#${tower.color.toString(16).padStart(6, "0")}` : tower.color, selected: index === 0
-      })),
-      skills: []
-    };
+    return buildModeState();
   }
   const block = BLOCKS[towerId];
   const meta = NAMES[towerId];
@@ -157,9 +178,9 @@ function stateFor(): Record<string, unknown> {
     selectedPlacedTowerId: "t1",
     selectedTowerId: "t1",
     towerSheet: sheet,
-    upgrade: { label: "Geliştir 46 XP + 30g", enabled: !readOnly },
-    sell: { label: readOnly ? "Sat" : "Sat 84g", enabled: !readOnly },
-    repair: { label: "Onar 12g", enabled: !readOnly },
+    upgrade: { label: "Geliştir 46 XP + 30g", enabled: !readOnly, price: "30g" },
+    sell: { label: readOnly ? "Sat" : "Sat 84g", enabled: !readOnly, price: "+84g" },
+    repair: { label: "Onar 12g", enabled: !readOnly, price: "12g" },
     performance: operational ? { percent: 50, canEdit: !readOnly } : undefined,
     targeting: building ? undefined : { current: block.tm ?? "first", modes: towerId === "warrior-5" ? ["marked", "first", "strongest"] : ["first", "strongest", "weakest", "closest"] },
     ammoLogistics: building ? undefined : { enabled: true, canEdit: !readOnly },

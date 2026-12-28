@@ -42,16 +42,16 @@ test("panel: baslik Menü, Menüye dön en ustte, ayarlar altinda", () => {
   assert.match(popup, /<button data-hud="menu">×<\/button><strong>\$\{escapeHudText\(t\("hud\.menu\.title"\)\)\}<\/strong>`/);
   const quit = popup.indexOf("data-hud=\"quit\"");
   const suspend = popup.indexOf('data-hud="suspend"');
-  assert.ok(suspend > 0 && suspend < popup.indexOf("hud.menu.title") + 200);
+  assert.ok(suspend > 0 && suspend < popup.indexOf("hud.menu.title") + 260);
   assert.ok(quit > suspend, "oyunu bitir, menuye donus dugmesinden sonra olmali");
-  for (const marker of ["hud.audio.title", "volumeSlider(t(\"hud.audio.music\")", "data-toggle=\"vibration\"", "data-toggle=\"telemetry\""]) {
+  for (const marker of ["hud.audio.title", "volumeSlider(t(\"hud.audio.music\")", "toggleTile(t(\"hud.audio.vibration\"), \"vibration\"", "toggleTile(t(\"menu.telemetry.label\"), \"telemetry\""]) {
     const at = popup.indexOf(marker);
     assert.ok(at > quit, `${marker} menuye donusten once ya da yok`);
   }
   assert.equal(popup.match(/data-hud="quit"/g).length, 1, "ikinci bir cikis dugmesi var");
   // Koyu kirmizi cerceve korunuyor.
-  const css = read("apps/web/src/style.css");
-  const rule = css.slice(css.indexOf(".game-hud__popup > .game-hud__popup-quit {"));
+  const css = read("apps/web/src/compact.css");
+  const rule = css.slice(css.indexOf(".game-hud .game-hud__popup-quit {"));
   assert.match(rule.slice(0, rule.indexOf("}")), /border-color: rgba\(180, 80, 90, 0\.7\);/);
 });
 

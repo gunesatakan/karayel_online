@@ -508,7 +508,7 @@ test("ust bilgi: telsiz gostergesi ve ATLAS sesi kutusu; metinler iki dilde; har
   assert.match(ui, /class="game-hud__atlas" data-hud-atlas role="img" hidden>[\s\S]*<b>ATLAS<\/b>/);
   assert.match(ui, /atlasNode\.setAttribute\("aria-label", t\(atlasSpeaker === "vesayet" \? "hud\.vesayet\.speaking" : "hud\.atlas\.speaking"\)\)/);
   assert.match(ui, /game\.events\.on\("game:hud-atlas", showAtlas\)/);
-  assert.match(ui, /data-toggle="atlas" type="checkbox"\$\{next\.atlasVoice \? " checked" : ""\}/);
+  assert.match(ui, /toggleTile\(t\("hud\.audio\.atlas"\), "atlas", next\.atlasVoice, "atlas"\)/);
   assert.match(ui, /dispatch\("setAtlasVoice", input\.checked \? 1 : 0\)/);
   const css = read("apps/web/src/style.css");
   assert.match(css, /\.game-hud__atlas \{[\s\S]*top: calc\(100% \+ 6px\)/);

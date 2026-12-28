@@ -1,6 +1,7 @@
-import { FINAL_WAVE, type CardRarity, type MasteryReportView, type RunReportAction, type RunReportActions, type RunReportView, type StampStyleId } from "@karayel/shared";
+import { FINAL_WAVE, getCardDefinition, type CardRarity, type MasteryReportView, type RunReportAction, type RunReportActions, type RunReportView, type StampStyleId } from "@karayel/shared";
 import { getCharacterColorCss } from "./character-colors";
 import { cardRarityLabels } from "./codex";
+import { iconMarkup } from "./icons";
 import { t } from "./i18n";
 
 /**
@@ -170,12 +171,12 @@ function renderDeck(view: RunReportView) {
   const cards = view.deck.cards.map((card) => {
     const rarity = cardRarityLabels[card.rarity];
     const label = `${card.name} · ${rarity}${card.count > 1 ? ` · ${t("report.run.card.times", { n: card.count })}` : ""}`;
-    return `<li class="run-report__card run-report__card--${card.rarity}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${escapeHtml(card.name)}${card.count > 1 ? `<b>×${card.count}</b>` : ""}</li>`;
+    return `<li><button type="button" class="pk-tile run-report__card run-report__card--${card.rarity}" aria-label="${escapeHtml(label)}" data-report-card="${escapeHtml(card.id)}">${iconMarkup(card.id)}${card.count > 1 ? `<span class="pk-tile__corner">×${card.count}</span>` : ""}</button></li>`;
   }).join("");
   return `
       <section class="run-report__section run-report__deck" aria-label="${escapeHtml(t("report.run.deck"))}">
         <h3 class="run-report__label">${escapeHtml(t("report.run.deck"))} <small>${escapeHtml(describeDeck(view))}</small></h3>
-        ${cards ? `<ul class="run-report__cards">${cards}</ul>` : ""}
+        ${cards ? `<ul class="run-report__cards pk-grid pk-grid--items pk-root">${cards}</ul><p class="run-report__card-info" data-report-card-info aria-live="polite" hidden></p>` : ""}
       </section>`;
 }
 
@@ -302,6 +303,17 @@ export function renderRunReport(options: RunReportRenderOptions) {
       if (kind === "menu") choose("menu");
       else if (kind === "retry" && options.actions.retry) choose(options.actions.retry);
       else if (kind === "next" && options.actions.next) choose(options.actions.next);
+    });
+  });
+  // Destedeki simge: adi, nadirligi ve ne yaptigi altindaki satirda.
+  root.querySelectorAll<HTMLButtonElement>("[data-report-card]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const info = root.querySelector<HTMLElement>("[data-report-card-info]");
+      if (!info) return;
+      const name = document.createElement("strong");
+      name.textContent = button.getAttribute("aria-label") ?? "";
+      info.replaceChildren(name, ` ${getCardDefinition(button.dataset.reportCard ?? "")?.description ?? ""}`);
+      info.hidden = false;
     });
   });
   const defense = root.querySelector<HTMLButtonElement>("[data-report-defense]");

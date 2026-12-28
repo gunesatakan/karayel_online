@@ -117,23 +117,23 @@ test("cekmece dugmesi, cephanelik secicisi ve kunye etiketi okuyor; isaretin her
   const start = ui.indexOf("const makeTowerButton = ");
   const button = ui.slice(start, ui.indexOf("button.addEventListener(\"pointerdown\"", start));
   assert.match(button, /describeTowerAmmo\(definition\)/);
-  assert.match(button, /game-controls__tower-ammo/);
-  assert.match(button, /makeAmmoMarker\(ammo\.key\)/);
+  // Karoda simgesi, bilgi satirinda adi.
+  assert.match(button, /badge: ammo && ammo\.key !== "none" \? AMMO_ICONS\[ammo\.key\]/);
+  assert.match(button, /ammo && ammo\.key !== "none" \? ammo\.label : undefined/);
   // Uretim secicisi panelin en ustunde, kendi bloklarinda (buildProductionPicker).
   const pickerStart = ui.indexOf("const buildProductionPicker = ");
   assert.ok(pickerStart > 0, "uretim secicisi yok");
-  const armory = ui.slice(pickerStart, ui.indexOf("return block;", pickerStart));
-  assert.match(armory, /button\.prepend\(makeAmmoMarker\(ammoType\)\)/, "cephanelik secenegi isaretsiz: kuleyle eslesmiyor");
-  assert.match(armory, /makeActionButton\(ammoTypeLabels\[ammoType\],/, "secenek adi katalogdan degil");
+  const armory = ui.slice(pickerStart, ui.indexOf("return group;", pickerStart));
+  assert.match(armory, /icon: AMMO_ICONS\[ammoType\]/, "cephanelik secenegi isaretsiz: kuleyle eslesmiyor");
+  assert.match(armory, /title: ammoTypeLabels\[ammoType\],/, "secenek adi katalogdan degil");
   const menu = read("apps/web/src/menu-ui.ts");
   const detailStart = menu.indexOf("function towerToDetail(");
   const detail = menu.slice(detailStart, menu.indexOf("t(\"menu.tower.economy\")", detailStart));
   assert.match(detail, /describeTowerAmmo\(tower\)/);
   assert.match(detail, /t\("menu\.tower\.ammo"\)/);
   const sheet = read("apps/web/src/tower-sheet.ts");
-  assert.match(sheet, /if \(row\.ammoMarker\) label\.prepend\(makeAmmoMarker\(row\.ammoMarker\)\);/);
+  assert.match(sheet, /card\.ammoMarker && card\.ammoMarker !== "none" \? AMMO_ICONS\[card\.ammoMarker\]/);
   const css = read("apps/web/src/style.css");
   for (const key of ["auraCrystal", "powerCrystal", "energy", "none"]) assert.match(css, new RegExp(`\\.ammo-mark--${key}\\b`), key);
   assert.match(css, /\.ammo-mark \{/);
-  assert.match(css, /\.game-controls__tower-foot \{/);
 });

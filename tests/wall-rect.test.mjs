@@ -525,8 +525,8 @@ test("istemci: cevrele dugmeleri kule panelinde ve kurulum kutusunda; yaratici m
   assert.match(state, /enabled: preview\.placed\.length === preview\.validCount/);
   assert.match(controls, /dispatch\(\{ action: "surroundTower" \}\)/);
   assert.match(controls, /data-hud="surround-base"/);
-  assert.match(controls, /if \(action === "surround-base"\) dispatch\("surroundBase"\);/);
-  assert.match(controls, /setHidden\(surroundBaseButton, !next\.baseSurroundLabel\);/);
+  assert.match(controls, /dispatch\("surroundBase"\)/);
+  assert.match(controls, /setHidden\(surroundBaseButton, !surround\);/);
 });
 
 test("metinler iki dilde", () => {

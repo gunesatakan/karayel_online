@@ -337,7 +337,7 @@ test("ogretici etiketleri: HUD'da sayac yerine Eğitim, damga yok", () => {
   const ui = readSource("apps/web/src/game-control-ui.ts");
   assert.match(ui, /setText\(waveNode, state\.tutorial \? t\("hud\.tutorial"\) : `\$\{state\.stats\.wave\}`\);/);
   assert.match(ui, /waveVitalNode\.classList\.toggle\("is-tutorial", Boolean\(state\.tutorial\)\);/);
-  assert.match(readSource("apps/web/src/style.css"), /\.game-hud__vital--wave\.is-tutorial \.game-hud__wave-total,\n\.game-hud__vital--wave\.is-tutorial \.game-hud__wave-word \{\n\s*display: none;/);
+  assert.match(readSource("apps/web/src/style.css"), /\.game-hud__vital--wave\.is-tutorial \.game-hud__wave-total \{\n\s*display: none;/);
   const scene = readSource("apps/web/src/scenes/GameScene.ts");
   assert.match(scene, /this\.emitHudState\(\{ tutorial: this\.tutorialMode \}\);/);
   assert.match(scene, /if \(!summary \|\| this\.cardChoiceRoot \|\| this\.tutorialMode\) return;/);
@@ -425,7 +425,7 @@ test("bos isci yoksa tasima adimi once isci aldiriyor; bos: elle atanmamis ve ka
   // Hedeflerin sahibi arayuzde: secim seridi ve isci listesi; urun dugmesi kalkti.
   const ui = readSource("apps/web/src/game-control-ui.ts");
   assert.match(ui, /strip\.className = "game-controls__drawer worker-pick";/);
-  assert.match(ui, /list\.className = "worker-list";/);
+  assert.match(ui, /list\.className = "pk-grid pk-grid--dense worker-list";/);
   assert.doesNotMatch(ui, /dataset\.workerProduct/);
   // Sahne: iscinin gorev yeri atamadan, alinan isci secili geliyor; teslimat bilgisi.
   const scene = readSource("apps/web/src/scenes/GameScene.ts");

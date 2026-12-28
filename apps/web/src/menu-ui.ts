@@ -92,6 +92,7 @@ import { getRecordBook, getStageRecord } from "./run-records";
 import { openConfirmDialog, openDefenseDialog } from "./defense-ui";
 import { takeQuickStartIntent } from "./quick-start";
 import { readCardArchive } from "./card-archive";
+import { iconMarkup } from "./icons";
 import { getCosmeticFacts, getOperatorMasteryPoints, isProgressStorageAvailable, readBadgeBook, readCosmeticSelection, readMasteryBook, saveCosmeticSelection } from "./progress-store";
 import { creativeModeEnabled, gameServerUrl, getPlayerName, roomsUrl } from "./config";
 import { isLocalMode } from "./local-mode";
@@ -627,6 +628,20 @@ export function setupMenuUi(game: Phaser.Game) {
           void refreshRoomListings();
         }
         render(nextView);
+      });
+    });
+
+    root.querySelectorAll<HTMLElement>("[data-archive-name]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const info = root.querySelector<HTMLElement>("[data-archive-info]");
+        if (!info) return;
+        const name = document.createElement("strong");
+        name.textContent = button.dataset.archiveName ?? "";
+        const note = document.createElement("small");
+        note.textContent = button.dataset.archiveNote ?? "";
+        info.replaceChildren(name, note, button.dataset.archiveText ?? "");
+        root.querySelector(".card-archive__entry.is-focused")?.classList.remove("is-focused");
+        button.classList.add("is-focused");
       });
     });
 
@@ -1792,7 +1807,8 @@ function renderCardArchive(state: CardArchiveState) {
         ${renderArchiveTab(view.items, state.tab)}
       </div>
 
-      <section class="card-archive__groups" role="tabpanel" aria-label="${escapeHtml(section.label)}">
+      <p class="card-archive__info pk-detail" data-archive-info aria-live="polite">${t("menu.cardArchive.tapHint")}</p>
+      <section class="card-archive__groups pk-root" role="tabpanel" aria-label="${escapeHtml(section.label)}">
         ${section.groups.map((group) => renderArchiveGroup(section.kind, group)).join("")}
       </section>
     </div>
@@ -1817,38 +1833,28 @@ function renderArchiveTab(section: ArchiveSectionView, active: ArchiveKind) {
   `;
 }
 
-/** Bir nadirlik ya da kategori: once gorulenler, sonra siluetler. */
+/** Bir nadirlik ya da kategori: gorulenlerin simgesi, sonra soru isaretli siluetler. Ad ve aciklama dokununca ustteki satirda. */
 function renderArchiveGroup(kind: ArchiveKind, group: ArchiveGroupView) {
   const lockedKey = kind === "cards" ? "menu.cardArchive.lockedCards" : "menu.cardArchive.lockedItems";
   const locked = group.total - group.seen;
   // Esyalar kategoriye gore gruplu; efsanevi esya kendi grubunda degil,
-  // satirinda efsanevi kartin cercevesi ve etiketiyle ayriliyor.
+  // karosunda efsanevi kartin cercevesi ve etiketiyle ayriliyor.
   const legendaryItem = (id: string) => kind === "items" && getShopItem(id)?.rarity === "legendary";
-  const entries = group.entries.map((entry) => entry.seen
-    ? `
-      <article class="card-archive__entry${legendaryItem(entry.id) ? " card-archive__entry--legendary" : ""}">
-        <header>
-          <strong>${escapeHtml(entry.name)}</strong>
-          <span>${escapeHtml(legendaryItem(entry.id) ? `${entry.tag} · ${ARCHIVE_RARITY_LABELS.legendary}` : entry.tag)}</span>
-        </header>
-        <p>${escapeHtml(entry.description)}</p>
-        ${entry.picks > 0 ? `<small>${t("menu.cardArchive.picked", { n: entry.picks })}</small>` : ""}
-      </article>
-    `
-    : "").join("");
+  const entries = group.entries.map((entry) => {
+    if (!entry.seen) return "";
+    const tag = legendaryItem(entry.id) ? `${entry.tag} · ${ARCHIVE_RARITY_LABELS.legendary}` : entry.tag;
+    const picks = entry.picks > 0 ? t("menu.cardArchive.picked", { n: entry.picks }) : "";
+    return `
+      <button type="button" class="pk-tile card-archive__entry${legendaryItem(entry.id) ? " card-archive__entry--legendary" : ""}" aria-label="${escapeHtml(`${entry.name}, ${tag}`)}"
+        data-archive-name="${escapeHtml(entry.name)}" data-archive-note="${escapeHtml([tag, picks].filter(Boolean).join(" · "))}" data-archive-text="${escapeHtml(entry.description)}">${iconMarkup(entry.id)}</button>`;
+  }).join("");
   // Okuyucu her silueti tekrarlamak yerine gruptaki toplam sayiyi okur.
-  const silhouettes = group.entries.map((entry) => entry.seen
-    ? ""
-    : `<span class="card-archive__silhouette"><b>?</b><small>${escapeHtml(entry.tag)}</small></span>`).join("");
+  const silhouettes = "<span class=\"pk-tile card-archive__silhouette\" aria-hidden=\"true\">?</span>".repeat(locked);
   return `
     <section class="card-archive__group card-archive__group--${group.key}">
       <p class="section-label">${escapeHtml(group.label)} <b>${group.seen}/${group.total}</b></p>
-      ${entries}
-      ${locked > 0 ? `
-        <details class="card-archive__unseen">
-          <summary>${escapeHtml(t(lockedKey, { group: group.label, n: locked }))}</summary>
-          <div class="card-archive__locked" aria-hidden="true">${silhouettes}</div>
-        </details>` : ""}
+      ${locked > 0 ? `<p class="sr-only">${escapeHtml(t(lockedKey, { group: group.label, n: locked }))}</p>` : ""}
+      <div class="pk-grid pk-grid--items">${entries}${silhouettes}</div>
     </section>
   `;
 }

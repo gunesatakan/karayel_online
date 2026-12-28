@@ -49,8 +49,8 @@ test("envanter yok: cekmece, dugme, durum ve takma mesaji kalkti", () => {
   // Cekmecenin oteki icerigi yerinde: kartlar kendi cekmecesinde, isci yasagi
   // Isci'de, ulti gucu Beceriler'de.
   assert.match(controls, /makeLaunchButton\(t\("controls\.launch\.cards"\), "cards"\)/);
-  assert.match(controls, /\[buildWorkerBanRow\(state\.workerBan\)\]/);
-  assert.match(controls, /if \(state\.ultimate\) body\.push\(buildUltimatePowerRow\(state\.ultimate\)\);/);
+  assert.match(controls, /if \(state\.workerBan\) list\.append\(info\.tile\(workerBanTile\(state\.workerBan\)\)\);/);
+  assert.match(controls, /tiles\.push\(info\.tile\(ultimatePowerTile\(ulti\)\)\);/);
 });
 
 test("vitrinde kule esyasina dokunmak kule secmeyi baslatiyor; satin alma istegi gitmiyor", () => {
@@ -88,8 +88,10 @@ test("sandik: alt bardaki dugme sandigi hemen acar; panel kapaninca oyun yurur",
   assert.match(caseBody("closeShop"), /this\.closeChestPanel\(\);/);
   assert.match(method(scene, "closeChestPanel"), /this\.chestPanelOpen = false;[\s\S]*this\.room\?\.send\("chest:close"\);/);
   assert.match(controls, /t\("controls\.launch\.chest", \{ price: state\.chest\?\.price \?\? 0 \}\), "game-controls__launch", state\.chest\?\.enabled === true,/);
-  assert.match(controls, /"gold-shop__open", !shop\.opening && shop\.gold >= shop\.chestPrice,/);
-  assert.match(controls, /"gold-shop__reroll", shop\.offers\.length > 0 && shop\.gold >= shop\.rerollPrice,/);
+  assert.match(controls, /const canOpen = !shop\.opening && shop\.gold >= shop\.chestPrice;/);
+  assert.match(controls, /const canReroll = shop\.offers\.length > 0 && shop\.gold >= shop\.rerollPrice;/);
+  assert.match(controls, /className: "gold-shop__reroll", enabled: canReroll, use: \(\) => dispatch\(\{ action: "rerollShop" \}\)/);
+  assert.match(controls, /className: "gold-shop__open", enabled: canOpen, use: \(\) => dispatch\(\{ action: "openChest" \}\)/);
 });
 
 test("teklif vitrinden duserse secim ve onay penceresi kapaniyor", () => {
@@ -104,7 +106,7 @@ test("teklif vitrinden duserse secim ve onay penceresi kapaniyor", () => {
 });
 
 test("arayuz: secim baslayinca magaza ve cekmeceler kapaniyor, yerinde serit; baska cekmece secimi birakiyor", () => {
-  assert.match(controls, /const shop = state\.goldShop;\n\s+if \(shop && !state\.equipPick\) \{/);
+  assert.match(controls, /const shop = state\.goldShop && !state\.equipPick \? state\.goldShop : undefined;\n\s+if \(shop\) \{/);
   assert.match(controls, /const equipping = Boolean\(state\.equipPick\);\n\s+if \(equipping && !equipPickActive\) openDrawer = undefined;\n\s+equipPickActive = equipping;/);
   // Serit cekmece zincirinin basinda: acik cekmece yokken.
   assert.match(controls, /if \(state\.equipPick && !openDrawer\) \{\n\s+drawerId = "equip:pick";\n\s+drawer = buildEquipPickStrip\(state\.equipPick\);/);
@@ -113,8 +115,8 @@ test("arayuz: secim baslayinca magaza ve cekmeceler kapaniyor, yerinde serit; ba
 });
 
 test("takilacak kulesi olmayan esyanin dugmesi kapali ve sebebi yaziyor", () => {
-  assert.match(controls, /button\.disabled = !item\.affordable \|\| item\.noTower === true;/);
-  assert.match(controls, /item\.noTower \? NO_TOWER_TAG\(\) : ""/);
+  assert.match(controls, /const enabled = item\.affordable && item\.noTower !== true;/);
+  assert.match(controls, /note: \[[^\]]*formatShopCategory\(item\.category\),\n\s+item\.noTower \? t\("controls\.shop\.noTower"\)/);
   assert.match(scene, /noTower: this\.countEquippableLocalTowers\(id\) === 0/);
 });
 

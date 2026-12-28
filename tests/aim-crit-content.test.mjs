@@ -504,7 +504,7 @@ test("arayuz kilidi acik esyayi vitrinde ve takarken soyluyor", async () => {
   const dictionary = await read("../apps/web/src/locales/areas/controls.ts");
   assert.ok(dictionary.includes(`"controls.alreadyUnlocked": "zaten açık"`), "etiket metni yok");
   assert.ok(controls.includes(`t("controls.alreadyUnlocked")`), "etiket sozlukten okunmuyor");
-  assert.equal((controls.match(/item\.alreadyUnlocked \? ALREADY_UNLOCKED_TAG/g) ?? []).length, 1, "vitrin");
+  assert.equal((controls.match(/item\.alreadyUnlocked \? t\("controls\.alreadyUnlocked"\)/g) ?? []).length, 1, "vitrin");
   assert.equal((scene.match(/alreadyUnlocked: this\.isShopItemAlreadyUnlockedLocally\(/g) ?? []).length, 1);
   assert.ok(scene.includes("this.isShopItemAlreadyUnlockedOnTower(itemId, towerId)"), "takarken uyari yok");
 });
