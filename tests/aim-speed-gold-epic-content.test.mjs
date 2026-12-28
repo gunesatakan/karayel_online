@@ -516,23 +516,17 @@ test("istemci epigi kart seciminde, Kart Arsivi'nde, destede ve raporda ayri ciz
     assert.ok(start >= 0, `${selector} yok`);
     return css.slice(start, css.indexOf("}", start));
   };
-  for (const selector of [".run-card--epic", ".card-archive__group--epic", ".run-report__card--epic", ".game-controls button.pk-tile--epic"]) {
+  for (const selector of [".card-archive__group--epic", ".pk-root button.run-report__card--epic", ":is(.game-controls, .pk-root) button.pk-tile--epic"]) {
     const rule = block(selector);
     // Sert sci-fi koyu kirmizi: altin, eski mor, hareket yok; cift cizgi (ic hat).
     assert.equal(/fbbf24|fde68a|d946ef|f0abfc|e879f9|animation|gradient/.test(rule), false, `${selector} altin, mor ya da hareket tasiyor`);
     assert.ok(rule.includes("#b91c1c"), `${selector} koyu kirmizi degil`);
   }
-  for (const selector of [".run-card--epic", ".card-archive__group--epic .card-archive__entry", ".run-report__card--epic", ".game-controls button.pk-tile--epic"]) {
+  for (const selector of ["#menu-root .card-archive__group--epic button.card-archive__entry", ".pk-root button.run-report__card--epic", ":is(.game-controls, .pk-root) button.pk-tile--epic"]) {
     assert.match(block(selector), /inset 0 0 0 [234]px rgba\(185, 28, 28/, `${selector} cift cizgi degil`);
   }
-  // Dis isik en fazla 6 px.
-  for (const match of block(".run-card--epic").matchAll(/(?<!inset )0 0 (\d+)px rgba\(185, 28, 28/g)) {
-    assert.ok(Number(match[1]) <= 6, `dis isik ${match[1]} px`);
-  }
-  const tag = block(".run-card--epic .run-card__rarity");
-  assert.ok(tag.includes("background: #7f1d1d") && tag.includes("color: #fee2e2"), "etiket kirmizi zeminli acik yazi degil");
-  // Tehlike kirmizisi (HUD) parlak ve tek cizgili; epik ondan ayri tonda.
-  assert.equal(/#f87171|#dc2626|#ef4444/.test(block(".run-card--epic")), false);
+  // Tehlike kirmizisi (HUD) parlak ve tek cizgili; epik ondan ayri tonda. Kart secimi ayni karoyu ciziyor.
+  assert.equal(/#f87171|#dc2626|#ef4444/.test(block(":is(.game-controls, .pk-root) button.pk-tile--epic")), false);
 
   const codex = await read("../apps/web/src/codex.ts");
   assert.ok(codex.includes(`epic: "epik"`));

@@ -1,3 +1,5 @@
+import { renderCardPick, setCardPickPending } from "../card-pick-ui";
+import { getUcubePerkIcon } from "../icon-map";
 import { TransferVfx } from "../vfx/transfers";
 import { WaveDamageLabel, waveDamageRank, waveLeader } from "../vfx/wave-damage";
 import type { ProjectileTransferEvent } from "@karayel/shared";
@@ -388,7 +390,7 @@ import { configureHiDpiCamera, getSceneRenderScale } from "../rendering";
 import { getClearedStages, markStageCleared } from "../stage-progress";
 import { recordRun, type RunRecordOutcome } from "../run-records";
 import { markArchiveOffered, recordArchiveRunResult } from "../card-archive";
-import { cardRarityLabels, towerAxisLabels } from "../codex";
+import { cardRarityLabels } from "../codex";
 import { PanelHoldSync, PAUSING_PANELS } from "../panel-hold";
 import { removeRunReport, renderRunReport, type RunReportChoice, type RunReportNote } from "../run-report-ui";
 import { saveQuickStartIntent } from "../quick-start";
@@ -1092,7 +1094,6 @@ type TapLogEntry = {
  */
 const LOCAL_ECHO_TIMEOUT_MS = 2500;
 /** Kartlarin sirayla donme araligi; perde acilir acilmaz gelen dokunus secim sayilmiyor. */
-const CARD_DEAL_STAGGER_MS = 80;
 const CARD_DRAFT_GUARD_MS = 600;
 const CARD_DRAFT_TIMEOUT_MS = 4000;
 /** `chest:close` yoldayken gelen donmus snapshot paneli yeniden acmasin. */
@@ -9636,31 +9637,19 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     // Ayni perde: HUD'daki dalga damgasi perdenin ustunde kalmasin.
     this.hideArenaHudOverlays();
     this.cardChoiceRoot = root;
-    root.className = "card-draft card-draft--visible";
-    root.innerHTML = `
-      <div class="card-draft__veil"></div>
-      <section class="card-draft__panel" role="dialog" aria-modal="true" aria-label="${t("scene.ucube.aria")}">
-        <header class="card-draft__header">
-          <span class="card-draft__eyebrow">${t("scene.ucube.level", { level: message.level })}</span>
-          <h2>${t("scene.ucube.title")}</h2>
-          <span class="card-draft__status">${t("scene.ucube.status")}</span>
-        </header>
-        <div class="card-draft__grid"></div>
-      </section>`;
-
-    const grid = root.querySelector<HTMLElement>(".card-draft__grid");
-    for (const option of tier.options) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "run-card";
-      button.innerHTML = `<span>ucube</span><strong>${option.name}</strong><small>${option.description}</small>`;
-      button.addEventListener("pointerup", () => {
-        this.room?.send("ucube:choose", { towerId: message.towerId, perkId: option.id });
+    renderCardPick(root, {
+      label: t("scene.ucube.aria"),
+      title: t("scene.ucube.title"),
+      step: t("scene.ucube.level", { level: message.level }),
+      hint: t("scene.ucube.status"),
+      pickLabel: t("scene.draft.take"),
+      options: tier.options.map((option) => ({ id: option.id, name: option.name, description: option.description, icon: getUcubePerkIcon(option.id) })),
+      onPick: (perkId) => {
+        this.room?.send("ucube:choose", { towerId: message.towerId, perkId });
         this.hideCardChoices();
-        this.showNotice(t("scene.ucube.picked", { name: option.name }));
-      });
-      grid?.append(button);
-    }
+        this.showNotice(t("scene.ucube.picked", { name: tier.options.find((option) => option.id === perkId)?.name ?? "" }));
+      }
+    });
   }
 
   /**
@@ -9687,54 +9676,39 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     if (!root) return;
     const cards = draft.offers.flatMap((id) => getCardDefinition(id) ?? []);
     const fresh = this.cardDraftArchiveLatch.resolve(key, () => markArchiveOffered("cards", cards.map((card) => card.id), { creative: this.isArchiveSandbox() }));
-    const animate = !(this.feedback?.reducedMotion ?? false);
     const shownAt = performance.now();
     this.hideArenaHudOverlays();
     this.cardChoiceRoot = root;
     this.cardDraftKey = key;
-    root.className = "card-draft card-draft--visible";
-    root.innerHTML = `
-      <div class="card-draft__veil"></div>
-      <section class="card-draft__panel" role="dialog" aria-modal="true" aria-label="${t("scene.draft.aria")}">
-        <header class="card-draft__header">
-          <span class="card-draft__eyebrow">${t("scene.draft.step", { step: Math.max(1, SETUP_BREAK_CARD_PICKS - draft.left + 1), total: SETUP_BREAK_CARD_PICKS })}</span>
-          <h2>${t("scene.draft.title")}</h2>
-          <p>${t("scene.draft.subtitle")}</p>
-          <span class="card-draft__status" role="status" aria-live="polite"></span>
-        </header>
-        <div class="card-draft__grid"></div>
-      </section>`;
-    const grid = root.querySelector<HTMLElement>(".card-draft__grid");
     const localTowers = this.getLocalTowerProfiles();
-    cards.forEach((card, index) => {
-      const reach = this.getCardReach(card, localTowers);
-      const rarity = getCardRarity(card);
-      const isNew = fresh.has(card.id);
-      const button = document.createElement("button");
-      button.type = "button";
-      button.dataset.cardId = card.id;
-      button.className = `run-card run-card--${rarity}${isNew ? " run-card--new" : ""}${animate ? " run-card--deal" : ""}`;
-      button.style.setProperty("--card-accent", this.getCardAccent(card));
-      button.style.setProperty("--deal-delay", `${index * CARD_DEAL_STAGGER_MS}ms`);
-      button.innerHTML = `
-        <span class="run-card__back" aria-hidden="true"></span>
-        <span class="run-card__index">0${index + 1}${isNew ? `<span class="run-card__new">${t("scene.draft.new")}</span>` : ""}</span>
-        <span class="run-card__glow"></span>
-        <span class="run-card__axis">${card.axes.map((axis) => upper(towerAxisLabels[axis])).join(" • ")}${rarity === "common" ? "" : `<span class="run-card__rarity">${upper(cardRarityLabels[rarity])}</span>`}</span>
-        <strong>${card.name}</strong>
-        <span class="run-card__description">${card.description}</span>
-        <span class="run-card__reach${reach.muted ? " run-card__reach--muted" : ""}">${reach.text}</span>`;
-      button.addEventListener("click", () => {
-        // Perde kendiliginden aciliyor: haritaya yapilan son dokunus kart secmesin.
+    renderCardPick(root, {
+      label: t("scene.draft.aria"),
+      title: t("scene.draft.title"),
+      step: t("scene.draft.step", { step: Math.max(1, SETUP_BREAK_CARD_PICKS - draft.left + 1), total: SETUP_BREAK_CARD_PICKS }),
+      hint: t("scene.draft.subtitle"),
+      pickLabel: t("scene.draft.take"),
+      freshLabel: t("scene.draft.new"),
+      options: cards.map((card) => {
+        const rarity = getCardRarity(card);
+        return {
+          id: card.id,
+          name: card.name,
+          tag: cardRarityLabels[rarity],
+          description: `${card.description} ${this.getCardReach(card, localTowers).text}`,
+          icon: card.id,
+          className: `pk-tile--${rarity}`,
+          fresh: fresh.has(card.id)
+        };
+      }),
+      onPick: (cardId) => {
+        // Perde kendiliginden aciliyor: haritaya yapilan son dokunuslar kart secmesin.
         if (performance.now() - shownAt < CARD_DRAFT_GUARD_MS) return;
-        this.setCardChoicePending(true, t("scene.draft.applying"));
-        button.classList.add("is-picked");
-        this.room?.send("card:pick", { cardId: card.id });
+        this.setCardChoicePending(true, t("scene.draft.applying"), cardId);
+        this.room?.send("card:pick", { cardId });
         window.setTimeout(() => {
           if (this.cardDraftKey === key) this.setCardChoicePending(false, t("scene.draft.noResponse"));
         }, CARD_DRAFT_TIMEOUT_MS);
-      });
-      grid?.append(button);
+      }
     });
   }
 
@@ -9894,18 +9868,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     this.flushLinkMoments();
   }
 
-  private setCardChoicePending(pending: boolean, status = "") {
-    const root = this.cardChoiceRoot ?? document.querySelector<HTMLElement>("#card-root");
-    root?.querySelectorAll<HTMLButtonElement>(".run-card").forEach((button) => {
-      button.disabled = pending;
-      // Reddedilen ya da zaman asimina ugrayan secimin damgasi kalkiyor.
-      if (!pending) button.classList.remove("is-picked");
-    });
-    const statusElement = root?.querySelector<HTMLElement>(".card-draft__status");
-    if (statusElement) {
-      statusElement.textContent = status;
-      statusElement.classList.toggle("card-draft__status--error", !pending && Boolean(status));
-    }
+  private setCardChoicePending(pending: boolean, status = "", pickedId?: string) {
+    setCardPickPending(this.cardChoiceRoot ?? document.querySelector<HTMLElement>("#card-root"), pending, status, pickedId);
   }
 
   private getCardAccent(card: CardDefinition) {
@@ -9941,6 +9905,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const baseSurround = forecastVisible ? this.getSurroundButtonState(this.getNexusSurroundRect(), "scene.surround.base") : undefined;
     hudPatch.baseSurroundLabel = baseSurround && !baseSurround.done ? baseSurround.label : undefined;
     hudPatch.baseSurroundEnabled = baseSurround?.enabled ?? false;
+    hudPatch.baseSurroundPrice = baseSurround?.price;
     if (active) {
       const readyCount = snapshot.setupReadyPlayerIds?.length ?? 0;
       hudPatch.status = t("scene.status.setup", { ready: readyCount, total: snapshot.players.length });
@@ -10431,14 +10396,14 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     // uretirdi. Ikincil seride ek rozet olarak akiyorlar.
     const extras = player?.characterId === "zeynep"
       ? [
-        { label: t("scene.resource.prestige"), icon: "✦", value: `${reputation}/100` },
-        { label: t("scene.resource.chain"), icon: "⛓", value: `${authorityChain}/2` },
-        { label: t("scene.resource.quality"), icon: "◈", value: `${authorityQuality}/15` }
+        { label: t("scene.resource.prestige"), icon: "itibar", value: `${reputation}/100` },
+        { label: t("scene.resource.chain"), icon: "emirZinciri", value: `${authorityChain}/2` },
+        { label: t("scene.resource.quality"), icon: "kalite", value: `${authorityQuality}/15` }
       ]
       : player?.characterId === "archer"
         ? [
-          { label: t("scene.resource.approval"), icon: "☺", value: `${Math.round(approval)}` },
-          { label: t("scene.resource.stress"), icon: "☹", value: `${Math.round(stress)}` }
+          { label: t("scene.resource.approval"), icon: "kafa", value: `${Math.round(approval)}` },
+          { label: t("scene.resource.stress"), icon: "isi", value: `${Math.round(stress)}` }
         ]
         : [];
     // "Üs canı": us duzeninde kendi ussun, eski kuralda takimin cani.
@@ -14426,6 +14391,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
           description: skill.description,
           cooldown,
           cooldownTotal: this.skillCooldownPeaks[index],
+          ...(executeArmed ? { armed: true } : {}),
           ...(mapHint && !shieldGesture ? { mapHint } : {}),
           ...(shieldGesture ? {
             gesture: {

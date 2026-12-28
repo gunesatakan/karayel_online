@@ -79,7 +79,7 @@ test("kayan kule cekmecesinde dikey kayma kaydirir, yana cekme kuleyi alir, doku
   assert.match(scroll, /\n\s+return;\n\s+\}\n\s+$/);
 
   const end = source.slice(source.indexOf("const handleTowerDragEnd = "), source.indexOf("const handleTowerDragEnd = ") + 1200);
-  assert.match(end, /if \(gesture\.mode === "pending" && event\.type === "pointerup"\) \{\n[^\n]*\n\s+towerInfo\?\.press\(activeTowerId\);/);
+  assert.match(end, /if \(gesture\.mode === "pending"\) \{\n[^\n]*\n\s+towerInfo\?\.press\(activeTowerId\);/);
   assert.doesNotMatch(end.slice(0, end.indexOf("clearActiveTowerDrag();")), /towerDragEnd/, "karar verilmemis parmak yerlestirme denemesin");
   // Karar verilmeden kaybedilen parmak sahnede iptal gondermiyor (acik surukleme yok).
   const lost = source.slice(source.indexOf("const handleTowerDragLost = "), source.indexOf("window.addEventListener(\"blur\", handleTowerDragLost);"));

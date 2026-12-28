@@ -86,7 +86,7 @@ test("uretim secicisi, egitimin urun adi, muhimmat cipi ve kule satiri ammoTypeL
   assert.match(picker, /AMMO_TYPE_ORDER\.map\(\(ammoType\) => info\.tile\(/);
   assert.match(picker, /title: ammoTypeLabels\[ammoType\],/);
   assert.doesNotMatch(picker, /controls\.tower\.production\./);
-  assert.match(ui, /const ammoLabel = AMMO_TYPE_ORDER\.map\(\(type\) => ammoTypeLabels\[type\]\)\.join\(" · "\);/);
+  assert.match(ui, /\.\.\.AMMO_TYPE_ORDER\.map\(\(type\) => chip\(AMMO_ICONS\[type\], [^\n]*, ammoTypeLabels\[type\]\)\)/);
   assert.match(read("apps/web/src/worker-roster.ts"), /return ammoTypeLabels\[product\];/);
   const tutorial = read("apps/web/src/tutorial.ts");
   assert.match(tutorial, /ammo: ammoTypeLabels\[production\],/);
@@ -140,20 +140,20 @@ test("ust satirda deneyim altinin hemen yaninda, Detay cipi de yerinde", () => {
   const xp = vitals.indexOf("game-hud__vital--xp");
   const health = vitals.indexOf("game-hud__vital--health");
   assert.ok(gold >= 0 && xp > gold && health > xp, "sira altin, deneyim, can olmali");
-  assert.match(vitals, /<span class="game-hud__vital game-hud__vital--xp" data-hud-xp-vital role="group"><i aria-hidden="true">★<\/i><b data-hud-xp-top>0<\/b><\/span>/);
+  assert.match(vitals, /<span class="game-hud__vital game-hud__vital--xp" data-hud-xp-vital role="group">\$\{iconMarkup\("xp"\)\}<b data-hud-xp-top>0<\/b><\/span>/);
   // Canli: her cizimde deneyim altinla ayni bicimle yaziliyor; ipucu iki dilde.
   assert.match(ui, /setText\(xpTopNode, compactNumber\(stats\.experience\)\);/);
   assert.match(ui, /const xpTitle = upgradeReady \? t\("hud\.experienceReady"\) : t\("hud\.experience"\);/);
   assert.match(ui, /setTitle\(xpVitalNode, xpTitle\);/);
   assert.match(ui, /xpVitalNode\.setAttribute\("aria-label", xpTitle\)/);
-  assert.match(ui, /data-hud-xp><i aria-hidden="true">★<\/i>/, "Detay panelindeki deneyim cipi kalmali");
+  assert.match(ui, /game-hud__chip--xp/, "Detay panelindeki deneyim cipi kalmali");
   assert.equal(tr["hud.experience"], "Deneyim");
   assert.equal(en["hud.experience"], "Experience");
   assert.ok(tr["hud.experienceReady"] && en["hud.experienceReady"]);
 
   const css = read("apps/web/src/style.css");
   assert.match(css, /\.game-hud__vital--xp \{ color: #c4b5fd; \}/);
-  assert.match(css, /\.game-hud__vital--xp\.is-ready i \{ color: #4ade80;/);
+  assert.match(read("apps/web/src/compact.css"), /\.game-hud__vital--xp\.is-ready > \.ic \{ --c: #4ade80; \}/);
 });
 
 test("deneyim altinla ayni kisaltmayla yaziliyor", () => {

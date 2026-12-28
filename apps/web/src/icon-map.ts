@@ -18,6 +18,11 @@ export const SKILL_ICONS: Readonly<Record<string, readonly string[]>> = {
 
 export const ULTIMATE_ICONS: Readonly<Record<string, string>> = { warrior: "otomasyon", zeynep: "ferman" };
 
+/** Ucube'nin seviye secimleri; zincir oyunun ortak zincir simgesi, otekiler kendi adiyla. */
+export function getUcubePerkIcon(perkId: string): string {
+  return perkId === "chain" ? "zincir" : perkId;
+}
+
 export const AMMO_ICONS: Readonly<Record<AmmoType | "energy", string>> = {
   bullet: "kursun", auraCrystal: "aura", powerCrystal: "guc", energy: "enerji"
 };

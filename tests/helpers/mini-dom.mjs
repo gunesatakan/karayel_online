@@ -46,6 +46,11 @@ export class MiniElement {
   cloneNode() { const copy = new MiniElement(this.tagName); copy.className = this.className; copy.markup = this.markup; return copy; }
   all(test) { return this.children.flatMap((child) => [...(test(child) ? [child] : []), ...child.all(test)]); }
   /** Yalnizca tek sinif secicisi: panel baskasini kullanmiyor. */
+  /** Yalnizca son parca: `.sinif` ya da etiket adi. */
+  querySelectorAll(selector) {
+    const last = selector.split(" ").at(-1);
+    return this.all((element) => last.startsWith(".") ? element.classList.contains(last.slice(1)) : element.tagName.toLowerCase() === last);
+  }
   querySelector(selector) { return this.all((element) => element.classList.contains(selector.slice(1)))[0] ?? null; }
 }
 

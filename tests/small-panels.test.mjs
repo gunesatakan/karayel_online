@@ -148,10 +148,72 @@ test("kucuk panel stili en son yukleniyor; dokunma boyu en az 44 px, sekme alani
   const main = read("apps/web/src/main.ts");
   assert.ok(main.indexOf('"./compact.css"') > main.indexOf('"./panels.css"'));
   const css = read("apps/web/src/compact.css");
-  assert.match(css, /\.game-controls button\.pk-tile \{[^}]*min-height: 62px;/);
+  assert.match(css, /:is\(\.game-controls, \.pk-root\) button\.pk-tile \{[^}]*min-height: 62px;/);
   assert.match(css, /:is\(\.pk-grid--dense, \.pk-grid--items\) button\.pk-tile \{ min-height: 44px; \}/);
   assert.match(css, /button:is\(\.pk-tab, \.pk-go\)::before \{ content: ""; position: absolute; inset: -5px -2px; \}/);
   // Uzun aciklama panelin icinde kayar, haritayi yutmaz.
   assert.match(css, /\.pk-detail \{[^}]*max-height: 88px;[^}]*overflow-y: auto;/);
   assert.doesNotMatch(css, /animation:|@keyframes/);
+});
+
+test("yalniz bilgi veren karo: ikinci dokunus panelin kendi satirini geri getirir", () => {
+  const { info, state } = panel();
+  const tile = info.tile({ key: "can", title: "Can", text: "12/20", icon: "can" });
+  tile.tap();
+  assert.equal(info.line.textContent, "Can");
+  tile.tap();
+  assert.equal(info.line.textContent, "Sandık640g");
+  assert.equal(state.focus, undefined);
+});
+
+test("basili tutulan tus iki dokunus sayilmaz", () => {
+  const kit = read("apps/web/src/panel-kit.ts");
+  assert.match(kit, /if \(!event\.repeat\) action\(\);/);
+});
+
+test("kule surukleme: tarayici karonun dokunusunu devralamaz, devralirsa kule kurulmaz", () => {
+  // `pan-y` iken yukari surukleme pointercancel (0,0) uretiyordu ve kule parmagin altina kurulmuyordu.
+  const css = read("apps/web/src/compact.css");
+  const tile = css.indexOf(":is(.game-controls, .pk-root) button.pk-tile {");
+  const tower = css.indexOf(":is(.game-controls, .pk-root) button.pk-tile.game-controls__tower { touch-action: none; }");
+  assert.ok(tile >= 0 && tower > tile);
+  const ui = read("apps/web/src/game-control-ui.ts");
+  const end = ui.slice(ui.indexOf("const handleTowerDragEnd = "), ui.indexOf('action: "towerDragEnd"'));
+  assert.match(end, /if \(event\.type === "pointercancel"\) \{\n[^\n]*\n\s+handleTowerDragLost\(\);\n\s+return;/);
+});
+
+test("ikinci secim becerilerin ustunde acilir: fazladan dokunus kademe atmaz", () => {
+  const ui = read("apps/web/src/game-control-ui.ts");
+  assert.match(ui, /if \(choices\.length > 0\) body\.unshift\(makeGrid\(choices\)\);/);
+});
+
+test("eksik kaynak uyarisi panelin boyunu, dolayisiyla haritayi oynatmaz", () => {
+  assert.match(read("apps/web/src/compact.css"), /\.game-controls \.supply-line \{ position: absolute; bottom: calc\(100% \+ 4px\);/);
+});
+
+test("kart secimi: ilk dokunus anlatir, ikincisi alir; yanit beklerken kapali", () => {
+  const root = new MiniElement("div");
+  const picked = [];
+  const option = (id) => ({ id, name: id.toUpperCase(), description: id + " aciklamasi", icon: "hasar" });
+  web.renderCardPick(root, { label: "x", title: "Bir kart seç", step: "1/3", hint: "ipucu", pickLabel: "Seç", options: [option("a"), option("b")], onPick: (id) => picked.push(id) });
+  const [a, b] = root.querySelectorAll(".pk-tile");
+  a.tap(); b.tap();
+  assert.deepEqual(picked, []);
+  assert.match(root.textContent, /b aciklamasi/);
+  b.tap();
+  assert.deepEqual(picked, ["b"]);
+  web.setCardPickPending(root, true, "", "b");
+  assert.equal(a.disabled, true);
+  web.setCardPickPending(root, false, "Olmadı");
+  assert.equal(a.disabled, false);
+});
+
+test("siradaki dalga kutusu: nexusu cevrelemek iki dokunus", () => {
+  const ui = read("apps/web/src/game-control-ui.ts");
+  const start = ui.indexOf('if (action === "surround-base" || action === "forecast-info") {');
+  assert.ok(start > 0);
+  const block = ui.slice(start, start + 700);
+  assert.match(block, /const again = forecastFocus === focus;/);
+  assert.match(block, /again && focus === "surround"|focus === "surround" && again/);
+  assert.match(block, /dispatch\("surroundBase"\)/);
 });

@@ -182,6 +182,7 @@ test("sahne: solo kurulum sirri uretip kaydediyor; menuye donus once odadan ciki
   assert.match(menu, /setResumedMatch\(room, savedMatch\.mode, savedMatch\.ownerSecret\)/);
   const online = read("apps/web/src/online-session.ts");
   const resume = online.slice(online.indexOf("export async function resumeSavedMatch("));
+  assert.match(resume, /const room = await client\.reconnect\(record\.token\);[\s\S]*?storeReconnect\(\{ \.\.\.record, token: room\.reconnectionToken, savedAt: Date\.now\(\) \}\);\n\s+return room;/, "yenilenen anahtar hemen kaydedilmiyor");
   assert.match(resume, /if \(!record\.ownerSecret\) return undefined/);
   assert.match(resume, /resumeCheckpoint: true, resumeRoomId: record\.roomId/);
   assert.match(resume, /ownerSecret: record\.ownerSecret/);

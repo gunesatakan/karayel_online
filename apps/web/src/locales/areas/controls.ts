@@ -140,6 +140,7 @@ export const trControls = {
   "controls.creative.tabItems": "Eşya",
   "controls.creative.tabWave": "Dalga",
   "controls.creative.needsTower": "Önce bir kule seç",
+  "controls.creative.remove": "Çıkarma kipi",
   "controls.creative.spawn": "{count} düşman",
 
   // ------------------------------------------------------------ Magaza ve isci alimi (Isci cekmecesinin "Ise Al" bolumu)
@@ -194,6 +195,9 @@ export const trControls = {
   "hud.forecast.line": "Sonraki dalga: {count} düşman",
   "hud.forecast.airWarning": "Kulelerin havadaki düşmanı vuramıyor!",
   "hud.forecast.hpStep": "Can ×{v}",
+  "hud.forecast.surroundHint": "{label}. Kurmak için tekrar dokun.",
+  "hud.toggle.on": "açık",
+  "hud.toggle.off": "kapalı",
   // Dalga paterni: ongoru kutusunun ikinci satiri (ad · kisa ipucu).
   "hud.forecast.pattern.balanced": "Dengeli",
   "hud.forecast.pattern.trickle": "Sızma",
@@ -400,6 +404,7 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   "controls.creative.tabItems": "Item",
   "controls.creative.tabWave": "Wave",
   "controls.creative.needsTower": "Select a tower first",
+  "controls.creative.remove": "Remove mode",
   "controls.creative.spawn": "{count} enemies",
 
   // ------------------------------------------------------------ Shop and worker hire
@@ -454,6 +459,9 @@ export const enControls: Readonly<Record<keyof typeof trControls, string>> = {
   "hud.forecast.line": "Next wave: {count} enemies",
   "hud.forecast.airWarning": "Your towers can't hit air targets!",
   "hud.forecast.hpStep": "HP ×{v}",
+  "hud.forecast.surroundHint": "{label}. Tap again to build.",
+  "hud.toggle.on": "on",
+  "hud.toggle.off": "off",
   "hud.forecast.pattern.balanced": "Balanced",
   "hud.forecast.pattern.trickle": "Trickle",
   "hud.forecast.pattern.swarm": "Swarm",

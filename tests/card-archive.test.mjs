@@ -306,8 +306,8 @@ test("kaynak: depo surumlu ve try icinde, yaratici kapisi yazmadan once, etiket 
   assert.ok(controls.includes('corner: item.fresh ? t("controls.shop.new") : undefined'), "sandikta etiket");
 
   // Etiket sessiz: parlama, hareket yok; nadirlik altiniyla yarismiyor.
-  const css = (await readFile(new URL("../apps/web/src/style.css", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
-  for (const selector of [".run-card__new {"]) {
+  const css = (await readFile(new URL("../apps/web/src/compact.css", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+  for (const selector of [".card-draft__grid .pk-tile__corner {"]) {
     const block = css.slice(css.indexOf(selector), css.indexOf("}", css.indexOf(selector)));
     assert.ok(block.length > selector.length, selector);
     assert.equal(/animation|box-shadow|fbbf24|glow/.test(block), false, `${selector} sessiz`);

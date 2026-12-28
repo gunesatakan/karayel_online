@@ -213,8 +213,18 @@ export const glyphs = {
   burst: { family: "ates", body: [p("f","M24 3l5 14 14-4-9 11 9 11-14-4-5 14-5-14-14 4 9-11-9-11 14 4z")].join("") },
   airRaid: { family: "buz", body: [p("f","M24 4l5 14 16 8v5l-17-3v8l6 5v3l-10-2-10 2v-3l6-5v-8L3 31v-5l16-8z")].join("") },
   airMixed: { family: "buz", body: [p("f","M20 3l4 9 13 6v4l-13-2v5l4 3v3l-8-2-8 2v-3l4-3v-5L3 22v-4l13-6z"), p("a","M4 42h40M12 42v-5M24 42v-5M36 42v-5")].join("") },
+  // --- ust cubuk
+  gelis: { family: "ganimet", body: [p("s","M5 6h38"), p("f","M19 14h10v14h9L24 44 10 28h9z")].join("") },
+  itibar: { family: "ganimet", body: [p("f","M5 14l10 9 9-15 9 15 10-9-4 23H9z"), p("s","M9 43h30")].join("") },
+  emirZinciri: { family: "sok", body: [p("s","M20 15l5-5a9 9 0 0 1 13 13l-6 6M28 33l-5 5a9 9 0 0 1-13-13l6-6"), p("a","M18 30l12-12")].join("") },
+  kalite: { family: "bosluk", body: [p("f","M14 28l-4 17 14-7 14 7-4-17z"), c("f",24,18,14), c("A",24,18,6)].join("") },
   // --- ucube evrimi
   "damage-double": { family: "ates", body: [p("f","M4 10l10 5 6-12 5 12 10-5-4 11 9 5-10 3 1 12-10-7-9 7 1-12-11-3 8-5z"), p("a","M34 33l10 11M44 33L34 44")].join("") },
+  pushback: { family: "sok", body: [p("f","M4 24l14-14v9h12v10H18v9z"), p("a","M38 8v32M45 14v20")].join("") },
+  "damage-step": { family: "ates", body: [c("s",24,24,17), p("f","M20 13h8v7h7v8h-7v7h-8v-7h-7v-8h7z"), p("a","M24 2v6M24 40v6")].join("") },
+  "stacks-15": { family: "sok", body: [p("f","M6 36h20v8H6zM6 25h20v8H6z"), p("a","M34 42V22M28 29l6-7 6 7")].join("") },
+  "range-hull": { family: "nisan", body: [p("f","M15 15h18v18H15z"), p("a","M15 5H5v10M33 5h10v10M15 43H5V33M33 43h10V33")].join("") },
+  endurance: { family: "can", body: [p("f","M24 4l17 6v13c0 11-7 18-17 22C14 41 7 34 7 23V10z"), p("k","M16 24a8 8 0 1 1 8 8M24 24v-5")].join("") },
   "stacks-20": { family: "sok", body: [p("f","M6 36h26v8H6zM6 25h26v8H6zM6 14h26v8H6z"), p("a","M40 42V6M34 13l6-7 6 7")].join("") },
 } satisfies Record<string, IconDrawing>;
 

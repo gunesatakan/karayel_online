@@ -62,7 +62,7 @@
 .game-hud__vital[hidden], .supply-line:empty { display: none; }
 .game-hud__vitals { gap: clamp(10px, 3.2vw, 18px); }
 .game-hud__row { gap: 6px; }
-.game-hud .game-hud__menu-button, .game-hud__details > summary { min-width: 38px; min-height: 38px; }
+.game-hud .game-hud__menu-button { min-width: 38px; min-height: 38px; }
 .hud-room:not(:empty) { display: block; font: 12px monospace; color: #acbdd0; margin-bottom: 8px; }
 .game-controls__panel {
   background: #080f1df7;

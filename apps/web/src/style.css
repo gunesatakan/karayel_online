@@ -129,52 +129,6 @@ canvas {
   animation: card-veil-in 220ms ease-out both;
 }
 
-.card-draft__panel {
-  position: absolute;
-  inset: max(14px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom));
-  width: min(1080px, calc(100% - 24px));
-  height: max-content;
-  max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  margin: auto;
-  padding: clamp(18px, 3vw, 34px);
-  overflow: auto;
-  box-sizing: border-box;
-  color: #f8fafc;
-  background:
-    linear-gradient(145deg, rgba(15, 27, 52, 0.96), rgba(3, 8, 24, 0.98)),
-    radial-gradient(circle at 50% 0%, rgba(14, 165, 233, 0.16), transparent 40%);
-  border: 1px solid rgba(125, 211, 252, 0.28);
-  border-radius: 28px;
-  box-shadow: 0 35px 100px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 50px rgba(14, 165, 233, 0.1);
-  animation: card-panel-in 300ms cubic-bezier(.2,.8,.2,1) both;
-}
-
-.card-draft__header {
-  position: relative;
-  margin-bottom: 22px;
-  text-align: center;
-}
-
-.card-draft__eyebrow {
-  display: block;
-  margin-bottom: 7px;
-  color: #67e8f9;
-  font: 700 11px/1 "Share Tech Mono", monospace;
-  letter-spacing: .24em;
-}
-
-.card-draft__header h2 {
-  margin: 0;
-  font: 800 clamp(26px, 5vw, 42px)/1 Rajdhani, sans-serif;
-  letter-spacing: -.02em;
-}
-
-.card-draft__header p {
-  margin: 7px 0 0;
-  color: #94a3b8;
-  font-size: 15px;
-}
-
 .card-draft__status {
   display: block;
   min-height: 18px;
@@ -186,252 +140,13 @@ canvas {
 
 .card-draft__status--error { color: #fda4af; }
 
-.run-card:disabled {
-  cursor: wait;
-  opacity: .58;
-  transform: none;
-}
-
-.card-draft__grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.run-card {
-  --card-accent: #38bdf8;
-  position: relative;
-  display: flex;
-  min-height: 280px;
-  padding: 22px;
-  overflow: hidden;
-  flex-direction: column;
-  align-items: flex-start;
-  color: #f8fafc;
-  text-align: left;
-  cursor: pointer;
-  background: linear-gradient(155deg, color-mix(in srgb, var(--card-accent) 16%, #111c35), #070d1d 62%);
-  border: 1px solid color-mix(in srgb, var(--card-accent) 55%, transparent);
-  border-radius: 20px;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 12px 30px rgba(0,0,0,.3);
-  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
-}
-
-.run-card:hover,
-.run-card:focus-visible {
-  transform: translateY(-5px);
-  border-color: var(--card-accent);
-  box-shadow: 0 18px 45px color-mix(in srgb, var(--card-accent) 20%, transparent), inset 0 1px 0 rgba(255,255,255,.12);
-  outline: none;
-}
-
-.run-card:active { transform: scale(.985); }
-.run-card__glow { position: absolute; width: 170px; height: 170px; right: -70px; top: -75px; border-radius: 50%; background: var(--card-accent); opacity: .16; filter: blur(22px); }
-.run-card__index { color: color-mix(in srgb, var(--card-accent) 75%, white); font: 700 12px/1 "Share Tech Mono", monospace; opacity: .72; }
-.run-card__axis { margin-top: auto; color: var(--card-accent); font: 700 11px/1 Rajdhani, sans-serif; letter-spacing: .16em; }
-.run-card strong { margin: 11px 0 8px; font: 800 clamp(23px, 3vw, 31px)/.95 Rajdhani, sans-serif; }
-.run-card__description { min-height: 54px; color: #cbd5e1; font-size: 16px; line-height: 1.25; }
-.run-card__scope { margin-top: 18px; padding: 6px 10px; color: #e0f2fe; background: rgba(2, 6, 23, .48); border: 1px solid rgba(148, 163, 184, .22); border-radius: 999px; font-size: 12px; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Kartin su anki kulelerine erisimi. Sifirda kart gizlenmiyor, satir sonuklesiyor. */
-.run-card__reach { margin-top: 8px; color: color-mix(in srgb, var(--card-accent) 45%, #f1f5f9); font: 700 14px/1.2 Rajdhani, sans-serif; letter-spacing: .02em; }
-.run-card__reach--muted { color: #7f93a8; font-weight: 600; }
-/*
- * "YENİ" (Kart Arsivi): bu tarayicida ilk kez gorulen kart. Bilerek sessiz:
- * sira numarasinin yaninda, notr renkte ince bir cerceve; parlama, hareket
- * ve ses yok. Nadirlik cercevesiyle yarismamali ve secimi yeniligin cekimine
- * kaptirmamali -- bir etiket, bonus degil.
- */
-.run-card__new {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 2px 5px 1px;
-  color: #e2e8f0;
-  border: 1px solid rgba(226, 232, 240, .42);
-  border-radius: 4px;
-  font: 700 10px/1 "Share Tech Mono", monospace;
-  letter-spacing: .12em;
-  vertical-align: 1px;
-}
-
 @keyframes card-veil-in { from { opacity: 0; } }
+.card-draft__panel { animation: card-panel-in 300ms cubic-bezier(.2,.8,.2,1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .card-draft__panel, .game-hud__chip--xp { animation: none !important; }
+}
+
 @keyframes card-panel-in { from { opacity: 0; transform: translateY(18px) scale(.98); } }
-
-/*
- * Kart acilisi: kartlar 80 ms arayla ters gelip donuyor.
- *
- * Donus tek bir donusum animasyonu: ilk yarida kart sirtini gostererek kenara
- * donuyor, %45'te yuzu gorunuyor. Sirt gercek bir cocuk dugum (ikinci sozde
- * oge nadir parlamasina, ucuncusu secim damgasina ayrildi). Doldurma yalnizca
- * geriye dogru: animasyon bitince kart normal stiline donuyor, uzerine gelme
- * ve basma donusumleri calismaya devam ediyor. Gecikme JS'ten (`--deal-delay`).
- * Yalnizca opaklik ve donusum; telefonda yerlesim hesabi yok. Sureler
- * paylasilan sabitlerle ayni: `CARD_FLIP_MS` (340), `CARD_FLIP_FACE_UP_RATIO`
- * (%45; cevirme sesi o anda), `CARD_RARE_SHIMMER_MS` (1200), `CARD_PICK_STAMP_MS` (150).
- */
-.run-card__back {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  border-radius: inherit;
-  background:
-    repeating-linear-gradient(45deg, rgba(125, 211, 252, 0.12) 0 6px, transparent 6px 12px),
-    linear-gradient(155deg, #16264a, #070d1d 70%);
-  box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.3);
-  opacity: 0;
-  pointer-events: none;
-}
-.run-card--deal {
-  animation: run-card-deal 340ms cubic-bezier(.2, .8, .2, 1) backwards;
-  animation-delay: var(--deal-delay, 0ms);
-}
-.run-card--deal .run-card__back {
-  animation: run-card-back 340ms linear backwards;
-  animation-delay: var(--deal-delay, 0ms);
-}
-@keyframes run-card-deal {
-  0% { opacity: 0; transform: perspective(900px) translateY(-18px) rotateY(0deg) scale(.95); }
-  12% { opacity: 1; }
-  44.9% { opacity: 1; transform: perspective(900px) translateY(-7px) rotateY(88deg) scale(.97); }
-  45% { opacity: 1; transform: perspective(900px) translateY(-7px) rotateY(-88deg) scale(.97); }
-  100% { opacity: 1; transform: perspective(900px) translateY(0) rotateY(0deg) scale(1); }
-}
-@keyframes run-card-back {
-  0%, 44.9% { opacity: 1; }
-  45%, 100% { opacity: 0; }
-}
-
-/*
- * Nadirlik cercevesi: yaygin duz, seyrek gumus kenar, nadir altin kenar.
- *
- * Eksen rengi kartin ici, parlamasi ve eksen yazisinda kaliyor; nadirlik
- * yalnizca kenarda ve eksen satirindaki kucuk etikette. Renk tek isaret
- * degil: "SEYREK"/"NADİR" yazisi da var.
- */
-.run-card--uncommon {
-  border-color: rgba(203, 213, 225, 0.8);
-  box-shadow: inset 0 0 0 1px rgba(226, 232, 240, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 12px 30px rgba(0, 0, 0, 0.3);
-}
-.run-card--uncommon:hover,
-.run-card--uncommon:focus-visible { border-color: #e2e8f0; }
-.run-card--rare {
-  border-color: #fbbf24;
-  box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.4), 0 0 22px rgba(251, 191, 36, 0.2), 0 12px 30px rgba(0, 0, 0, 0.3);
-}
-.run-card--rare:hover,
-.run-card--rare:focus-visible {
-  border-color: #fde68a;
-  box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.5), 0 0 30px rgba(251, 191, 36, 0.3), 0 18px 45px rgba(0, 0, 0, 0.35);
-}
-.run-card__rarity::before {
-  content: "\B7";
-  margin: 0 7px;
-  color: rgba(148, 163, 184, 0.7);
-}
-.run-card--uncommon .run-card__rarity { color: #e2e8f0; }
-.run-card--rare .run-card__rarity { color: #fbbf24; }
-
-/*
- * Epik: bir statu baska bir stata ceviren kartlar. Koyu kan kirmizisi, sert
- * sci-fi: cift cizgili cerceve (dis kenar #b91c1c + koyu bosluk + ic hat
- * #7f1d1d'nin acik tonu) ve kirmizi zeminli "EPİK" etiketi. Altin, parilti ve
- * hareket yok; dis isik en fazla 6 px ve soluk.
- *
- * Tehlike kirmizisindan ayri: HUD uyarilari tek cizgili ve parlak
- * (#f87171 / #dc2626 dolgu); epik koyu ve cift cizgili. Nadirin altin tek
- * cizgisinden de ayri.
- */
-.run-card--epic {
-  border-color: #b91c1c;
-  box-shadow: inset 0 0 0 3px rgba(7, 13, 29, 0.92), inset 0 0 0 4px rgba(185, 28, 28, 0.6), 0 0 6px rgba(185, 28, 28, 0.18), 0 12px 30px rgba(0, 0, 0, 0.3);
-}
-.run-card--epic:hover,
-.run-card--epic:focus-visible {
-  border-color: #c81e1e;
-  box-shadow: inset 0 0 0 3px rgba(7, 13, 29, 0.92), inset 0 0 0 4px rgba(185, 28, 28, 0.8), 0 0 6px rgba(185, 28, 28, 0.24), 0 18px 45px rgba(0, 0, 0, 0.35);
-}
-.run-card--epic .run-card__rarity {
-  margin-left: 7px;
-  padding: 2px 5px 1px;
-  color: #fee2e2;
-  background: #7f1d1d;
-  border: 1px solid #b91c1c;
-  border-radius: 3px;
-}
-.run-card--epic .run-card__rarity::before { content: none; }
-
-/*
- * Nadir kartin tek parlamasi (1.2 sn): yuzu gorundugu an kartin ustunden
- * capraz bir isik geciyor. Baslangic ve bitis kartin disinda, varsayilan
- * saydam: animasyon yoksa hicbir sey gorunmuyor.
- */
-.run-card--shine::before {
-  content: "";
-  position: absolute;
-  inset: -20% -60%;
-  z-index: 2;
-  background: linear-gradient(105deg, transparent 40%, rgba(253, 230, 138, 0.34) 50%, transparent 60%);
-  opacity: 0;
-  transform: translateX(-70%);
-  pointer-events: none;
-  animation: run-card-shimmer 1200ms ease-in-out both;
-  animation-delay: var(--shine-delay, 0ms);
-}
-@keyframes run-card-shimmer {
-  0% { opacity: 1; transform: translateX(-70%); }
-  100% { opacity: 1; transform: translateX(70%); }
-}
-
-/*
- * Secim damgasi: 150 ms'de kart bir kez basiliyor ve "SEÇİLDİ" damgasi
- * iniyor; kule atimi ve toast bundan sonra. Secilen kart bekleme sirasinda
- * sonuklesmiyor, digerleri sonukleserek geri cekiliyor.
- */
-.run-card.is-picked {
-  position: relative;
-  animation: run-card-pick 150ms ease-out;
-}
-.run-card.is-picked:disabled { opacity: 1; }
-.run-card.is-picked::after {
-  /* "SEÇİLDİ": kacisli yaziliyor, CSS dosyasi hangi kodlamayla sunulursa sunulsun bozulmasin. */
-  content: "SE\C7\130LD\130";
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  z-index: 4;
-  padding: 4px 9px 3px;
-  border: 2px solid currentColor;
-  border-radius: 6px;
-  color: #4ade80;
-  background: rgba(2, 6, 23, 0.86);
-  font: 800 13px/1 Rajdhani, sans-serif;
-  letter-spacing: .14em;
-  transform: rotate(-8deg);
-  pointer-events: none;
-  animation: run-card-stamp 150ms cubic-bezier(.2, 1.3, .4, 1) both;
-}
-@keyframes run-card-pick {
-  45% { transform: scale(.965); }
-}
-@keyframes run-card-stamp {
-  0% { opacity: 0; transform: rotate(-14deg) scale(1.8); }
-  100% { opacity: 1; transform: rotate(-8deg) scale(1); }
-}
-
-@media (max-width: 620px) {
-  .card-draft__panel { inset-inline: 8px; width: calc(100% - 16px); padding: 17px 13px; border-radius: 22px; }
-  .card-draft__header { margin-bottom: 14px; }
-  .card-draft__header h2 { font-size: 28px; }
-  .card-draft__header p { font-size: 13px; }
-  .card-draft__grid { grid-template-columns: 1fr; gap: 9px; }
-  .run-card { min-height: 142px; padding: 15px 16px; }
-  .run-card__axis { margin-top: 12px; }
-  .run-card strong { margin: 7px 0 5px; font-size: 23px; }
-  .run-card__description { min-height: 0; font-size: 14px; }
-  .run-card__scope { position: absolute; right: 13px; top: 12px; max-width: calc(100% - 64px); margin: 0; font-size: 10px; }
-  /* "YENİ" sira numarasinin yaninda ~80 px tutuyor; kapsam hapi onun ustune binmesin (320 px'te en uzun kapsam kisaliyor). */
-  .run-card--new .run-card__scope { max-width: calc(100% - 104px); }
-  .run-card__reach { margin-top: 6px; font-size: 13px; }
-}
 
 #game {
   position: fixed;
@@ -808,17 +523,6 @@ canvas {
 /* Kule surukleniyor: cekmece haritanin altini acik birakiyor, birakista kapaniyor. */
 .game-controls__drawer.game-controls__drawer--hidden {
   visibility: hidden;
-}
-
-.game-controls__drawer-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: #7dd3fc;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .game-controls__row,
@@ -1409,17 +1113,6 @@ canvas {
 
   /* Ulti karnesi de bilgi: damga ve muhur inmiyor, yerinde duruyor. */
   #game-hud-root .game-hud__ultimate * {
-    animation-name: none !important;
-  }
-
-  /*
-   * Kart acilisi: dagitim ve donus yok, kartlar hemen yuzu acik (JS de
-   * dagitim sinifini hic eklemiyor; bu yalnizca guvence). Kartin sirti ve
-   * nadir parlamasi animasyon disinda gorunmuyor.
-   */
-  .card-draft .run-card,
-  .card-draft .run-card__back,
-  .card-draft .run-card::before {
     animation-name: none !important;
   }
 }
@@ -2685,17 +2378,6 @@ canvas {
   --tag: #fecaca;
 }
 
-.card-archive__group--epic .card-archive__entry {
-  box-shadow: inset 0 0 0 2px rgba(13, 10, 16, 0.9), inset 0 0 0 3px rgba(185, 28, 28, 0.55);
-}
-
-.card-archive__group--epic .card-archive__entry header span {
-  padding: 1px 5px;
-  color: #fee2e2;
-  background: #7f1d1d;
-  border: 1px solid #b91c1c;
-}
-
 .card-archive__group--class {
   --frame: rgba(167, 139, 250, 0.55);
   --tag: #c4b5fd;
@@ -2704,96 +2386,6 @@ canvas {
 .card-archive__group--risk {
   --frame: rgba(248, 113, 113, 0.6);
   --tag: #fca5a5;
-}
-
-.card-archive__entry {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  padding: 9px 11px;
-  border: 1px solid var(--frame);
-  background: rgba(13, 10, 16, 0.82);
-  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
-}
-
-.card-archive__entry header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.card-archive__entry strong {
-  min-width: 0;
-  color: #f2ece0;
-  font-family: var(--serif);
-  font-size: var(--fs-small);
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.card-archive__entry header span {
-  flex: 0 0 auto;
-  color: var(--tag);
-  font-family: var(--mono);
-  font-size: var(--fs-micro);
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.card-archive__entry p {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: 1.4;
-}
-
-.card-archive__entry small {
-  color: var(--cyan);
-  font-family: var(--mono);
-  font-size: var(--fs-micro);
-  letter-spacing: 0.06em;
-}
-
-/* Gorulmemis: yalnizca nadirligi (esyada kategoriyi) soyleyen kesikli siluet. */
-.card-archive__locked {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
-  gap: 6px;
-}
-
-.card-archive__silhouette {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 2px;
-  min-width: 0;
-  min-height: 52px;
-  padding: 5px 3px;
-  border: 1px dashed var(--frame);
-  background: rgba(7, 5, 10, 0.55);
-  opacity: 0.72;
-}
-
-.card-archive__silhouette b {
-  color: var(--ink-3);
-  font-family: var(--serif);
-  font-size: var(--fs-body);
-  line-height: 1;
-}
-
-.card-archive__silhouette small {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--tag);
-  font-family: var(--mono);
-  font-size: var(--fs-micro);
-  letter-spacing: 0.06em;
-  text-overflow: ellipsis;
-  text-transform: uppercase;
-  white-space: nowrap;
 }
 
 /* --- badges --------------------------------------------------------------- */
@@ -3805,13 +3397,6 @@ canvas {
   white-space: nowrap;
 }
 
-.game-hud__vital i {
-  font-size: 12px;
-  font-style: normal;
-  line-height: 1;
-  opacity: 0.85;
-}
-
 .game-hud__vital b {
   font-size: clamp(15px, 4.2vw, 19px);
   font-weight: 800;
@@ -3828,7 +3413,6 @@ canvas {
  */
 .game-hud__vital--xp { color: #c4b5fd; }
 .game-hud__vital--xp b { font-size: clamp(13px, 3.6vw, 16px); }
-.game-hud__vital--xp.is-ready i { color: #4ade80; opacity: 1; }
 .game-hud__vital--health { color: #fda4af; }
 .game-hud__vital--wave { color: #7dd3fc; }
 
@@ -3844,13 +3428,6 @@ canvas {
   font-size: 11px;
   font-weight: 700;
   opacity: 0.62;
-}
-.game-hud__wave-word {
-  display: none;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  opacity: 0.85;
 }
 
 /*
@@ -4373,219 +3950,20 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
 .game-hud__air--mixed { color: #ddd6fe; background: rgba(167, 139, 250, 0.16); }
 .game-hud__air--danger { border-color: #f87171; color: #fff1f2; background: #dc2626; }
 .game-hud__air--mixed.game-hud__air--danger { color: #fecaca; background: rgba(220, 38, 38, 0.24); }
-
-/*
- * Kurulumdaki dalga ongorusu.
- *
- * Cubugun altina asili ve akisin disinda: yuksekligi cubugun olculen boyuna
- * girmiyor, yani belirip kaybolmasi kamerayi haritayi yeniden sigdirmaya
- * zorlamiyor ("Kurulum 0/1" yazisinin bir donem yaptigi gibi). Dokunusu
- * tutmuyor, altindaki kareye kule kurulabiliyor; acilir pencereler (z 2)
- * ustune biniyor.
- */
-.game-hud__forecast {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 8px;
-  right: 8px;
-  z-index: 1;
-  width: fit-content;
-  margin: 0 auto;
-  padding: 4px 10px;
-  box-sizing: border-box;
-  border: 1px solid rgba(167, 139, 250, 0.5);
-  border-radius: 10px;
-  background: rgba(2, 6, 23, 0.86);
-  box-shadow: 0 6px 18px rgba(2, 6, 23, 0.45);
-  text-align: center;
-  pointer-events: none;
-}
-
-.game-hud__forecast--danger { border-color: rgba(248, 113, 113, 0.8); }
-
-.game-hud__forecast p {
-  margin: 0;
-  overflow: hidden;
-  font-size: 11px;
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.game-hud__forecast-line { color: #cbd5e1; }
-.game-hud__forecast-line b { color: #f8fafc; font-weight: 800; }
-.game-hud__forecast-line .game-hud__air { margin-left: 6px; vertical-align: 1px; }
-/* Agir dalga: kirmizi-turuncu, hava etiketinin yaninda okunacak kadar ayri ama uyari kutusu kadar bagirmiyor. */
-.game-hud__forecast-line .game-hud__heavy { margin-left: 6px; color: #fdba74; font-style: normal; font-weight: 800; white-space: nowrap; }
-.game-hud__forecast-warning { color: #fca5a5; font-weight: 800; }
-/* Dalga paterni: ad mor-acik ve kalin, ipucu soluk; dar ekranda ipucu kirpiliyor (ellipsis). */
-.game-hud__forecast-pattern { color: #94a3b8; }
-.game-hud__forecast-pattern b { color: #c4b5fd; font-weight: 800; }
-.game-hud__forecast-pattern span::before { content: " · "; }
-/* Us duzeni: dusmanin gelecegi kenarlar; haritadaki tehlike seridinin amber tonu. */
-.game-hud__forecast-edges { color: #d9a14a; font-weight: 700; }
-/*
- * "Üssü taşı": kutunun tek dokunulabilir yeri (kutu dokunusu tutmuyor).
- * Kucuk ama dokunulacak kadar: 26 px; cubugun dugmelerinden alcak.
- */
-.game-hud__forecast .game-hud__forecast-base { margin-top: 3px; overflow: visible; }
-.game-hud .game-hud__forecast-base button {
-  min-height: 26px;
-  padding: 0 12px;
-  border-color: rgba(79, 184, 200, 0.6);
-  color: #d5eef2;
-  background: rgba(14, 39, 46, 0.95);
-  font-size: 11px;
-  pointer-events: auto;
-}
-/* "Üssü taşı" ve "Üssü çevrele" ayni satirda; altin yetmeyen cevrele soluk. */
-.game-hud .game-hud__forecast-base button:not([hidden]) + button { margin-left: 6px; }
-.game-hud .game-hud__forecast-base button:disabled { opacity: 0.5; }
-
-/*
- * Ikincil serit: tasarsa kayar, sarmaz, ust satirin uzerine binmez.
- * Buradaki hicbir sey aninda karar gerektirmiyor, o yuzden gorunurlukten once
- * birincil satirin butunlugu korunuyor.
- */
-/*
- * Serit tek satir, asla sarmaz.
- *
- * Sarma bir gorunum tercihi degildi: cubuk bir satir uzayinca kamera haritayi
- * cubugun altina yeniden sigdiriyor, yani harita oyunun ortasinda buyuyup
- * kuculuyordu. Ping saniyede bir degistigi icin bu surekli oluyordu.
- *
- * Genislik etiketleri atarak kazanildi -- rozetlerde yalnizca simge ve sayi
- * var, ad ipucunda. Yine de sigmazsa rozetler kirpilir; alt satir acilmaz.
- */
-.game-hud__strip {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 3px;
-  min-width: 0;
-  overflow: hidden;
-  pointer-events: auto;
-}
-
-/*
- * Degisken rozetlerin kabi kendi kutusunu uretmiyor: rozetler seridin esnek
- * ogeleri olarak kaliyor, sabit ★ ve ping rozetleriyle ayni dizilimde.
- */
-.game-hud__strip-group { display: contents; }
-
-.game-hud__chip {
-  display: inline-flex;
-  /* Once kendi genisligi, sikisirsa kirpilir; hicbir kosulda alt satira inmez. */
-  flex: 0 1 auto;
-  align-items: baseline;
-  gap: 3px;
-  min-width: 0;
-  padding: 2px 6px;
-  overflow: hidden;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 999px;
-  background: rgba(15, 23, 42, 0.6);
-  /*
-   * Sayinin boyu cubugun genisligiyle: 400 px ve ustunde 11, telefonda 10.
-   * Satir yuksekligi sabit carpan: ping rozeti yuksekligini buna gore
-   * sabitliyor (asagida).
-   */
-  font-size: clamp(10px, 2.75cqi, 11px);
-  line-height: 1.25;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.game-hud__chip i {
-  flex: 0 0 auto;
-  color: #7c8aa3;
-  /* Simge artik etiketin yerini tuttugu icin okunur olmali. */
-  font-size: 10px;
-  font-style: normal;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.game-hud__chip b {
-  color: #dbeafe;
-  font-size: 1em;
-  font-weight: 700;
-}
-
-/* Tavan ("/500"): dalga "/20"si gibi kucuk ve soluk, sayi one cikiyor. */
-.game-hud__chip b small {
-  font-size: 0.8em;
-  font-weight: 600;
-  opacity: 0.6;
-}
-
-/* Mühimmat tek rozette: uc sayi ayni turden, ucu de ayri etiket hak etmiyor. */
-.game-hud__chip--ammo { gap: 3px; }
-
-.game-hud__chip em {
-  font-size: 9px;
-  font-style: normal;
-  line-height: 1;
-}
-
-.game-hud__chip em.is-bullet { color: #cbd5e1; }
-.game-hud__chip em.is-aura { color: #67e8f9; }
-.game-hud__chip em.is-power { color: #c4b5fd; }
-.game-hud__chip--ammo b + em { margin-left: 3px; }
-
-/* Ping oyun verisi degil tanilama: seritte durur, hicbir seyi ortmez. */
-.game-hud__chip--ping i { font-size: 7px; }
-/*
- * Ping rozeti seritteki en degisken ve en az acil olan sey: yer daralinca ilk
- * o kisiliyor, oyun sayilari ancak o noktaya inince.
- *
- * Kisilan rozet yazisini yarim kirpmiyor: parcalari sariyor ve rozetin boyu
- * tek satira sabit, sigmayan parca gorunmeyen ikinci satira iniyor. Once
- * sapma ("±3"), sonra birim ("ms"), sonra sayi dusuyor; en son renkli nokta
- * kaliyor (iyi / uyari / kotu). Tam ayrinti ipucunda. Boy satir
- * yuksekligiyle ayni carpan (1.25em), yani serit hicbir durumda uzamiyor.
- */
-.game-hud__chip--ping {
-  flex-shrink: 1000;
-  flex-wrap: wrap;
-  justify-content: center;
-  height: 1.25em;
-  /* Yalniz nokta kalan ilk satir kisa; inen parca kesin gorunmez bolgeye. */
-  row-gap: 1.25em;
-  /* Nokta her zaman kalsin. */
-  min-width: 7px;
-}
-.game-hud__ping-unit,
-.game-hud__ping-jitter {
-  color: #94a3b8;
-  font-size: 0.8em;
-  font-weight: 600;
-}
 /* Ust cubuktaki dugmeler de basildigini gostersin. */
 .game-hud__actions button:active:not(:disabled) {
   border-color: rgba(125, 211, 252, 0.95);
   transform: scale(0.94);
 }
-
-/*
- * ★ cipi: XP ve altin bir kuleyi yukseltmeye yettigi surece sabit yesil
- * (haritadaki ▲ ile ayni renk); yeterli hale geldigi an bir kez parliyor.
- * Parlama iceriden: serit tasmayi kirpiyor, distaki golge kesilirdi. Hareket
- * azaltmada parlama aninda bitiyor, sabit yesil yine ayni haberi veriyor.
- */
-.game-hud__chip--xp.is-ready { border-color: rgba(74, 222, 128, 0.6); }
-.game-hud__chip--xp.is-ready i { color: #4ade80; }
 .game-hud__chip--xp.is-flash-a { animation: hud-xp-ready-a 700ms ease-out; }
 .game-hud__chip--xp.is-flash-b { animation: hud-xp-ready-b 700ms ease-out; }
+
 @keyframes hud-xp-ready-a {
   0%, 30% { background-color: rgba(74, 222, 128, 0.5); box-shadow: inset 0 0 0 1px rgba(187, 247, 208, 0.95); }
 }
 @keyframes hud-xp-ready-b {
   0%, 30% { background-color: rgba(74, 222, 128, 0.5); box-shadow: inset 0 0 0 1px rgba(187, 247, 208, 0.95); }
 }
-
-.game-hud__chip--good i { color: #22c55e; }
-.game-hud__chip--warn i { color: #facc15; }
-.game-hud__chip--bad i { color: #fb7185; }
 
 /*
  * Durum yazisi birincil satirin icinde, altin/can/dalga ile butonlarin arasinda.
@@ -4628,7 +4006,6 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
   .game-hud__vitals { gap: 7px; }
   .game-hud__vital b { font-size: 15px; }
   .game-hud__vital--xp b { font-size: 13px; }
-  .game-hud__vital i { font-size: 10px; }
   .game-hud__actions { gap: 4px; }
   .game-hud__actions button { min-width: 28px; min-height: 29px; padding: 0 6px; font-size: 10px; }
   .game-hud .game-hud__continue { min-width: 62px; }
@@ -4640,17 +4017,6 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
  * ayni boyda (yukarida clamp). 375 px'te (cubuk ~359) kenar boslugu bir
  * piksel daha: gec dalgadaki "100/100 · 15/15 · 820/900" de sigiyor.
  */
-@container (max-width: 460px) {
-  .game-hud__strip { gap: 2px; }
-  .game-hud__chip { column-gap: 2px; padding: 1px 4px; }
-  .game-hud__chip i { font-size: 7px; }
-  .game-hud__chip--ammo b + em { margin-left: 2px; }
-}
-
-@container (max-width: 360px) {
-  .game-hud__chip { padding: 1px 3px; }
-  .game-hud__chip--ammo b + em { margin-left: 1px; }
-}
 
 @container (max-width: 310px) {
   .game-hud__vital b { font-size: 13px; }
@@ -4659,10 +4025,6 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
 }
 
 /* Genis cubukta dalga sozcugu bayragin yerine: "Dalga 7/20". */
-@container (min-width: 440px) {
-  .game-hud__vital--wave > i { display: none; }
-  .game-hud__wave-word { display: inline; }
-}
 
 /*
  * Dar cubukta kurulum dugmesi ve hava etiketi birlikteyken "/20" cekiliyor:
@@ -4673,8 +4035,7 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
 }
 
 /* Ogretici: sayac yerinde "Eğitim"; toplam ve dalga sozcugu yok (her genislikte). */
-.game-hud__vital--wave.is-tutorial .game-hud__wave-total,
-.game-hud__vital--wave.is-tutorial .game-hud__wave-word {
+.game-hud__vital--wave.is-tutorial .game-hud__wave-total {
   display: none;
 }
 
@@ -4740,8 +4101,6 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
   font: 10px/1.45 ui-monospace, monospace;
   white-space: pre-wrap;
 }
-.game-hud__popup label { display: grid; grid-template-columns: 104px 1fr; align-items: center; gap: 10px; margin-top: 14px; font-size: 12px; font-weight: 700; }
-.game-hud__popup input[type="range"] { width: 100%; accent-color: #38bdf8; }
 /* Vurus sesleri notu: Efektler 0 iken kaydiricinin altinda, tam satir. */
 .game-hud__popup-note { margin: 6px 0 0; font-size: 11px; font-weight: 600; line-height: 1.35; color: #fbbf24; }
 .game-hud__popup-note[hidden] { display: none; }
@@ -4749,39 +4108,6 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
 .game-hud__popup-note--muted { color: #94a3b8; font-weight: 500; }
 /* Gizlilik satiriyla ses paneli yatay telefonda ekrandan uzayabiliyor: kaysin. */
 .game-hud__popup--audio { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
-/* Titresim kutusu kaydiricilarla ayni izgarada; satiri doldurmuyor, etiketin tamami dokunma alani. */
-.game-hud__popup select { min-height: 32px; padding: 4px 8px; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 6px; background: #0f172a; color: #e2e8f0; font: inherit; }
-.game-hud__popup .game-hud__popup-button { justify-self: start; min-height: 32px; padding: 4px 12px; border: 1px solid rgba(148, 163, 184, 0.35); border-radius: 6px; background: #0f172a; color: #e2e8f0; font: inherit; cursor: pointer; }
-.game-hud__popup input[type="checkbox"] { justify-self: start; width: 20px; height: 20px; margin: 0; accent-color: #38bdf8; }
-/*
- * Menuye donus: menu panelinin en ustunde, basligin hemen altinda, tam
- * genislik. Eskiden ses panelinin dibindeydi ve oyuncu bulamiyordu. Koseye
- * oturan kapatma dugmesinin (`> button`) konumunu almiyor. Koyu kirmizi
- * cerceve geri alinamayan eylemi soyluyor; onay penceresi ayrica soruyor.
- */
-.game-hud__popup > .game-hud__popup-quit {
-  position: static;
-  display: block;
-  width: 100%;
-  min-height: 40px;
-  margin: 0;
-  border-color: rgba(180, 80, 90, 0.7);
-  color: #fecdd3;
-  background: rgba(74, 28, 34, 0.92);
-  letter-spacing: 0.03em;
-}
-/* Ses bolumunun etiketi: cikis dugmesini ayarlardan ince bir cizgiyle ayiriyor. */
-.game-hud__popup-section {
-  margin: 16px 0 0;
-  padding-top: 12px;
-  border-top: 1px solid rgba(100, 116, 139, 0.35);
-  color: #94a3b8;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.game-hud__popup-section + label { margin-top: 10px; }
 /*
  * Ayarlar ve menu dugmesi: uc cizgili simge (SVG), eski ♪ ile ayni dugme
  * olcusu. Simge 12x10 px; dugmenin en kucuk genisligi icinde kaliyor, cubuk
@@ -4800,18 +4126,6 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
 
 /* Istatistik paneli: sekmeler ve siralanmis liste. */
 .game-hud__popup--stats { min-width: min(420px, 86vw); }
-.game-hud__stats-tabs { display: grid; grid-auto-flow: column; gap: 6px; margin-bottom: 10px; }
-.game-hud__stats-tabs button {
-  min-height: 28px;
-  padding: 0 8px;
-  color: #cbd5f5;
-  font-size: 11px;
-  font-weight: 700;
-  background: rgba(15, 23, 42, .72);
-  border: 1px solid rgba(100, 116, 139, .4);
-  border-radius: 8px;
-}
-.game-hud__stats-tabs button.is-active { color: #e0f2fe; border-color: rgba(56, 189, 248, .7); background: rgba(12, 74, 110, .5); }
 .game-hud__stats-list {
   max-height: calc(var(--app-height, 100dvh) - 260px);
   margin: 0;
@@ -4858,8 +4172,6 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
  * oldugu gibi.
  */
 @container (max-width: 420px) {
-  .game-hud.has-continue [data-hud-details-label] { display: none; }
-  .game-hud.has-continue .game-hud__vital--wave > i { display: none; }
   .game-hud.has-continue .game-hud__vitals { gap: 5px; }
   /*
    * Kurulumda havadan dalga + Devam (ongoru kutusu kapali, kart secimi):
@@ -4869,104 +4181,6 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
   .game-hud.is-wave-crowded .game-hud__vital--xp { display: none; }
 }
 
-/*
- * Yaratici mod paneli.
- *
- * Liste uzun -- 74 kart, 40 esya -- ama cekmece haritanin uzerinde acildigi
- * icin yuksekligi sinirli tutmak gerekiyor; gorunur alanin yarisinda durup
- * kendi icinde kayiyor.
- */
-.creative__tabs {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-
-.creative__tab {
-  flex: 1;
-  min-height: 34px;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-radius: 6px;
-  background: rgba(15, 23, 42, 0.7);
-  color: #cbd5f5;
-  font-size: 12px;
-  letter-spacing: 0.04em;
-}
-
-.creative__tab--active {
-  border-color: rgba(56, 189, 248, 0.8);
-  background: rgba(14, 116, 144, 0.45);
-  color: #e0f2fe;
-}
-
-.creative__list {
-  max-height: 36vh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.creative__row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 6px;
-  border: 1px solid rgba(148, 163, 184, 0.2);
-  border-radius: 6px;
-  background: rgba(15, 23, 42, 0.55);
-}
-
-.creative__row--owned {
-  border-color: rgba(74, 222, 128, 0.55);
-  background: rgba(20, 83, 45, 0.35);
-}
-
-.creative__row-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.creative__row-text strong {
-  font-size: 12px;
-  color: #e2e8f0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.creative__row-text small {
-  font-size: 9px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #94a3b8;
-}
-
-.creative__row-actions {
-  display: flex;
-  gap: 4px;
-  flex: none;
-}
-
-.creative__step {
-  width: 34px;
-  min-height: 34px;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-radius: 6px;
-  background: rgba(30, 41, 59, 0.9);
-  color: #e2e8f0;
-  font-size: 16px;
-  line-height: 1;
-}
-
-.creative__step:disabled {
-  opacity: 0.35;
-}
-
-.creative__waves,
 .creative__levels {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
@@ -4974,46 +4188,6 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
 }
 
 .creative__levels {
-  margin-bottom: 6px;
-}
-
-.creative__wave,
-.creative__level {
-  min-height: 34px;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  border-radius: 6px;
-  background: rgba(30, 41, 59, 0.9);
-  color: #e2e8f0;
-  font-size: 12px;
-}
-
-.creative__wave--active,
-.creative__level--active {
-  border-color: rgba(250, 204, 21, 0.85);
-  background: rgba(113, 63, 18, 0.6);
-  color: #fef9c3;
-}
-
-.creative__spawn {
-  display: flex;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.creative__spawn-button {
-  flex: 1;
-  min-height: 40px;
-  border: 1px solid rgba(248, 113, 113, 0.55);
-  border-radius: 6px;
-  background: rgba(69, 10, 10, 0.6);
-  color: #fecaca;
-  font-size: 12px;
-}
-
-.creative__target {
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: #94a3b8;
   margin-bottom: 6px;
 }
 
@@ -5569,42 +4743,6 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.run-report__card {
-  max-width: 100%;
-  box-sizing: border-box;
-  padding: 4px 8px;
-  overflow: hidden;
-  color: #e2e8f0;
-  background: rgba(15, 27, 52, 0.8);
-  border: 1px solid rgba(100, 116, 139, 0.5);
-  border-radius: 8px;
-  font: 700 12px/1.2 Rajdhani, sans-serif;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.run-report__card b {
-  margin-left: 4px;
-  color: #94a3b8;
-}
-
-.run-report__card--uncommon {
-  border-color: rgba(203, 213, 225, 0.8);
-  box-shadow: inset 0 0 0 1px rgba(226, 232, 240, 0.18);
-}
-
-.run-report__card--rare {
-  color: #fef3c7;
-  border-color: #fbbf24;
-  box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.3), 0 0 10px rgba(251, 191, 36, 0.18);
-}
-
-.run-report__card--epic {
-  color: #fee2e2;
-  border-color: #b91c1c;
-  box-shadow: inset 0 0 0 2px rgba(15, 27, 52, 0.9), inset 0 0 0 3px rgba(185, 28, 28, 0.55);
 }
 
 .run-report__goal {
@@ -6283,35 +5421,13 @@ body.has-map-banner .game-hud__team-streaks { top: calc(100% + 58px); }
   color: #45d9e8;
   background: rgba(69, 217, 232, 0.08);
 }
-/* Veri bildirimi sonu */
-
-/* Secondary telemetry is disclosed on demand; opening it never resizes the arena. */
-.game-hud__details > summary {
-  display: flex; align-items: center; justify-content: center; gap: 4px;
-  min-width: 44px; min-height: 36px; padding: 0 7px; box-sizing: border-box;
-  border: 1px solid #334155; border-radius: 8px; background: #111c2f;
-  color: #cbd5e1; font-size: 12px; font-weight: 600; cursor: pointer; list-style: none;
-}
-.game-hud__details > summary::-webkit-details-marker { display: none; }
-.game-hud__details > summary::after { content: "⌄"; }
-.game-hud__details[open] > summary::after { content: "⌃"; }
 .game-hud__details > summary:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
-.game-hud__details-ready { color: #facc15; }
-.game-hud__details-ready[hidden] { display: none; }
 .game-hud__details-panel {
   position: absolute; top: calc(100% + 6px); right: 8px; left: 8px; z-index: 5;
   max-height: min(320px, 40dvh); overflow-y: auto; overscroll-behavior: contain;
   padding: 12px; border: 1px solid #334155; border-radius: 12px;
   background: rgba(8, 15, 29, .98); box-shadow: 0 8px 24px #0008; pointer-events: auto;
 }
-.game-hud__details-panel .game-hud__strip { display: grid; grid-template-columns: 1fr; gap: 5px; overflow: visible; }
-.game-hud__details-panel .game-hud__chip {
-  min-height: 28px; border: 0; border-radius: 5px; padding: 5px 8px;
-  font-size: 12px; flex-wrap: nowrap; height: auto; overflow: visible; justify-content: flex-start;
-}
-.game-hud__detail-label { flex: 1; color: #94a3b8; white-space: normal; }
-.game-hud__details-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; border-top: 1px solid #334155; padding-top: 10px; }
-.game-hud__details-tools button { flex: 1; min-height: 36px; }
 
 /*
  * Mühimmat turu isareti: cekmece, kule paneli ve cephaneligin uretim
@@ -6383,59 +5499,7 @@ body.match-ending .game-controls {
   body.match-ending .game-controls { transition: none; }
 }
 
-/*
- * Efsanevi: kart ve esya ayni dil. Soguk iyon beyazi, sert sci-fi: cift
- * cizgili cerceve (dis kenar acik camgobegi + koyu bosluk + ic hat), sag ust
- * kosede tek bir kesik pah cizgisi ve cok soluk sabit tarama cizgileri.
- * Parilti, yildiz, gokkusagi ve hareket yok: azaltilmis harekette gizlenecek
- * bir sey de yok. Dis isik en fazla 8 px ve soluk. Epigin koyu kirmizisindan,
- * nadirin altinindan ve seyregin gumusunden ayri; renk tek isaret degil,
- * "EFSANEVİ" etiketi de var.
- */
-.run-card--legendary {
-  border-color: #a5f3fc;
-  border-radius: 8px;
-  background:
-    linear-gradient(225deg, #070d1d 0 15px, rgba(165, 243, 252, 0.9) 15px 16.5px, transparent 16.5px),
-    repeating-linear-gradient(0deg, rgba(165, 243, 252, 0.035) 0 1px, transparent 1px 4px),
-    linear-gradient(155deg, color-mix(in srgb, var(--card-accent) 16%, #111c35), #070d1d 62%);
-  box-shadow: inset 0 0 0 3px rgba(7, 13, 29, 0.92), inset 0 0 0 4px rgba(34, 211, 238, 0.62), 0 0 8px rgba(34, 211, 238, 0.18), 0 12px 30px rgba(0, 0, 0, 0.3);
-}
-.run-card--legendary:hover,
-.run-card--legendary:focus-visible {
-  border-color: #ecfeff;
-  box-shadow: inset 0 0 0 3px rgba(7, 13, 29, 0.92), inset 0 0 0 4px rgba(34, 211, 238, 0.82), 0 0 8px rgba(34, 211, 238, 0.26), 0 18px 45px rgba(0, 0, 0, 0.35);
-}
-.run-card--legendary .run-card__rarity {
-  margin-left: 7px;
-  padding: 2px 5px 1px;
-  color: #ecfeff;
-  background: #083344;
-  border: 1px solid #67e8f9;
-  border-radius: 0;
-}
-.run-card--legendary .run-card__rarity::before { content: none; }
-
-.run-report__card--legendary {
-  color: #ecfeff;
-  border-color: #67e8f9;
-  border-radius: 3px;
-  box-shadow: inset 0 0 0 2px rgba(15, 27, 52, 0.9), inset 0 0 0 3px rgba(34, 211, 238, 0.55);
-}
-
 .card-archive__group--legendary {
   --frame: #67e8f9;
   --tag: #a5f3fc;
-}
-.card-archive__group--legendary .card-archive__entry,
-.card-archive__entry--legendary {
-  border-color: #67e8f9;
-  box-shadow: inset 0 0 0 2px rgba(13, 10, 16, 0.9), inset 0 0 0 3px rgba(34, 211, 238, 0.5);
-}
-.card-archive__group--legendary .card-archive__entry header span,
-.card-archive__entry--legendary header span {
-  padding: 1px 5px;
-  color: #ecfeff;
-  background: #083344;
-  border: 1px solid #67e8f9;
 }

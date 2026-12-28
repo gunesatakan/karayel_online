@@ -122,7 +122,9 @@ test("isci alimi Kartlar'da degil; tam ekran perde ve uzmanlik secimi kalkti", (
   assert.match(hireBuilder, /className: "game-controls__worker-hire",/);
   // Tek kademe (2026-12-26): normal/gelismis secimi yok.
   assert.doesNotMatch(ui + scene, /makeWorkerTierButton|setWorkerTier|workerHireAdvanced|tierAdvanced/);
-  assert.match(hireBuilder, /enabled: hire\.affordable,\n\s+repeat: true,\n\s+use: \(\) => dispatch\(\{ action: "hireWorker" \}\)/);
+  assert.match(hireBuilder, /enabled: hire\.affordable,\n\s+use: \(\) => dispatch\(\{ action: "hireWorker" \}\)/);
+  // Vazgecip donunce tek dokunus ikinci isciyi almasin.
+  assert.doesNotMatch(hireBuilder, /repeat: true/);
   assert.match(ui, /if \(tab === "hire"\) return t\("controls\.workerHire\.intro", \{ hired: state\.workerHire\?\.hired \?\? 0 \}\);/);
   assert.match(hireBuilder, /text: t\("controls\.workerHire\.description"\),/);
   assert.doesNotMatch(hireBuilder, /pending|[sS]pecializ/);
@@ -251,12 +253,12 @@ test("atama bitince cekmece kapanir; Vazgec secimin basladigi yere doner", () =>
 
 test("hedef seridi: cekmece yerine tek satir, urun secimi yok; cekmece degisince secim kapanir", () => {
   // Secim varken cekmece seride iniyor, bolumler kurulmuyor.
-  assert.match(drawerBuilder, /if \(picking\) return \{ id: "worker:pick", drawer: buildWorkerPickStrip\(picking\) \};/);
+  assert.match(drawerBuilder, /if \(picking\) return \{ id: "worker:pick", drawer: buildWorkerPickStrip\(state\.workerRoster!, picking\) \};/);
   assert.match(pickBuilder, /strip\.className = "game-controls__drawer worker-pick";/);
   assert.match(pickBuilder, /makeActionButton\(t\("controls\.roster\.cancel"\), "worker-pick__cancel", true, \(\) => \{\n\s+pickEndDrawer = \{ drawer: drawerBeforePick \};\n\s+dispatch\(\{ action: "cancelWorkerAssign" \}\);\n\s+\}\)\)/);
   // Serit kimi (isin adiyla) ve tek yonergeyi yaziyor; urun dugmeleri ve eylemi kalkti.
   assert.match(pickBuilder, /role: formatWorkerRole\(picking\.role, picking\.postKind\)/);
-  assert.match(pickBuilder, /what\.textContent = getWorkerPickHint\(\);/);
+  assert.match(pickBuilder, /what\.textContent = \[row && row\.role !== "idle" \? describeWorkerRow\(row\)\.detail : "", getWorkerPickHint\(\)\]/);
   assert.doesNotMatch(pickBuilder, /getWorkerProductOptions|setWorkerProduct|workerProduct|worker-pick__product|aria-pressed/);
   for (const [name, source] of [["arayuz", ui], ["sahne", scene]]) {
     assert.equal(source.includes("setWorkerProduct"), false, `${name}: urun eylemi kalmis`);
@@ -340,7 +342,7 @@ test("gorunum: oteki cekmecelerle ayni dil, 44 px dokunma hedefi", () => {
   assert.match(compact, /:is\(\.pk-grid--dense, \.pk-grid--items\) button\.pk-tile \{ min-height: 44px; \}/);
   assert.match(compact, /button\.game-controls__worker-development \{ min-height: 44px;/);
   // Karonun ustunden parmak cekmeceyi kaydirabiliyor.
-  assert.match(between(compact, ".game-controls button.pk-tile {", "}"), /touch-action: pan-y;/);
+  assert.match(between(compact, ":is(.game-controls, .pk-root) button.pk-tile {", "}"), /touch-action: pan-y;/);
   assert.doesNotMatch(compact, /animation|transition/, "parilti ya da hareket eklenmis");
 });
 

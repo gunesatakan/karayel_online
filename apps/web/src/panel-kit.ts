@@ -73,7 +73,8 @@ export function onPress(element: HTMLElement, action: () => void) {
   element.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
-    action();
+    // Basili tutulan tus iki dokunus sayilmasin.
+    if (!event.repeat) action();
   });
 }
 
@@ -128,6 +129,11 @@ export function createPanelInfo(options: PanelInfoOptions): PanelInfo {
     const spec = tiles.get(key)?.spec;
     if (!spec) return false;
     const again = current === key;
+    if (again && !spec.use) {
+      // Yalniz bilgi veren karo: ikinci dokunus panelin kendi satirini geri getirir.
+      clear();
+      return false;
+    }
     current = key;
     options.onFocus(key);
     paint();

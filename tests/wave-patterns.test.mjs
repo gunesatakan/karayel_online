@@ -423,8 +423,8 @@ test("ongoru: patern adi ve ipucu TR ve EN, kutuda ikinci satir, sahne sunucunun
   assert.ok(/forecastPattern\?: WavePatternId/.test(hud));
   const scene = await readFile(new URL("../apps/web/src/scenes/GameScene.ts", import.meta.url), "utf8");
   assert.ok(scene.includes("forecastPattern: forecastVisible ? snapshot.team.wavePattern : undefined"), "sahne paterni gecirmiyor");
-  const css = await readFile(new URL("../apps/web/src/style.css", import.meta.url), "utf8");
-  assert.ok(css.includes(".game-hud__forecast-pattern"), "patern satirinin stili yok");
+  const css = await readFile(new URL("../apps/web/src/compact.css", import.meta.url), "utf8");
+  assert.ok(css.includes(".game-hud .game-hud__forecast-line button {"), "patern satirinin stili yok");
 });
 
 const forcedAt = (pattern, wave) => {

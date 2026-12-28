@@ -337,7 +337,7 @@ test("ogretici etiketleri: HUD'da sayac yerine Eğitim, damga yok", () => {
   const ui = readSource("apps/web/src/game-control-ui.ts");
   assert.match(ui, /setText\(waveNode, state\.tutorial \? t\("hud\.tutorial"\) : `\$\{state\.stats\.wave\}`\);/);
   assert.match(ui, /waveVitalNode\.classList\.toggle\("is-tutorial", Boolean\(state\.tutorial\)\);/);
-  assert.match(readSource("apps/web/src/style.css"), /\.game-hud__vital--wave\.is-tutorial \.game-hud__wave-total,\n\.game-hud__vital--wave\.is-tutorial \.game-hud__wave-word \{\n\s*display: none;/);
+  assert.match(readSource("apps/web/src/style.css"), /\.game-hud__vital--wave\.is-tutorial \.game-hud__wave-total \{\n\s*display: none;/);
   const scene = readSource("apps/web/src/scenes/GameScene.ts");
   assert.match(scene, /this\.emitHudState\(\{ tutorial: this\.tutorialMode \}\);/);
   assert.match(scene, /if \(!summary \|\| this\.cardChoiceRoot \|\| this\.tutorialMode\) return;/);

@@ -13,7 +13,6 @@
 
 .game-controls__drawer:not(.worker-pick),
 .game-hud__popup,
-.card-draft__panel,
 .run-report__panel,
 .defense-dialog {
   color: var(--panel-text);
@@ -30,17 +29,6 @@
   gap: 7px;
 }
 .game-controls__drawer:not(.worker-pick) > * { flex-shrink: 0; }
-.game-controls__drawer .game-controls__drawer-header {
-  position: sticky;
-  top: 0;
-  z-index: 4;
-  padding-block: 7px;
-  background: var(--panel-bg);
-  font-size: 16px;
-  letter-spacing: normal;
-  color: var(--panel-text);
-  text-transform: none;
-}
 .game-hud__popup > button:first-child {
   width: 44px;
   height: 44px;
@@ -68,8 +56,7 @@
   margin-right: 6px;
   min-width: 0;
 }
-.game-controls :is(.worker-tabs, .creative__tabs) button,
-.game-hud__stats-tabs button {
+.game-controls :is(.worker-tabs) button {
   padding: 5px 2px;
   min-height: 44px;
   border: 1px solid var(--panel-line);
@@ -80,8 +67,7 @@
   white-space: normal;
   text-transform: none;
 }
-.game-controls :is(.worker-tabs, .creative__tabs) button:is(.is-active, [aria-pressed=true], .creative__tab--active),
-.game-hud__stats-tabs button.is-active {
+.game-controls :is(.worker-tabs) button:is(.is-active, [aria-pressed=true]) {
   color: #fff;
   background: #103653;
   border-color: var(--panel-blue);
@@ -115,44 +101,7 @@
   margin: -8px -8px 0 0;
   z-index: 2;
 }
-.game-hud__popup > .game-hud__popup-quit { min-height: 44px; font-size: 14px; margin-top: 10px; }
-.game-hud__popup > .game-hud__popup-resume,
-.game-hud__popup > .game-hud__fullscreen {
-  position: static;
-  width: 100%;
-  min-height: 44px;
-  font-size: 14px;
-}
-.game-hud__popup > .game-hud__popup-resume {
-  color: #b8f9e1;
-  background: #113c39;
-  border-color: #35927c;
-}
-.game-hud__popup > .game-hud__fullscreen {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 10px;
-  border-color: #32678d;
-  background: #112e47;
-  color: #c2eaff;
-}
-.game-hud__fullscreen svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; }
-.game-hud__fullscreen[data-mode="exit"] path { d: path("M8 3v5H3m14 0h-5V3m0 14v-5h5M3 12h5v5"); }
-.game-hud__popup-section { color: #90d7ff; font: 700 13px/1.4 system-ui; letter-spacing: .035em; }
-.game-hud__popup label {
-  grid-template-columns: 1fr auto;
-  margin: 0;
-  gap: 8px;
-  font-weight: 600;
-  font-size: 14px;
-  min-height: 44px;
-}
-.game-hud__popup label:has([data-volume]) { grid-template-columns: 33% 1fr 42px; }
-.game-hud__popup input[type=range] { margin: 0; min-width: 0; height: 36px; }
 .game-hud__popup output { text-align: right; font-variant-numeric: tabular-nums; color: #93dcff; }
-.game-hud__popup label:has([data-toggle]) { border-top: 1px solid #23334a; }
 .game-hud__popup-note { font-size: 13px; line-height: 1.45; }
 .game-hud__popup-note--muted { color: var(--panel-muted); }
 .game-hud__popup--stats { display: flex; flex-direction: column; }
@@ -162,33 +111,16 @@
 .game-hud__stats-list .game-hud__stats-name { white-space: normal; overflow-wrap: anywhere; }
 .game-hud__stats-rank, .game-hud__stats-name em { font-size: 12px; color: #a6bcd4; }
 .game-hud__stats-list b { font-variant-numeric: tabular-nums; }
-
-.card-draft__panel {
-  top: var(--tutorial-overlay-top, max(14px, env(safe-area-inset-top)));
-  max-height: calc(100dvh - var(--tutorial-overlay-top, max(14px, env(safe-area-inset-top))) - max(14px, env(safe-area-inset-bottom)));
-  padding: clamp(12px, 2vw, 22px);
-  overscroll-behavior: contain;
-}
-.card-draft__header { margin-bottom: 12px; }
-.card-draft__header h2 { font: 750 clamp(21px, 3vw, 28px)/1.2 system-ui; }
-.card-draft__header p, .card-draft__status { color: var(--panel-muted); font-size: 14px; }
+.card-draft__status { color: var(--panel-muted); font-size: 14px; }
 .card-draft__status--error { color: #fda4af; }
 .card-draft__status:empty { display: none; }
-.card-draft__grid { gap: 9px; }
-.run-card { border-radius: 10px; padding: clamp(13px, 2vw, 18px); }
-.run-card__index { opacity: 1; }
-.run-card__axis {
-  color: color-mix(in srgb, var(--card-accent) 65%, white);
-  font: 700 12px/1.35 system-ui;
-  letter-spacing: .045em;
-}
-.run-card strong { font: 750 clamp(20px, 2.2vw, 24px)/1.15 system-ui; overflow-wrap: anywhere; }
-.run-card__description { font: 500 clamp(14px, 1.5vw, 16px)/1.4 system-ui; }
-.run-card__reach--muted { color: #b2c5dc; }
-.run-card__scope { font-size: 12px; line-height: 1.25; }
 .run-report__fact, .run-report__player, .run-report__mastery { border-radius: 8px; }
-.run-report__label, .run-report__legend, .run-report__role, .run-report__card,
-.run-report__mastery small, .run-report__badge-item small, .run-report__button small { font-size: 12px; line-height: 1.35; }
+.run-report__label,
+.run-report__legend,
+.run-report__role,
+.run-report__mastery small,
+.run-report__badge-item small,
+.run-report__button small { font-size: 12px; line-height: 1.35; }
 .run-report__player-detail, .run-report__note, .run-report__fact dd { font-size: 14px; line-height: 1.4; }
 .run-report__note--dim { color: var(--panel-muted); }
 .run-report__button { border-radius: 8px; }
@@ -240,22 +172,6 @@
 .tutorial__title { font: 750 15px/1.3 system-ui; letter-spacing: .025em; }
 .tutorial__head .tutorial__skip, .tutorial__actions .tutorial__ack { border-radius: 7px; min-height: 36px; color: var(--panel-text); background: var(--panel-tile); }
 
-.creative__tabs button { flex-basis: 64px; }
-.game-controls__drawer .creative__list { gap: 6px; max-height: none; overflow: visible; }
-.game-controls__drawer .creative__target { font-size: 13px; color: var(--panel-muted); line-height: 1.4; letter-spacing: normal; }
-.game-controls .creative__tabs { gap: 4px; position: sticky; top: 57px; z-index: 2; background: var(--panel-bg); padding-block: 4px; }
-.game-controls .creative__list button { touch-action: pan-y; }
-.creative__row-text { flex: 1; font-size: 13px; line-height: 1.45; color: var(--panel-muted); }
-.creative__row-text summary { cursor: pointer; padding-block: 4px; }
-.creative__row-text small { display: block; margin-left: 15px; }
-.creative__row-text[open] > span { display: block; margin: 4px 0; }
-.creative__row:has([open]) { align-items: flex-start; }
-.creative__row { padding: 7px; border-radius: 8px; }
-.creative__row-text strong { white-space: normal; font-size: 14px; line-height: 1.3; }
-.creative__row-text small { font-size: 12px; letter-spacing: normal; color: var(--panel-muted); }
-.game-controls .creative__row-actions button { width: 42px; }
-.game-controls button:is(.creative__level--active, .creative__wave--active) { background: #103653; border-color: var(--panel-blue); }
-
 /* Secondary menu pages use the home screen's warm accent and dark frames. */
 .screen:not(.screen--home) {
   --ink-2: #d4d2cc;
@@ -291,7 +207,7 @@
   clip-path: none;
 }
 .screen:not(.screen--home) .frame::after { display: none; }
-.screen:not(.screen--home) :is(.selected-dossier, .dossier-copy, .intel-panel, .card-archive__entry, .bestiary-card__copy, .bestiary-notes) p:not(.kicker) {
+.screen:not(.screen--home) :is(.selected-dossier, .dossier-copy, .intel-panel, .bestiary-card__copy, .bestiary-notes) p:not(.kicker) {
   font-size: var(--fs-body);
   line-height: 1.5;
   color: var(--ink-2);
@@ -336,51 +252,22 @@
 .screen .loadout-chip strong { font-size: 14px; line-height: 1.3; }
 .screen .dossier-copy > strong { color: #f3d189; letter-spacing: .035em; }
 .screen .intel-panel h2 { color: #f7e7c5; }
-.screen .card-archive__entry { border-radius: 8px; }
-.screen .card-archive__entry header { flex-wrap: wrap; gap: 4px 8px; }
-.screen .card-archive__entry header strong { font-size: 15px; }
-.screen .card-archive__silhouette small { letter-spacing: normal; }
-.screen .card-archive__unseen summary {
-  padding: 12px 10px;
-  color: #c9c7bf;
-  background: #131624;
-  border: 1px solid #363846;
-  border-radius: 8px;
-  font: 550 14px/1.4 system-ui;
-  cursor: pointer;
-}
-.card-archive__unseen[open] summary { margin-bottom: 8px; border-color: #d4b875; }
 .screen .card-archive__meter p { flex-wrap: wrap; }
 .screen .card-archive__meter span { letter-spacing: normal; }
 .screen .badge-board__hint { color: var(--ink-2); font-size: 13px; line-height: 1.45; }
 
-:is(.game-controls__drawer, .defense-dialog, .game-hud__popup, .card-draft__panel) :focus-visible {
+:is(.game-controls__drawer, .defense-dialog, .game-hud__popup) :focus-visible {
   outline: 2px solid #8cdbff;
   outline-offset: -3px;
 }
-@media (max-width: 520px) {
-  .creative__waves { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .creative__spawn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-height: 560px) {
   .game-controls__drawer:not(.worker-pick) { max-height: min(60dvh, calc(100dvh - 160px)); }
-  .game-controls__drawer .game-controls__drawer-header { padding-block: 4px; }
-  .game-controls .creative__tabs { top: 51px; }
-  .game-controls .creative__target { margin-bottom: 0; }
   .tutorial__box { width: min(680px, calc(100vw - 24px)); margin-left: calc(min(680px, calc(100vw - 24px)) / -2); }
   .tutorial__body { font-size: 14px; }
-  .card-draft__header .card-draft__eyebrow { display: none; }
-  .run-card { min-height: 0; padding: 11px; }
-  .run-card__axis { margin-top: 10px; }
-  .run-card__scope { margin-top: 0; }
   .run-report__actions { padding: 7px; gap: 5px; }
 }
 @media (min-width: 820px) {
   .game-controls__drawer:not(.worker-pick) { padding-inline: 12px; max-width: 1020px; margin-inline: auto; }
-}
-
-@media (max-height: 590px) {
-  body:has(.game-controls__drawer .game-controls__drawer-header) :is(.game-hud__atlas, .game-hud__forecast) { visibility: hidden; }
 }
 
 #vfx-gallery-controls.show-reactions [data-vfx]:not([data-vfx="transfers"], [data-vfx="reactions"], [data-vfx="prev"], [data-vfx="page"], [data-vfx="next"], [data-vfx="pause"], [data-vfx="slow"]) { display: none; }

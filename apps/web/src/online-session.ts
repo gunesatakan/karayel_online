@@ -266,7 +266,11 @@ export function takeResumedMatch() {
 export async function resumeSavedMatch(serverUrl: string, record: MatchReconnectRecord) {
   const client = getSharedClient(serverUrl);
   try {
-    return await client.reconnect(record.token);
+    const room = await client.reconnect(record.token);
+    // Sunucu eski anahtari tuketti. Sahne yeniyi ancak yuklenince yaziyor; o
+    // arada yenilenen sayfa eski anahtarla kalir ve maca donemezdi.
+    if (room.reconnectionToken) storeReconnect({ ...record, token: room.reconnectionToken, savedAt: Date.now() });
+    return room;
   } catch {
     if (!record.ownerSecret) return undefined;
     const solo = record.mode === "solo";

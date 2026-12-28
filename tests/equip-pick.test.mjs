@@ -116,7 +116,7 @@ test("arayuz: secim baslayinca magaza ve cekmeceler kapaniyor, yerinde serit; ba
 
 test("takilacak kulesi olmayan esyanin dugmesi kapali ve sebebi yaziyor", () => {
   assert.match(controls, /const enabled = item\.affordable && item\.noTower !== true;/);
-  assert.match(controls, /note: item\.noTower \? t\("controls\.shop\.noTower"\)/);
+  assert.match(controls, /note: \[[^\]]*formatShopCategory\(item\.category\),\n\s+item\.noTower \? t\("controls\.shop\.noTower"\)/);
   assert.match(scene, /noTower: this\.countEquippableLocalTowers\(id\) === 0/);
 });
 
