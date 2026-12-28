@@ -15,6 +15,11 @@ yenisi 5000 altın; oyuncu bunları korumak zorunda kalsın diye bu üç binayı
 - Bütün aşamalarda, dalganın kendi düşmanlarına ek gelirler; dalga planının
   zarına ve özel düşman bütçesine dokunmazlar. Öğreticide yoklar.
 - Bina kalmayınca normal yoldan nexusa yürürler.
+- Oyun sahanın boşalmasını beklerken (8. dalga molasından önce ve son dalgada)
+  sahada yalnız onlar kaldıysa binaları bırakıp nexusa yürürler (2026-12-28).
+  Yoksa kulelerin yetişmediği bir binanın ateşini tazeleyip duran Kundakçı
+  molayı ve zaferi kilitliyordu. Akışta yeni düşman hep geldiği için orada
+  işleri binadır.
 - Yangın 12 saniye sürer, saniyede bir zırhı delen tam sayı hasar verir
   (4. dalgada toplam 72, 20. dalgada 120), üst üste binmez, oyun donunca durur.
   Kundakçı ölse de sürer. Tamircinin dokunuşu ya da altınla onarım söndürür;

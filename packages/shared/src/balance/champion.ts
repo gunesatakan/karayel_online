@@ -94,6 +94,14 @@ export const CHAMPION_HP_MULTIPLE = 5;
  */
 export const CHAMPION_HP_BONUS = 4;
 
+/**
+ * Ilk iki sampiyonun canina ve nexusa verdigi hasara binen carpan (sahibin
+ * karari, 2026-12-28): bot maclarinda nexusun can kaybinin yarisina yakini 7.
+ * dalgadaydi. Odul (altin, deneyim, itibar) ayni; Avci bu dalgalarda eski butcede.
+ */
+export const CHAMPION_SOFT_WAVES: readonly number[] = [6, 7];
+export const CHAMPION_SOFT_SHARE = 0.5;
+
 /** En az bu kadar dogumun yerine gecer; tek dogumun yerine gecen "sampiyon" olmazdi. */
 export const CHAMPION_MIN_REPLACED = 2;
 
@@ -272,6 +280,8 @@ export type WaveChampionOptions = {
   lead?: number;
   /** Tur sirasi (`dalga mod uzunluk`); verilmezse `CHAMPION_TYPE_ROTATION`. */
   rotation?: readonly EnemyType[];
+  /** Yumusatilmis ilk sampiyonlar (`CHAMPION_SOFT_WAVES`) yerine tam butce: Avci. */
+  fullBudget?: boolean;
 };
 
 export function getWaveChampionPlan(wave: number, slotCount: number, options: WaveChampionOptions = {}): WaveChampionPlan | undefined {
@@ -307,16 +317,17 @@ export function getWaveChampionPlan(wave: number, slotCount: number, options: Wa
     leakDamage += expectation.leakDamage;
     reputation += expectation.reputation;
   }
+  const share = !options.fullBudget && CHAMPION_SOFT_WAVES.includes(Math.floor(wave)) ? CHAMPION_SOFT_SHARE : 1;
   return {
     wave: Math.floor(wave),
     type,
     slot: best.slot,
     replaced: best.replaced,
     // Butce esitligindeki kat, ustune sampiyon can bonusu (bkz. `CHAMPION_HP_BONUS`).
-    hpMultiple: best.multiple * CHAMPION_HP_BONUS,
+    hpMultiple: best.multiple * CHAMPION_HP_BONUS * share,
     gold: Math.round(gold),
     exp: Math.round(exp * 100) / 100,
-    leakDamage: Math.round(leakDamage),
+    leakDamage: Math.round(leakDamage * share),
     reputation: Math.round(reputation * 100) / 100,
     leadSlots: best.slot > 0
       ? Math.round((best.replaced - 1) * Math.max(0, Math.min(1, options.lead ?? CHAMPION_LEAD_SHARE)))

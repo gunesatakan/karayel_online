@@ -151,8 +151,9 @@ export const TOWER_HEAT_DAMAGE_TYPE_MULTIPLIER: Record<DamageType, number> = {
  * Performans kolunun isi bedeli.
  *
  * Alt yari duz: kol kapaliyken isi yok, yarida bir birim. Ust yari dik --
- * kol sonuna kadar acildiginda atis hizi ikiye katlanirken isi dorde
- * katlaniyor. Oyunun her dalga pazarlik ettigi takas bu egim.
+ * kol sonuna kadar acildiginda atis hizi ikiye katlanirken atisin isisi uce
+ * katlaniyor (sahibin karari, 2026-12-28; once dort). Oyunun her dalga
+ * pazarlik ettigi takas bu egim.
  *
  * `overdriveCost` yalnizca **ust yarinin** egimini olcekliyor. Alt yariya
  * dokunmamasi kasitli: kolu asagida tutan bir kuleye indirim vermek, kolu
@@ -163,10 +164,10 @@ export function getTowerPerformanceHeatMultiplier(performance: number, overdrive
   const safePerformance = Math.max(0, Math.min(1, performance));
   return safePerformance <= 0.5
     ? safePerformance * 2
-    : 1 + (safePerformance - 0.5) * 6 * Math.max(0, overdriveCost);
+    : 1 + (safePerformance - 0.5) * 4 * Math.max(0, overdriveCost);
 }
 
-/** Kolun enerji bedeli; isiyla ayni sekil, daha yumusak egim. */
+/** Kolun enerji bedeli; simdi isiyla ayni egim, ayri ayarlanabilsin diye ayri. */
 export function getTowerPerformanceEnergyMultiplier(performance: number, overdriveCost = 1) {
   const safePerformance = Math.max(0, Math.min(1, performance));
   return safePerformance <= 0.5

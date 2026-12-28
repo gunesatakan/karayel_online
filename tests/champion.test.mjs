@@ -25,6 +25,8 @@ import {
   AIR_ENEMY_HEALTH_MULTIPLIER,
   CHAMPION_FIRST_WAVE,
   CHAMPION_HP_BONUS,
+  CHAMPION_SOFT_SHARE,
+  CHAMPION_SOFT_WAVES,
   CHAMPION_TYPE_ROTATION,
   ENEMY_MIX_BRUTE_FROM,
   ENEMY_MIX_RUNNER_FROM,
@@ -48,6 +50,7 @@ import {
   getEnemySpawnHealth,
   getHeavyWaveHpStep,
   getWaveAirMode,
+  getTowerHunterBudget,
   getWaveChampionPlan,
   getWaveChampionType,
   getWaveEnemyMaxHp,
@@ -183,6 +186,22 @@ test("karisim: paylasilan zar eski esiklerle ayni, agirliklar zarin olasiliklari
   }
 });
 
+/** 6. ve 7. dalganin sampiyonunda can ve sizinti payi; gerisinde 1. */
+const yumusak = (wave) => CHAMPION_SOFT_WAVES.includes(wave) ? CHAMPION_SOFT_SHARE : 1;
+
+test("ilk iki sampiyonun cani ve nexus hasari yarim, odulu ayni; Avci ve 8. dalga eski butcede", () => {
+  for (const wave of [6, 7]) {
+    const plan = getWaveChampionPlan(wave, 20);
+    const tam = getWaveChampionPlan(wave, 20, { fullBudget: true });
+    assert.equal(plan.hpMultiple, tam.hpMultiple / 2);
+    assert.equal(plan.leakDamage, Math.round(tam.leakDamage / 2));
+    for (const key of ["type", "slot", "replaced", "gold", "exp", "reputation"]) assert.equal(plan[key], tam[key], key);
+    const avci = getTowerHunterBudget(wave, 20);
+    assert.deepEqual([avci.hpMultiple, avci.leakDamage], [tam.hpMultiple, tam.leakDamage]);
+  }
+  assert.deepEqual(getWaveChampionPlan(8, 20), getWaveChampionPlan(8, 20, { fullBudget: true }));
+});
+
 test("butce: can, altin, deneyim ve sizinti yerine gecilen dogumlarin toplamina esit", () => {
   for (const wave of CHAMPION_WAVES) {
     for (const slots of SLOT_COUNTS(wave)) {
@@ -195,10 +214,10 @@ test("butce: can, altin, deneyim ve sizinti yerine gecilen dogumlarin toplamina 
       let reputation = 0;
       for (let index = plan.slot; index < plan.slot + plan.replaced; index += 1) {
         const slot = getWaveSlotExpectation(wave, index);
-        effectiveHp += slot.effectiveHp;
+        effectiveHp += slot.effectiveHp * yumusak(wave);
         gold += slot.gold;
         exp += slot.exp;
-        leak += slot.leakDamage;
+        leak += slot.leakDamage * yumusak(wave);
         reputation += slot.reputation;
       }
       assert.ok(Math.abs(plan.reputation - reputation) <= 0.005 + 1e-9, `${label}: itibar ${plan.reputation} / ${reputation}`);
@@ -210,7 +229,7 @@ test("butce: can, altin, deneyim ve sizinti yerine gecilen dogumlarin toplamina 
       assert.ok(Math.abs(plan.exp - exp) <= 0.005 + 1e-9, `${label}: deneyim ${plan.exp} / ${exp}`);
       assert.ok(Number.isInteger(plan.leakDamage) && Math.abs(plan.leakDamage - leak) <= 0.5, `${label}: sizinti ${plan.leakDamage} / ${leak}`);
       // Kalinlik belgelenen aralikta; dalganin yarisindan fazlasi sampiyona gitmiyor.
-      assert.ok(plan.hpMultiple >= 4 * CHAMPION_HP_BONUS && plan.hpMultiple <= 6 * CHAMPION_HP_BONUS, `${label}: kat ${plan.hpMultiple}`);
+      assert.ok(plan.hpMultiple >= 4 * CHAMPION_HP_BONUS * yumusak(wave) && plan.hpMultiple <= 6 * CHAMPION_HP_BONUS * yumusak(wave), `${label}: kat ${plan.hpMultiple}`);
       assert.ok(plan.replaced >= 2 && plan.replaced <= slots / 2, `${label}: ${plan.replaced} dogum`);
       // Sampiyon dalganin ortasinda; dalganin sayisi onu bir dusman sayiyor.
       assert.equal(plan.slot, Math.floor((slots - plan.replaced) / 2));
@@ -225,7 +244,8 @@ test("butce: can, altin, deneyim ve sizinti yerine gecilen dogumlarin toplamina 
 test("butce: dalga toplami sampiyonlu ve sampiyonsuz ayni", () => {
   for (const wave of CHAMPION_WAVES) {
     const slots = getArenaWaveEnemyCount(wave, 1, 1);
-    const plan = getWaveChampionPlan(wave, slots);
+    // Yumusatilmamis plan: 6. ve 7. dalgada sampiyon butcenin yarisini bilerek birakiyor.
+    const plan = getWaveChampionPlan(wave, slots, { fullBudget: true });
     const sum = (key, skip) => Array.from({ length: slots }, (_, index) => index)
       .filter((index) => !skip || index < plan.slot || index >= plan.slot + plan.replaced)
       .reduce((total, index) => total + getWaveSlotExpectation(wave, index)[key], 0);

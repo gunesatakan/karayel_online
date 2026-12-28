@@ -92,7 +92,7 @@ export type Unlock =
   | "ammoDrop" | "nexusShield" | "bloodBank"
   // --- Isi ve enerji ekseni ---
   // Performans kolu zaten atis hizini isi ve enerjiyle takas ediyor: kol 1.0'da
-  // atis hizi iki kat, ama isi dort kat ve enerji uc kat. Isi 50'yi gectiginde
+  // atis hizi iki kat, ama atis basina isi ve enerji uc kat. Isi 50'yi gectiginde
   // atis hizi dusmeye baslar, 100'de kule kilitlenir. Bu kilitler o egriyi
   // pazarlik konusu yapar; birbirinin tersine cekmeleri kasitlidir.
   | "heat:runHot" | "heat:coldCrit" | "heat:thermalMass" | "heat:overheatBurst"
@@ -106,7 +106,7 @@ export type Unlock =
   | "heat:chillVent" | "heat:exchange" | "heat:chargedCooling" | "heat:emptyVent"
   // --- Performans kolu ---
   // Kol her dalga elle cekilen bir sey ama hicbir kart ona dokunmuyordu:
-  // ust yari atis hizini ikiye katlarken isiyi dorde katliyor ve bu egim
+  // ust yari atis hizini ikiye katlarken isiyi uce katliyor ve bu egim
   // pazarlik konusu degildi. Bu kilit alt yariya bir odul veriyor, yani
   // kolu asagida tutmak da bir secim oluyor.
   | "performance:idleEdge"

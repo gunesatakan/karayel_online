@@ -113,13 +113,13 @@ test("performans enerji maliyeti ara değerleri dahil karakterize edildi", () =>
   assert.ok(Math.abs(calculateTowerShotEnergy(1) - 12.3) < 1e-9);
 });
 
-test("ısı performans eğrisi yüzde 50'de 1x ve yüzde 100'de 4x", () => {
+test("ısı performans eğrisi yüzde 50'de 1x ve yüzde 100'de 3x", () => {
   const projectile = towerCatalog.warrior.find((tower) => tower.id === "warrior-1");
   assert.ok(projectile);
   const taban = calculateTowerShotHeat(projectile, 0.5);
   assert.ok(taban > 0);
   assert.equal(calculateTowerShotHeat(projectile, 0), 0);
-  assert.ok(Math.abs(calculateTowerShotHeat(projectile, 1) - taban * 4) < 1e-9, "tam performans dort kat isitmali");
+  assert.ok(Math.abs(calculateTowerShotHeat(projectile, 1) - taban * 3) < 1e-9, "tam performans uc kat isitmali");
 });
 
 test("temel hasar seviye 1-10 aralığına sabitleniyor", () => {

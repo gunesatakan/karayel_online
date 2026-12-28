@@ -12,7 +12,7 @@ import { CheckpointStore } from "../apps/server/dist/rooms/checkpoint-store.js";
 import { MatchRoom } from "../apps/server/dist/rooms/MatchRoom.js";
 import {
   SETUP_BREAK_CARD_PICKS, getArenaWaveEnemyCount, getCardDefinition, getEarlyWaveRewardMultiplier,
-  getWaveEnemyCount, getWaveSpawnIntervalMs, hasSetupBreakBefore
+  getSpecialEnemyDurability, getWaveEnemyCount, getWaveSpawnIntervalMs, gridToWorld, hasSetupBreakBefore
 } from "../packages/shared/dist/index.js";
 import { finishWave, startWave } from "./helpers/flow.mjs";
 import { findBuildableSpot } from "./helpers/match-room-harness.mjs";
@@ -63,6 +63,34 @@ function reachBreak(room) {
   assert.equal(room.wave, 8);
   assert.equal(room.setupPhase, true);
 }
+
+test("yalniz kalan Kundakci molayi kilitlemiyor: binayi birakip nexusa yuruyor", async (t) => {
+  const { room, client, player } = await create(t, "kundakci-mola");
+  player.gold = 100_000;
+  const spot = findBuildableSpot(room, "warehouse-1");
+  room.placeTower(client, { ...spot, definitionId: "warehouse-1" });
+  const depo = [...room.towers.values()].find((tower) => tower.definition.id === "warehouse-1");
+  assert.ok(depo, "depo kurulamadi");
+  endOfWaveSeven(room);
+  room.enemies.clear();
+  room.spawnEnemy(undefined, { kind: "arsonist", type: "runner", ...getSpecialEnemyDurability("arsonist"), start: gridToWorld(6, 1, room.activeMap) });
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    for (let i = 0; i < 1800 && !room.setupPhase; i += 1) {
+      now += 50;
+      room.updateEnemies(0.05);
+      room.updateFacilityFires(0.05);
+      room.updateSpawning(50);
+    }
+  } finally {
+    Date.now = realNow;
+  }
+  assert.equal(room.setupPhase, true, "mola gelmedi");
+  assert.equal(room.wave, 8);
+  assert.equal(depo.hp, depo.maxHp, "depo yakildi");
+});
 
 test("yalniz 8. dalgadan once mola var", () => {
   for (let wave = 1; wave <= 20; wave += 1) assert.equal(hasSetupBreakBefore(wave), wave === 8, `dalga ${wave}`);
