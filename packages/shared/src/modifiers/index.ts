@@ -216,12 +216,12 @@ export type ModifierStat =
    *   indiriyor (atis isisi sifirin altina dusmez).
    * Atis hizi:
    * - `coldFireRate`: kule 50 derecenin altindayken atis hizi.
-   * - `trackRhythm`: ayni hedefe art arda atis basina atis hizi ve isi
+   * - `trackRhythm`: ayni hedefe art arda atis basina isi
    *   indirimi (yigin tavani `TRACK_RHYTHM_MAX_STACKS`).
    * - `brakeDamage`: isi freninin kestigi atis hizinin bu payi hasara doner.
    * - `overclock`: fren yerine 50 derece ustunde artan atis hizi (100'de ek).
-   * - `coldSalvo`: 0 dereceye inen kulenin isisiz ve iki kat hizli atis sayisi.
-   * - `restartShots`: isi freninden cikan kulenin isisiz ve hizli atis sayisi.
+   * - `coldSalvo`: 0 dereceye inen kulenin isisiz atis sayisi.
+   * - `restartShots`: isi freninden cikan kulenin isisiz atis sayisi.
    * Isi olaylari:
    * - `heatToDamage`: son atisin isisinin her derecesi kulenin vuruslarina hasar.
    * - `heatShock`: 80 dereceyi gecen kule cevresine vurus hasarinin bu kati.

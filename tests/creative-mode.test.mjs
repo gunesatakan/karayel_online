@@ -168,7 +168,7 @@ test("yaratici esya kuleye yazilir ve geri alinir; kulesiz esya eklenmez", () =>
   const room = yaraticiOda();
   const tower = kuleKur(room);
   const player = room.state.players.get("p1");
-  const esya = shopCatalog.find((item) => item.id === "seri-atis");
+  const esya = shopCatalog.find((item) => item.id === "hassas-tetik");
 
   room.creativeToggleItem(client, { itemId: esya.id, on: true });
   assert.deepEqual(player.ownedShopItemIds, [], "kulesiz esya eklendi");

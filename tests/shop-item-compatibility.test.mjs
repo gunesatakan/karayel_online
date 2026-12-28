@@ -152,8 +152,8 @@ test("kule yetenekleri tanimdan ve motordan turetiliyor", () => {
 const AIMING = ["warrior-1", "warrior-4", "warrior-5", "warrior-6", "zeynep-1", "zeynep-2", "zeynep-3", "zeynep-6"];
 // Kin Kulesi yalnizca yavaslatiyor: vurusa ve oldurmeye bakan esya orada olu.
 const DAMAGE = AIMING.filter((id) => id !== "zeynep-6");
-const HEAT = ["warrior-1", "warrior-3", "warrior-4", "warrior-5", "warrior-6", "zeynep-1", "zeynep-2", "zeynep-3", "zeynep-6"];
-const ATTACKS = HEAT;
+const HEAT = ["warrior-1", "warrior-3", "warrior-4", "warrior-5", "warrior-6", "zeynep-1", "zeynep-2", "zeynep-3"];
+const ATTACKS = [...HEAT, "zeynep-6"];
 const PROJECTILES = ["warrior-1", "warrior-4", "warrior-6", "zeynep-1", "zeynep-3", "zeynep-6"];
 const STRUCTURES = ["warrior-1", "warrior-2", "warrior-3", "warrior-4", "warrior-5", "warrior-6", "wall-1", "repair-depot-1", "warehouse-1", "zeynep-1", "zeynep-2", "zeynep-3", "zeynep-6", "zeynep-7", "zeynep-8"];
 /** Mermisi namlu yonunde ucan, yani iskalayabilen kuleler. */
@@ -166,7 +166,9 @@ const EXPECTED_FIT = {
   "seri-cephane-hatti": ["warrior-7", "zeynep-9"],
   // "Her kuleye" takilan stat esyalari artik statin is gordugu kuleye.
   "hafif-muhimmat": PROJECTILES,
-  "hedef-kilidi": AIMING,
+  // Kin Kulesi Boost'ta bile kendi sogumasindan az isiniyor: isi esyasi orada bos.
+  "hedef-kilidi": AIMING.filter((id) => id !== "zeynep-6"),
+  "takip-ritmi": DAMAGE,
   "sogutma-sivisi": HEAT,
   // Delme sayisini okuyan balistik tek hedef/hat kuleleri; Gosteri ve Abarti disarida.
   "delici-uc": ["warrior-1", "warrior-4", "warrior-6", "zeynep-1"],

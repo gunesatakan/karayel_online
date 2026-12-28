@@ -15,9 +15,9 @@ const { enCards } = await importWebModule("apps/web/src/locales/catalog/en-cards
 const { enShopItems } = await importWebModule("apps/web/src/locales/catalog/en-shop.ts");
 const client = { sessionId: "p1", send() {} };
 const kule = (id) => Object.values(towerCatalog).flat().find((tower) => tower.id === id);
-const KARTLAR = ["keskin-goz", "agir-darbe", "kritik-ivme", "merkezkac", "ses-duvari", "patlayici-dolgu", "yuksek-infilak"];
+const KARTLAR = ["keskin-goz", "agir-darbe", "merkezkac", "ses-duvari", "patlayici-dolgu", "yuksek-infilak"];
 const ESYALAR = ["hassas-tetik", "sans-mercegi", "agir-cekirdek", "infilak-basligi", "sabir-yayi", "savurma-mili", "avci-dislisi",
-  "kritik-tetik", "tungsten-cekirdek", "patlayici-uc", "sarapnel-kilifi"];
+  "tungsten-cekirdek", "patlayici-uc", "sarapnel-kilifi"];
 
 function oda(zar = () => 1) {
   const room = clearBuildZones(createRoom("warrior"));
@@ -82,22 +82,6 @@ test("Ağır Darbe ve Ağır Çekirdek: yalnizca kritik vurusa duz puan, carpand
   assert.equal(vur(room, tower, yakin(room, tower)), yalin + 4);
   room.towerCriticalRandom = () => 1;
   assert.equal(vur(room, tower, yakin(room, tower)), 10, "kritiksiz vurus");
-});
-
-test("Kritik İvme: yalnizca kritikten sonra ve suresi kadar atis hizi", () => {
-  const room = oda();
-  const tower = kur(room);
-  let now = 100_000;
-  room.runtime = { ...room.runtime, now: () => now };
-  kart(room, "kritik-ivme");
-  const taban = room.getTowerFireInterval(tower);
-  vur(room, tower, yakin(room, tower));
-  near(room.getTowerFireInterval(tower), taban, "kritiksiz");
-  room.towerCriticalRandom = () => 0;
-  vur(room, tower, yakin(room, tower));
-  assert.ok(room.getTowerFireInterval(tower) < taban * 0.9, "pencere acilmadi");
-  now += CRIT_HASTE_MS * 2;
-  near(room.getTowerFireInterval(tower), taban, "sure bitti");
 });
 
 test("Sabır Yayı: kritiksiz vurus birikiyor, kritik sifirliyor", () => {
@@ -213,7 +197,7 @@ test("durum tiki, sentetik kaynak: kritik ve patlama sayaclari islemiyor", () =>
 });
 
 test("ise yaramayacagi kuleye takilmiyor", () => {
-  for (const id of ["agir-cekirdek", "patlayici-uc", "sarapnel-kilifi", "infilak-basligi", "kritik-tetik"]) {
+  for (const id of ["agir-cekirdek", "patlayici-uc", "sarapnel-kilifi", "infilak-basligi"]) {
     assert.equal(canEquipShopItem(getShopItem(id), kule("wall-1"), []).ok, false, `${id} / duvar`);
     assert.equal(canEquipShopItem(getShopItem(id), kule("warrior-3"), []).ok, false, `${id} / aura`);
     assert.equal(canEquipShopItem(getShopItem(id), kule("warrior-1"), []).ok, true, `${id} / Takipçi`);

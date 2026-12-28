@@ -1,5 +1,7 @@
 # Eşya güç sınıflandırması
 
+> **Güncelleme 2026-12-28:** atış hızını artıran 13 eşya kaldırıldı, hedef takibi ve soğuk atış eşyalarının hız payı çıktı (sahibin isteği: hızın yolu Boost, eşya soğutmayı verir). Aşağıda geçen satırları tarihseldir.
+
 > **Güncelleme 2026-12-25 (ikinci):** kart seçimi kalktı, eski kartlar pahalı genel eşya olarak altınla açılan sandıktan çıkıyor (`docs/kart-sistemi.md`). Bir alttaki notun "herkese etki eden kart" kuralı bununla değişti.
 
 > **Güncelleme 2026-12-25:** mağazada küresel eşya kalmadı (kalıcı kural: herkese etki eden kart, tek kuleye etki eden eşya). Aşağıda geçen küresel eşyalar artık kart ya da kaldırıldı; tek kulelik kartlar eşya oldu. Kritik ihtimali yüzde puanı, kritik ve patlama hasarı düz puan olarak geri geldi (`docs/kart-sistemi.md`).

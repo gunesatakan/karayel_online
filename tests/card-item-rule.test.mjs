@@ -132,10 +132,10 @@ test("yaratici mod: cikarilan kart secildigi an yaptigini geri aliyor", () => {
 
 test("atis hizi ve ikinci namlu, islemedigi kuleye takilmiyor", () => {
   const kule = (id) => kuleler.find((tower) => tower.id === id);
-  for (const id of ["seri-atis", "kritik-tetik"]) {
-    for (const tower of ["warrior-3", "warrior-5"]) assert.equal(canEquipShopItem(getShopItem(id), kule(tower), []).ok, false, `${id} / ${tower}`);
-    assert.equal(canEquipShopItem(getShopItem(id), kule("warrior-1"), []).ok, true, id);
-  }
+  // Katalogda yalnizca hiz veren esya kalmadi (2026-12-28); kural yine de duruyor.
+  const hiz = { ...getShopItem("hassas-tetik"), id: "test-hiz", scope: { kind: "global" }, effects: [{ source: "test-hiz", scope: "tower", stat: "fireRate", add: 0.25 }] };
+  for (const tower of ["warrior-3", "warrior-5"]) assert.equal(canEquipShopItem(hiz, kule(tower), []).ok, false, tower);
+  assert.equal(canEquipShopItem(hiz, kule("warrior-1"), []).ok, true);
   for (const tower of ["warrior-3", "archer-4", "onur-1"]) assert.equal(canEquipShopItem(getShopItem("cifte-namlu"), kule(tower), []).ok, false, tower);
   assert.equal(canEquipShopItem(getShopItem("cifte-namlu"), kule("warrior-5"), []).ok, true, "lazer iki isin cikariyor");
 });

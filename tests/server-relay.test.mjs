@@ -36,7 +36,9 @@ import {
   gridToWorld,
   towerCatalog
 } from "../packages/shared/dist/index.js";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { buyGlobal, RITIM_YIGINI, ritimEsyasi } from "./helpers/chest.mjs";
+
+const RITIM = ritimEsyasi(cardCatalog);
 
 const client = { sessionId: "p1", send() {} };
 const definitions = new Map(Object.values(towerCatalog).flat().map((definition) => [definition.id, definition]));
@@ -435,10 +437,10 @@ test("olu bolgeli kule (Jackpot) aktarimda ortagin alanina vurabiliyor: olu bolg
   assert.ok(enemy.hp < hpBefore, "aktarilan mermi A'nin olu bolgesindeki dusmana carpmadi (enerji ve mermi bosa)");
 });
 
-test("Isinma Turu: ortaginin alanina ates eden kulenin yigini suruyor (hedefsiz sayilmiyor)", () => {
+test("atis ritmi yigini: ortaginin alanina ates eden kulenin yigini suruyor (hedefsiz sayilmiyor)", () => {
   const { room, server, shooter, host } = setup();
   host.standby = true;
-  buyGlobal(room, client, "isinma-turu");
+  buyGlobal(room, client, RITIM);
   spawnAt(room, host.x + 6, host.y + 4);
   let most = 0;
   for (let index = 0; index < 100; index += 1) {
@@ -448,9 +450,9 @@ test("Isinma Turu: ortaginin alanina ates eden kulenin yigini suruyor (hedefsiz 
     shooter.temperature = 0;
     shooter.heatLocked = false;
     tick(room);
-    most = Math.max(most, shooter.stackStates["card-isinma-turu"]?.count ?? 0);
+    most = Math.max(most, shooter.stackStates[RITIM_YIGINI]?.count ?? 0);
   }
-  assert.ok(most >= 3, `aktarim yaparken Isinma Turu yigini birikmedi (${most})`);
+  assert.ok(most >= 3, `aktarim yaparken yigin birikmedi (${most})`);
 });
 
 test("Lazer Telemetre aktarimda ortagin alaninin dis yarisinda: atan kulenin menzilinin disi her zaman 'uzak' sayilmiyor", () => {

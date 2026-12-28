@@ -330,7 +330,7 @@ const rawShopCatalog: ShopItem[] = [
   defineItem("tampon-katman", "Tampon Katman", "Takıldığı kulenin canı +100 ve onarım bedeli -%25.", "utility", 110, { effects: [effect("tampon-katman", "towerHealth", 100), effect("tampon-katman", "repairCost", -0.25)] }),
   defineItem("verim-hatti", "Verim Hattı", "Takıldığı binanın üretim hızı +%50; yalnızca cephane fabrikalarına takılır.", "class", 100, { axes: ["economy"], scope: { kind: "tagged", axes: ["economy"] }, effects: [effect("verim-hatti", "resourceProduction", 0.5)] }),
 
-  defineItem("hedef-kilidi", "Hedef Kilidi", "Takıldığı kule hedefini 2 saniye daha uzun korur. Aynı hedefe art arda her atışta atış hızı +%5 ve atış başına ısı -%5 kazanır; en fazla 5 kez. Yalnızca nişan alan kulelere takılır.", "utility", 90, { effects: [effect("hedef-kilidi", "targetLockMs", 2000), effect("hedef-kilidi", "trackRhythm", 0.05)] }),
+  defineItem("hedef-kilidi", "Hedef Kilidi", "Takıldığı kule hedefini 2 saniye daha uzun korur. Aynı hedefe art arda her atışta atış başına ısı -%5 kazanır; en fazla 5 kez. Yalnızca nişan alan kulelere takılır.", "utility", 90, { effects: [effect("hedef-kilidi", "targetLockMs", 2000), effect("hedef-kilidi", "trackRhythm", 0.05)] }),
   defineItem("avci-protokolu", "Avcı Protokolü", "Takıldığı kuleye 2 hedefleme modu açar: en zayıf ve rastgele.", "utility", 60, { unlocks: ["targeting:weakest", "targeting:random"] }),
   defineItem("nobetci-protokolu", "Nöbetçi Protokolü", "Takıldığı kuleye 2 hedefleme modu açar: en yakın ve son.", "utility", 60, { unlocks: ["targeting:closest", "targeting:last"] }),
 
@@ -385,18 +385,15 @@ const rawShopCatalog: ShopItem[] = [
   defineItem("kriyo-sok-kartusu", "Kriyo Şok Kartuşu", "Takıldığı kule bir düşman öldürünce 2 saniye boyunca 3 kat hızlı soğur.", "utility", 110, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("kriyo-sok-kartusu", "killCooling", 2)] }),
   // Atis hizi: her biri hizini isi butcesinden de aliyor, yani isi tavanina
   // carpip bosa gitmiyor.
-  defineItem("senkron-tetik", "Senkron Tetik", "Takıldığı kulenin atış hızı +%25, atış başına ısısı -%25: daha hızlı ateş eder ama daha hızlı ısınmaz.", "power", 120, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("senkron-tetik", "fireRate", 0.25), effect("senkron-tetik", "heat", -0.25)] }),
-  defineItem("isil-esik-rolesi", "Isıl Eşik Rölesi", "Takıldığı kulenin atış başına ısısı -%25; sıcaklığı 50 derecenin altındayken atış hızı +%50.", "power", 100, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("isil-esik-rolesi", "heat", -0.25), effect("isil-esik-rolesi", "coldFireRate", 0.5)] }),
-  defineItem("takip-ritmi", "Takip Ritmi", "Takıldığı kule aynı hedefe art arda her atışta atış hızı +%10 ve atış başına ısı -%10 kazanır; en fazla 5 kez (+%50 / -%50). Hedef değişince birikimin yarısı düşer.", "power", 110, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("takip-ritmi", "trackRhythm", 0.1)] }),
+  defineItem("takip-ritmi", "Takip Ritmi", "Takıldığı kule aynı hedefe art arda her atışta atış başına ısı -%10 kazanır; en fazla 5 kez (-%50). Hedef değişince birikimin yarısı düşer.", "power", 110, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("takip-ritmi", "trackRhythm", 0.1)] }),
   // Isi olaylari: isiyi baska bir seye ceviren mekanikler. Isi Koprusu
   // komsu istiyor; AttackLord'un yalnizlik pasifiyle bilerek ters dusuyor.
   defineItem("isi-koprusu", "Isı Köprüsü", "Takıldığı kule ısısını bitişikteki daha soğuk dost kulelere saniyede 6 dereceye kadar aktarır; komşusuz kulede bir şey yapmaz.", "utility", 90, { axes: ["dps"], effects: [effect("isi-koprusu", "heatBleed", 6)] }),
   defineItem("termal-sok-halkasi", "Termal Şok Halkası", "Takıldığı kulenin sıcaklığı 80 dereceyi geçince biriken ısı şok dalgasına dönüşür: kule 10 derece soğur, menzilinin %60'ı içindeki düşmanlar vuruş hasarının 2 katını alır; 12 saniyede bir, ısı kilidinde beklemeden.", "power", 115, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("termal-sok-halkasi", "heatShock", 2)] }),
-  defineItem("yeniden-atesleme-bobini", "Yeniden Ateşleme Bobini", "Takıldığı kulenin sıcaklığı 50 derecenin altına inince sonraki 3 atışı ısı üretmez ve %50 hızlı gelir; 8 saniyede bir.", "power", 100, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("yeniden-atesleme-bobini", "restartShots", 3)] }),
+  defineItem("yeniden-atesleme-bobini", "Yeniden Ateşleme Bobini", "Takıldığı kulenin sıcaklığı 50 derecenin altına inince sonraki 3 atışı ısı üretmez; 8 saniyede bir.", "power", 100, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("yeniden-atesleme-bobini", "restartShots", 3)] }),
 
   defineItem("kaynak-makinesi", "Kaynak Makinesi", "Takıldığı yapının onarım bedeli -%50.", "utility", 85, { axes: ["barricade"], effects: [effect("kaynak-makinesi", "repairCost", -0.5)] }),
   defineItem("rezonans-odasi", "Rezonans Odası", "Takıldığı yapının bitişiğindeki her dost kulenin soğuması +%25; ateş etmeyen yapılara da takılır (Saray Arşivi, Abartı, Sunucu, duvar).", "utility", 100, { axes: ["amplify"], effects: [effect("rezonans-odasi", "neighborCooling", 0.25)] }),
-  defineItem("atis-denetleyicisi", "Atış Denetleyicisi", "Takıldığı kulenin atış hızı +%25, soğuması +%50; yalnızca dps kulelerine takılır.", "class", 115, { axes: ["dps"], scope: { kind: "tagged", axes: ["dps"] }, effects: [effect("atis-denetleyicisi", "fireRate", 0.25), effect("atis-denetleyicisi", "cooling", 0.5)] }),
   defineItem("asiri-surucu", "Aşırı Sürücü", "Takıldığı kulenin performansını varsayılanın üstüne çıkarmanın ısı ve enerji bedeli -%50.", "power", 130, { axes: ["dps"], effects: [effect("asiri-surucu", "performanceCost", -0.5)] }),
 
   // Nisan, ikinci tur. Kart karsiliklarinin tek kuleye baglanan halleri;
@@ -448,7 +445,6 @@ const rawShopCatalog: ShopItem[] = [
 
   // Atis hizi, soguma ve isi, ucuncu tur: kalabaliga, isi kilidine ve
   // hedefin yavasligina baglanan uc esya (sabitler `heat-mechanics`te).
-  defineItem("kalabalik-besleyici", "Kalabalık Besleyici", "Takıldığı kulenin atış hızı menzilindeki her düşman için +%5; en fazla 8 düşman (+%40).", "power", 115, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("kalabalik-besleyici", "crowdFireRate", 0.05)] }),
   defineItem("acil-sogutma-pompasi", "Acil Soğutma Pompası", "Takıldığı kule ısı kilidindeyken 3 kat hızlı soğur (soğuma +%200): kilit çok daha kısa sürer.", "utility", 90, { axes: ["dps"], effects: [effect("acil-sogutma-pompasi", "lockCooling", 2)] }),
   defineItem("kriyo-kovan", "Kriyo Kovan", "Takıldığı kulenin yavaşlamış ya da donmuş hedefe attığı atışlar %50 daha az ısı üretir.", "power", 95, { axes: ["dps", "cc"], scope: { kind: "tagged", combat: true }, effects: [effect("kriyo-kovan", "chilledHeatRelief", 0.5)] }),
 
@@ -463,7 +459,7 @@ const rawShopCatalog: ShopItem[] = [
   // soluklu esi (ayni sayac, birlikte takilmiyorlar). Erim Pompasi ve
   // Kinetik Uzatici menzil ile mermi hizi arasinda iki yonlu cevrim; ayni
   // kulede birlikte takilmiyorlar ve kaynaklari cevrimlerden once okunuyor.
-  // Tork Radyatoru donus hizini sogumaya ceviriyor (Tork Aktarimi'nin esi).
+  // Tork Radyatoru donus hizini sogumaya ceviriyor.
   // Uzatma Halkasi ve Uzun Erim Optigi sade menzil: ucuz yiginli ve pahali bedelli.
   defineItem("av-kayit-defteri", "Av Kayıt Defteri", "Takıldığı kulenin menzili -%5; bu dalgada öldürdüğü her düşman menziline +%5 ekler, en fazla 10 öldürme (+%50). Yeni dalgada sıfırlanır; Atış Haritası ile aynı kuleye takılmaz.", "power", 130, { axes: ["dps"], scope: { kind: "tagged", combat: true, boundedRange: true }, effects: [effect("av-kayit-defteri", "range", -0.05), effect("av-kayit-defteri", "killRangeLong", 0.05)] }),
   defineItem("erim-pompasi", "Erim Pompası", "Takıldığı kulenin menzili +%10. Menzil bonusunun her %10'u mermi hızına +%15 ekler. Yalnızca mermi atan kulelere takılır; Kinetik Uzatıcı ile aynı kuleye takılmaz.", "class", 100, { axes: ["dps"], scope: { kind: "tagged", projectiles: true, boundedRange: true }, effects: [effect("erim-pompasi", "range", 0.1)], conversions: [{ from: "range", to: "projectileSpeed", ratio: 1.5 }] }),
@@ -500,16 +496,15 @@ const rawShopCatalog: ShopItem[] = [
   defineItem("tasan-guc", "Taşan Güç", "Takıldığı kulenin öldürücü vuruşunda artan hasar 2 kare içindeki en yakın düşmana geçer.", "power", 130, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("tasan-guc", "overkillCarry", 1)] }),
   defineItem("koc-basi", "Koç Başı", "Takıldığı kulenin mermileri her vuruşta düşmanın zırhını 1 azaltır.", "class", 110, { axes: ["amplify"], scope: { kind: "tagged", projectiles: true }, effects: [effect("koc-basi", "armorBreak", 1)] }),
   defineItem("yedek-sarjor", "Yedek Şarjör", "Takıldığı kulenin mühimmatı bitince dalga başına 1 kez şarjörü anında dolar.", "utility", 95, { effects: [effect("yedek-sarjor", "reserveMagazine", 1)] }),
-  defineItem("soguk-hazne", "Soğuk Hazne", "Takıldığı kule 0 dereceye kadar soğuyunca sonraki 5 atışı ısı üretmez ve iki kat hızlı gelir.", "utility", 85, { effects: [effect("soguk-hazne", "coldSalvo", 5)] }),
+  defineItem("soguk-hazne", "Soğuk Hazne", "Takıldığı kule 0 dereceye kadar soğuyunca sonraki 5 atışı ısı üretmez.", "utility", 85, { effects: [effect("soguk-hazne", "coldSalvo", 5)] }),
   defineItem("rolanti-fani", "Rölanti Fanı", "Takıldığı kule 1 saniyedir vuruş yapmıyorsa soğuması +%100 olur.", "utility", 60, { effects: [effect("rolanti-fani", "idleCooling", 1)] }),
   defineItem("kilit-mercegi", "Kilit Merceği", "Takıldığı kule aynı hedefe ateş ettiği her saniye +%10 menzil kazanır; en fazla +%50. Hedef değişince sıfırlanır.", "class", 85, { axes: ["dps"], scope: { kind: "tagged", combat: true, boundedRange: true }, effects: [effect("kilit-mercegi", "focusRange", 0.1)] }),
   defineItem("dikenli-zirh", "Dikenli Zırh", "Takıldığı yapının zırhı +2; ona vuran düşman her vuruşunda 4 hasar alır.", "utility", 90, { axes: ["barricade"], effects: [effect("dikenli-zirh", "armorFlat", 2), effect("dikenli-zirh", "thorns", 4)] }),
   defineItem("son-kale", "Son Kale", "Takıldığı yapıyı yıkacak vuruş, dalga başına 1 kez, onu 1 canla bırakır; yapı ardından 3 saniye hasar almaz.", "utility", 120, { axes: ["barricade"], effects: [effect("son-kale", "lastStand", 3)] }),
 
   // Eskiden tek kuleye baglanan kartlar (2026-12-25): kural geregi esya oldular.
-  defineItem("seri-atis", "Seri Atış", "Takıldığı kulenin atış hızı +%25, yakıt tüketimi +%25; bir kuleye en fazla 3 kez takılır.", "power", 70, { repeatable: true, maxStacks: 3, priceGrowth: 1.3, axes: ["dps"], effects: [effect("seri-atis", "fireRate", 0.25), effect("seri-atis", "shotFuelCost", 0.25)] }),
   defineItem("zirhli-govde", "Zırhlı Gövde", "Takıldığı kulenin canı +200, atış hızı -%10; bir kuleye en fazla 2 kez takılır.", "utility", 130, { repeatable: true, maxStacks: 2, priceGrowth: 1.3, axes: ["barricade"], effects: [effect("zirhli-govde", "towerHealth", 200), effect("zirhli-govde", "fireRate", -0.1)] }),
-  defineItem("takinti", "Takıntı", "Takıldığı kule hedefini 3 saniye daha uzun korur. Aynı hedefe art arda her atışta atış hızı +%10 ve atış başına ısı -%10 kazanır; en fazla 5 kez.", "power", 125, { axes: ["dps"], effects: [effect("takinti", "targetLockMs", 3000), effect("takinti", "trackRhythm", 0.1)] }),
+  defineItem("takinti", "Takıntı", "Takıldığı kule hedefini 3 saniye daha uzun korur. Aynı hedefe art arda her atışta atış başına ısı -%10 kazanır; en fazla 5 kez.", "power", 125, { axes: ["dps"], effects: [effect("takinti", "targetLockMs", 3000), effect("takinti", "trackRhythm", 0.1)] }),
   defineItem("atis-kontrol-birimi", "Atış Kontrol Birimi", "Takıldığı kulenin isabeti +%50, atış hızı -%10; yalnızca nişan alan mermi ve çarpma kulelerine takılır.", "class", 90, { axes: ["dps"], scope: { kind: "tagged", alongFacing: true }, effects: [effect("atis-kontrol-birimi", "accuracy", 0.5), effect("atis-kontrol-birimi", "fireRate", -0.1)] }),
   defineItem("derin-dondurma", "Derin Dondurma", "Takıldığı kulenin menzilinde %60 ya da daha fazla yavaşlayan düşmanlar 3 saniye donar. Kimin yavaşlattığı fark etmez.", "utility", 140, { axes: ["cc"], unlocks: ["control:deepFreeze"] }),
   defineItem("sogutma-kanali", "Soğutma Kanalı", "Takıldığı kulenin vuruşları, saniyedeki soğumasının %3'ü kadar yavaşlatır. Aura kuleleri her etki aralığında uygular.", "utility", 95, { axes: ["cc"], unlocks: ["status:coolantSlow"] }),
@@ -527,7 +522,6 @@ const rawShopCatalog: ShopItem[] = [
   defineItem("sabir-yayi", "Sabır Yayı", "Takıldığı kulenin kritik olmayan her vuruşu kritik ihtimaline +%5 ekler; kritik vurunca birikim sıfırlanır.", "power", 105, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("sabir-yayi", "critPatience", 0.05)] }),
   defineItem("savurma-mili", "Savurma Mili", "Takıldığı kulenin dönüş hızı +%50. Dönüş hızı bonusunun her %10'u kritik ihtimaline +%2 ekler; yalnızca nişan alan kulelere takılır.", "class", 110, { axes: ["dps"], scope: { kind: "tagged", aims: true }, effects: [effect("savurma-mili", "turnRate", 0.5)], conversions: [{ from: "turnRate", to: "critChance", ratio: 0.2 }] }),
   defineItem("avci-dislisi", "Avcı Dişlisi", "Takıldığı kulenin dönüş hızı +%50. Az önce vurduğundan başka bir düşmana vurunca kritik ihtimali +%25; yalnızca nişan alan kulelere takılır.", "class", 105, { axes: ["dps"], scope: { kind: "tagged", aims: true }, effects: [effect("avci-dislisi", "turnRate", 0.5), effect("avci-dislisi", "switchCrit", 0.25)] }),
-  defineItem("kritik-tetik", "Kritik Tetik", `Takıldığı kule kritik vurunca ${trCells(CRIT_HASTE_MS / 1000)} saniye boyunca atış hızı +%100 kazanır.`, "power", 120, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("kritik-tetik", "critHaste", 1)] }),
   defineItem("tungsten-cekirdek", "Tungsten Çekirdek", "Takıldığı kulenin mermi hızı +%50, kritik vuruşları +1 hasar verir; yalnızca mermi atan kulelere takılır.", "class", 95, { axes: ["dps"], scope: { kind: "tagged", projectiles: true }, effects: [effect("tungsten-cekirdek", "projectileSpeed", 0.5), effect("tungsten-cekirdek", "critHit", 1)] }),
   defineItem("patlayici-uc", "Patlayıcı Uç", `Takıldığı kulenin her 5. vuruşu patlar: ${trCells(HIT_BLAST_RADIUS_CELLS)} kare içindeki bütün düşmanlara 3 hasar.`, "power", 130, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("patlayici-uc", "fifthHitBlast", 3)] }),
   defineItem("sarapnel-kilifi", "Şarapnel Kılıfı", `Takıldığı kulenin öldürdüğü düşman patlar: ${trCells(HIT_BLAST_RADIUS_CELLS)} kare içindeki düşmanlara 2 hasar. Kulenin bütün patlamaları +1 hasar verir.`, "power", 125, { axes: ["dps"], scope: { kind: "tagged", combat: true }, effects: [effect("sarapnel-kilifi", "killBlast", 2), effect("sarapnel-kilifi", "blastHit", 1)] }),
@@ -577,9 +571,9 @@ function defineFusedItem(id: string, name: string, description: string, extra: [
 /** Gizli birlesenlerin sonuclari; sandiktan cikmiyor (`SHOP_FUSIONS`). */
 export const fusedItemCatalog: readonly ShopItem[] = [
   defineFusedItem("mutlak-sifir", "Mutlak Sıfır", `Takıldığı kulenin sıcaklığı 30 derecenin altındayken vuruşları +2 hasar verir; yavaşlamış ya da donmuş hedefe attığı atışlar %50 daha az ısı üretir. Kulenin öldürdüğü yavaşlamış düşmanın 1,5 kare çevresi ${trCells(ABSOLUTE_ZERO_FREEZE_MS / 1000)} saniye donar.`, ["absoluteZero", 1.5]),
-  defineFusedItem("tek-goz", "Tek Göz", "Takıldığı kule kilitlendiği hedefi menzilden çıksa da bırakmaz. Aynı hedefe ateş ettiği her saniye +%10 menzil (en fazla +%50), art arda her atışta +%10 atış hızı ve -%10 ısı kazanır (en fazla 5 kez).", ["singleEye", 1]),
+  defineFusedItem("tek-goz", "Tek Göz", "Takıldığı kule kilitlendiği hedefi menzilden çıksa da bırakmaz. Aynı hedefe ateş ettiği her saniye +%10 menzil (en fazla +%50), art arda her atışta -%10 ısı kazanır (en fazla 5 kez).", ["singleEye", 1]),
   defineFusedItem("intikam-kabugu", "İntikam Kabuğu", `Takıldığı yapının zırhı +2, canı %50'nin altındayken iki katı; ona vuran düşman her vuruşunda 4 hasar alır. Aldığı her ${VENGEANCE_HITS} darbede çevresine 5 hasarlık dalga yayar.`, ["vengeance", 5]),
-  defineFusedItem("sonsuz-serit", "Sonsuz Şerit", `Takıldığı kulenin mühimmatı bitince dalga başına 1 kez şarjörü anında dolar; 0 dereceye soğuyunca sonraki 5 atışı ısı üretmez ve iki kat hızlı gelir. Mühimmatı bitince 3 saniye bedava ve ısısız ateş eder; ${trCells(ENDLESS_BELT_COOLDOWN_MS / 1000)} saniyede bir.`, ["endlessBelt", 3])
+  defineFusedItem("sonsuz-serit", "Sonsuz Şerit", `Takıldığı kulenin mühimmatı bitince dalga başına 1 kez şarjörü anında dolar; 0 dereceye soğuyunca sonraki 5 atışı ısı üretmez. Mühimmatı bitince 3 saniye bedava ve ısısız ateş eder; ${trCells(ENDLESS_BELT_COOLDOWN_MS / 1000)} saniyede bir.`, ["endlessBelt", 3])
 ];
 
 const shopItemsById = new Map([...shopCatalog, ...fusedItemCatalog].map((item) => [item.id, item]));

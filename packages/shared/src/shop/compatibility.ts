@@ -2,7 +2,7 @@ import type { CardTowerProfile } from "../cards/index.js";
 import { isAttackingTower, cardAppliesToTower, towerDealsDamage, towerHasBoundedRange } from "../cards/index.js";
 import { towerAims, towerFiresAlongFacing } from "../aiming/index.js";
 import { towerFiresProjectiles, towerNeverAttacks } from "../ballistics/index.js";
-import { TOWER_HEAT_BY_HIT_TYPE } from "../tower-rules.js";
+import { getTowerPerformanceHeatMultiplier, TOWER_COOLING_PER_SECOND, TOWER_HEAT_BY_HIT_TYPE } from "../tower-rules.js";
 import { WALL_TOWER_ID } from "../characters/common/wall.js";
 import { REPAIR_DEPOT_TOWER_ID } from "../characters/common/repair-depot.js";
 import { warehouseTower } from "../characters/common/warehouse.js";
@@ -110,8 +110,9 @@ function towerResourceKind(tower: CardTowerProfile): TowerResourceKind | undefin
  *   hic saldirmayan Sunucu disinda; hasar veriyorsa ya da dusmana bir durum
  *   (vurus yavaslatmasi, dusman aurasi, isaret) yaziyorsa. Yalnizca kulelere
  *   aura veren yapilar (Saray Arsivi, Abarti) saldirmiyor.
- * - Isi: saldiran ve atis isisi sifir olmayan kule. Pasif aura yapilarinin
- *   tik isisi tabandaki sogumanin cok altinda; onlara sogutma esyasi bosa.
+ * - Isi: saldiran ve tam Boost'ta kendi sogumasindan cok isinan kule. Pasif
+ *   aura yapilari ve seyrek atan Kin Kulesi Boost'ta bile soguk kaliyor;
+ *   onlara isi esyasi bosa.
  * - Delme: balistik yurutuculu (yurutucusu yazilmamis ya da `ballistic`)
  *   tek hedef ve hat saldirisi. Gosteri'nin isini hattaki herkese zaten
  *   vuruyor, delme sayisini okumuyor.
@@ -129,6 +130,8 @@ export function getTowerItemCapabilities(tower: CardTowerProfile): TowerItemCapa
   const shape = engine?.attack.shape;
   const hitType = tower.hitType ?? "projectile";
   const heatPerShot = (TOWER_HEAT_BY_HIT_TYPE[hitType] ?? 0) * (engine?.resources.heatMultiplier ?? 1);
+  // Tam Boost: atis basina isi dorde, atis sikligi ikiye katlaniyor.
+  const boostHeatPerSecond = tower.fireIntervalMs ? heatPerShot * getTowerPerformanceHeatMultiplier(1) * 2000 / tower.fireIntervalMs : Infinity;
   const shotFuel = engine?.resources.shotFuel;
   const operatingEnergyPerSecond = engine?.resources.operatingEnergyPerSecond ?? 0;
   const resource = towerResourceKind(tower);
@@ -141,7 +144,7 @@ export function getTowerItemCapabilities(tower: CardTowerProfile): TowerItemCapa
     alongFacing: attacks && towerFiresAlongFacing(tower),
     projectiles: attacks && towerFiresProjectiles(tower),
     pierce: attacks && (!executor || executor === "ballistic") && (shape === "single" || shape === "line"),
-    heat: attacks && heatPerShot > 0,
+    heat: attacks && heatPerShot > 0 && boostHeatPerSecond > TOWER_COOLING_PER_SECOND,
     ammo: attacks && shotFuel === "ammo",
     energy: attacks && (shotFuel === "energy" || operatingEnergyPerSecond > 0),
     operatingEnergy: isAttackingTower(tower) && operatingEnergyPerSecond > 0,
@@ -257,8 +260,8 @@ const FIRE_RATE_ONLY_STATS: ReadonlySet<string> = new Set(["fireRate", "coldFire
 const COST_STATS: ReadonlySet<string> = new Set(["heat", "ammoCost", "energyCost", "shotFuelCost", "operatingEnergyCost", "performanceCost", "repairCost"]);
 
 /**
- * Tek faydasi atis hizi olan esya (Seri Atis, Kritik Tetik) sabit aralikli
- * kuleye takilmiyor. Yaninda soguma gibi baska bir sey de veren esya orada
+ * Tek faydasi atis hizi olan esya sabit aralikli kuleye takilmiyor. Katalogda
+ * simdi boyle esya yok (hizin yolu Boost, 2026-12-28); kural eklenirse isliyor. Yaninda soguma gibi baska bir sey de veren esya orada
  * yine is goruyor; kapisi acik kaliyor.
  */
 function onlySpeedsUpFire(item: ShopItem) {

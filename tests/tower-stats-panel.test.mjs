@@ -132,14 +132,13 @@ test("nisan alan mermi kulesi: kart, esya ve Epik cevrimle blok savasin sayilari
   const room = oda();
   const tower = kur(room, "warrior-1");
   tower.level = 4;
-  esyaTak(room, tower, "seri-atis"); // atis hizi
   kartAl(room, "doner-kaide", tower.id); // etiketli: donus
   kartAl(room, "nisan-takimi", tower.id); // genel: isabet, donus, mermi hizi
-  kartAl(room, "tork-aktarimi", tower.id); // Epik: donus hizindan atis hizina
+  kartAl(room, "kinetik-erim", tower.id); // Epik: mermi hizindan menzile
   // Kritik veren icerik kalkti; panel yine de kulenin kritik statlarini okuyor.
   tower.runModifiers.push({ source: "test", scope: "tower", stat: "critChance", add: 0.12 }, { source: "test", scope: "tower", stat: "critDamage", add: 1 });
   esyaTak(room, tower, "hafif-muhimmat"); // mermi hizi
-  esyaTak(room, tower, "atis-denetleyicisi"); // atis hizi
+  esyaTak(room, tower, "zirhli-govde"); // atis hizi bedeli
   tower.temperature = COLD_ACCURACY_TEMPERATURE + 5;
 
   const block = room.getTowerStatsBlock(tower, "p1");
@@ -153,7 +152,7 @@ test("nisan alan mermi kulesi: kart, esya ve Epik cevrimle blok savasin sayilari
   close(block.tr.v, turned / 0.1 * 180 / Math.PI, "donus hizi");
   assert.ok(block.tr.s.some(([source]) => source === "card:doner-kaide"), "etiketli kart donus kaynaklarinda yok");
   assert.ok(block.tr.s.some(([source]) => source === "card:nisan-takimi"));
-  assert.ok(block.tr.v > block.tr.b * 2, "donus bonusu tabana yansimiyor");
+  assert.ok(block.tr.v > block.tr.b * 1.5, "donus bonusu tabana yansimiyor");
   assertRelativeBreakdown(block.tr, "donus hizi");
 
   // Ates konisi: kenarin hemen icinde tetik duser, hemen disinda dusmez.
@@ -174,11 +173,10 @@ test("nisan alan mermi kulesi: kart, esya ve Epik cevrimle blok savasin sayilari
   close(block.d.v, projectile.damage, "vurus hasari");
   assertRelativeBreakdown(block.d, "hasar");
 
-  // Atis hizi: kulenin dolum araligi; cevrim ve esya kaynaklarda.
+  // Atis hizi: kulenin dolum araligi; esya kaynaklarda.
   close(block.f.v, 1000 / room.getTowerFireInterval(tower), "atis hizi");
-  assert.ok(block.f.s.some(([source]) => source === "shop:atis-denetleyicisi"));
-  assert.ok(block.f.s.some(([source]) => source === "shop:seri-atis"), "seri atis atis hizi kaynaklarinda yok");
-  assert.ok(block.f.s.some(([source]) => source.startsWith("conversion:tork-aktarimi")), "Epik cevrim atis hizi kaynaklarinda yok");
+  assert.ok(block.f.s.some(([source]) => source === "shop:zirhli-govde"), "esyanin bedeli atis hizi kaynaklarinda yok");
+  assert.ok(block.r.s.some(([source]) => source.startsWith("conversion:kinetik-erim")), "Epik cevrim menzil kaynaklarinda yok");
   assertRelativeBreakdown(block.f, "atis hizi");
 
   // Kritik: zarin esigi ve kritik vurusun dusurdugu can.
@@ -256,12 +254,12 @@ test("dokumde kart paylari ham, karakter havuzu ayri carpan: hasar ve atis hizi 
   const room = oda();
   const tower = kur(room, "warrior-1");
   tower.runModifiers.push({ source: "card:test", scope: "tower", stat: "damage", add: -0.1 });
-  esyaTak(room, tower, "seri-atis"); // atis hizi +%25
+  esyaTak(room, tower, "zirhli-govde"); // atis hizi -%10
   const block = room.getTowerStatsBlock(tower, "p1");
   assert.ok(room.getAtakanPassiveMultiplier(tower) > 1, "olcum bos: yalnizlik pasifi yok");
   assert.deepEqual(block.d.s.find(([source]) => source === "card:test"), ["card:test", -0.1], "kart payi havuzla carpilmis gorunuyor");
   assert.ok(block.d.m.some(([source, value]) => source === "character:atakan-passive" && Math.abs(value - 1.25) < 1e-3), "pasif hasarda ayri carpan degil");
-  assert.deepEqual(block.f.s.find(([source]) => source === "shop:seri-atis"), ["shop:seri-atis", 0.25]);
+  assert.deepEqual(block.f.s.find(([source]) => source === "shop:zirhli-govde"), ["shop:zirhli-govde", -0.1]);
   // Yalnizlik artik atis hizi vermiyor: atis hizi dokumunde pasif kalemi yok.
   assert.equal((block.f.m ?? []).some(([source]) => source === "character:atakan-passive"), false, "pasif atis hizinda gorunuyor");
   assertRelativeBreakdown(block.d, "hasar");
@@ -470,7 +468,7 @@ test("istemci modeli: ilgisiz bolum gizli, degisen stata +%X, dokum toplami tutu
   const room = oda();
   const tower = kur(room, "warrior-1");
   kartAl(room, "nisan-takimi", tower.id);
-  esyaTak(room, tower, "atis-denetleyicisi");
+  esyaTak(room, tower, "zirhli-govde");
   tower.runModifiers.push({ source: "test", scope: "tower", stat: "critChance", add: 0.12 });
   const aimingInput = {
     towerId: tower.id, definitionId: "warrior-1", characterId: "warrior", name: "Takipçi", level: 4, color: "#22c55e",
@@ -487,7 +485,7 @@ test("istemci modeli: ilgisiz bolum gizli, degisen stata +%X, dokum toplami tutu
   assert.match(turn.bonus ?? "", /^\+%\d+$/, "donus bonusu gosterilmiyor");
   const crit = aiming.sections.find((section) => section.id === "attack").rows.find((row) => row.key === "cc");
   assert.ok(crit.bonus, "kritik payi bonus gostermiyor");
-  assert.ok(figure(aiming, "f").detail.some((line) => line.label.includes(getShopItem("atis-denetleyicisi").name)), "dokumde esyanin adi yok");
+  assert.ok(figure(aiming, "f").detail.some((line) => line.label.includes(getShopItem("zirhli-govde").name)), "dokumde esyanin adi yok");
   // Hiz gercek saatte: tetik/sn oyun saniyesinden 0,8 kat.
   const rate = figure(aiming, "f");
   assert.ok(rate.value.includes(String((aimingInput.stats.f.v * GAME_SPEED_MULTIPLIER).toFixed(2)).replace(".", ",")), `atis hizi gercek saatte degil: ${rate.value}`);

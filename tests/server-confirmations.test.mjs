@@ -144,7 +144,7 @@ test("onay sesi kalabalik dalgada dusmez ama ust uste basmada seyrelir", () => {
 
 test("magaza: takilabilir kule sayisi sunucunun kabul ettigi sayi; ret altin kesmiyor", () => {
   let mixed = 0;
-  for (const itemId of ["delici-uc", "atis-denetleyicisi", "zirh-plakasi", "madenci-eldiveni", "peltier-plakasi"]) {
+  for (const itemId of ["delici-uc", "hassas-tetik", "zirh-plakasi", "madenci-eldiveni", "peltier-plakasi"]) {
     const { room, player, towers } = roomWithTowers("onur");
     player.gold = 1_000_000;
     // Bir kulenin yuvalari dolu: tavan da ayni kuralin parcasi.

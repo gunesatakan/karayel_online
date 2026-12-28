@@ -171,7 +171,7 @@ function requestPreview(room, message) {
 
 test("onizleme: Turkce metin ayni, yaninda satir anahtarlari ve kimlikler", () => {
   const { room, tower } = setupPreviewRoom();
-  const item = getShopItem("seri-atis");
+  const item = getShopItem("zirhli-govde");
   const preview = requestPreview(room, { towerId: tower.id, itemId: item.id });
   assert.equal(preview.title, `${item.name} · ${tower.definition.name}`);
   assert.equal(preview.description, `${item.description} ${FORMER_TURKISH["preview.disclaimer"]}`);
@@ -195,7 +195,7 @@ test("onizleme: Turkce metin ayni, yaninda satir anahtarlari ve kimlikler", () =
 
 test("onizleme Ingilizcede: baslik, aciklama, etiketler ve red; sayilar aynen, Turkcede degismiyor", () => {
   const { room, tower } = setupPreviewRoom();
-  const item = getShopItem("seri-atis");
+  const item = getShopItem("zirhli-govde");
   const preview = requestPreview(room, { towerId: tower.id, itemId: item.id });
 
   const turkish = inLocale("tr", () => web.localizeTowerPreview(preview));

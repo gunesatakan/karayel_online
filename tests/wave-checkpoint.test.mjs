@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CheckpointStore } from "../apps/server/dist/rooms/checkpoint-store.js";
 import { MatchRoom } from "../apps/server/dist/rooms/MatchRoom.js";
-import { getShopItem, getShopItemPrice, shopCatalog } from "../packages/shared/dist/index.js";
+import { cardCatalog, getShopItem, getShopItemPrice, shopCatalog } from "../packages/shared/dist/index.js";
 import { findBuildableSpot } from "./helpers/match-room-harness.mjs";
 import { finishWave } from "./helpers/flow.mjs";
 
@@ -162,6 +162,29 @@ test("eski kayittaki envanter: takilmamis esya duser, dalganin taban fiyati alti
   assert.equal(restored.shopOffers.length, 4);
 });
 
+test("katalogdan kalkan hiz esyalari: kayit yukleniyor, bedava el yeniden dagitiliyor", async t => {
+  useStore(t);
+  const { room, client } = await create("first");
+  const player = room.state.players.get("first");
+  room.placeTower(client, { ...findBuildableSpot(room, "warrior-1"), definitionId: "warrior-1" });
+  [...room.towers.values()][0].equippedShopItemIds = ["seri-atis", "sogutma-sivisi"];
+  player.ownedCardIds = ["asiri-hiz", "genis-ufuk"];
+  player.shopOffers = [getShopItem("peltier-plakasi"), { ...getShopItem("peltier-plakasi"), id: "kritik-tetik" }];
+  player.cardPicksLeft = 2;
+  player.cardOffers = ["asiri-hiz", "tork-aktarimi", "genis-ufuk"];
+  room.saveCheckpoint();
+  room.onDispose();
+  const { room: next, client: nextClient } = await create("second", { ...options, resumeCheckpoint: true });
+  const restored = next.state.players.get("second");
+  assert.deepEqual([...next.towers.values()][0].equippedShopItemIds, ["sogutma-sivisi"]);
+  assert.deepEqual(restored.ownedCardIds, ["genis-ufuk"]);
+  assert.deepEqual(restored.shopOffers.map(({ id }) => id), ["peltier-plakasi"]);
+  assert.equal(restored.cardOffers.length, 3);
+  assert.ok(restored.cardOffers.every((id) => cardCatalog.some((card) => card.id === id)), "silinmis kart elde kaldi");
+  next.pickFreeCard(nextClient, { cardId: restored.cardOffers[0] });
+  assert.equal(restored.cardPicksLeft, 1, "secim ilerlemedi");
+});
+
 test("eski kayittaki hedefli kart takili esyaya, herkese etki eden esya karta donuyor", async t => {
   useStore(t);
   const { room, client } = await create("first");
@@ -169,11 +192,11 @@ test("eski kayittaki hedefli kart takili esyaya, herkese etki eden esya karta do
   player.gold = 950;
   room.placeTower(client, { ...findBuildableSpot(room, "warrior-1"), definitionId: "warrior-1" });
   const tower = [...room.towers.values()][0];
-  // 2026-12-25 oncesinin kaydi: Seri Atis kuleye bagli kart, Celik Yelek ve Vardiya Amiri kuresel esya.
-  const effects = getShopItem("seri-atis").effects.map(modifier => ({ ...modifier, source: "card:seri-atis" }));
-  tower.targetedCardIds = ["seri-atis"];
+  // 2026-12-25 oncesinin kaydi: Zirhli Govde kuleye bagli kart, Celik Yelek ve Vardiya Amiri kuresel esya.
+  const effects = getShopItem("zirhli-govde").effects.map(modifier => ({ ...modifier, source: "card:zirhli-govde" }));
+  tower.targetedCardIds = ["zirhli-govde"];
   tower.runModifiers.push(...effects);
-  player.ownedCardIds = ["seri-atis", "genis-ufuk"];
+  player.ownedCardIds = ["zirhli-govde", "genis-ufuk"];
   player.ownedShopItemIds = ["celik-yelek", "vardiya-amiri", "ek-yuva-magaza"];
   room.shopPlacementCharges = new Map([["first", { bariyer: 1, "ziftli-zemin": 0 }]]);
   const checkpointData = room.checkpointData.bind(room);
@@ -186,10 +209,10 @@ test("eski kayittaki hedefli kart takili esyaya, herkese etki eden esya karta do
   const { room: next } = await create("second", { ...options, resumeCheckpoint: true });
   const restored = next.state.players.get("second");
   const restoredTower = [...next.towers.values()][0];
-  assert.deepEqual(restoredTower.equippedShopItemIds, ["seri-atis"]);
+  assert.deepEqual(restoredTower.equippedShopItemIds, ["zirhli-govde"]);
   assert.equal("targetedCardIds" in restoredTower, false);
   assert.equal(next.getTowerFireInterval(restoredTower), interval, "etki iki kez ya da hic islemedi");
-  assert.deepEqual(restored.ownedShopItemIds, ["seri-atis"]);
+  assert.deepEqual(restored.ownedShopItemIds, ["zirhli-govde"]);
   assert.deepEqual(restored.ownedCardIds, ["genis-ufuk", "celik-yelek", "lojistik-doktrini"]);
   assert.deepEqual(restored.shopOffers.map(({ id }) => id), ["peltier-plakasi", "bariyer"]);
   assert.deepEqual([...next.cardTileCharges.values()], [{ bariyer: 1, "ziftli-zemin": 0 }], "parasi odenmis bariyer kayboldu");
