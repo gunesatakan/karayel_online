@@ -228,10 +228,10 @@ test("oda: Buz Serpintisi ve Zincirleme Buz ayni kulede farkli etki, carpiliyor"
   const enemy = dusmanKoy(room, serpintili);
 
   room.damageEnemyFromTower(serpintili, enemy, 1, 0);
-  close(getActiveStatusMagnitude(enemy.statusEffects.chill, Date.now()), 1 - 0.75 * 0.9, "iki soguk da uygulanmadi");
+  close(getActiveStatusMagnitude(enemy.statusEffects.chill, Date.now()), 1 - 0.6 * 0.9, "iki soguk da uygulanmadi");
   // Yalnizca karti olan kule ayni %10'u yeniden uyguluyor: degisiklik yok.
   room.damageEnemyFromTower(yalnizKart, enemy, 1, 0);
-  close(hiz(room, enemy), 0.675);
+  close(hiz(room, enemy), 0.54);
 });
 
 test("oda: tavan -- cok sayida farkli guclu yavaslatma hizi 0,1'de tutuyor, donma ayri", () => {

@@ -1,5 +1,7 @@
 # Eşya güç sınıflandırması
 
+> **Güncelleme 2026-12-30:** mağaza eşyalarının (gizli birleşenler dahil) etkisi ve fiyatı 1,5 kat oldu (sahibin isteği). Kartlar aynı kaldı. Yuvarlama: yüzdeler 5'in katına (%25 → %40, %50 → %75; %5 → %7,5), düz hasar, zırh ve can tam sayıya. Eşyaların bedelleri büyütülmedi. Sayı taşımayan kilitler `ITEM_UNLOCK_POWER` ile büyüyor. Çifte Namlu üç mermi atıyor, adı Üçlü Namlu. Aşağıdaki tablolar eski sayılarla.
+
 > **Güncelleme 2026-12-28:** atış hızını artıran 13 eşya kaldırıldı, hedef takibi ve soğuk atış eşyalarının hız payı çıktı (sahibin isteği: hızın yolu Boost, eşya soğutmayı verir). Aşağıda geçen satırları tarihseldir.
 
 > **Güncelleme 2026-12-25 (ikinci):** kart seçimi kalktı, eski kartlar pahalı genel eşya olarak altınla açılan sandıktan çıkıyor (`docs/kart-sistemi.md`). Bir alttaki notun "herkese etki eden kart" kuralı bununla değişti.

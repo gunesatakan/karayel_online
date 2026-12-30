@@ -260,10 +260,10 @@ test("onizleme atis hizi ile sogutmayi surekli atista karsilastiriyor", () => {
   const hizliSurekli = onizlemeDegeri(hiz, "Sürekli tetikleme / sn");
   assert.equal(hizliSurekli.changed, false, `isi bagliyken atis hizi esyasi surekli hizi degistirdi: ${hizliSurekli.before} -> ${hizliSurekli.after}`);
 
-  // Sogutma Sivisi +%50 soguma: surekli hiz ayni oranda buyuyor.
+  // Sogutma Sivisi +%75 soguma: surekli hiz ayni oranda buyuyor.
   const soguk = onizlemeDegeri(onizle(room, { towerId: tower.id, itemId: "sogutma-sivisi" }), "Sürekli tetikleme / sn");
   assert.equal(soguk.changed, true);
-  assert.ok(Math.abs(soguk.after / soguk.before - 1.5) < 0.02, `beklenen x1.5, olculen ${soguk.before} -> ${soguk.after}`);
+  assert.ok(Math.abs(soguk.after / soguk.before - 1.75) < 0.02, `beklenen x1.75, olculen ${soguk.before} -> ${soguk.after}`);
 });
 
 test("Radyator soguk kulede de surekli tetiklemeyi buyutuyor ve savasla ayni", () => {

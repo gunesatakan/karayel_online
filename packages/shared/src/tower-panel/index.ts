@@ -76,7 +76,7 @@ export type TowerStatsWire = {
   e?: 1;
   /** Sabit atis araligi: performans ve isi ritme islemiyor. */
   fx?: 1;
-  /** Tetik basina mermi (Cifte Namlu); 1 ise yazilmaz. */
+  /** Tetik basina mermi (Uclu Namlu); 1 ise yazilmaz. */
   n?: number;
   /** Isinin izin verdigi surekli tetikleme (oyun saniyesi); yalnizca isi tam hizi kisiyorsa. */
   su?: number;

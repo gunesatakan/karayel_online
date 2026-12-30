@@ -379,7 +379,7 @@ function vurusYavaslatmasi(room, tower, enemy) {
 
 test("Buz Cekirdegi ve Agir Metabolizma Izolasyon'un vurus yavaslatmasini olcekliyor", () => {
   const level1 = getIsolationSlowFraction(1);
-  for (const [itemId, multiplier] of [[undefined, 1], ["buz-cekirdegi", 1.5], ["yanki-odasi", 1.25], ["agir-metabolizma", 0.75]]) {
+  for (const [itemId, multiplier] of [[undefined, 1], ["buz-cekirdegi", 1.75], ["yanki-odasi", 1.4], ["agir-metabolizma", 0.75]]) {
     const { room, client } = oda("warrior");
     const tower = kur(room, client, "warrior-3");
     if (itemId) assert.ok(esyaTak(room, client, tower, itemId), itemId);
@@ -399,7 +399,7 @@ test("Koni Yayici Kin yavaslatmasini olcekliyor; etki anahtari ayni (Kin kendisi
     room.applyKinSlow(enemy, tower, range, range, 1150);
     return room.getEnemySlowSpeedMultiplier(enemy, now);
   });
-  near(speed, 1 - KIN_SLOW_FAR_FRACTION * 1.5, "menzil ucunda");
+  near(speed, 1 - KIN_SLOW_FAR_FRACTION * 1.75, "menzil ucunda");
 });
 
 test("olceklenmis yavaslatma tavanli: dusman durmuyor", () => {
@@ -428,17 +428,17 @@ test("Izolasyon aurasi: guc kesri olcekliyor, sure esyasi auradan cikinca kalan 
   sabitSaat((now) => {
     room.resetAuraSlows();
     room.applyTowerEnemyAuras(tower);
-    near(enemy.auraSlowMultiplier, 1 - level1 * 1.5, "aura gucu");
+    near(enemy.auraSlowMultiplier, 1 - level1 * 1.75, "aura gucu");
     const floor = enemy.slowSpeedFloors?.[`${tower.id}:aura`];
     assert.ok(floor, "aura izi yazilmadi");
-    near(floor.expiresAt - now, getAuraSlowLingerMs(1.5) / GAME_SPEED_MULTIPLIER, "iz suresi", 1e-3);
-    near(floor.speedMultiplier, 1 - level1 * 1.5, "iz gucu");
+    near(floor.expiresAt - now, getAuraSlowLingerMs(1.75) / GAME_SPEED_MULTIPLIER, "iz suresi", 1e-3);
+    near(floor.speedMultiplier, 1 - level1 * 1.75, "iz gucu");
     // Dusman auradan cikti: aura bitti, iz suruyor; ayni etki oldugu icin carpilmiyor.
     enemy.x += 10_000;
     room.resetAuraSlows();
     room.applyTowerEnemyAuras(tower);
-    near(room.getEnemySlowSpeedMultiplier(enemy, now + 1), 1 - level1 * 1.5, "iz");
-    assert.equal(room.getEnemySlowSpeedMultiplier(enemy, now + getAuraSlowLingerMs(1.5) / GAME_SPEED_MULTIPLIER + 1), 1, "iz bitmedi");
+    near(room.getEnemySlowSpeedMultiplier(enemy, now + 1), 1 - level1 * 1.75, "iz");
+    assert.equal(room.getEnemySlowSpeedMultiplier(enemy, now + getAuraSlowLingerMs(1.75) / GAME_SPEED_MULTIPLIER + 1), 1, "iz bitmedi");
   });
   // Sure esyasi yoksa iz de yok.
   const sade = oda("warrior");
@@ -466,8 +466,8 @@ test("Uzun Fitil Takipci isaretini uzatiyor", () => {
   const sade = sure();
   const fitilli = sure("uzun-fitil");
   assert.ok(sade.iz > 0, "isaret yazilmadi");
-  near(fitilli.iz / sade.iz, 1.5, "takip yigini", 1e-3);
-  if (sade.isaret > 0) near(fitilli.isaret / sade.isaret, 1.5, "isaret durumu", 1e-3);
+  near(fitilli.iz / sade.iz, 1.75, "takip yigini", 1e-3);
+  if (sade.isaret > 0) near(fitilli.isaret / sade.isaret, 1.75, "isaret durumu", 1e-3);
 });
 
 // ------------------------------------------------------------ 8. Ucaksavar Kiti
@@ -476,9 +476,9 @@ test("Uzun Fitil Takipci isaretini uzatiyor", () => {
 
 test("S kademesindeki altin esyalarinin degeri ve fiyati; dalga basina verenler 10 dalgaya gore iki kat", () => {
   const table = [
-    ["artik-enerji-toplayici", "overkillGold", 2, 70],
-    ["savas-tazminati", "damageGold", 20, 90],
-    ["darphane-modulu", "waveIncome", 160, 80]
+    ["artik-enerji-toplayici", "overkillGold", 3, 105],
+    ["savas-tazminati", "damageGold", 30, 135],
+    ["darphane-modulu", "waveIncome", 240, 120]
   ];
   for (const [id, stat, value, price] of table) {
     near(getModifierAdd(item(id).effects, stat), value, id);

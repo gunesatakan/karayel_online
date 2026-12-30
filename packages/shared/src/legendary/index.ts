@@ -26,7 +26,7 @@
  * kendi hasari temas saymiyor ve yeniden tetiklemiyor.
  *
  * **Kart ve esya:** ayni etkinin karti tum hasar veren kulelere dusuk bir
- * ihtimal (`LEGENDARY_CARD_CHANCE`), esyasi takildigi kuleye iki katini
+ * ihtimal (`LEGENDARY_CARD_CHANCE`), esyasi takildigi kuleye daha yuksegini
  * (`LEGENDARY_ITEM_CHANCE`) veriyor. Ikisi ayni kulede toplaniyor, tavan
  * `LEGENDARY_CHANCE_CAP`. Etkinin buyuklugu ikisinde ayni: kartla esya
  * arasindaki fark siklik ve kapsam.
@@ -67,8 +67,8 @@ export type LegendaryChanceStat = typeof LEGENDARY_CHANCE_STATS[LegendaryEffect]
  * indi; beklenen guc oncekiyle ayni ya da biraz ustunde.
  */
 export const LEGENDARY_CARD_CHANCE = 0.2;
-export const LEGENDARY_ITEM_CHANCE = 0.35;
-export const LEGENDARY_CHANCE_CAP = 0.5;
+export const LEGENDARY_ITEM_CHANCE = 0.55;
+export const LEGENDARY_CHANCE_CAP = 0.75;
 
 /** Zarin atildigi temas araligi (oyun ms). */
 export const LEGENDARY_ROLL_INTERVAL_MS = 1000;

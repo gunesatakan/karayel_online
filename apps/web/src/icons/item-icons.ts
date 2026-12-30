@@ -166,7 +166,7 @@ export const itemIcons: Readonly<Record<string, IconDrawing>> = {
   "atis-kontrol-birimi": make("nisan", p("f", "M9 9h30v30H9z") + c("h", 24, 24, 9) + p("a", "M24 17v14M17 24h14") + p("s", "M16 9V3M24 9V3M32 9V3M16 45v-6M24 45v-6M32 45v-6")),
   "derin-dondurma": make("buz", p("f", "M4 10h40v34H4z") + p("h", "M14 20h20v24H14z") + p("a", "M24 24v14M18 27.500l12 7M30 27.500l-12 7") + p("s", "M10 10V4M24 10V3M38 10V4")),
   "sogutma-kanali": make("buz", p("s", "M4 10h24v12H14v12h30") + p("a", "M37 27l7 7-7 7") + c("f", 5, 10, 4) + p("a", "M39 3v14M33 6.500l12 7M45 6.500l-12 7")),
-  "cifte-namlu": make("ates", p("f", "M4 12h7v24H4zM11 14h17v8H11zM11 26h17v8H11z") + p("A", "M32 14.500h6l6 3.500-6 3.500h-6zM32 26.500h6l6 3.500-6 3.500h-6z")),
+  "cifte-namlu": make("ates", p("f", "M4 7h7v34H4zM11 9h17v7H11zM11 20.500h17v7H11zM11 32h17v7H11z") + p("A", "M32 9.500h6l6 3-6 3h-6zM32 21h6l6 3-6 3h-6zM32 32.500h6l6 3-6 3h-6z")),
   "dehset-zirhi": make("zirh", p("f", "M24 4l17 6v13c0 11-7 17-17 21C14 40 7 34 7 23V10z") + p("h", "M13 17l9 4-6 5zM35 17l-9 4 6 5z") + p("a", "M15 33l4-3 5 3 5-3 4 3")),
   "hassas-tetik": make("ates", p("f", "M4 8h38v11H25l-4 6H11L8 42H3z") + p("a", "M26 24c5 3 6 8 2 13") + p("k", "M12 13h20") + at(YILDIZ, 28, 27)),
   "sans-mercegi": make("ates", c("s", 20, 20, 14) + p("f", "M30 32l4-4 10 10-5 5z") + p("A", "M20 10l2.900 6.300 6.800.8-5 4.700 1.300 6.800-6-3.400-6 3.400 1.300-6.800-5-4.700 6.800-.8z")),

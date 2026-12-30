@@ -145,12 +145,12 @@ function requestPreview(room, change) {
   return preview;
 }
 
-test("preview doubles Çifte Namlu's ammo and energy per trigger, heat grows by a quarter", () => {
+test("preview triples Üçlü Namlu's ammo and energy per trigger, heat grows by half", () => {
   const { room, towers: [tower] } = setup();
   const preview = requestPreview(room, { towerId: tower.id, itemId: "cifte-namlu" });
   const shots = previewValues(preview, "Mermi / tetikleme");
-  assert.deepEqual([shots.before, shots.after, shots.changed], [1, 2, true]);
-  for (const [label, ratio] of [["Mühimmat / tetikleme", 2], ["Isı / tetikleme", 1.25], ["Enerji / tetikleme", 2]]) {
+  assert.deepEqual([shots.before, shots.after, shots.changed], [1, 3, true]);
+  for (const [label, ratio] of [["Mühimmat / tetikleme", 3], ["Isı / tetikleme", 1.5], ["Enerji / tetikleme", 3]]) {
     const value = previewValues(preview, label);
     assert.ok(Math.abs(value.after - value.before * ratio) < 0.02, `${label} x${ratio} olmadi: ${value.before} -> ${value.after}`);
   }
@@ -177,7 +177,7 @@ test("Zırhlı Gövde grows the tower's max health and keeps the damage ratio", 
   const maxHpBefore = tower.maxHp;
   const preview = requestPreview(room, { towerId: tower.id, itemId: "zirhli-govde" });
   takeTowerItem(room, "zirhli-govde", tower.id);
-  assert.ok(Math.abs(tower.maxHp - (maxHpBefore + 200)) < 1e-9, `can tavani ${maxHpBefore} -> ${tower.maxHp}, beklenen +200`);
+  assert.ok(Math.abs(tower.maxHp - (maxHpBefore + 300)) < 1e-9, `can tavani ${maxHpBefore} -> ${tower.maxHp}, beklenen +300`);
   assert.ok(Math.abs(tower.hp / tower.maxHp - 0.5) < 1e-9, "hasar orani korunmadi");
   const health = previewValues(preview, "Azami can");
   assert.ok(Math.abs(health.after - tower.maxHp) < 0.01, `onizleme ${health.after}, gercek ${tower.maxHp}`);

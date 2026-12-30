@@ -69,7 +69,7 @@ export const LAST_STAND_HP = 1;
  * kirisin zirhindan gecmiyor (yoksa zirh iki kez sayilirdi) ve yeniden
  * paylasilmiyor. Paylasim tavani `DAMAGE_SHARE_CAP`.
  */
-export const DAMAGE_SHARE_CAP = 0.5;
+export const DAMAGE_SHARE_CAP = 0.75;
 
 /**
  * Oz Onarim Cekirdegi: yapi bu kadar oyun suresi hasar almadiysa saniyede
@@ -118,7 +118,7 @@ export function getStructureArmor(input: StructureArmorInput) {
   if (input.highHealth > 0 && healthy) armor += input.highHealth;
   if (input.veteran > 0 && input.veteranWaves > 0) armor += input.veteran * Math.min(VETERAN_ARMOR_MAX_WAVES, Math.floor(input.veteranWaves));
   const wounded = input.maxHp > 0 && input.hp < input.maxHp * WOUNDED_ARMOR_HP_RATIO;
-  if (input.wounded > 0 && wounded) armor *= 1 + input.wounded;
+  if (input.wounded > 0 && wounded) armor = Math.round(armor * (1 + input.wounded));
   return armor;
 }
 
@@ -130,7 +130,7 @@ export const ARMOR_FEAR_DIE_FACES = 6;
  * Dehset Zirhi: zirh ve durum suresi bonuslari ne kadar buyurse buyusun korku
  * en fazla bu kadar oyun suresi (kart metni "en fazla 6 saniye").
  */
-export const ARMOR_FEAR_MAX_MS = 6000;
+export const ARMOR_FEAR_MAX_MS = 9000;
 
 /** Altili zar: `random` [0, 1) verir; yalnizca 6 tutuyor (1/6). */
 export function rollArmorFearDie(random: () => number) {

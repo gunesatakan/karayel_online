@@ -15,6 +15,8 @@
 
 /** Kenetlenme: ayni hedefe ates edilen sure en fazla bu payi verir (5 oyun saniyesi). */
 export const FOCUS_RANGE_MAX = 0.5;
+/** Ayni tavan, kulede Kilit Mercegi (saniyede %15) varken: yine 5 saniye. */
+export const FOCUS_RANGE_ITEM_MAX = 0.75;
 /**
  * Kenetlenme: kule ayni hedefe bu kadar oyun suresi ates etmezse (hedef
  * oldu, menzilden cikti ya da kule baska hedefe dondu) kazanc sifirlaniyor.
@@ -41,7 +43,7 @@ export const KILL_RANGE_LONG_MAX_KILLS = 10;
 export const AMBUSH_RANGE_IDLE_MS = 3000;
 export const AMBUSH_RANGE_HOLD_MS = 2000;
 /** Gozcu Diregi: bir kulenin bitisikteki direklerden alabilecegi en fazla pay (iki direk). */
-export const NEIGHBOR_RANGE_MAX = 0.5;
+export const NEIGHBOR_RANGE_MAX = 0.8;
 /**
  * Kosullu menzil paylarinin toplam tavani (Kenetlenme, Termal Mercek, Siper
  * Gozcusu, Atis Haritasi / Av Kayit Defteri, Gozcu Diregi, Pusu Nobeti).
@@ -49,6 +51,8 @@ export const NEIGHBOR_RANGE_MAX = 0.5;
  * payi; kosullu menzil tavanina girmiyor.
  */
 export const RANGE_CONDITIONAL_CAP = 0.7;
+/** Ayni tavan esya paylariyla birlikte: kartlar yine 0,7de duruyor, esyalar (Atis Haritasi, Av Kayit Defteri, Kilit Mercegi, Gozcu Diregi) ustune ekliyor. */
+export const RANGE_CONDITIONAL_ITEM_CAP = 1;
 
 /** Termal Mercek: kazanc bu kadar derecelik basamaklarla artiyor ("her 10 derece"). */
 export const HEAT_RANGE_STEP_DEGREES = 10;
@@ -60,7 +64,7 @@ export const HEAT_RANGE_STEP_DEGREES = 10;
  */
 export function getFocusRangeAdd(perSecond: number, heldMs: number) {
   if (!(perSecond > 0) || !(heldMs > 0)) return 0;
-  return Math.min(FOCUS_RANGE_MAX, perSecond * Math.floor(heldMs / 1000 + 1e-9));
+  return Math.min(perSecond > 0.1 + 1e-9 ? FOCUS_RANGE_ITEM_MAX : FOCUS_RANGE_MAX, perSecond * Math.floor(heldMs / 1000 + 1e-9));
 }
 
 /**

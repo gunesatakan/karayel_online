@@ -133,7 +133,7 @@ test("gelistirme iadesi (katalogda veren kart yok): tecrube bedelinin %20'si ger
   assert.equal(tower.level, 2);
 });
 
-test("Ders Defteri: takildigi kule dalga sonunda o dalga verdigi her 40 hasar icin +10 tecrube", () => {
+test("Ders Defteri: takildigi kule dalga sonunda o dalga verdigi her 40 hasar icin +15 tecrube", () => {
   const room = oda();
   const tower = kur(room);
   const other = kur(room);
@@ -143,7 +143,7 @@ test("Ders Defteri: takildigi kule dalga sonunda o dalga verdigi her 40 hasar ic
   other.waveDamageDealt = 360;
   player.experience = 0;
   room.awardWaveEndBonusExperience(false);
-  assert.equal(player.experience, 30, "yalnizca takildigi kule, tam kirklar");
+  assert.equal(player.experience, 45, "yalnizca takildigi kule, tam kirklar");
   // Altin primi ayni dalgada sayaci sifirliyor; tecrube ondan once okunuyor.
   room.awardWaveEndBonusGold(room.wave, false);
   assert.equal(tower.waveDamageDealt, 0);

@@ -72,7 +72,7 @@ function dusmanKoy(room, tower, offset = 8) {
 
 // ------------------------------------------------------------ Sogutma Kanali
 
-test("sogutma kanali sogumanin %3'u kadar yavaslatiyor", () => {
+test("sogutma kanali sogumanin %4,5'i kadar yavaslatiyor", () => {
   const room = oda();
   const tower = kur(room);
   takeTowerItem(room, "sogutma-kanali", tower.id);
@@ -81,7 +81,7 @@ test("sogutma kanali sogumanin %3'u kadar yavaslatiyor", () => {
   const now = Date.now();
   room.applyCoolantSlow(tower, enemy, now);
 
-  const beklenen = 1 - room.getTowerCoolingPerSecond(tower) * 0.03;
+  const beklenen = 1 - room.getTowerCoolingPerSecond(tower) * 0.045;
   assert.ok(Math.abs(enemy.coolantSlowMultiplier - beklenen) < 1e-9, `carpan ${enemy.coolantSlowMultiplier}, beklenen ${beklenen}`);
   assert.ok(enemy.coolantSlowUntil > now, "yavaslatma suresi yazilmadi");
 });
@@ -141,7 +141,7 @@ test("buz kirigi olmadan zar hic atilmiyor", () => {
   const enemy = dusmanKoy(room, tower);
   room.applyCoolantSlow(tower, enemy, Date.now());
 
-  const beklenen = 1 - room.getTowerCoolingPerSecond(tower) * 0.03;
+  const beklenen = 1 - room.getTowerCoolingPerSecond(tower) * 0.045;
   assert.ok(Math.abs(enemy.coolantSlowMultiplier - beklenen) < 1e-9, "kartsiz kule kritik yavaslatma verdi");
 });
 
@@ -224,7 +224,7 @@ test("donmus dusmanin hizi sifir", () => {
 
 // -------------------------------------------------------------- Cifte Namlu
 
-test("cifte namlu tek tetikte iki mermi cikariyor", () => {
+test("uclu namlu tek tetikte uc mermi cikariyor", () => {
   const room = oda();
   const tower = kur(room);
   const enemy = dusmanKoy(room, tower);
@@ -255,7 +255,7 @@ test("cifte namlu tek tetikte iki mermi cikariyor", () => {
   const cifte = room2.projectiles.size - oncekiMermi2;
 
   assert.ok(tekli >= 1, "sade kule hic ates etmedi");
-  assert.equal(cifte, tekli * 2, `cifte namlu iki mermi cikarmadi: ${cifte} / ${tekli}`);
+  assert.equal(cifte, tekli * 3, `uclu namlu uc mermi cikarmadi: ${cifte} / ${tekli}`);
 });
 
 // ------------------------------------------------------------- Sure esyalari
@@ -325,7 +325,21 @@ test("sogutma yavaslatmasi baska bir yavaslatmanin uzerine biniyor", () => {
 
   const sade = yol(false);
   const sogutmali = yol(true);
-  // Siradan yavaslatma tek basina 0,48; ustune sogutma binince 0,437.
+  // Siradan yavaslatma tek basina 0,48; ustune sogutma binince 0,415.
   assert.ok(Math.abs(sade - 0.48) < 0.01, `siradan yavaslatma 0,48 vermedi: ${sade.toFixed(3)}`);
-  assert.ok(Math.abs(sogutmali - 0.48 * 0.91) < 0.01, `sogutma ustune binmedi: ${sogutmali.toFixed(3)}`);
+  assert.ok(Math.abs(sogutmali - 0.48 * 0.865) < 0.01, `sogutma ustune binmedi: ${sogutmali.toFixed(3)}`);
+});
+
+test("sure esyasi Derin Dondurma'yi kesintisiz yapamiyor: bekleme donma bitince basliyor", () => {
+  const room = oda();
+  const tower = kur(room);
+  takeTowerItem(room, "derin-dondurma", tower.id);
+  takeTowerItem(room, "agir-metabolizma", tower.id);
+  const enemy = dusmanKoy(room, tower);
+  enemy.statusResistances = {};
+  const now = Date.now();
+  room.tryDeepFreeze(enemy, DEEP_FREEZE_SPEED_THRESHOLD - 0.01, room.collectDeepFreezeTowers(), now);
+  const donma = enemy.statusEffects.freeze.expiresAt - now;
+  assert.ok(donma > 0);
+  assert.ok(enemy.freezeReadyAt - now > donma * 1.4, `donma ${donma}, bekleme ${enemy.freezeReadyAt - now}`);
 });

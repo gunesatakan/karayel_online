@@ -88,9 +88,14 @@ test("shotFuelCost spesifik maliyetle toplamsal birleşir ve çalışma enerjisi
   assert.equal(calculateTowerOperatingEnergy(tower("warrior-1"), 1, 1), tower("warrior-1").engine.resources.operatingEnergyPerSecond);
 });
 
-test("ikmal-hatti Debug Lazer atış enerjisini yüzde 25 indirir", () => {
+test("ikmal-hatti Debug Lazer atış enerjisini yüzde 40 indirir", () => {
   const item = getShopItem("ikmal-hatti");
   const multiplier = getTowerShotFuelModifierMultiplier(item.effects, "energyCost");
-  assert.equal(multiplier, 0.75);
+  assert.equal(multiplier, 0.6);
   assert.equal(item.effects.some((effect) => effect.stat === "shotFuelCost"), true);
+});
+
+test("yigilan yakit indirimleri atisi bedava yapmiyor", () => {
+  const effects = ["kristal-rafinerisi", "ikmal-hatti"].flatMap((id) => getShopItem(id).effects);
+  for (const stat of ["energyCost", "ammoCost"]) assert.ok(getTowerShotFuelModifierMultiplier(effects, stat) >= 0.1, stat);
 });

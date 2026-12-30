@@ -338,7 +338,7 @@ test("onizleme: Percinli Kaplama zirh satirini, Sertlesen Govde'li kulede can es
   const index = payload.lineKeys.indexOf("preview.stat.armor");
   assert.ok(index >= 0, "zirh satiri yok");
   assert.equal(payload.changed[index], true);
-  assert.match(payload.lines[index], /3\.00 → 7\.00/);
+  assert.match(payload.lines[index], /3\.00 → 9\.00/);
 
   // Onizlemenin hiz siniri oyuncu basina: ikinci olcum ayri odada.
   const room2 = oda();

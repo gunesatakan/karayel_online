@@ -74,7 +74,7 @@ test("kaynak makinesi onarimi hem ucuzlatiyor hem dugmede gorunuyor", () => {
   tower.hp = tower.maxHp / 2;
 
   const kayit = kuleKaydi(room, tower);
-  assert.equal(Math.round(kayit.repairCostMultiplier * 100) / 100, 0.5, "carpan tele yanlis gitti");
+  assert.equal(Math.round(kayit.repairCostMultiplier * 100) / 100, 0.25, "carpan tele yanlis gitti");
 
   // Arayuzun dugmeye yazacagi sayi.
   const gorunen = getStructureRepairCostWithModifiers(
@@ -192,4 +192,17 @@ test("carpan onbellegi kart ve esya degisiminde tazeleniyor", () => {
 
   kartAl(room, "hurda-pazari");
   assert.equal(Math.round(kuleKaydi(room, tower).sellRefundMultiplier * 100) / 100, 1.5);
+});
+
+test("onarim indirimleri yigilinca bedel sifira inmiyor; yapi altinla onarilabiliyor", () => {
+  const room = oda();
+  room.setupPhase = true;
+  const tower = kur(room);
+  esyaTak(room, tower, "kaynak-makinesi");
+  esyaTak(room, tower, "tampon-katman");
+  tower.hp = tower.maxHp / 2;
+  const once = room.state.players.get("p1").gold;
+  room.repairStructure(client, { towerId: tower.id });
+  assert.equal(tower.hp, tower.maxHp, "onarilmadi");
+  assert.ok(room.state.players.get("p1").gold < once, "bedava onarildi");
 });

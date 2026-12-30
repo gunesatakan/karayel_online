@@ -139,7 +139,7 @@ test("Buhar Tahliyesi öldürdüğü her düşman için ısı atar", () => {
 
   const oldu = room.damageEnemy(enemy, 1000, 0, tower.definition.id, "p1", "true", 0, tower.level, tower.id);
   assert.equal(oldu, true, "dusman olmedi");
-  assert.equal(tower.temperature, 66, "oldurme isiyi atmadi");
+  assert.equal(tower.temperature, 64, "oldurme isiyi atmadi");
 });
 
 test("Buhar Tahliyesi kilitli kuleyi kurtarabilir", () => {
@@ -160,19 +160,19 @@ test("Buhar Tahliyesi kilitli kuleyi kurtarabilir", () => {
   enemy.statusResistances = {};
   room.damageEnemy(enemy, 1000, 0, tower.definition.id, "p1", "true", 0, tower.level, tower.id);
 
-  assert.equal(tower.temperature, 29);
+  assert.equal(tower.temperature, 27);
   assert.equal(tower.heatLocked, false, "tahliye kilidi kaldirmadi");
 });
 
-test("Dökme Radyatör kart karşılığıyla aynı davranışı tek kuleye verir", () => {
-  // Esya ile kart ayni kilidi paylasiyor: fark kapsamda, davranista degil.
+test("Dökme Radyatör kartın davranışını tek kuleye 1,5 kat güçle verir", () => {
+  // Esya ile kart ayni kilidi paylasiyor: fark kapsamda ve guctedir (`ITEM_UNLOCK_POWER`).
   const { room, tower } = towerRoom([], ["dokme-radyator"]);
   const sade = towerRoom();
 
   const sicak = coolOneSecond(room, tower, 100);
   const sicakSade = coolOneSecond(sade.room, sade.tower, 100);
   assert.ok(
-    Math.abs(sicak / sicakSade - 2) < 0.1,
+    Math.abs(sicak / sicakSade - 2.5) < 0.1,
     `esya radyatoru calismiyor: x${(sicak / sicakSade).toFixed(2)}`
   );
 });

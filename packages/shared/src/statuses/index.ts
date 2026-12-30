@@ -28,7 +28,7 @@ export const STATUS_EFFECTS = {
 export const DEEP_FREEZE_SPEED_THRESHOLD = 0.4;
 
 /** Donmanin suresi. */
-export const DEEP_FREEZE_DURATION_MS = 3000;
+export const DEEP_FREEZE_DURATION_MS = 4500;
 
 /**
  * Ayni dusmanin yeniden donmasi icin beklemesi gereken sure.

@@ -142,7 +142,7 @@ test("Kor Namlu 70 derecede, Buz İğnesi 30 derecenin altinda", () => {
   kart(room, "kor-namlu");
   esya(room, tower, "buz-ignesi");
   const enemy = orta(room, tower);
-  for (const [isi, beklenen] of [[69, 10], [70, 12], [30, 10], [29, 12]]) {
+  for (const [isi, beklenen] of [[69, 10], [70, 12], [30, 10], [29, 13]]) {
     tower.temperature = isi;
     assert.equal(vur(room, tower, enemy), beklenen, `${isi} derece`);
   }
@@ -234,7 +234,7 @@ test("Savaş Çağrısı: tutan beceri kuleleri 15 derece sogutuyor, tutmayan so
   assert.equal(tower.temperature, 45);
 });
 
-test("Dikenler: yapiya vuran dusman 2 (kart) + 4 (esya) hasar aliyor; oldurebiliyor", () => {
+test("Dikenler: yapiya vuran dusman 2 (kart) + 6 (esya) hasar aliyor; oldurebiliyor", () => {
   const room = oda();
   const tower = kur(room);
   kart(room, "dikenli-siper");
@@ -243,38 +243,38 @@ test("Dikenler: yapiya vuran dusman 2 (kart) + 4 (esya) hasar aliyor; oldurebili
   assert.equal(enemy.hp, 1498);
   esya(room, tower, "dikenli-zirh");
   room.strikeStructure(enemy, tower);
-  assert.equal(enemy.hp, 1492);
+  assert.equal(enemy.hp, 1490);
   enemy.hp = 3;
   room.strikeStructure(enemy, tower);
   assert.equal(room.enemies.has(enemy.id), false);
 });
 
-test("Bitirici Uç: can yarida ve altinda +2", () => {
+test("Bitirici Uç: can yarida ve altinda +3", () => {
   const room = oda();
   const tower = kur(room);
   esya(room, tower, "bitirici-uc");
   const enemy = orta(room, tower, { hp: 1005 });
   assert.equal(vur(room, tower, enemy), 10);
-  assert.equal(vur(room, tower, enemy), 12);
+  assert.equal(vur(room, tower, enemy), 13);
 });
 
-test("Av Hatırası: 10 oldurmede bir +1, en fazla +3", () => {
+test("Av Hatırası: 7 oldurmede bir +1, en fazla +5", () => {
   const room = oda();
   const tower = kur(room);
   esya(room, tower, "av-hatirasi");
   const enemy = orta(room, tower);
-  for (const [oldurme, beklenen] of [[0, 10], [9, 10], [10, 11], [30, 13], [500, 13]]) {
+  for (const [oldurme, beklenen] of [[0, 10], [6, 10], [7, 11], [35, 15], [500, 15]]) {
     tower.killCount = oldurme;
     assert.equal(vur(room, tower, enemy), beklenen, `${oldurme} oldurme`);
   }
 });
 
-test("Yalnız Yuva: tek esyayken +3, ikinci esyayla duruyor", () => {
+test("Yalnız Yuva: tek esyayken +5, ikinci esyayla duruyor", () => {
   const room = oda();
   const tower = kur(room);
   esya(room, tower, "yalniz-yuva");
   const enemy = orta(room, tower);
-  assert.equal(vur(room, tower, enemy), 13);
+  assert.equal(vur(room, tower, enemy), 15);
   esya(room, tower, "rolanti-fani");
   assert.equal(vur(room, tower, enemy), 10);
 });
@@ -295,7 +295,7 @@ test("Taşan Güç: artan hasar en yakin dusmana, 2 karenin disina ve zincirleme
   assert.equal(sonraki.hp, 1000, "uzaga tasti");
 });
 
-test("Taşan Güç: canin ustunde kalan hasarin tamami, yuzde ekleri ikinci kez islemeden", () => {
+test("Taşan Güç: canin ustunde kalan hasarin 1,5 kati, yuzde ekleri ikinci kez islemeden", () => {
   const room = oda();
   const tower = kur(room);
   esya(room, tower, "tasan-guc");
@@ -303,7 +303,7 @@ test("Taşan Güç: canin ustunde kalan hasarin tamami, yuzde ekleri ikinci kez 
   const yakin = dusman(room, tower.x + 10, tower.y);
   room.getTowerHitDamageAdd = () => 0.5;
   vur(room, tower, kurban, 20);
-  assert.equal(yakin.hp, 1000 - 29);
+  assert.equal(yakin.hp, 1000 - 44);
 });
 
 test("Yedek Şarjör: bosken takilan kule bosaltan atisi beklemiyor", () => {
@@ -315,13 +315,16 @@ test("Yedek Şarjör: bosken takilan kule bosaltan atisi beklemiyor", () => {
   assert.equal(tower.ammo, tower.maxAmmo);
   tower.ammo = 0;
   room.updateTowerHeatItems(tower, room.runtime.now());
-  assert.equal(tower.ammo, 0, "ayni dalgada ikinci dolum");
+  assert.equal(tower.ammo, tower.maxAmmo, "ikinci dolum");
+  tower.ammo = 0;
+  room.updateTowerHeatItems(tower, room.runtime.now());
+  assert.equal(tower.ammo, 0, "ayni dalgada ucuncu dolum");
   room.wave += 1;
   room.updateTowerHeatItems(tower, room.runtime.now());
   assert.equal(tower.ammo, tower.maxAmmo);
 });
 
-test("Yedek Şarjör: dalga basina bir kez doluyor", () => {
+test("Yedek Şarjör: dalga basina iki kez doluyor", () => {
   const room = oda();
   const tower = kur(room);
   esya(room, tower, "yedek-sarjor");
@@ -329,7 +332,9 @@ test("Yedek Şarjör: dalga basina bir kez doluyor", () => {
   bitir();
   assert.equal(tower.ammo, tower.maxAmmo);
   bitir();
-  assert.ok(tower.ammo < 1, "ayni dalgada ikinci kez doldu");
+  assert.equal(tower.ammo, tower.maxAmmo, "ikinci dolum");
+  bitir();
+  assert.ok(tower.ammo < 1, "ayni dalgada ucuncu kez doldu");
   room.wave += 1;
   bitir();
   assert.equal(tower.ammo, tower.maxAmmo);

@@ -59,7 +59,7 @@ test("katalog: kritik ihtimali yuzde adiminda, kritik ve patlama hasari duz tam 
     for (const { stat, add } of entry.effects) {
       assert.notEqual(stat, "critDamage", `${entry.id}: yuzde kritik hasari geri gelmis`);
       if (duz.includes(stat)) assert.ok(Number.isInteger(add) && add >= 1 && add <= 9, `${entry.id}: ${stat} ${add}`);
-      if (stat === "critChance") assert.ok([0.05, 0.1, 0.25, 0.5].includes(add), `${entry.id}: ${add}`);
+      if (stat === "critChance") assert.ok([0.05, 0.1, 0.15, 0.25, 0.4, 0.5].includes(add), `${entry.id}: ${add}`);
     }
   }
   for (const id of KARTLAR) {
@@ -79,7 +79,7 @@ test("Ağır Darbe ve Ağır Çekirdek: yalnizca kritik vurusa duz puan, carpand
   kart(room, "agir-darbe");
   assert.equal(vur(room, tower, yakin(room, tower)), yalin + 2);
   takeTowerItem(room, "agir-cekirdek", tower.id);
-  assert.equal(vur(room, tower, yakin(room, tower)), yalin + 4);
+  assert.equal(vur(room, tower, yakin(room, tower)), yalin + 5);
   room.towerCriticalRandom = () => 1;
   assert.equal(vur(room, tower, yakin(room, tower)), 10, "kritiksiz vurus");
 });
@@ -92,7 +92,7 @@ test("Sabır Yayı: kritiksiz vurus birikiyor, kritik sifirliyor", () => {
   const pay = () => room.getTowerHitHistoryCritChance(tower, enemy, room.getTowerRunModifiers(tower));
   near(pay(), 0);
   for (let index = 0; index < 4; index += 1) vur(room, tower, enemy);
-  near(pay(), 0.2);
+  near(pay(), 0.3);
   room.towerCriticalRandom = () => 0;
   vur(room, tower, enemy);
   near(pay(), 0, "kritik sifirlamadi");
@@ -107,7 +107,7 @@ test("Avcı Dişlisi: baska dusmana gecince ihtimal, ayni dusmanda yok", () => {
   near(pay(a), 0, "ilk vurus");
   vur(room, tower, a);
   near(pay(a), 0, "ayni dusman");
-  near(pay(b), 0.25, "baska dusman");
+  near(pay(b), 0.4, "baska dusman");
 });
 
 test("Merkezkaç ve Ses Duvarı: donus ve mermi hizi bonusu kritige ceviriyor", () => {
@@ -137,8 +137,8 @@ test("Patlayıcı Uç: her 5. vurus patliyor, hedef dahil; uzaktaki etkilenmiyor
   const { hedef, komsu, uzak, kayip } = uclu(room, tower);
   for (let index = 0; index < 4; index += 1) assert.equal(vur(room, tower, hedef), 10);
   assert.equal(kayip(komsu), 0);
-  assert.equal(vur(room, tower, hedef), 13);
-  assert.equal(kayip(komsu), 3);
+  assert.equal(vur(room, tower, hedef), 15);
+  assert.equal(kayip(komsu), 5);
   assert.equal(kayip(uzak), 0);
 });
 
@@ -148,10 +148,10 @@ test("İnfilak Başlığı: kritik patliyor, patlama kritik atmiyor ve yeniden p
   takeTowerItem(room, "infilak-basligi", tower.id);
   const { hedef, komsu, kayip } = uclu(room, tower);
   vur(room, tower, hedef);
-  assert.equal(kayip(komsu), 3);
+  assert.equal(kayip(komsu), 5);
   room.towerCriticalRandom = () => 1;
   vur(room, tower, hedef);
-  assert.equal(kayip(komsu), 3, "kritiksiz vurus patladi");
+  assert.equal(kayip(komsu), 5, "kritiksiz vurus patladi");
 });
 
 test("kritik ile 5. vurus cakisinca tek patlama, puanlar toplaniyor", () => {
@@ -164,7 +164,7 @@ test("kritik ile 5. vurus cakisinca tek patlama, puanlar toplaniyor", () => {
   assert.equal(kayip(komsu), 0);
   room.towerCriticalRandom = () => 0;
   vur(room, tower, hedef);
-  assert.equal(kayip(komsu), 6);
+  assert.equal(kayip(komsu), 10);
 });
 
 test("Şarapnel Kılıfı ve Yüksek İnfilak: oldurunce patlama; patlamayla olen yeniden patlamiyor", () => {
@@ -178,11 +178,11 @@ test("Şarapnel Kılıfı ve Yüksek İnfilak: oldurunce patlama; patlamayla ole
   const zincir = dusman(room, hedef.x - grid * (HIT_BLAST_RADIUS_CELLS + 1.1), hedef.y);
   vur(room, tower, hedef);
   assert.equal(room.enemies.has(hedef.id), false);
-  assert.equal(kayip(komsu), 3, "2 hasar +1 patlama puani");
+  assert.equal(kayip(komsu), 5, "3 hasar +2 patlama puani");
   assert.equal(room.enemies.has(ince.id), false, "patlama oldurmedi");
   assert.equal(kayip(zincir), 0, "patlama zincirlendi");
   kart(room, "yuksek-infilak");
-  assert.equal(room.getTowerBlastHitFlat(tower), 2);
+  assert.equal(room.getTowerBlastHitFlat(tower), 3);
 });
 
 test("durum tiki, sentetik kaynak: kritik ve patlama sayaclari islemiyor", () => {

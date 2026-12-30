@@ -193,7 +193,7 @@ test("Namlu Molası: 6 oyun saniyesi bos kalan kule 10 muhimmat dolduruyor; ikma
   assert.equal(tower.ammo, 10, "dolu kule de doluyor");
 });
 
-test("Çifte Namlu: ikinci mermi muhimmati tam, isinin ceyregini oduyor", () => {
+test("Üçlü Namlu: ek mermiler muhimmati tam, isinin ceyregini oduyor", () => {
   const { room, tower } = kuleliOda();
   takeTowerItem(room, "cifte-namlu", tower.id);
   tower.temperature = 0;
@@ -202,8 +202,9 @@ test("Çifte Namlu: ikinci mermi muhimmati tam, isinin ceyregini oduyor", () => 
   const bedel = room.getTowerAmmoCost(tower);
   room.consumeTowerResources(tower);
   room.consumeTowerResources(tower, true);
-  assert.ok(Math.abs(tower.temperature - isi * 1.25) < 1e-9, `isi ${tower.temperature}`);
-  assert.ok(Math.abs(room.getTowerTriggerHeat(tower) - isi * 1.25) < 1e-9, "panel savastan farkli");
-  assert.ok(Math.abs(tower.maxAmmo - tower.ammo - bedel * 2) < 1e-9);
+  room.consumeTowerResources(tower, true);
+  assert.ok(Math.abs(tower.temperature - isi * 1.5) < 1e-9, `isi ${tower.temperature}`);
+  assert.ok(Math.abs(room.getTowerTriggerHeat(tower) - isi * 1.5) < 1e-9, "panel savastan farkli");
+  assert.ok(Math.abs(tower.maxAmmo - tower.ammo - bedel * 3) < 1e-9);
   assert.equal(tower.lastShotHeat, isi, "tetigin asil atisi ezildi");
 });

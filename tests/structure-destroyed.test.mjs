@@ -163,11 +163,11 @@ test("dalga ortasinda yikilan kule: altin primi yok, deneyim primi dalga sonunda
 
     const experience = player.experience ?? 0;
     room.awardWaveEndBonusExperience(false);
-    // Ders Defteri: her 40 hasara +10 deneyim.
-    assert.equal((player.experience ?? 0) - experience, 12 * 10);
+    // Ders Defteri: her 40 hasara +15 deneyim.
+    assert.equal((player.experience ?? 0) - experience, 12 * 15);
     // Ikinci dalga sonu yeniden odemiyor.
     room.awardWaveEndBonusExperience(false);
-    assert.equal((player.experience ?? 0) - experience, 12 * 10);
+    assert.equal((player.experience ?? 0) - experience, 12 * 15);
 
     const income = room.getPlayerWaveIncome("p1");
     const gold = player.gold;

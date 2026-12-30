@@ -173,16 +173,16 @@ function canOdasi(definitionIds) {
 }
 
 test("can karti ve esyasinin sonucu alim sirasina bagli degil ve yeniden kurulumla ayni", () => {
-  // Zirhli Govde +200 kulede, Kalin Zirh +80 oyuncuda: 100 canli kulede x3.8. Genel
+  // Zirhli Govde +300 kulede, Kalin Zirh +80 oyuncuda: 100 canli kulede x4.8. Genel
   // kart bir donem oyuncu carpaninin oranini kulenin tamamina uyguluyordu ve
-  // Zirhli Govde'den sonra alinan Kalin Zirh x5.04 veriyordu.
+  // Zirhli Govde'den sonra alinan Kalin Zirh fazlasini veriyordu.
   const sonuclar = [];
   for (const sira of [["zirhli-govde", "kalin-zirh"], ["kalin-zirh", "zirhli-govde"]]) {
     const { room, towers: [tower], sec } = canOdasi(["warrior-1"]);
     const taban = tower.maxHp;
     tower.hp = taban / 2;
     for (const id of sira) id === "zirhli-govde" ? takeTowerItem(room, id, tower.id) : sec(id);
-    assert.ok(Math.abs(tower.maxHp / taban - 3.8) < 1e-9, `${sira.join(" > ")}: x${(tower.maxHp / taban).toFixed(3)}, beklenen x3.8`);
+    assert.ok(Math.abs(tower.maxHp / taban - 4.8) < 1e-9, `${sira.join(" > ")}: x${(tower.maxHp / taban).toFixed(3)}, beklenen x4.8`);
     assert.ok(Math.abs(tower.hp / tower.maxHp - 0.5) < 1e-9, "hasar orani korunmadi");
     const secilen = tower.maxHp;
     room.rebuildCreativeLoadout("p1");
@@ -191,14 +191,14 @@ test("can karti ve esyasinin sonucu alim sirasina bagli degil ve yeniden kurulum
   }
   assert.ok(Math.abs(sonuclar[0] - sonuclar[1]) < 1e-9);
 
-  // Yigilan genel kart da toplaniyor: Zirhli Govde + 3 Kalin Zirh = x5.4.
+  // Yigilan genel kart da toplaniyor: Zirhli Govde + 3 Kalin Zirh = x6.4.
   const { room, towers: [tower], sec } = canOdasi(["warrior-1"]);
   const taban = tower.maxHp;
   takeTowerItem(room, "zirhli-govde", tower.id);
   for (let index = 0; index < 3; index += 1) sec("kalin-zirh");
-  assert.ok(Math.abs(tower.maxHp / taban - 5.4) < 1e-9, `x${(tower.maxHp / taban).toFixed(3)}, beklenen x5.4`);
+  assert.ok(Math.abs(tower.maxHp / taban - 6.4) < 1e-9, `x${(tower.maxHp / taban).toFixed(3)}, beklenen x6.4`);
   room.rebuildCreativeLoadout("p1");
-  assert.ok(Math.abs(tower.maxHp / taban - 5.4) < 1e-9, "yeniden kurulum ayni sonucu vermedi");
+  assert.ok(Math.abs(tower.maxHp / taban - 6.4) < 1e-9, "yeniden kurulum ayni sonucu vermedi");
 });
 
 test("etiketli can karti yalnizca bildirdigi yapilarin canini buyutuyor", () => {
