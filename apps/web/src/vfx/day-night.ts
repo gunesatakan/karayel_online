@@ -72,7 +72,7 @@ export function getDayLight(clockSeconds: number): DayLight {
 
 /**
  * Sunucu saati saniyede bir atliyor; gosterilen saat arada kendi akiyor.
- * Sunucu durursa (duraklatma) en fazla bir saniye ileride bekliyor.
+ * Sunucunun saati durunca (mola) en fazla bir saniye ileride bekliyor.
  */
 export function advanceShownClock(shown: number | undefined, server: number, frameMs: number) {
   if (shown === undefined || shown < server - 2 || shown > server + 2) return server;

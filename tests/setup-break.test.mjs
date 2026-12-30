@@ -6,7 +6,7 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CheckpointStore } from "../apps/server/dist/rooms/checkpoint-store.js";
@@ -334,4 +334,40 @@ test("20 dalgalık eski kayıt 10 dalgalık oyunda kaldığı zorlukta sürüyor
   skipSetup(back.room);
   clearWave(back.room);
   assert.equal(back.room.wave, 8);
+});
+
+/** Dalga akarken oyunu durduran bir şey yok; bekleme yalnız molada (sahibin isteği, 2026-12-31). */
+test("dalga içinde panel oyunu durduramıyor: istemci istemiyor, sunucuda karşılığı yok", async (t) => {
+  const { room } = await create(t, "panel");
+  startWave(room, 3);
+  const run = (ticks) => { for (let index = 0; index < ticks; index += 1) room.runTick(50); };
+  run(60);
+  const places = () => JSON.stringify([...room.enemies.values()].map(({ id, x, y }) => [id, x, y]));
+  const before = places();
+  const clock = room.getSnapshot().team.clock;
+  run(60);
+  assert.notEqual(places(), before);
+  const snapshot = room.getSnapshot();
+  assert.equal(snapshot.team.clock, clock + 3);
+  assert.ok(!("frozen" in snapshot) && !("panelHold" in snapshot));
+  for (const file of ["apps/web/src/scenes/GameScene.ts", "apps/server/src/rooms/MatchRoom.ts"]) {
+    assert.doesNotMatch(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"), /panel:hold|setPaused|panelHold/, file);
+  }
+});
+
+test("dalga arasında gün ilerlemiyor, sonraki dalga kaldığı saatten sürüyor", async (t) => {
+  const { room } = await create(t, "gun");
+  const clock = () => room.getSnapshot().team.clock;
+  const run = (seconds) => { for (let index = 0; index < seconds * 20; index += 1) room.runTick(50); };
+  startWave(room, 2);
+  run(5);
+  const start = clock();
+  assert.equal(start, 5, "dalgada gün akmıyor");
+  clearWave(room);
+  assert.equal(room.setupPhase, true);
+  run(200);
+  assert.equal(clock(), start, "molada gün ilerledi");
+  skipSetup(room);
+  run(4);
+  assert.equal(clock(), start + 4);
 });

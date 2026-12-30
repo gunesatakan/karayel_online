@@ -198,7 +198,7 @@ type ControlState = {
    * kalmasin (sahibin istegi, 2026-12-09).
    */
   mapTargeting?: "guidance" | "execute" | "ultimateColumn";
-  /** Degisince acik cekmece kapaniyor: cekmece oyunu durduruyor, sahne surdurmek istiyor. */
+  /** Degisince acik cekmece kapaniyor: dalga basladi, saha gorunsun. */
   drawerCloseSerial?: number;
   zeynepChain?: { value: number; ready: boolean };
   melisSpectrum?: { approval: number; stress: number; ratio: number; zone: "approval" | "balanced" | "stress"; intensity: number };

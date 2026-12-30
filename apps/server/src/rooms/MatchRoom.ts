@@ -1462,8 +1462,6 @@ class Player extends Schema {
   builtFacilityIds?: string[] = [];
   /** Depolara giren hammaddenin toplami, `RESOURCE_KINDS` sirasiyla (gelir gostergesi). */
   gathered?: number[];
-  /** Bir panel acik ya da yer seciliyor (`panel:hold`): tek kisilik macta oyun duruyor. */
-  panelHold = false;
   nexusShieldCharges = 0;
   /**
    * Vadeli Mevduat (kartin `onPick.deposit` alani): her alimin odenecegi dalga ve
@@ -2906,8 +2904,6 @@ export const MESSAGE_RULES: Readonly<Record<string, MessageRule>> = {
   "shop:reroll": { phase: "match", fields: {} },
   // Elle tetiklenen esya; dalga basina bir kez, sunucu sayiyor.
   "item:activate": { phase: "match", fields: { itemId: "string", towerId: "string", enemyId: "string" }, rate: { burst: 6, perSecond: 3 } },
-  // Panel acildi ya da kapandi: tek kisilik oyun duruyor, suruyor.
-  "panel:hold": { phase: "match", fields: { on: "boolean" }, rate: { burst: 12, perSecond: 6 } },
   // Kurulum molasinin bedava karti.
   "card:pick": { phase: "match", fields: { cardId: "string" }, rate: { burst: 5, perSecond: 3 } },
   "card:reroll": { phase: "match", fields: {}, rate: { burst: 5, perSecond: 3 } },
@@ -4431,8 +4427,6 @@ export class MatchRoom extends Room<MatchState> {
   /** Ust uste basarisiz tick sayisi ve simulasyonun bekleyecegi an. */
   private tickFailures = 0;
   private tickBackoffUntil = 0;
-  /** Bir panel acik, oyun duruyor (`syncFreeze`). */
-  private gameFrozen = false;
   /** Terk edilmis oda denetimi; yalnizca gercek oda (`onCreate`) icin acik. */
   private abandonCheckEnabled = false;
   private abandonedSince = 0;
@@ -4886,7 +4880,7 @@ export class MatchRoom extends Room<MatchState> {
    */
   private restorePlayer(data: ReturnType<MatchRoom["checkpointData"]>["players"][number]["data"], twentyWaves = false) {
     const { inventoryItemIds = [], ...saved } = data as typeof data & { inventoryItemIds?: string[] };
-    const player = Object.assign(new Player(), saved, { connected: false, panelHold: false });
+    const player = Object.assign(new Player(), saved, { connected: false });
     player.shopOffers = player.shopOffers.slice(0, SHOP_OFFER_COUNT);
     if (twentyWaves) {
       // Eski dalga numaralari: kullanilmis esya ve vadesi gelmemis mevduat.
@@ -5109,7 +5103,6 @@ export class MatchRoom extends Room<MatchState> {
     this.onMessage("shop:buy", (client, message: BuyShopItemMessage) => this.buyShopItem(client, message));
     this.onMessage("shop:reroll", (client) => this.rerollShop(client));
     this.onMessage("item:activate", (client, message: ActivateItemMessage) => this.activateItem(client, message));
-    this.onMessage("panel:hold", (client, message: { on?: boolean }) => this.holdForPanel(client, message.on === true));
     this.onMessage("card:pick", (client, message: { cardId?: string }) => this.pickFreeCard(client, message));
     this.onMessage("card:reroll", (client) => this.rerollFreeCards(client));
     this.onMessage("structure:repair", (client, message: RepairStructureMessage) => this.commandRepair(client, message));
@@ -7098,8 +7091,7 @@ export class MatchRoom extends Room<MatchState> {
     };
 
     this.perfCounters = this.createPerfCounters();
-    this.syncFreeze();
-    if (!this.gameFrozen) this.runSimulation(deltaTime, gameDeltaTime, timings);
+    this.runSimulation(deltaTime, gameDeltaTime, timings);
 
     // Yayin zamanlamasi odanin monoton saatiyle (tohumlu kipte tick toplami).
     const now = this.runtime.mono();
@@ -7116,7 +7108,7 @@ export class MatchRoom extends Room<MatchState> {
       }
       this.lastSnapshotBroadcastAt = now;
 
-      if ((this.gameFrozen || this.isBoardIdle()) && this.isRepeatOfLastIdleSnapshot(snapshot, now)) {
+      if (this.isBoardIdle() && this.isRepeatOfLastIdleSnapshot(snapshot, now)) {
         snapshot = undefined;
       }
     }
@@ -7161,9 +7153,9 @@ export class MatchRoom extends Room<MatchState> {
     this.debugSections.wireMs = performance.now() - wireStart;
   }
 
-  /** Bir tikin oyunu; oyun dururken (`gameFrozen`) cagrilmiyor. */
+  /** Bir tikin oyunu. */
   private runSimulation(deltaTime: number, gameDeltaTime: number, timings: SimulationTimings) {
-    // Yaratici oda hep kurulum evresinde: orada da gun donsun.
+    // Molada ve kurulumda gun ilerlemiyor (sahibin karari, 2026-12-31). Yaratici oda deneme alani: orada hep akiyor.
     if (this.creativeMode || !this.isBoardIdle()) this.dayClockMs += deltaTime;
 
     const seconds = gameDeltaTime / 1000;
@@ -7663,7 +7655,6 @@ export class MatchRoom extends Room<MatchState> {
     this.setupReadyPlayerIds.clear();
     this.pausedField = { savedAt: this.runtime.now(), enemies: [] };
     for (const [playerId, player] of this.state.players) {
-      player.panelHold = false;
       player.shopOffers = [];
       player.shopRerolls = 0;
       // Onceki molada bagli olmayan oyuncunun secemedigi haklar buraya ekleniyor.
@@ -13118,7 +13109,7 @@ export class MatchRoom extends Room<MatchState> {
     this.specialRouteFields.delete("arsonist");
   }
 
-  /** Yanan binalar: saniyede bir, zirhi delen tam sayi hasar. Oyun saatiyle; donan oyunda yangin da duruyor. */
+  /** Yanan binalar: saniyede bir, zirhi delen tam sayi hasar. Oyun saatiyle; molada yangin da duruyor. */
   private updateFacilityFires(seconds: number) {
     if (!(seconds > 0)) return;
     for (const tower of this.towers.values()) {
@@ -15920,36 +15911,6 @@ export class MatchRoom extends Room<MatchState> {
       if (tower.definition.engine?.appliesMark || tower.definition.id === "archer-4") return true;
     }
     return false;
-  }
-
-  /** Panel, kule izdusumu ya da isci yeri secimi: acikken duruyor, kapaninca kendiliginden suruyor. */
-  private holdForPanel(client: Client, on: boolean) {
-    const player = this.state.players.get(client.sessionId);
-    if (!player) return;
-    // Kurulumda saklanan deger eskirdi: istemci orada haber vermiyor.
-    player.panelHold = on && this.canPanelHold();
-    this.syncFreeze();
-  }
-
-  /**
-   * Panel bu macta oyunu durdurabiliyor mu. Kurulumda oyun zaten duruyor;
-   * ogretici adimlarini panel acikken yuruyen oyunda bekliyor.
-   */
-  private canPanelHold() {
-    return this.soloRoom && this.gameStarted && !this.matchResult && !this.setupPhase && !this.tutorialMode;
-  }
-
-  /**
-   * Tek kisilik macta bir panel acikken oyun duruyor: saat
-   * (`runtime.setPaused`) ve similasyon. Takimda durmuyor, bir oyuncunun
-   * paneli otekileri bekletmesin. Snapshot'lar akiyor: altin ve yeni
-   * alinanlar guncel kaliyor.
-   */
-  private syncFreeze() {
-    let frozen = false;
-    if (this.canPanelHold()) for (const player of this.state.players.values()) if (player.panelHold) frozen = true;
-    this.gameFrozen = frozen;
-    this.runtime.setPaused(frozen);
   }
 
   /** Kurulum magazasindaki satilmamis esyalari altinla degistirir. */
@@ -19901,7 +19862,6 @@ export class MatchRoom extends Room<MatchState> {
       target = { x: this.clamp(message.x, bounds.left, bounds.right), y: this.clamp(message.y, bounds.top, bounds.bottom) };
     }
     if (this.isOperatorBodyQueueFull(client, body)) return;
-    this.releasePanelHold(client);
     this.setSkillCooldown(player, slot, skill.cooldownMs);
     this.enqueueOperatorBodyTask(body, {
       kind: "skill",
@@ -19943,7 +19903,6 @@ export class MatchRoom extends Room<MatchState> {
       inPlace = false;
     }
     if (this.isOperatorBodyQueueFull(client, body)) return;
-    this.releasePanelHold(client);
     player.ultimateCharge = 0;
     this.enqueueOperatorBodyTask(body, {
       kind: "ultimate",
@@ -21020,19 +20979,6 @@ export class MatchRoom extends Room<MatchState> {
     return false;
   }
 
-  /**
-   * Beceri, ulti ya da elle esya panel acikken kabul edildi: oyun suruyor.
-   * Istemci panellerini kapatiyor (`panel:released`), yoksa oyunu hemen
-   * yeniden durdururdu.
-   */
-  private releasePanelHold(client: Client) {
-    const player = this.state.players.get(client.sessionId);
-    if (!player?.panelHold) return;
-    player.panelHold = false;
-    this.syncFreeze();
-    client.send("panel:released", {});
-  }
-
   /** Kurulum molasinda ve kayittan donen saha beklerken beceri ve ulti bosa giderdi: harcanmadan reddediliyor. */
   private rejectWhilePaused(client: Client, slot = -1) {
     if (!this.isFieldPaused()) return false;
@@ -21069,7 +21015,6 @@ export class MatchRoom extends Room<MatchState> {
     else if (kind === "focusOrder") done = this.activateFocusOrder(client.sessionId, message.enemyId, value, now);
     else done = this.activateTimeLock(client.sessionId, value, now);
     if (typeof done === "string") return reject(done);
-    this.releasePanelHold(client);
     holder.itemUses = { ...holder.itemUses, [itemId]: this.wave };
     this.broadcast("item:activated", { ...done, itemId, ownerId: client.sessionId });
   }
@@ -21181,9 +21126,8 @@ export class MatchRoom extends Room<MatchState> {
     this.useThirdSkill(player.characterId, client.sessionId);
   }
 
-  /** Beceri tuttu: panelin durdurdugu oyun suruyor, kuleler soguyor. */
+  /** Beceri tuttu: kuleler soguyor (`applySkillVent`). */
   private finishSkillCast(client: Client, player: Player) {
-    this.releasePanelHold(client);
     this.applySkillVent(player, client.sessionId);
   }
 
@@ -21502,7 +21446,6 @@ export class MatchRoom extends Room<MatchState> {
       return;
     }
 
-    this.releasePanelHold(client);
     player.ultimateCharge = 0;
     const mode = message.mode === "repair" ? "repair" : "attack";
     // Karne: ultinin ne yaptigini sunucu sayiyor, istemci yalnizca soyluyor.
@@ -25320,8 +25263,6 @@ export class MatchRoom extends Room<MatchState> {
       result: this.matchResult,
       effectStats: this.getEffectStatsSnapshot(),
       setupPhase: this.setupPhase,
-      ...(this.gameFrozen ? { frozen: true } : {}),
-      ...(this.canPanelHold() ? { panelHold: Array.from(this.state.players.values()).some((player) => player.panelHold) } : {}),
       setupSession: this.setupSession,
       // Yalnizca yaratici odada: `undefined` degerli anahtar msgpack'te yine
       // yaziliyor ve her snapshotta her istemciye ~12 bayt demek.

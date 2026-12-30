@@ -315,7 +315,7 @@ test("Yikici duvara iki kat vuruyor; sersemleyen ya da donan Kundakci bastan bas
   assert.ok(sur(room, 5, () => depo.fire?.leftMs === FACILITY_FIRE_MS || depo.fire?.leftMs > FACILITY_FIRE_MS - 100), "tek bina yanarken tazelemedi");
 });
 
-test("yangin gercek oyun tikinde yaniyor; panel donmasinda ve kurulum arasinda duruyor", () => {
+test("yangin gercek oyun tikinde yaniyor; yalnizca kurulum molasinda duruyor", () => {
   const room = createRoom("warrior");
   room.broadcast = () => {};
   room.soloRoom = true;
@@ -333,14 +333,7 @@ test("yangin gercek oyun tikinde yaniyor; panel donmasinda ve kurulum arasinda d
   tik(30);
   const kalan = depo.fire.leftMs;
   assert.ok(kalan < FACILITY_FIRE_MS, "yangin oyun tikinde yanmiyor");
-  room.holdForPanel(client, true);
-  tik(60);
-  assert.equal(depo.fire.leftMs, kalan, "donmus oyunda yandi");
-  room.holdForPanel(client, false);
-  tik(30);
-  const sonra = depo.fire.leftMs;
-  assert.ok(sonra < kalan);
   room.isFieldPaused = () => true;
   tik(30);
-  assert.equal(depo.fire.leftMs, sonra, "duran sahada yandi");
+  assert.equal(depo.fire.leftMs, kalan, "duran sahada yandi");
 });

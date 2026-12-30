@@ -1045,7 +1045,7 @@ export type TeamSnapshot = {
   /** `edges`ten bu dalgada ilk kez acilanlar; yoksa alan yok. */
   newEdges?: import("./base/index.js").ArenaEdge[];
   enemiesLeft: number;
-  /** Oynanan sure, tam saniye: gece gunduz dongusu buradan (`vfx/day-night`). Eski sunucuda yok. */
+  /** Dalgalarda oynanan sure, tam saniye; molada durur. Gece gunduz dongusu buradan (`vfx/day-night`). Eski sunucuda yok. */
   clock?: number;
   kills: number;
   energy: number;
@@ -1112,10 +1112,6 @@ export type GameSnapshot = {
    */
   effectStats?: Record<string, number>;
   setupPhase?: boolean;
-  /** Tek kisilik macta bir panel acik: oyun duruyor, `serverTime` da ilerlemiyor. */
-  frozen?: boolean;
-  /** Panel oyunu durdurabiliyorsa var (tek kisilik mac, dalga akarken); `true`: su an durduruyor. */
-  panelHold?: boolean;
   /** Su anki kurulum arasinin sayaci; kule iadesi bununla karsilastiriliyor. */
   setupSession?: number;
   setupReadyPlayerIds?: string[];
