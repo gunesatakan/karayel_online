@@ -120,7 +120,15 @@ test("tek kişilik maç cihazda baştan oynanıyor: katılım, ilk durum, dalga 
     }
     assert.ok(enemiesSeen > 0, "dusman dogmadi");
     assert.ok(nexus() < health, "kulesiz macta nexus hasar almadi");
-    assert.ok(room.wave > 1, "akis cihazda ilerlemedi");
+    // Dalga saha temizlenmeden bitmiyor; ikinci yarisi ise beklemeden geliyor.
+    assert.ok(room.waveStep > 1, "akis cihazda ilerlemedi");
+    room.enemies.clear();
+    room.waveSpawned = room.waveTarget;
+    room.waveStep = 2;
+    clock.advance(5000);
+    assert.equal(room.wave, 2, "dalga cihazda kapanmadi");
+    assert.equal(room.setupPhase, true);
+    assert.equal(room.getSnapshot().players[0].cardDraft.offers.length, 3, "molada kart eli gelmedi");
     assert.ok(types().filter((type) => type === "snapshot").length > 50, "anlik goruntu akmadi");
 
     await host.handle({ kind: "leave", consented: true });
