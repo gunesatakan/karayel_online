@@ -43,16 +43,16 @@ test("menzil bonuslari iki kat: duz, kosullu, kare ve cevrim tavanlari", () => {
     ["pusu-nobeti", "ambushRange", 0.5]
   ];
   const items = [
-    ["genlesme-odasi", "range", 0.1],
-    ["gauss-bobini", "range", 0.05], ["teleskopik-namlu", "rangeFlat", 0.5],
-    ["atis-haritasi", "killRange", 0.05], ["gozcu-diregi", "neighborRange", 0.25],
-    ["av-kayit-defteri", "killRangeLong", 0.05], ["erim-pompasi", "range", 0.1],
-    ["uzatma-halkasi", "range", 0.1], ["uzun-erim-optigi", "range", 0.5]
+    ["genlesme-odasi", "range", 0.15],
+    ["gauss-bobini", "range", 0.075], ["teleskopik-namlu", "rangeFlat", 0.75],
+    ["atis-haritasi", "killRange", 0.075], ["gozcu-diregi", "neighborRange", 0.4],
+    ["av-kayit-defteri", "killRangeLong", 0.075], ["erim-pompasi", "range", 0.15],
+    ["uzatma-halkasi", "range", 0.15], ["uzun-erim-optigi", "range", 0.75]
   ];
   for (const [id, stat, value] of cards) near(cardAdd(id, stat), value, id);
   for (const [id, stat, value] of items) near(itemAdd(id, stat), value, id);
   assert.equal(FOCUS_RANGE_MAX, 0.5);
-  assert.equal(NEIGHBOR_RANGE_MAX, 0.5);
+  assert.equal(NEIGHBOR_RANGE_MAX, 0.8);
   assert.equal(RANGE_CONDITIONAL_CAP, 0.7);
   assert.deepEqual(cardCatalog.find((c) => c.id === "kinetik-erim").conversions, [{ from: "projectileSpeed", to: "range", ratio: 0.5 }]);
   assert.deepEqual(getShopItem("kinetik-uzatici").conversions, [{ from: "projectileSpeed", to: "range", ratio: 0.5 }]);
@@ -336,6 +336,21 @@ test("kosullu menzil paylarinin toplami tavanli", () => {
   // Duz yuzde (`range`) tavanin disinda.
   tower.runModifiers.push({ source: "card:uzun-namlu", scope: "tower", stat: "range", add: 0.1 });
   near(room.getTowerRange(tower) / base, 1 + RANGE_CONDITIONAL_CAP + 0.1, "duz yuzde ustune", 1e-6);
+});
+
+test("kosullu menzil: kartlar 0,7de durur, esya payi ustune biner, toplam 1i asmaz", () => {
+  const room = oda();
+  const tower = kur(room);
+  const pay = () => room.getTowerConditionalRangeAdd(tower, room.getTowerRunModifiers(tower));
+  tower.runModifiers.push({ source: "card:termal-mercek", scope: "tower", stat: "heatRange", add: 2 });
+  tower.temperature = 100;
+  near(pay(), RANGE_CONDITIONAL_CAP, "yalniz kart");
+  tower.killRangeWave = room.wave;
+  tower.killRangeKills = 2;
+  tower.runModifiers.push({ source: "shop:atis-haritasi", scope: "tower", stat: "killRange", add: 0.075 });
+  near(pay(), RANGE_CONDITIONAL_CAP + 0.15, "esya ustune");
+  tower.killRangeKills = 5;
+  near(pay(), 1, "toplam tavan");
 });
 
 test("menzil esyalari menzilin anlamsiz oldugu yapiya takilmiyor", () => {

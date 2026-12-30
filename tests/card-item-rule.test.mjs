@@ -72,7 +72,7 @@ test("bir kuleye takilan esya otekine islemiyor", () => {
   room.buyShopItem(client, { itemId: "sans-mercegi", towerId: takili.id });
   assert.deepEqual(takili.equippedShopItemIds, ["sans-mercegi"]);
   assert.equal(room.getTowerCritChance(bos), once);
-  assert.ok(Math.abs(room.getTowerCritChance(takili) - once - 0.25) < 1e-9);
+  assert.ok(Math.abs(room.getTowerCritChance(takili) - once - 0.4) < 1e-9);
 });
 
 test("Bariyer: iki kare hakki tek tek isteniyor, bitince istek kesiliyor", () => {

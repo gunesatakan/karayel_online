@@ -204,8 +204,11 @@ export function calculateTowerShotEnergyCost(definition: TowerDefinition, perfor
   return calculateTowerShotEnergy(performance, definition.engine.resources.energyCostMultiplier ?? 1, overdriveCost) * modifierMultiplier;
 }
 
+/** Atis yakitinin inebilecegi en dusuk pay: yigilan indirimler atisi bedava yapmasin. */
+const SHOT_FUEL_MIN_MULTIPLIER = 0.1;
+
 export function getTowerShotFuelModifierMultiplier(modifiers: readonly Modifier[], specific: "ammoCost" | "energyCost") {
-  return Math.max(0, 1 + getModifierAdd(modifiers, specific) + getModifierAdd(modifiers, "shotFuelCost"));
+  return Math.max(SHOT_FUEL_MIN_MULTIPLIER, 1 + getModifierAdd(modifiers, specific) + getModifierAdd(modifiers, "shotFuelCost"));
 }
 
 export function calculateTowerOperatingEnergy(definition: TowerDefinition, seconds: number, modifierMultiplier = 1) {

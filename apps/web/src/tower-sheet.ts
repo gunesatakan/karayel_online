@@ -309,9 +309,11 @@ function formatPercent(fraction: number) {
 }
 
 function formatSignedPercent(fraction: number) {
-  const percent = Math.round(fraction * 100);
-  if (percent === 0) return t("format.zeroPercent");
-  return t("format.signedPercent", { sign: percent > 0 ? "+" : "−", v: Math.abs(percent) });
+  // Kucuk kesirde bir basamak ("+%7,5"), esya metniyle ayni.
+  const percent = Math.round(fraction * 1000) / 10;
+  if (Math.round(percent) === 0) return t("format.zeroPercent");
+  const magnitude = Math.abs(percent);
+  return t("format.signedPercent", { sign: percent > 0 ? "+" : "−", v: formatNumber(magnitude, magnitude < 10 && !Number.isInteger(magnitude) ? 1 : 0) });
 }
 
 /** Bonus gostergesi; bir puandan az fark gurultu. */

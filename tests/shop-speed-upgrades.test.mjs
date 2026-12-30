@@ -6,7 +6,7 @@ import { MatchRoom } from "../apps/server/dist/rooms/MatchRoom.js";
 const effectFor = (id) => {
   const item = shopCatalog.find((candidate) => candidate.id === id);
   assert.ok(item);
-  assert.ok(item.price <= 65);
+  assert.ok(item.price <= 98);
   assert.equal(item.repeatable, true);
   return item.effects[0];
 };
@@ -55,8 +55,8 @@ test("işçi hız geliştirmeleri hizmet ettiği binadan gelir", () => {
   fastRoom.stepWorkerToward(fastWorker, 1000, 0, 1);
 
   assert.ok(fastWorker.x > baseWorker.x);
-  // Iscinin kendi 2 kati ile esyanin %25'i carpiliyor.
-  assert.equal(fastRoom.getWorkerGatherSpeedMultiplier(fastWorker), 2 * 1.25);
+  // Iscinin kendi 2 kati ile esyanin %40'i carpiliyor.
+  assert.equal(fastRoom.getWorkerGatherSpeedMultiplier(fastWorker), 2 * 1.4);
 });
 
 test("başka binaya bağlı işçi o binanın eşyasından yararlanmaz", () => {

@@ -231,7 +231,7 @@ test("Kompozit Govde: can +50 ve zirh +2", () => {
   assert.equal(room.getTowerArmor(tower), BASE_ARMOR + itemAdd("kompozit-govde", "armorFlat"));
 });
 
-test("Reaktif Zirh: cani %50'nin altindaki yapinin zirhi iki katina; duz puanlar da katlaniyor, Tam Govde ile cakismiyor", () => {
+test("Reaktif Zirh: cani %50'nin altindaki yapinin zirhi 2,5 katina; duz puanlar da katlaniyor, Tam Govde ile cakismiyor", () => {
   const room = oda();
   const barrier = duvarKur(room);
   esyaTak(room, barrier, "reaktif-zirh");
@@ -241,8 +241,8 @@ test("Reaktif Zirh: cani %50'nin altindaki yapinin zirhi iki katina; duz puanlar
   barrier.hp = barrier.maxHp * WOUNDED_ARMOR_HP_RATIO;
   assert.equal(room.getTowerArmor(barrier), flat, "tam esikte");
   barrier.hp = barrier.maxHp * WOUNDED_ARMOR_HP_RATIO - 1;
-  assert.equal(room.getTowerArmor(barrier), flat * 2, "yarali");
-  assert.equal(vurus(room, barrier, 20), 20 - flat * 2);
+  assert.equal(room.getTowerArmor(barrier), Math.round(flat * 2.5), "yarali");
+  assert.equal(vurus(room, barrier, 40), 40 - Math.round(flat * 2.5));
   // Paylasilan formul: iki bant ayni anda islemiyor.
   const input = { base: 3, flat: 0, highHealth: 4, veteran: 0, veteranWaves: 0, wounded: 1, hp: 100, maxHp: 100 };
   assert.equal(getStructureArmor(input), 7);
@@ -271,7 +271,7 @@ test("onizleme: can da olcekleniyor; zirh satiri canla kosullu zirhi takilacagi 
   const room2 = oda();
   const hurt = kur(room2);
   hurt.hp = hurt.maxHp * 0.3;
-  assert.match(preview(room2, hurt.id, "reaktif-zirh"), new RegExp(`${BASE_ARMOR.toFixed(2)} → ${(BASE_ARMOR * 2).toFixed(2)}`));
+  assert.match(preview(room2, hurt.id, "reaktif-zirh"), new RegExp(`${BASE_ARMOR.toFixed(2)} → ${Math.round(BASE_ARMOR * 2.5).toFixed(2)}`));
 });
 
 test("Dehset Zirhi yalnizca hasar veren kuleye takiliyor; vurmayan kulede alim reddediliyor", () => {
@@ -294,15 +294,15 @@ test("Dehset Zirhi yalnizca hasar veren kuleye takiliyor; vurmayan kulede alim r
 
 // ------------------------------------------------------------- menzil
 
-test("Kutle Telemetresi: azami can tabani her 100 can astiginda menzil +%10; kendi cani, can esyalari ve buyume sayiliyor", () => {
+test("Kutle Telemetresi: azami can tabani her 100 can astiginda menzil +%15; kendi cani, can esyalari ve buyume sayiliyor", () => {
   const room = oda();
   const tower = kur(room);
   const baseHp = tower.maxHp;
   const baseRange = room.getTowerRange(tower);
   const per = itemAdd("kutle-telemetresi", "healthRange");
   esyaTak(room, tower, "kutle-telemetresi");
-  near(tower.maxHp, baseHp + 40, "kendi cani");
-  near(room.getTowerRange(tower), baseRange * (1 + per * 0.4), "kendi caniyla");
+  near(tower.maxHp, baseHp + 60, "kendi cani");
+  near(room.getTowerRange(tower), baseRange * (1 + per * 0.6), "kendi caniyla");
   esyaTak(room, tower, "celik-dokum");
   near(room.getTowerRange(tower), baseRange * (1 + per * (tower.maxHp - baseHp) / 100), "can esyasiyla");
   assert.ok(room.getTowerRange(tower) > baseRange * (1 + per * 0.85), "can buyudukce menzil buyumedi");
@@ -416,7 +416,7 @@ test("Dehset Zirhi: harcanan hak yikilan ya da beklemeye alinan kulede de kapani
   }
 });
 
-test("Dehset Zirhi: zirh buyudukce korku uzuyor, tavan 6 sn; kaba direnci isliyor; panelde satiri var", async (t) => {
+test("Dehset Zirhi: zirh buyudukce korku uzuyor, tavan 9 sn; kaba direnci isliyor; panelde satiri var", async (t) => {
   const clock = saat(t);
   const room = oda();
   const tower = kur(room);
@@ -451,12 +451,12 @@ test("Dehset Zirhi: zirh buyudukce korku uzuyor, tavan 6 sn; kaba direnci isliyo
   assert.notEqual(effectRow.label, "armorFear", "satir adi cevrilmemis");
   assert.ok(effectRow.sub && /\d/.test(effectRow.sub), "zar ve zirh basina pay yazmiyor");
 
-  // Tavan durum suresi bonusundan sonra: kart "en fazla 6 saniye" diyor.
+  // Tavan durum suresi bonusundan sonra: kart "en fazla 9 saniye" diyor.
   assert.equal(getArmorFearDurationMs(per, 20, 2), ARMOR_FEAR_MAX_MS);
   kartAl(room, "takviye-levhasi");
   kartAl(room, "takviye-levhasi");
   esyaTak(room, tower, "agir-metabolizma");
-  assert.ok(room.getTowerArmor(tower) * per * 1000 * 1.7 > ARMOR_FEAR_MAX_MS, "test tavani asmiyor");
+  assert.ok(room.getTowerArmor(tower) * per * 1000 * 2.1 > ARMOR_FEAR_MAX_MS, "test tavani asmiyor");
   const capped = room.getTowerStatsBlock(tower, "p1").fe.find(([kind]) => kind === "armorFear");
   assert.equal(capped[2], ARMOR_FEAR_MAX_MS, "panel tavani asiyor");
   room.settleArmorFearCharge(tower);

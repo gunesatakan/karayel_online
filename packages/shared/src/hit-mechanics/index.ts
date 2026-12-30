@@ -27,8 +27,8 @@ export const COLD_HIT_TEMPERATURE = 30;
 /** `farHit` (Uzak Atis): hedef menzilin bu payindan uzakta. */
 export const FAR_HIT_RANGE_RATIO = 0.5;
 /** `killGrowthHit` (Av Hatirasi): bu kadar oldurmede bir basamak, en fazla bu kadar basamak. */
-export const KILL_GROWTH_KILLS_PER_STEP = 10;
-export const KILL_GROWTH_MAX_STEPS = 3;
+export const KILL_GROWTH_KILLS_PER_STEP = 7;
+export const KILL_GROWTH_MAX_STEPS = 5;
 /** `fifthShotHit` (Besinci Mermi): her kacinci atis guclu. */
 export const POWER_SHOT_INTERVAL = 5;
 /** `overkillCarry` (Tasan Guc): artan hasar bu kadar kare icindeki en yakin dusmana. */

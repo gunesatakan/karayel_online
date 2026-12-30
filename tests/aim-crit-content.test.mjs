@@ -18,6 +18,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ACCURACY_CRIT_RATIO,
+  ITEM_UNLOCK_POWER,
   KILL_SNAP_DURATION_MS,
   KILL_SNAP_TURN_RATE,
   TOWER_TURN_RATE_RADIANS_PER_SECOND,
@@ -129,7 +130,7 @@ const STAT_LABEL = {
   projectileSpeed: "mermi hızı"
 };
 
-const yuzde = (value) => String(Math.round(Math.abs(value) * 100));
+const yuzde = (value) => String(Math.round(Math.abs(value) * 1000) / 10).replace(".", ",");
 const isaret = (value) => (value < 0 ? "-" : "\\+");
 
 test("nisan ve kritik iceriginin her efekti aciklamada isaretiyle ve sayisiyla yaziyor", () => {
@@ -157,8 +158,8 @@ test("hicbir kart ya da esya isabet cezasi vaat etmiyor", () => {
 });
 
 test("kilit veren yeni icerigin sayilari sunucunun sabitleriyle ayni", () => {
-  const killSnap = `${KILL_SNAP_DURATION_MS / 1000} saniye boyunca dönüş hızı +%${yuzde(KILL_SNAP_TURN_RATE)}`;
-  for (const entry of [card("av-refleksi"), getShopItem("jiroskop")]) {
+  for (const [entry, power] of [[card("av-refleksi"), 1], [getShopItem("jiroskop"), ITEM_UNLOCK_POWER]]) {
+    const killSnap = `${KILL_SNAP_DURATION_MS / 1000} saniye boyunca dönüş hızı +%${yuzde(KILL_SNAP_TURN_RATE * power)}`;
     assert.deepEqual(entry.unlocks, ["aim:killSnap"]);
     assert.ok(entry.description.includes(killSnap), `${entry.id}: "${entry.description}" -> ${killSnap}`);
   }
@@ -265,7 +266,7 @@ test("yeni esyalar tek seferlik ve fiyatlari komsulariyla ayni bantta", () => {
     assert.equal(item.repeatable, false, id);
     assert.equal(isShopItemAvailable(item, []), true, id);
     assert.equal(isShopItemAvailable(item, [id]), false, `${id} ikinci kez satilabiliyor`);
-    assert.ok(item.price >= 80 && item.price <= 130, `${id} fiyati ${item.price}`);
+    assert.ok(item.price >= 120 && item.price <= 195, `${id} fiyati ${item.price}`);
     assert.ok(["power", "class"].includes(item.category), id);
     // Kapsamli esya "class", kosulsuz olan "power": magaza ayni dili konusuyor.
     // Yalnizca "hasar veren kule" kapsami kosul sayilmiyor: her savas kulesine takiliyor.
@@ -317,11 +318,11 @@ test("Doner Kaide ikinci kez alindiginda toplaniyor", () => {
   assert.ok(Math.abs(donus - TOWER_TURN_RATE_RADIANS_PER_SECOND * 0.1 * 2) < 1e-9, `donus ${donus}`);
 });
 
-for (const [ad, ver] of [
+for (const [ad, ver, guc = 1] of [
   ["Av Refleksi", (room) => kartAl(room, "av-refleksi")],
-  ["Jiroskop", (room, tower) => assert.ok(esyaTak(room, tower, "jiroskop"), "jiroskop takilamadi")]
+  ["Jiroskop", (room, tower) => assert.ok(esyaTak(room, tower, "jiroskop"), "jiroskop takilamadi"), ITEM_UNLOCK_POWER]
 ]) {
-  test(`${ad} oldurmeden sonra donus hizini 2 saniye +%150 yapiyor`, () => {
+  test(`${ad} oldurmeden sonra donus hizini 2 saniye +%${yuzde(KILL_SNAP_TURN_RATE * guc)} yapiyor`, () => {
     const room = oda();
     const tower = kur(room, "warrior-1");
     ver(room, tower);
@@ -335,7 +336,7 @@ for (const [ad, ver] of [
     assert.ok(tower.killSnapUntil >= now + KILL_SNAP_DURATION_MS - 50 && tower.killSnapUntil <= now + KILL_SNAP_DURATION_MS, "pencere 2 saniye degil");
 
     const hizli = nisanAl(room, tower, Math.PI / 2, 0.1).donus;
-    assert.ok(Math.abs(hizli - sade * (1 + KILL_SNAP_TURN_RATE)) < 1e-9, `pencerede donus ${hizli}`);
+    assert.ok(Math.abs(hizli - sade * (1 + KILL_SNAP_TURN_RATE * guc)) < 1e-9, `pencerede donus ${hizli}`);
 
     tower.killSnapUntil = Date.now() - 1;
     assert.ok(Math.abs(nisanAl(room, tower, Math.PI / 2, 0.1).donus - sade) < 1e-9, "pencere bitince donus normale donmedi");
@@ -405,8 +406,7 @@ test("kilidi kartlardan zaten gelen esya taninir; kilit vermeyen esya hicbir zam
     ["jiroskop", "av-refleksi"],
     // Eski ciftler ayni kuraldan geciyor.
     ["dokme-radyator", "radyator"],
-    ["ganimet-avcisi", "yagmaci"],
-    ["avci-protokolu", "avci-egitimi"]
+    ["ganimet-avcisi", "yagmaci"]
   ];
   for (const [itemId, cardId] of ciftler) {
     const item = getShopItem(itemId);
@@ -417,7 +417,7 @@ test("kilidi kartlardan zaten gelen esya taninir; kilit vermeyen esya hicbir zam
   // Kilit vermeyen esya: kart ne olursa olsun.
   assert.equal(isShopItemAlreadyUnlocked(getShopItem("peltier-plakasi"), ["genis-ufuk"], [takipci]), false);
   // Iki kilit veren esyanin tek kilidi acik: hala bir sey ekliyor.
-  assert.equal(isShopItemAlreadyUnlocked(getShopItem("nobetci-protokolu"), ["avci-egitimi"], [takipci]), false);
+  for (const id of ["nobetci-protokolu", "avci-protokolu"]) assert.equal(isShopItemAlreadyUnlocked(getShopItem(id), ["avci-egitimi"], [takipci]), false, id);
 });
 
 test("etiketli kart kilidi yalnizca uydugu kulelerde sayiliyor", () => {

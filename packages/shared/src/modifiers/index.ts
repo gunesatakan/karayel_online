@@ -385,7 +385,7 @@ export type ModifierStat =
    *   (kart: Zincirleme Tahliye).
    * - `skillVent`: beceri kullanimi oyuncunun kulelerini bu kadar derece
    *   sogutuyor; oyuncudan okunuyor (kart: Savas Cagrisi).
-   * - `reserveMagazine`: dalga basina bir kez biten depo doluyor (esya: Yedek Sarjor).
+   * - `reserveMagazine`: dalga basina bu kadar kez biten depo doluyor (esya: Yedek Sarjor).
    */
   | "fullHealthHit"
   | "lowHealthHit"

@@ -125,8 +125,8 @@ test("yeni turler sandikta 3 kat sik; atis bicimi ve isabet esyalari yalnizca is
     }
   }
   const prices = {
-    "geri-tepme": 140, "son-sarjor": 120, "bumerang-namlu": 160, "catal-mermi": 150, "yapiskan-funye": 170, "seken-mermi": 110,
-    "duzeltme-vidasi": 70, "iz-mermisi": 110, "kivrilan-mermi": 150, "bos-kovan": 60, "biriken-hinc": 120
+    "geri-tepme": 210, "son-sarjor": 180, "bumerang-namlu": 240, "catal-mermi": 225, "yapiskan-funye": 255, "seken-mermi": 165,
+    "duzeltme-vidasi": 105, "iz-mermisi": 165, "kivrilan-mermi": 225, "bos-kovan": 90, "biriken-hinc": 180
   };
   for (const [id, price] of Object.entries(prices)) assert.equal(getShopItem(id).price, price, id);
 });
@@ -239,7 +239,7 @@ test("tetik dalga basina bir kez; bosa gidecek kullanim hakki harcamiyor; sahip 
   assert.equal(kullanildi(yayin), 2);
 }));
 
-test("Geri Tepme menzildeki dusmani geldigi yone 2 kare itiyor, menzil disindakine dokunmuyor", () => saatli(() => {
+test("Geri Tepme menzildeki dusmani geldigi yone 3 kare itiyor, menzil disindakine dokunmuyor", () => saatli(() => {
   const { room, client } = oda();
   const tower = kur(room, client, "warrior-1");
   takeTowerItem(room, "geri-tepme", tower.id, client);
@@ -248,11 +248,11 @@ test("Geri Tepme menzildeki dusmani geldigi yone 2 kare itiyor, menzil disindaki
   const uzak = dusman(room, tower.x, tower.y - range - cell(room) * 3, { movementKind: "air", moveVy: 30 });
   const [y1, y2] = [yakin.y, uzak.y];
   room.activateItem(client, { itemId: "geri-tepme", towerId: tower.id });
-  near(y1 - yakin.y, cell(room) * 2, "itilen yol", 0.01);
+  near(y1 - yakin.y, cell(room) * 3, "itilen yol", 0.01);
   assert.equal(uzak.y, y2, "menzil disindaki itildi");
 }));
 
-test("Son Sarjor butun muhimmati 3 saniyede isinmadan atiyor, sonra 8 saniye susuyor", () => saatli((ileri) => {
+test("Son Sarjor butun muhimmati 3 saniyede isinmadan atiyor, sonra 5 saniye susuyor", () => saatli((ileri) => {
   const { room, client, sent } = oda();
   const tower = kur(room, client, "warrior-1");
   takeTowerItem(room, "son-sarjor", tower.id, client);
@@ -339,7 +339,7 @@ function menzilde(definitionId = "warrior-1", itemIds = []) {
   return { ...kurulum, tower };
 }
 
-test("Bumerang Namlu: delen mermi donuste ayni dusmana yeniden vuruyor ve kulede sonuyor", () => saatli(() => {
+test("Bumerang Namlu: delen mermi donuste ve kuleden yeniden atilinca ayni dusmana yine vuruyor", () => saatli(() => {
   const vurus = (itemIds) => {
     const { room, tower, yayin } = menzilde("warrior-1", itemIds);
     const enemy = dusman(room, tower.x, tower.y - cell(room) * 1.5);
@@ -351,12 +351,13 @@ test("Bumerang Namlu: delen mermi donuste ayni dusmana yeniden vuruyor ve kulede
   };
   assert.deepEqual(vurus([]), { temas: 1, donus: [] });
   const { temas, donus } = vurus(["bumerang-namlu"]);
-  assert.equal(temas, 2, "donuste vurmadi");
-  assert.equal(donus.length, 1, "tek donus");
+  assert.equal(temas, 3, "her geciste vurmadi");
+  assert.equal(donus.length, 2, "bir donus, bir yeniden atis");
+  assert.ok(donus[1].vy < 0, "kuleden yeniden ileri atilmadi");
   assert.ok(donus[0].vy > 0, "mermi kuleye donmuyor");
 }));
 
-test("Catal Mermi ilk isabette iki parcaya ayriliyor; parca 2 duz hasar veriyor ve bir daha bolunmuyor", () => saatli(() => {
+test("Catal Mermi ilk isabette iki parcaya ayriliyor; parca 3 duz hasar veriyor ve bir daha bolunmuyor", () => saatli(() => {
   const { room, tower, yayin } = menzilde("warrior-1", ["catal-mermi"]);
   const enemy = dusman(room, tower.x, tower.y - cell(room));
   const projectile = atesle(room, tower, enemy);
@@ -373,12 +374,12 @@ test("Catal Mermi ilk isabette iki parcaya ayriliyor; parca 2 duz hasar veriyor 
   });
   const once = enemy.hp;
   ucur(room);
-  for (const hedef of hedefler) assert.equal(1000 - hedef.hp, 2);
+  for (const hedef of hedefler) assert.equal(1000 - hedef.hp, 3);
   assert.equal(enemy.hp, once, "parca bolundugu dusmana vurdu");
   assert.equal(yayin.filter(({ type, payload }) => type === "projectile:spawn" && payload.fragment).length, 2, "parca yeniden bolundu");
 }));
 
-test("Yapiskan Funye 2 saniye sonra mermi basina 2 hasarla patliyor", () => saatli((ileri) => {
+test("Yapiskan Funye 2 saniye sonra mermi basina 3 hasarla patliyor", () => saatli((ileri) => {
   const { room, tower } = menzilde("warrior-1", ["yapiskan-funye"]);
   const enemy = dusman(room, tower.x, tower.y - cell(room));
   const komsu = dusman(room, tower.x + 6, tower.y - cell(room) - 6, { untargetable: true });
@@ -393,13 +394,13 @@ test("Yapiskan Funye 2 saniye sonra mermi basina 2 hasarla patliyor", () => saat
   assert.equal(enemy.hp, once, "erken patladi");
   ileri(10);
   room.updateStickyCharges();
-  assert.equal(once - enemy.hp, 6, "uc mermi 6 hasar");
-  assert.equal(1000 - komsu.hp, 6, "patlama komsuya ulasmadi");
+  assert.equal(once - enemy.hp, 9, "uc mermi 9 hasar");
+  assert.equal(1000 - komsu.hp, 9, "patlama komsuya ulasmadi");
   room.updateStickyCharges();
-  assert.equal(once - enemy.hp, 6, "yuk ikinci kez patladi");
+  assert.equal(once - enemy.hp, 9, "yuk ikinci kez patladi");
 }));
 
-test("Seken Mermi harita kenarindan bir kez en yakin dusmana donuyor", () => saatli(() => {
+test("Seken Mermi harita kenarindan en yakin dusmana donuyor", () => saatli(() => {
   const { room, tower, yayin } = menzilde("warrior-1", ["seken-mermi"]);
   const enemy = dusman(room, tower.x + cell(room) * 2, tower.y + 4);
   const bos = { ...enemy, x: tower.x, y: tower.y - 100 };
@@ -418,11 +419,11 @@ function iskala(room, tower) {
   ucur(room, 4000);
 }
 
-test("Duzeltme Vidasi: her iska isabeti +%25 artiriyor, en cok +%75, isabet sifirliyor", () => saatli(() => {
+test("Duzeltme Vidasi: her iska isabeti +%40 artiriyor, en cok +%120, isabet sifirliyor", () => saatli(() => {
   const { room, tower } = menzilde("warrior-1", ["duzeltme-vidasi"]);
   const isabet = () => room.getTowerConditionalStatAdd(tower, "accuracy", room.getTowerRunModifiers(tower));
   const taban = isabet();
-  for (const beklenen of [0.25, 0.5, 0.75, 0.75]) {
+  for (const beklenen of [0.4, 0.8, 1.2, 1.2]) {
     iskala(room, tower);
     near(isabet() - taban, beklenen, "iska payi");
   }
@@ -432,7 +433,7 @@ test("Duzeltme Vidasi: her iska isabeti +%25 artiriyor, en cok +%75, isabet sifi
   near(isabet(), taban, "isabet sifirlamadi");
 }));
 
-test("Biriken Hinc: iska basina sonraki isabete +1, en cok +4, sonra sifir", () => saatli(() => {
+test("Biriken Hinc: iska basina sonraki isabete +1, en cok +6, sonra sifir", () => saatli(() => {
   const { room, tower } = menzilde("warrior-1", ["biriken-hinc"]);
   const enemy = dusman(room, tower.x, tower.y - cell(room));
   const vur = () => { const once = enemy.hp; atesle(room, tower, enemy); ucur(room); return once - enemy.hp; };
@@ -443,7 +444,7 @@ test("Biriken Hinc: iska basina sonraki isabete +1, en cok +4, sonra sifir", () 
   assert.equal(vur() - sade, 2);
   assert.equal(vur(), sade, "hinc harcanmadi");
   for (let index = 0; index < 6; index += 1) iskala(room, tower);
-  assert.equal(vur() - sade, 4);
+  assert.equal(vur() - sade, 6);
 }));
 
 test("Bos Kovan iskalayan atisin muhimmatini geri veriyor; isabet geri vermiyor", () => saatli(() => {
@@ -457,7 +458,7 @@ test("Bos Kovan iskalayan atisin muhimmatini geri veriyor; isabet geri vermiyor"
   near(once - tower.ammo, room.getTowerAmmoCost(tower), "isabetin bedeli");
 }));
 
-test("Iz Mermisi: vurulan yuruyen dusmana bitisik kulenin mermisi 2 saniye bulusma noktasina gidiyor", () => saatli((ileri) => {
+test("Iz Mermisi: vurulan yuruyen dusmana bitisik kulenin mermisi 3 saniye bulusma noktasina gidiyor", () => saatli((ileri) => {
   const { room, client, tower } = menzilde("warrior-1", ["iz-mermisi"]);
   const komsu = kur(room, client, "warrior-4");
   komsu.x = tower.x + 1;
@@ -471,7 +472,7 @@ test("Iz Mermisi: vurulan yuruyen dusmana bitisik kulenin mermisi 2 saniye bulus
   const nokta = room.getTowerLeadAimPoint(komsu, enemy);
   const projectile = atesle(room, komsu, enemy);
   near(Math.atan2(projectile.vy, projectile.vx), Math.atan2(nokta.y - komsu.y, nokta.x - komsu.x), "bulusma noktasi", 1e-9);
-  ileri(scaleGameDuration(2000) + 1);
+  ileri(scaleGameDuration(3000) + 1);
   assert.equal(room.isTargetTraced(komsu, enemy.id), false, "iz silinmedi");
 }));
 
@@ -531,21 +532,22 @@ test("Tek Goz kilitlendigi hedefi menzil disinda da birakmiyor", () => saatli(()
   assert.equal(olc(["kilit-mercegi", "takinti"]), true);
 }));
 
-test("Intikam Kabugu: her 10 darbede cevreye 5 hasar", () => saatli(() => {
+test("Intikam Kabugu: her 10 darbede cevreye 8 hasar", () => saatli(() => {
   const { room, tower } = menzilde("warrior-1", ["dikenli-zirh", "reaktif-zirh"]);
   const enemy = dusman(room, tower.x + cell(room) * 0.8, tower.y);
   for (let hit = 1; hit < VENGEANCE_HITS; hit += 1) room.countVengeanceHit(tower);
   assert.equal(enemy.hp, 1000);
   room.countVengeanceHit(tower);
-  assert.equal(1000 - enemy.hp, 5);
+  assert.equal(1000 - enemy.hp, 8);
   assert.equal(tower.vengeanceHits, 0);
 }));
 
-test("Sonsuz Serit: muhimmat bitince 3 saniye bedava ve isisiz ates, 15 saniyede bir", () => saatli((ileri) => {
+test("Sonsuz Serit: muhimmat bitince 4,5 saniye bedava ve isisiz ates, 15 saniyede bir", () => saatli((ileri) => {
   const { room, tower } = menzilde("warrior-1", ["yedek-sarjor", "soguk-hazne"]);
   dusman(room, tower.x, tower.y - cell(room));
-  // Yedek sarjorun bu dalgaki hakki harcanmis: sarjor dolmuyor.
+  // Yedek sarjorun bu dalgaki iki hakki da harcanmis: sarjor dolmuyor.
   tower.reserveMagazineWave = room.wave;
+  tower.reserveMagazineUses = 2;
   tower.ammo = 0;
   assert.equal(room.canTowerFire(tower), false);
   room.updateMagazineItems(tower, Date.now());
@@ -556,10 +558,10 @@ test("Sonsuz Serit: muhimmat bitince 3 saniye bedava ve isisiz ates, 15 saniyede
   room.consumeTowerResources(tower);
   assert.equal(tower.ammo, 0);
   assert.ok(tower.temperature <= 40, "bedava atis isitti");
-  ileri(scaleGameDuration(3000) + 1);
+  ileri(scaleGameDuration(4500) + 1);
   room.updateMagazineItems(tower, Date.now());
-  assert.equal(room.canTowerFire(tower), false, "3 saniyeden uzun");
-  ileri(scaleGameDuration(ENDLESS_BELT_COOLDOWN_MS - 3000) + 1);
+  assert.equal(room.canTowerFire(tower), false, "4,5 saniyeden uzun");
+  ileri(scaleGameDuration(ENDLESS_BELT_COOLDOWN_MS - 4500) + 1);
   room.updateMagazineItems(tower, Date.now());
   assert.equal(room.canTowerFire(tower), true, "15 saniye sonra yeniden baslamadi");
 }));
@@ -610,7 +612,7 @@ test("Yapiskan Funye patlama puanini aliyor", () => saatli((ileri) => {
   const once = enemy.hp;
   ileri(scaleGameDuration(STICKY_CHARGE_FUSE_MS) + 1);
   room.updateStickyCharges();
-  assert.equal(once - enemy.hp, 2 + puan);
+  assert.equal(once - enemy.hp, 3 + puan);
 }));
 
 test("Son Sarjor surerken Yedek Sarjor dolmuyor; salvodan sonra doluyor", () => saatli((ileri) => {
