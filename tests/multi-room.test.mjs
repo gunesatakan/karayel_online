@@ -137,7 +137,7 @@ test("iki solo ve bir co-op lobisi ayni anda, birbirinden bagimsiz suruyor", asy
     assert.equal(soloA.towers.size, 1);
     assert.equal(soloB.towers.size, 0);
     assert.notEqual(soloB.state.players.get("b").gold, soloA.state.players.get("a").gold);
-    soloA.wave = 7;
+    soloA.waveStep = 7;
     assert.equal(soloB.wave, 1);
     assert.notEqual(soloA.state, soloB.state);
     assert.notEqual(soloA.activeMap, soloB.activeMap);

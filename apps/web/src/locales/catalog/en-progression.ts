@@ -74,7 +74,7 @@ export const enWorkerSkills: Readonly<Record<WorkerSkillId | HirableWorkerRole, 
   "ammo-cast-shell": { name: "Cast Shell", description: "Each raw material delivery gives the factory a temporary 20-damage shield. The shield caps at 40." },
   "ammo-recycling": { name: "Battle Recycling", description: "The first heavy enemy killed near the factory each wave drops 6 raw material." },
   "ammo-black-box": { name: "Black Box", description: "Once per wave the factory survives a lethal hit at 1 HP and shuts down for 5 s." },
-  "ammo-wave-stock": { name: "Wave Stock", description: "At wave end, 25% of the factory's current raw material is added back to stock as a bonus." },
+  "ammo-wave-stock": { name: "Wave Stock", description: "At wave end, 50% of the factory's current raw material is added back to stock as a bonus." },
 
   // --- Muhimmat tasiyici: oyun degistiriciler (AMMO_TRANSPORT_WORKER_SKILL_TIERS)
   "ammo-special-payload": { name: "Special Ammo", description: "The supplied tower's next 6 shots deal +1 damage per hit." },
@@ -192,12 +192,12 @@ const OPERATOR_COUNT = 7;
 /** Nisan kosullari kaynaktaki sabitlerle ayni bicimde kuruluyor. */
 export const enBadges: Readonly<Record<string, { name: string; condition: string }>> = {
   // --- Savunma ---
-  "hava-sahasi": { name: "Airspace", condition: "Clear wave 10 (all air) without a leak." },
+  "hava-sahasi": { name: "Airspace", condition: "Clear wave 5 (air raid) without a leak." },
   kesintisiz: { name: "Unbroken", condition: `Clear ${UNBROKEN_CLEAN_STREAK} waves in a row without a leak in one run.` },
   kusursuz: { name: "Flawless", condition: `Clear a stage with ${FINAL_WAVE}/${FINAL_WAVE} clean waves (★★★).` },
   kiyim: { name: "Carnage", condition: `Reach a RAMPAGE streak in one run (${streakThresholdText("rampage", true)}).` },
   efsane: { name: "Legend", condition: `Reach a LEGENDARY streak in one run (${streakThresholdText("legendary", true)}).` },
-  "sampiyon-avcisi": { name: "Champion Hunter", condition: "Take down a champion (they appear from wave 6)." },
+  "sampiyon-avcisi": { name: "Champion Hunter", condition: "Take down a champion (they appear from wave 3)." },
   "hizlanan-av": { name: "Quickening Hunt", condition: "Take down a champion faster than the previous one." },
   "kademe-2": { name: "Tier 2", condition: `Raise one of your towers to level ${TOWER_TIER_2_LEVEL} (TIER 2).` },
   "kademe-3": { name: "Tier 3", condition: `Raise one of your towers to level ${TOWER_TIER_3_LEVEL} (TIER 3).` },
@@ -207,7 +207,7 @@ export const enBadges: Readonly<Record<string, { name: string; condition: string
   "her-cephede": { name: "On Every Front", condition: `Clear stage 1 with all ${OPERATOR_COUNT} operators.` },
   "son-kale": { name: "Last Bastion", condition: `Clear stage ${STAGE_COUNT}.` },
   // --- Kesif ---
-  arsivci: { name: "Archivist", condition: `See ${ARCHIVIST_CARD_TARGET} different general items in the Item Archive.` },
+  arsivci: { name: "Archivist", condition: `See ${ARCHIVIST_CARD_TARGET} different cards in the Card Archive.` },
   // --- Operator imzalari ---
   "tam-dizilim": { name: "Full Formation", condition: "ZentaX: place three towers in a triangle (three corners of a 2×2 tile square) to form a trio formation." },
   "mukemmel-sutun": { name: "Perfect Column", condition: "ZentaX: drop the Column ultimate on the most crowded column (at least 3 enemies)." },
@@ -272,7 +272,6 @@ export const enShopCategoryLabels: Readonly<Record<ShopItemCategory, string>> = 
   class: "Class",
   utility: "Utility",
   map: "Map",
-  global: "General"
 };
 
 export const enRoleTitleLabels: Readonly<Record<RoleTitleKind, string>> = {

@@ -29,7 +29,7 @@ export { shared, MatchRoom };
 /** Colyseus'un varsayilan simulasyon araligi (60 Hz); sunucu bunu kullaniyor. */
 export const SERVER_TICK_MS = 1000 / 60;
 /** Bir dalga bundan uzun surerse mac "stalled" sayilip kesiliyor (gercek dalga ~1 dk). */
-const MAX_WAVE_GAME_MS = 6 * 60 * 1000;
+const MAX_WAVE_GAME_MS = 12 * 60 * 1000;
 
 function createBotClient(sessionId, inbox) {
   return {

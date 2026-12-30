@@ -1,4 +1,4 @@
-import { FINAL_WAVE, getWaveAirMode, type KillStreakTier } from "../balance/index.js";
+import { FINAL_WAVE, getFullWaveAirMode, type KillStreakTier } from "../balance/index.js";
 import { getCardDefinition, getCardRarity, type CardRarity } from "../cards/index.js";
 import { characters } from "../characters/index.js";
 import { getTowerLevelLabel } from "../feedback/tower-ceremony.js";
@@ -96,7 +96,7 @@ export function buildWaveStrip(input: {
   }
   const cells: RunWaveCell[] = [];
   for (let wave = 1; wave <= finalWave; wave += 1) {
-    const mode = getWaveAirMode(wave);
+    const mode = getFullWaveAirMode(wave);
     const air = mode === "none" ? undefined : mode;
     const head = `${lt(`${wave}. dalga`, `Wave ${wave}`)}${airSuffix(air)}`;
     const record = records.get(wave);
@@ -520,9 +520,9 @@ export function getRunReportHeading(input: { result: "victory" | "defeat"; stage
 /**
  * Raporun basi.
  *
- * Zaferde yildizlar ("★★☆", altinda "16/20 temiz dalga"); yenilgide ulasilan
- * dalga ("Dalga 13/20"). Kayit yazildiysa rozet ayni satirin devami: yenilgide
- * "Dalga 13/20 — YENİ REKOR (önceki 11)", zaferde "İLK TEMİZLEME". Gecilmemis
+ * Zaferde yildizlar ("★★☆", altinda "8/10 temiz dalga"); yenilgide ulasilan
+ * dalga ("Dalga 7/10"). Kayit yazildiysa rozet ayni satirin devami: yenilgide
+ * "Dalga 7/10 — YENİ REKOR (önceki 6)", zaferde "İLK TEMİZLEME". Gecilmemis
  * bir zafer rozette kendi temiz dalga sayisini tekrar etmiyor, en iyi kaydi
  * gosteriyor ki arada ne kaldigi okunsun.
  *

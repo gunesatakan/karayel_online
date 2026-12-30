@@ -5,12 +5,12 @@
  * Plan (`planAtlasAmbient`): kosunun basinda, kosu tohumundan (oda kimligi +
  * asama; co-op'ta herkes ayni oda kimligini goruyor, yani herkes ayni satiri
  * ayni dalgada duyuyor). Kurallar:
- * - Asamanin her satiri bir dalgaya; satirlar arasi en az 4 sessiz dalga
- *   (siradaki en erken `onceki + 5`).
+ * - Asamanin her satiri bir dalgaya; satirlar arasi en az 1 sessiz dalga
+ *   (siradaki en erken `onceki + 2`).
  * - Asamanin dalga ortasi konusmalarinin dalgalari (`ATLAS_DIALOGUES`,
- *   ornegin 1. asamada 9 ve 19) ve mumkunse 1. dalga (karsilama) ile son dalga
+ *   ornegin 1. asamada 5 ve 10) ve mumkunse 1. dalga (karsilama) ile son dalga
  *   (zafer/yenilgi) kullanilmiyor. Bu kurallarla plan yoksa once 1/son dalga
- *   serbest, sonra konusma dalgalari serbest birakiliyor (20 dalgada 3 satir
+ *   serbest, sonra konusma dalgalari serbest birakiliyor (10 dalgada 3 satir
  *   her zaman sigiyor; testi var).
  * Plan tohumdan yeniden uretilebildigi icin depoya yazilmiyor; yalnizca calan
  * satirlar ve caldiklari dalga oturum deposunda (yeniden yukleme).
@@ -21,8 +21,8 @@
  * mutlaka geciliyor. O an baska bir ses caliyorsa (ATLAS, konusma, seri
  * anonsu) satir bekliyor ve ses biter bitmez (ayni dalgada) caliyor. Dalga
  * firsat vermeden biterse satir sonraki dalgaya tasiniyor; siradaki satirin
- * 4 dalgalik araligi GERCEKTEN caldigi dalgadan sayiliyor (`max(plan,
- * calan + 5)`). Kosu yetmezse (yenilgi, son dalga) kalan satir soylenmiyor.
+ * araligi GERCEKTEN caldigi dalgadan sayiliyor (`max(plan,
+ * calan + 2)`). Kosu yetmezse (yenilgi, son dalga) kalan satir soylenmiyor.
  * ATLAS kapali ya da seslendirme sifirsa satir da bekliyor (tasiniyor).
  */
 import { ATLAS_DIALOGUES } from "./atlas-dialogue";
@@ -43,9 +43,9 @@ export const ATLAS_AMBIENT_LINES: readonly AtlasAmbientLine[] = Object.freeze([
 
 export const ATLAS_AMBIENT_RULES = Object.freeze({
   /** Asamanin dalga sayisi (`WAVES_PER_STAGE`). */
-  lastWave: 20,
-  /** Siradaki satir en erken `onceki + minWaveStep` (arada 4 sessiz dalga). */
-  minWaveStep: 5,
+  lastWave: 10,
+  /** Siradaki satir en erken `onceki + minWaveStep` (arada 1 sessiz dalga). */
+  minWaveStep: 2,
   /** Dalga icindeki an: cozulen dusman orani bu araliktan (tohumlu). */
   momentFrom: 0.15,
   momentTo: 0.7

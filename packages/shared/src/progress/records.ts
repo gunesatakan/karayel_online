@@ -1,4 +1,4 @@
-import { FINAL_WAVE, getWaveAirMode } from "../balance/index.js";
+import { FINAL_WAVE, getFullWaveAirMode } from "../balance/index.js";
 import { enPlural, lt } from "../i18n/index.js";
 import type { CharacterId } from "../index.js";
 import { RUN_SUMMARY_VERSION, RUN_WAVE_HISTORY_LIMIT, type RunSummary } from "../run-trace/index.js";
@@ -25,9 +25,9 @@ import { STAGE_COUNT, canRecordProgress, shouldRecordStageClear, type ProgressRe
  *
  * Gecici deger: kosu kaydi biriktikce kalibre edilecek (temizlemelerin cogu
  * ★★★ aliyorsa esik kolay demektir). Ust uste olmasi gerekmiyor; tek bir
- * kotu hava dalgasi yildizi dusurmesin, ama dort sizintili dalga dusursun.
+ * kotu hava dalgasi yildizi dusurmesin, ama uc sizintili dalga dusursun.
  */
-export const TWO_STAR_CLEAN_WAVES = 16;
+export const TWO_STAR_CLEAN_WAVES = 8;
 
 /** ★★★: butun dalgalar temiz. */
 export const THREE_STAR_CLEAN_WAVES = FINAL_WAVE;
@@ -267,7 +267,7 @@ export function mergeRecord(previous: StageRecord | undefined, run: RecordableRu
 }
 
 /**
- * Rekor satirinin parcalari: bas ("Dalga 13/20" ya da yildizlar), ayirac ve
+ * Rekor satirinin parcalari: bas ("Dalga 7/10" ya da yildizlar), ayirac ve
  * rozet ("YENİ REKOR (önceki 11)").
  *
  * Kosu raporu basi buyuk, rozeti ayri ciziyor; eski tek satir ayni parcalari
@@ -318,7 +318,7 @@ export function getRecordChangeParts(merge: RecordMerge): RecordChangeParts {
 }
 
 /**
- * Sonuc ekraninin rekor satiri: "Dalga 13/20 — YENİ REKOR (önceki 11)".
+ * Sonuc ekraninin rekor satiri: "Dalga 7/10 — YENİ REKOR (önceki 6)".
  *
  * Yenilgide olcu dalga. Zaferde dalga hep son dalga, o yuzden satir yildizla
  * basliyor ve olcu ilk temizleme, yildiz ve temiz dalga oluyor. Rekorun
@@ -393,11 +393,11 @@ export function getNextStarCleanWaves(stars: number): number | undefined {
 /**
  * Hava dalgalari: asama satirinda ve raporda kontrol noktasi.
  *
- * Kural `getWaveAirMode`dan turetiliyor (5/10 tamamen hava, 15/20 karisik);
+ * Kural `getFullWaveAirMode`dan turetiliyor (3, 5, 8 ve 10. dalga);
  * elle yazilsaydi dengedeki bir degisiklik menude yalan soylerdi.
  */
 export const AIR_CHECKPOINT_WAVES: readonly number[] = Object.freeze(
-  Array.from({ length: FINAL_WAVE }, (_, index) => index + 1).filter((wave) => getWaveAirMode(wave) !== "none")
+  Array.from({ length: FINAL_WAVE }, (_, index) => index + 1).filter((wave) => getFullWaveAirMode(wave) !== "none")
 );
 
 export type AirCheckpoint = {
@@ -410,7 +410,7 @@ export type AirCheckpoint = {
 /**
  * Kaydin hava dalgasi isaretleri.
  *
- * 13. dalgada olen kosu 10'u gecmis ama 13'u gecmemis: gecildi sayilmak icin
+ * 5. dalgada olen kosu 3'u gecmis ama 5'i gecmemis: gecildi sayilmak icin
  * `bestWave` dalgadan buyuk olmali. Son dalga yalnizca temizlemeyle geciliyor.
  */
 export function getAirCheckpoints(record?: Pick<StageRecord, "bestWave" | "clears">): AirCheckpoint[] {
@@ -418,28 +418,36 @@ export function getAirCheckpoints(record?: Pick<StageRecord, "bestWave" | "clear
   const cleared = (record?.clears ?? 0) > 0;
   return AIR_CHECKPOINT_WAVES.map((wave) => ({
     wave,
-    mode: getWaveAirMode(wave) === "all" ? "all" : "mixed",
+    mode: getFullWaveAirMode(wave) === "all" ? "all" : "mixed",
     passed: cleared || bestWave > wave
   }));
 }
 
+/** 10 dalgalik duzenden onceki kosularin son dalgasi. */
+const LEGACY_FINAL_WAVE = 20;
+
+/** Kaydin olcusu: "w10@" oncesi anahtarlar 20 dalgalik kosularin, 10'a kirpilmadan duruyor. */
+function getRecordFinalWave(mapKey: string) {
+  return mapKey.startsWith("w10@") ? FINAL_WAVE : LEGACY_FINAL_WAVE;
+}
+
 /** Depodaki kayit; bozuk alanlar kistirilip tutarli hale getiriliyor. */
-export function sanitizeStageRecord(raw: unknown): StageRecord | undefined {
+export function sanitizeStageRecord(raw: unknown, finalWave = FINAL_WAVE): StageRecord | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const source = raw as Record<string, unknown>;
   const clears = clampInt(source.clears, 0, MAX_COUNTER, 0);
   const record: StageRecord = {
-    bestWave: clampInt(source.bestWave, 0, FINAL_WAVE, 0),
+    bestWave: clampInt(source.bestWave, 0, finalWave, 0),
     clears,
     bestStars: clampInt(source.bestStars, 0, MAX_STAGE_STARS, 0),
-    bestCleanWaves: clampInt(source.bestCleanWaves, 0, FINAL_WAVE, 0),
+    bestCleanWaves: clampInt(source.bestCleanWaves, 0, finalWave, 0),
     runs: Math.max(clampInt(source.runs, 0, MAX_COUNTER, 0), clears)
   };
   // Tutarlilik: temizlenmis asama son dalgaya ulasmis ve en az bir yildizli;
   // temizlenmemis asamanin yildizi olamaz. Elle duzenlenmis depo menuye
   // celisik bir satir yazdirmasin.
   if (clears > 0) {
-    record.bestWave = FINAL_WAVE;
+    record.bestWave = finalWave;
     record.bestStars = Math.max(1, record.bestStars);
   } else {
     record.bestStars = 0;
@@ -468,8 +476,9 @@ export function sanitizeRecordBook(raw: unknown): RecordBook {
   let count = 0;
   for (const [key, value] of Object.entries(stored.records)) {
     if (count >= MAX_RECORD_BOOK_ENTRIES) break;
-    if (!parseRecordKey(key)) continue;
-    const record = sanitizeStageRecord(value);
+    const parts = parseRecordKey(key);
+    if (!parts) continue;
+    const record = sanitizeStageRecord(value, getRecordFinalWave(parts.mapKey));
     if (!record) continue;
     book[key] = record;
     count += 1;
@@ -609,6 +618,7 @@ export function sanitizeRunLogEntry(raw: unknown): RunLogEntry | undefined {
   const parts = parseRecordKey(source.key);
   if (!parts) return undefined;
   if (source.result !== "victory" && source.result !== "defeat") return undefined;
+  const finalWave = getRecordFinalWave(parts.mapKey);
   const entry: RunLogEntry = {
     v: RUN_LOG_VERSION,
     id: source.id,
@@ -620,12 +630,12 @@ export function sanitizeRunLogEntry(raw: unknown): RunLogEntry | undefined {
     mapKey: parts.mapKey,
     slot: clampInt(source.slot, 0, MAX_RECORD_PLAYER_COUNT - 1, 0),
     result: source.result,
-    wave: clampInt(source.wave, 0, FINAL_WAVE, 0),
+    wave: clampInt(source.wave, 0, finalWave, 0),
     stars: source.result === "victory" ? (clampInt(source.stars, 1, MAX_STAGE_STARS, 1) as StageStars) : 0,
     kills: clampInt(source.kills, 0, MAX_COUNTER, 0),
     leaks: clampInt(source.leaks, 0, MAX_COUNTER, 0),
-    cleanWaves: clampInt(source.cleanWaves, 0, FINAL_WAVE, 0),
-    bestCleanStreak: clampInt(source.bestCleanStreak, 0, FINAL_WAVE, 0),
+    cleanWaves: clampInt(source.cleanWaves, 0, finalWave, 0),
+    bestCleanStreak: clampInt(source.bestCleanStreak, 0, finalWave, 0),
     leakHistory: (Array.isArray(source.leakHistory) ? source.leakHistory : [])
       .slice(-RUN_WAVE_HISTORY_LIMIT)
       .map((value) => clampInt(value, 0, MAX_COUNTER, 0)),

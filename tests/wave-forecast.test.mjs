@@ -2,15 +2,16 @@ import { getHarvesterRaidCount, planFacilityRaid } from "../packages/shared/dist
 /**
  * Dalga ongorusu ve hava duyurusu.
  *
- * 5. ve 10. dalga tamamen, 15. ve 20. dalga yari yariya havadan geliyor; ekran
- * ise uzun sure yalnizca dalga numarasini gosterdi. Havayi vuramayan bir
- * kurulum 5. dalgada tam canla, hicbir uyari gormeden siliniyordu.
+ * Oyuncunun dalgasi iki kademe (iki yari). 5 ve 10. kademe tamamen, 15 ve
+ * 20. kademe yari yariya havadan geliyor; oyuncu bunlari 3, 5, 8 ve 10.
+ * dalgada goruyor. Havayi vuramayan bir kurulum hicbir uyari gormeden
+ * siliniyordu.
  *
  * Testlerin tuttugu sozler:
- *   1. Kural tek yerde (shared): 1..20 icin dogru kip, karisik dalgada
+ *   1. Kural tek yerde (shared): 1..20 kademe icin dogru kip, karisik kademede
  *      ciftler ucuyor. Sunucu dusmani bu kurala gore doguruyor.
- *   2. Dalganin basinda takim kaydi o dalganin dusman sayisini (sunucunun
- *      `waveTarget`i) ve hava kipini tasiyor; ucansiz dalgada kip alani yok.
+ *   2. Dalganin basinda takim kaydi iki yarinin toplam dusman sayisini ve
+ *      dalganin hava kipini tasiyor; ucansiz dalgada kip alani yok.
  *   3. Hava uyarisi ucanli dalga surerken ve bir dalga onceden, oyuncunun
  *      ayakta hicbir kulesi havayi vuramiyorsa geliyor. Kilitle (Ucaksavar
  *      Kiti) acilan kule sayiliyor, takim arkadasinin kulesi sayilmiyor.
@@ -19,11 +20,11 @@ import { getHarvesterRaidCount, planFacilityRaid } from "../packages/shared/dist
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FINAL_WAVE, WAVE_PATTERN_IDS, getArenaWaveEnemyCount, getWavePatternSequence, getWaveAirMode, getWaveSpawnCount, isFlyingWaveSpawn } from "../packages/shared/dist/index.js";
+import { FINAL_STEP, FINAL_WAVE, WAVE_PATTERN_IDS, getArenaWaveEnemyCount, getFullWaveAirMode, getWaveFirstStep, getWavePatternSequence, getWaveAirMode, getWaveSpawnCount, isFlyingWaveSpawn } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
-import { startWave } from "./helpers/flow.mjs";
+import { clearWave, reachLastHalf, startWave } from "./helpers/flow.mjs";
 
-/** Dalgaya ek gelenler: Hasatcilar, Yikici ve Kundakci. */
+/** Kademeye ek gelenler: Hasatcilar, Yikici ve Kundakci. */
 const akin = (room, wave) => getHarvesterRaidCount(wave) + planFacilityRaid(wave, room.waveTarget).length;
 
 function oda(characterId = "onur") {
@@ -36,7 +37,7 @@ function oda(characterId = "onur") {
   return room;
 }
 
-/** `wave`i odanin kendi gecis yolundan baslatir; kurulum yalnizca ilk dalgadan once var. */
+/** `wave`i odanin kendi gecis yolundan baslatir. */
 function dalgayaGec(room, wave) {
   if (wave > 1) startWave(room, wave);
   assert.equal(room.wave, wave);
@@ -56,11 +57,13 @@ function kur(room, definitionId, sessionId = "p1") {
   return tower;
 }
 
-test("hava kipi 1..20 icin tek kuraldan geliyor", () => {
-  assert.equal(FINAL_WAVE, 20);
+test("hava kipi 1..20 kademe icin tek kuraldan geliyor; dalga iki yarisinin birlesimi", () => {
   const beklenen = { 5: "all", 10: "all", 15: "mixed", 20: "mixed" };
+  for (let step = 1; step <= FINAL_STEP; step += 1) {
+    assert.equal(getWaveAirMode(step), beklenen[step] ?? "none", `${step}. kademe`);
+  }
   for (let wave = 1; wave <= FINAL_WAVE; wave += 1) {
-    assert.equal(getWaveAirMode(wave), beklenen[wave] ?? "none", `${wave}. dalga`);
+    assert.equal(getFullWaveAirMode(wave), [3, 5, 8, 10].includes(wave) ? "mixed" : "none", `${wave}. dalga`);
   }
 });
 
@@ -77,7 +80,7 @@ test("tam hava dalgasinda herkes, karisik dalgada ciftler ucuyor", () => {
 test("sunucu dusmani ayni kurala gore doguruyor", () => {
   for (const wave of [4, 5, 15]) {
     const room = oda();
-    room.wave = wave;
+    room.waveStep = wave;
     room.waveSpawned = 0;
     const ucanlar = [];
     for (let index = 0; index < 4; index += 1) {
@@ -89,40 +92,57 @@ test("sunucu dusmani ayni kurala gore doguruyor", () => {
   }
 });
 
-test("dalga basinda takim kaydi dalganin sayisini ve hava kipini tasiyor", () => {
-  for (const [wave, mode] of [[5, "mixed"], [15, "mixed"]]) {
+test("dalga basinda takim kaydi iki yarinin sayisini ve dalganin hava kipini tasiyor", () => {
+  for (const [wave, mode, pattern] of [[3, "mixed", "airRaid"], [8, "mixed", "airMixed"]]) {
     const room = oda();
     dalgayaGec(room, wave);
+    const step = getWaveFirstStep(wave);
+    assert.equal(room.waveStep, step);
     const team = tel(room).team;
     assert.equal(team.wave, wave);
     assert.equal(team.waveAirMode, mode, `${wave}. dalganin kipi`);
-    assert.equal(team.waveEnemyCount, room.waveTarget + akin(room, wave));
-    // Sampiyon (15. dalga) yerine gectigi dogumlari dusuruyor ve bir dusman
-    // sayiliyor; tam hava dalgasinda (5) sampiyon yok, sayi aynen.
+    // Sampiyon yerine gectigi dogumlari dusuruyor ve bir dusman sayiliyor.
     // Orijinal sayi dalga paterninden; butcesi bugunku sayi.
-    assert.equal(room.wavePatternPlan.wave, wave);
-    assert.equal(room.wavePatternPlan.baseSlotCount, getArenaWaveEnemyCount(wave, room.mapScale, 1));
-    assert.equal(team.waveEnemyCount, getWaveSpawnCount(wave, room.wavePatternPlan.slotCount) + akin(room, wave));
+    assert.equal(room.wavePatternPlan.wave, step);
+    assert.equal(room.wavePatternPlan.baseSlotCount, getArenaWaveEnemyCount(step, room.mapScale, 1));
+    const ilkYari = getWaveSpawnCount(step, room.wavePatternPlan.slotCount) + akin(room, step);
+    assert.equal(ilkYari, room.waveTarget + akin(room, step));
     // Henuz dusman dogmadi: kalan sayaci da ayni sayiyi soyluyor.
     assert.equal(team.enemiesLeft, team.waveEnemyCount);
-    // Patern ongoruye gidiyor: hava dalgasinda hava paterni.
     assert.equal(team.wavePattern, room.wavePatternPlan.pattern);
-    assert.equal(team.wavePattern, getWaveAirMode(wave) === "all" ? "airRaid" : "airMixed");
+    assert.equal(team.wavePattern, pattern);
+
+    // Ongorulen ikinci yari gercekte gelenle ayni; toplam yolda degismiyor.
+    reachLastHalf(room);
+    assert.equal(room.waveStep, step + 1);
+    const ikinci = tel(room).team;
+    assert.equal(ikinci.wave, wave);
+    assert.equal(ikinci.waveAirMode, mode);
+    assert.equal(ilkYari + room.waveTarget + akin(room, step + 1), team.waveEnemyCount, `${wave}. dalganin toplami`);
+    assert.equal(ikinci.waveEnemyCount, team.waveEnemyCount);
   }
 });
 
-test("dalga basinda takim kaydi dalganin paternini tasiyor; plan yoksa alan yok", () => {
+test("takim kaydi suren yarinin paternini tasiyor, molada ikisini birden; plan yoksa alan yok", () => {
   const room = oda();
   for (let wave = 2; wave <= FINAL_WAVE; wave += 1) {
     dalgayaGec(room, wave);
+    const step = getWaveFirstStep(wave);
+    // Tohum ilk planda seciliyor; oda boyunca ayni dizi.
+    const sira = getWavePatternSequence(room.stage, room.wavePatternSeed);
     const team = tel(room).team;
     assert.ok(WAVE_PATTERN_IDS.includes(team.wavePattern), `${wave}. dalga paterni ${team.wavePattern}`);
-    assert.equal(team.wavePattern, room.wavePatternPlan.pattern);
-    // Ayni oda tohumunun dizisi.
-    assert.equal(team.wavePattern, getWavePatternSequence(room.stage, room.wavePatternSeed)[wave - 1]);
+    assert.equal(team.wavePattern, sira[step - 1]);
+    assert.equal("laterWavePattern" in team, false, "savasta yalniz suren patern");
+    reachLastHalf(room);
+    assert.equal(tel(room).team.wavePattern, sira[step]);
+    if (wave === FINAL_WAVE) break;
+    clearWave(room);
+    const mola = tel(room).team;
+    assert.deepEqual([mola.wave, mola.wavePattern, mola.laterWavePattern], [wave + 1, sira[step + 1], sira[step + 2]]);
   }
   // Sayaclar elle yazilmis (plan baska dalganin): alan yok.
-  room.wave = 3;
+  room.waveStep = 3;
   room.wavePatternPlan = undefined;
   assert.equal("wavePattern" in tel(room).team, false);
 });
@@ -132,17 +152,17 @@ test("ucansiz dalgada kip alani yok, dalga sirasinda kip su anki dalgayi anlatiy
   dalgayaGec(karada, 6);
   const team = tel(karada).team;
   assert.equal("waveAirMode" in team, false, "ucansiz dalga hava kipi tasiyor");
-  assert.equal(team.waveEnemyCount, karada.waveTarget + akin(karada, 6));
 
   const havada = oda();
-  dalgayaGec(havada, 15);
+  dalgayaGec(havada, 8);
+  const once = tel(havada).team;
   havada.spawnEnemy();
   havada.waveSpawned += 1;
   const suren = tel(havada).team;
-  assert.equal(suren.wave, 15);
+  assert.equal(suren.wave, 8);
   assert.equal(suren.waveAirMode, "mixed");
-  assert.equal(suren.waveEnemyCount, havada.waveTarget + akin(havada, 15));
-  assert.equal(suren.enemiesLeft, havada.waveTarget + akin(havada, 15), "dogan dusman kalan sayacindan dustu");
+  assert.equal(suren.waveEnemyCount, once.waveEnemyCount);
+  assert.equal(suren.enemiesLeft, once.enemiesLeft, "dogan dusman kalan sayacindan dustu");
 });
 
 test("havayi vuramayan oyuncu uyariliyor", () => {
@@ -157,7 +177,7 @@ test("havayi vuramayan oyuncu uyariliyor", () => {
 
 test("havayi vuran kule sayiliyor, yikik olan sayilmiyor", () => {
   const room = oda("warrior");
-  dalgayaGec(room, 10);
+  dalgayaGec(room, 5);
   assert.equal(oyuncu(tel(room)).noAirDefense, true);
 
   const tower = kur(room, "warrior-1");
@@ -173,7 +193,7 @@ test("uyari ucanli dalgadan bir dalga once basliyor ve o dalga bitince kalkiyor"
     dalgayaGec(room, wave);
     return oyuncu(tel(room)).noAirDefense === true;
   };
-  assert.deepEqual([3, 4, 5, 6, 8, 9, 10, 11, 14, 15, 16, 19, 20].filter(warned), [4, 5, 9, 10, 14, 15, 19, 20]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(warned), [2, 3, 4, 5, 7, 8, 9, 10]);
 });
 
 test("takim arkadasinin hava kulesi oyuncunun uyarisini kaldirmiyor", () => {

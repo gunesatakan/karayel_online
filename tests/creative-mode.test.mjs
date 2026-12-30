@@ -210,11 +210,12 @@ test("secildigi an isleyen kart: altin gelir, nexus bedeli odenir, kare hakki do
 
 test("dalga numarasi yazilir ve dusman gucu onunla gelir", () => {
   const room = yaraticiOda();
-  room.creativeSetWave(client, { wave: 15 });
+  room.creativeSetWave(client, { wave: 8 });
 
-  assert.equal(room.wave, 15);
+  assert.equal(room.wave, 8);
+  assert.equal(room.waveStep, 15, "8. dalganin ilk yarisi");
   assert.equal(room.waveSpawned, 0);
-  // Hedef gercekten dogacak sayi: 15. dalganin sampiyonu birkac dogumun
+  // Hedef gercekten dogacak sayi: 15. kademenin sampiyonu birkac dogumun
   // yerine geciyor ve bir dusman sayiliyor. Orijinal sayi dalga paterninden.
   assert.equal(room.wavePatternPlan.wave, 15);
   assert.equal(room.waveTarget, getWaveSpawnCount(15, room.wavePatternPlan.slotCount));

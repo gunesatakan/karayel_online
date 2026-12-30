@@ -6,7 +6,7 @@ import type { AmmoType, HirableWorkerRole, ResourceKind } from "@karayel/shared"
  * yalnizca adi baska olanlar var.
  */
 export const LAUNCH_ICONS = {
-  towers: "kulem", skills: "beceri", worker: "isciIs", chest: "sandik", cards: "esyalar", creative: "yaratici"
+  towers: "kulem", skills: "beceri", worker: "isciIs", shop: "magaza", cards: "kartlar", creative: "yaratici"
 } as const;
 
 export const BUILD_GROUP_ICONS = { towers: "kulem", wall: "duvar", supply: "uretim" } as const;

@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CheckpointStore } from "../apps/server/dist/rooms/checkpoint-store.js";
 import { MatchRoom } from "../apps/server/dist/rooms/MatchRoom.js";
-import { cardCatalog, drawCards, drawShopOffers, getChestItem, isWaveEndOnlyChoice, shopCatalog, FINAL_WAVE } from "../packages/shared/dist/index.js";
+import { cardCatalog, drawCards, drawShopOffers, isWaveEndOnlyChoice, shopCatalog, FINAL_WAVE } from "../packages/shared/dist/index.js";
 import { findBuildableSpot } from "./helpers/match-room-harness.mjs";
-import { finishWave } from "./helpers/flow.mjs";
+import { finishWave, reachLastHalf } from "./helpers/flow.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const base = { autoStart: true, ownerSecret: "f".repeat(48), characterId: "warrior", playerName: "Test", stage: 1 };
 
@@ -90,19 +91,22 @@ const view = (enemies) => [...enemies].map(({ id, type, race, x, y, hp, maxHp, s
 }));
 
 for (const stage of [1, 2, 3, 4, 5]) {
-  test(`kayittan donen macta sahadaki dusmanlar yerinde ve canlariyla donuyor (asama ${stage})`, async (t) => {
+  test(`dalga ortasindaki kayittan donen macta sahadaki dusmanlar yerinde ve canlariyla donuyor (asama ${stage})`, async (t) => {
     useStore(t);
     const clock = fakeClock(t);
     const { room, client } = await create(t, "ilk", { stage });
     room.bases.get("team").maxHp = room.bases.get("team").hp = 1e6;
     start(room, client);
-    room.wave = 11;
+    // Kayit iki yarinin arasinda: 6. dalganin ilk yarisi 11. kademe.
+    room.waveStep = 11;
     room.planWaveSpawns(11);
-    for (let guard = 0; room.wave === 11 && guard < 400; guard += 1) {
+    for (let guard = 0; room.waveStep === 11 && guard < 400; guard += 1) {
       clock.run(room, 500);
       for (const enemy of room.enemies.values()) if (enemy.hp > 3) enemy.hp -= 1;
     }
-    assert.equal(room.wave, 12);
+    assert.equal(room.waveStep, 12);
+    assert.equal(room.wave, 6);
+    assert.equal(room.setupPhase, false, "dalganin ortasinda mola yok");
     // Ayni sahayi gecisten hemen sonra, uzerinde etkiler varken kaydet.
     const [slowed] = room.enemies.values();
     slowed.slowUntil = clock.now + 60_000;
@@ -139,7 +143,11 @@ for (const stage of [1, 2, 3, 4, 5]) {
     clock.now += 60_000;
     const again = await create(t, "ucuncu", { stage, resumeCheckpoint: true });
     assert.deepEqual(view(again.room.pausedField.enemies), before);
+    let effects = 0;
+    again.room.startWaveEffects = () => { effects += 1; };
     start(again.room, again.client);
+    assert.equal(effects, 0, "dalga basi etkileri ikinci kez isledi");
+    assert.equal(again.room.waveStep, 12);
     assert.equal(again.room.pausedField, undefined);
     assert.deepEqual(view(again.room.enemies.values()), before);
     const freed = again.room.enemies.get(slowed.id);
@@ -166,8 +174,9 @@ test("kayittan donen macta kule sogumuyor; mac basi hazirliginda soguyor", async
   clock.run(room, 2000);
   assert.ok(tower.temperature < 80);
   start(room, client);
+  reachLastHalf(room);
   tower.temperature = 80;
-  finishWave(room);
+  room.saveCheckpoint(true);
   room.onDispose();
   const back = await create(t, "ikinci", { resumeCheckpoint: true });
   clock.run(back.room, 5000);
@@ -184,7 +193,7 @@ test("kayittan donen saha beklerken bedava kazanc yok: operator, isci, isi, bece
   start(room, client);
   room.bases.get("team").maxHp = room.bases.get("team").hp = 1e6;
   clock.run(room, 12_000);
-  finishWave(room, { keepFirst: true });
+  reachLastHalf(room);
   assert.ok(room.enemies.size > 0);
   const [body] = room.operatorBodies.values();
   body.hp = 72;
@@ -233,11 +242,14 @@ test("yaratici mod secilen dalgada kaliyor ve deneme bitince akis duruyor", asyn
   room.creativeSetWave(client, { wave: 9 });
   room.creativeSpawnEnemies(client, { count: 1 });
   assert.equal(room.setupPhase, false);
+  reachLastHalf(room);
+  assert.equal(room.waveStep, 18);
   room.waveSpawned = room.waveTarget;
-  room.spawnCooldownMs = 0;
+  room.facilityRaid = [];
   room.updateSpawning(5000);
   assert.equal(room.wave, 9);
   room.enemies.clear();
+  room.counterSurges = [];
   const realNow = Date.now;
   let now = realNow();
   Date.now = () => now;
@@ -248,31 +260,21 @@ test("yaratici mod secilen dalgada kaliyor ve deneme bitince akis duruyor", asyn
   } finally {
     Date.now = realNow;
   }
-  assert.equal(room.wave, 9);
+  assert.equal(room.waveStep, 17, "deneme dalganin basindan yeniden");
   assert.equal(room.setupPhase, true);
   assert.equal(room.waveSpawned, 0);
   assert.equal(room.matchResult, undefined);
 });
 
-test("Nexus Kalkani dalga ortasinda alininca o dalgada da tutuyor, hazirlikta dalga basini bekliyor", async (t) => {
-  const buy = ({ room, client, player }) => {
-    player.gold = 50_000;
-    player.shopOffers = [getChestItem("nexus-kalkani")];
-    room.buyShopItem(client, { itemId: "nexus-kalkani" });
-    assert.deepEqual(player.ownedCardIds, ["nexus-kalkani"]);
-  };
-  const setup = await create(t, "hazir");
-  buy(setup);
-  assert.equal(setup.player.nexusShieldCharges, 0);
-  start(setup.room, setup.client);
-  assert.equal(setup.player.nexusShieldCharges, 1);
-  const mid = await create(t, "orta");
-  start(mid.room, mid.client);
-  buy(mid);
-  assert.equal(mid.player.nexusShieldCharges, 1);
+test("Nexus Kalkani kurulumda secilince dalga basinda iki kez tutuyor", async (t) => {
+  const { room, client, player } = await create(t, "hazir");
+  assert.equal(takeCard(room, client, "nexus-kalkani"), true);
+  assert.equal(player.nexusShieldCharges, 0);
+  start(room, client);
+  assert.equal(player.nexusShieldCharges, 2);
 });
 
-test("son dalgada yalnizca dalga sonunda isleyen esya cikmiyor ve satilmiyor", async (t) => {
+test("son dalganin molasinda yalnizca dalga sonunda isleyen kart ve esya cikmiyor", async (t) => {
   const dead = new Set([...cardCatalog, ...shopCatalog].filter(isWaveEndOnlyChoice).map(({ id }) => id));
   for (const id of ["nexus-tamiri", "muharebe-odenegi", "temiz-sicil", "garnizon-maasi", "harp-akademisi", "temiz-ders", "savas-tazminati", "ders-defteri", "darphane-modulu"]) assert.ok(dead.has(id), id);
   assert.ok(!dead.has("nexus-kalkani"));
@@ -287,13 +289,11 @@ test("son dalgada yalnizca dalga sonunda isleyen esya cikmiyor ve satilmiyor", a
   assert.equal(all(FINAL_WAVE - 1).length, dead.size);
 
   const { room, client, player, sent } = await create(t, "son");
-  start(room, client);
   room.wave = FINAL_WAVE;
-  player.gold = 50_000;
-  player.shopOffers = [getChestItem("muharebe-odenegi")];
-  room.buyShopItem(client, { itemId: "muharebe-odenegi" });
-  assert.equal(player.gold, 50_000);
-  assert.equal(sent.at(-1).payload.key, "shop.depositTooLate");
+  assert.equal(takeCard(room, client, "muharebe-odenegi"), false);
+  assert.deepEqual(player.ownedCardIds, []);
+  assert.equal(sent.at(-1).type, "card:rejected");
+  assert.equal(sent.at(-1).payload.key, "card.tooLate");
 });
 
 test("istemci: altinla onarim dalgada da acik; sesler yalniz dogmamis dusmani sayiyor; fiyat acik pencerede tazeleniyor", () => {

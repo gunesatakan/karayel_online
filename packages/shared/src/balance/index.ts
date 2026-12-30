@@ -3,7 +3,33 @@ import { getArenaSize } from "../map.js";
 import { SIDE_EDGE_FROM_WAVE } from "../base/index.js";
 import type { EnemyType } from "../index.js";
 
-export const FINAL_WAVE = 20;
+/** Oyuncunun gordugu dalga sayisi (sahibin karari, 2026-12-30; once 20 dalgaydi). */
+export const FINAL_WAVE = 10;
+/**
+ * Bir dalga iki kademe: eski 1+2 yeni 1. dalga, 3+4 yeni 2. dalga ... Zorluk
+ * egrileri (can, sayi, dogum araligi, zirh, yapi hasari), oldurme odulu,
+ * paternler, sampiyon, akin ve ozel dusman takvimi 1..`FINAL_STEP` arasindaki
+ * kademeyle calisiyor. Bu dosyada, `champion.ts`te ve `waves/`te `wave` adli
+ * girdi kademedir; oyuncuya yazilan, kayda giren ve "dalga basina bir kez"
+ * isleyen her sey dalgadir (`getStepWave`).
+ */
+export const STEPS_PER_WAVE = 2;
+export const FINAL_STEP = FINAL_WAVE * STEPS_PER_WAVE;
+
+/** Kademenin dalgasi: 1-2 -> 1, 3-4 -> 2 ... */
+export function getStepWave(step: number) {
+  return Math.max(1, Math.ceil(step / STEPS_PER_WAVE));
+}
+
+export function getWaveFirstStep(wave: number) {
+  return (Math.max(1, wave) - 1) * STEPS_PER_WAVE + 1;
+}
+
+/** Kademe dalganin son yarisi mi: bitince saha bekleniyor ve dalga kapaniyor. */
+export function isWaveLastStep(step: number) {
+  return step % STEPS_PER_WAVE === 0;
+}
+
 export const BASE_WAVE_ENEMY_COUNT = 11;
 
 /**
@@ -29,7 +55,7 @@ export const PLAYER_TOWER_LIMIT = 20;
  */
 export const ENEMY_COUNT_WAVE_MULTIPLIER = 1.15;
 /**
- * Sag kenar acilana kadarki dalgalarin (1-7) dusman sayisi yariya iniyor
+ * Sag kenar acilana kadarki dalgalarin (1-4; kademe 1-8) dusman sayisi yariya iniyor
  * (sahibin istegi, 2026-12-27). Dalganin suresi ve toplam odulu ayni: dogum
  * araligi (`getWaveSpawnIntervalMs`) ve dusman basina altin, tecrube, itibar
  * (`getEarlyWaveRewardMultiplier`) ayni oranda buyuyor.
@@ -37,7 +63,7 @@ export const ENEMY_COUNT_WAVE_MULTIPLIER = 1.15;
 export const EARLY_WAVE_ENEMY_SHARE = 0.5;
 
 function getWaveEnemyShare(wave: number) {
-  return wave < SIDE_EDGE_FROM_WAVE ? EARLY_WAVE_ENEMY_SHARE : 1;
+  return getStepWave(wave) < SIDE_EDGE_FROM_WAVE ? EARLY_WAVE_ENEMY_SHARE : 1;
 }
 
 /** Dalganin kendi dusmanlarinin odul kati; dalgaya ek gelen akincilar (hasatci, bina akini) azalmadigi icin disarida. */
@@ -67,7 +93,7 @@ export const ENEMY_REWARD_MULTIPLIER = 1.5 * GOLD_INCOME_MULTIPLIER * ENEMY_KILL
  * Applied once to the base payout, including champion/special budgets.
  */
 export function getEnemyGoldWaveMultiplier(wave: number): number {
-  const level = Number.isNaN(wave) ? 1 : Math.max(1, Math.min(FINAL_WAVE, wave));
+  const level = Number.isNaN(wave) ? 1 : Math.max(1, Math.min(FINAL_STEP, wave));
   return 1 + Math.log1p(-5 * (level - 1) / 144) / Math.log(49 / 144);
 }
 
@@ -139,29 +165,18 @@ export function getWaveEnemyMaxShield(baseShield: number, wave: number, healthMu
 }
 
 /**
- * Agir dalga uyarisinin esigi: dusman basina can bir onceki kara dalgasina
- * gore bu oranin ustunde buyuyorsa kurulum ongorusu "Can ×1,49" yaziyor.
- *
- * Eski ustel egride 8-9. dalgalar bir anda bir bucuk katina cikiyordu. Can
- * artik her dalga ayni miktarda buyuyor (en sert adim 1,33), yani
- * uyari bugun hicbir dalgada cikmiyor; egri degisirse yeniden calisir.
+ * Agir dalga uyarisinin esigi: dusman basina can bir onceki dalganin sonuna
+ * gore bu oranin ustunde buyuyorsa kurulum ongorusu "Can ×1,80" yaziyor.
+ * Bugun en sert adim 2. dalgada 1,67, yani uyari hicbir dalgada cikmiyor;
+ * egri degisirse yeniden calisir.
  */
-export const HEAVY_WAVE_HP_STEP = 1.35;
+export const HEAVY_WAVE_HP_STEP = 1.7;
 
-/**
- * Dalganin dusman basina can adimi, bir onceki **kara** dalgasina gore.
- *
- * Tam hava dalgasi (5, 10) olcu disi: ucanlar ceyrek canla geliyor, onlarla
- * kiyaslamak hem o dalgayi hem ardindakini yalanci gosterirdi. Tam hava
- * dalgasinin kendisi icin de adim yok: ongoru orada zaten "HAVA" diyor.
- */
+/** Oyuncunun dalgasinin (kademe degil) dusman basina can adimi: iki dalganin son kademeleri. */
 export function getWaveHpStep(wave: number): number | undefined {
   const safeWave = Math.floor(wave);
-  if (!Number.isFinite(safeWave) || safeWave <= 1 || getWaveAirMode(safeWave) === "all") return undefined;
-  let previous = safeWave - 1;
-  while (previous >= 1 && getWaveAirMode(previous) === "all") previous -= 1;
-  if (previous < 1) return undefined;
-  return getWaveHpMultiplier(safeWave) / getWaveHpMultiplier(previous);
+  if (!Number.isFinite(safeWave) || safeWave <= 1) return undefined;
+  return getWaveHpMultiplier(safeWave * STEPS_PER_WAVE) / getWaveHpMultiplier((safeWave - 1) * STEPS_PER_WAVE);
 }
 
 /** Esigi asan adim; asmiyorsa `undefined` (ongoruye hicbir sey yazilmiyor). */
@@ -170,13 +185,17 @@ export function getHeavyWaveHpStep(wave: number): number | undefined {
   return step !== undefined && step > HEAVY_WAVE_HP_STEP ? step : undefined;
 }
 
-/** "Can ×1,49" / "HP ×1.49": iki basamak, ayirac dile gore. */
+/** "Can ×1,80" / "HP ×1.80": iki basamak, ayirac dile gore. */
 export function formatWaveHpStep(step: number) {
   return `${lt("Can", "HP")} ×${ltFixed(step, 2)}`;
 }
 
+/** Oyuncunun dalgasini bitirme altini: iki kademesinin toplami. */
 export function getWaveCompletionGold(completedWave: number) {
-  return Math.round((20 + (completedWave + 1) * 3) * GOLD_INCOME_MULTIPLIER);
+  const first = getWaveFirstStep(completedWave);
+  let gold = 0;
+  for (let step = first; step < first + STEPS_PER_WAVE; step += 1) gold += Math.round((20 + (step + 1) * 3) * GOLD_INCOME_MULTIPLIER);
+  return gold;
 }
 
 /**
@@ -320,6 +339,17 @@ export function getWaveAirMode(wave: number): WaveAirMode {
 }
 
 /**
+ * Butun bir dalganin (iki kademe) ucanlari; ongoru, karne ve menu bunu okuyor.
+ * Kademelerin ikisi de tam havaysa "all", biri bile uculuysa "mixed".
+ */
+export function getFullWaveAirMode(wave: number): WaveAirMode {
+  const first = getWaveFirstStep(wave);
+  const modes = Array.from({ length: STEPS_PER_WAVE }, (_, index) => getWaveAirMode(first + index));
+  if (modes.every((mode) => mode === "all")) return "all";
+  return modes.some((mode) => mode !== "none") ? "mixed" : "none";
+}
+
+/**
  * Dalganin sifirdan sayilan `spawnIndex`. dusmani ucuyor mu.
  *
  * Karisik dalgada ciftler ucuyor, yani ilk dusman havadan geliyor ve sayi
@@ -337,11 +367,11 @@ export function isFlyingWaveSpawn(wave: number, spawnIndex: number) {
  * sert vursun ve bu dalgayla buyusun. Tek carpan, tek yer: sunucudaki
  * `strikeStructure` her vurusu (bitisik, menzilli, kusatma, kule avcisi,
  * sampiyon) zirhtan once bununla carpiyor. 1. dalgada x1 (sahibin istegiyle; once 1,25), son dalgada
- * (`FINAL_WAVE`) x2 (sahibin istegiyle; once x2,5); arasi dogrusal.
+ * (`FINAL_STEP`) x2 (sahibin istegiyle; once x2,5); arasi dogrusal.
  *
  * Kapsam disi: nexusa sizinti hasari, isciye temas hasari (o `attack`i kendi
  * yolundan okuyor), karsi atak (kendi orani var) ve enerji yiyicinin yikimi.
- * Butun asamalarda gecerli, 1. asama dahil. Sonsuz dalga yok: `FINAL_WAVE`in
+ * Butun asamalarda gecerli, 1. asama dahil. Sonsuz dalga yok: `FINAL_STEP`in
  * ustu son dalganin carpaninda kaliyor.
  */
 export const ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE = 1;
@@ -350,9 +380,9 @@ export const ENEMY_STRUCTURE_DAMAGE_FINAL_WAVE_MULTIPLIER = 2;
 
 export function getEnemyStructureDamageMultiplier(wave: number) {
   const safeWave = Number.isFinite(wave)
-    ? Math.max(ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE, Math.min(FINAL_WAVE, wave))
+    ? Math.max(ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE, Math.min(FINAL_STEP, wave))
     : ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE;
-  const progress = (safeWave - ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE) / (FINAL_WAVE - ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE);
+  const progress = (safeWave - ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE) / (FINAL_STEP - ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE);
   return ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE_MULTIPLIER
     + (ENEMY_STRUCTURE_DAMAGE_FINAL_WAVE_MULTIPLIER - ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE_MULTIPLIER) * progress;
 }

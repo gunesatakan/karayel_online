@@ -232,7 +232,6 @@ export const SHOP_CATEGORY_LABELS: Record<ShopItemCategory, string> = {
   class: "Sınıf",
   utility: "Yardımcı",
   map: "Harita",
-  global: "Genel"
 };
 
 /** Grup sirasi: en sik gorulenden en seyrege; menu yukaridan asagi dolsun. */

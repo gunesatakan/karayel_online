@@ -386,6 +386,7 @@
 }
 .card-draft__panel .pk-detail { min-height: 54px; max-height: 120px; }
 .card-draft__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 6px; }
+.card-draft__actions { margin-top: 6px; }
 .pk-root .card-draft__grid button.pk-tile { gap: 5px; min-height: 104px; padding: 8px 4px; }
 .card-draft__grid .pk-tile > .ic { width: 48px; height: 48px; }
 .card-draft__grid .pk-tile__below { min-height: 28px; font: 700 13px/1.1 system-ui; color: #fff; white-space: normal; overflow-wrap: anywhere; }

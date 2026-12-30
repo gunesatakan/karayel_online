@@ -4,6 +4,7 @@ import {
   ENEMY_COUNT_WAVE_MULTIPLIER,
   PLAYER_TOWER_LIMIT,
   ENEMY_REWARD_MULTIPLIER,
+  FINAL_STEP,
   FINAL_WAVE,
   getEnemyCombatDefinition,
   getWaveCompletionGold,
@@ -22,8 +23,9 @@ import {
   towerCatalog
 } from "../packages/shared/dist/index.js";
 
-test("20 dalgalık kazanılabilirlik eğrisini sabitler", () => {
-  assert.equal(FINAL_WAVE, 20);
+test("10 dalgalık (20 kademe) kazanılabilirlik eğrisini sabitler", () => {
+  assert.equal(FINAL_WAVE, 10);
+  assert.equal(FINAL_STEP, 20);
   // Zorluk kalinliktan kalabaliga kaydi: dalga basina dusman sayisi daha dik
   // artiyor, tek dusmanin cani daha yavas. 20. dalgada 73 kalin dusman yerine
   // 142 ince dusman var.
@@ -90,7 +92,7 @@ test("seviye egrisi diger guc kaynaklarini ezmez", () => {
 
 test("her düşmanın canı ve kalkanı tam sayı ve en fazla iki haneli", () => {
   for (const type of Object.keys(enemyCombatDefinitions)) {
-    for (let wave = 1; wave <= FINAL_WAVE; wave += 1) {
+    for (let wave = 1; wave <= FINAL_STEP; wave += 1) {
       const { maxHp, maxShield, armor } = getEnemySpawnHealth(type, wave);
       for (const value of [maxHp, maxShield, armor]) assert.ok(Number.isInteger(value), `${type} dalga ${wave}: ${value}`);
       assert.ok(maxHp >= 1 && maxHp <= MAX_HP_PER_BAR, `${type} dalga ${wave}: ${maxHp} can`);
@@ -151,7 +153,7 @@ test("ilk altı dalgada seviye 1 Hiza Emri normal düşmanı tek vuruşta düş�
 });
 
 test("dalga canı hiçbir dalgada geriye gitmez", () => {
-  for (let wave = 2; wave <= FINAL_WAVE; wave += 1) {
+  for (let wave = 2; wave <= FINAL_STEP; wave += 1) {
     assert.ok(
       getWaveHpMultiplier(wave) > getWaveHpMultiplier(wave - 1),
       `dalga ${wave}: can carpani onceki dalgadan dusuk`
@@ -163,10 +165,11 @@ test("düşman sayısı harita ölçeği ve oyuncu sayısıyla çarpılır", () 
   // Carpan arenanin buyuklugu (`ARENA_SCALES`): haritalar 2026-12-05'te iki
   // katina cikti; 1x eski 2x'in sayisini (x2), 2x eski 4x'inkini (x4) aliyor.
   assert.equal(getWaveEnemyCount(1), 11);
-  // 1-7. dalgalarda yarisi (`EARLY_WAVE_ENEMY_SHARE`, 2026-12-27); 8'den sonra tam.
+  // Ilk sekiz kademede (dort dalga) yarisi (`EARLY_WAVE_ENEMY_SHARE`); 9'dan sonra tam.
   assert.equal(getArenaWaveEnemyCount(1, 1, 1), 11);
   assert.equal(getArenaWaveEnemyCount(7, 1, 1), 25);
-  assert.equal(getArenaWaveEnemyCount(8, 1, 1), 58);
+  assert.equal(getArenaWaveEnemyCount(8, 1, 1), 29);
+  assert.equal(getArenaWaveEnemyCount(9, 1, 1), 2 * getWaveEnemyCount(9));
   assert.equal(getArenaWaveEnemyCount(1, 2, 1), 22);
   // Eski 3x ve 4x 2x'e iniyor.
   assert.equal(getArenaWaveEnemyCount(1, 3, 1), 22);
@@ -179,8 +182,9 @@ test("düşman sayısı harita ölçeği ve oyuncu sayısıyla çarpılır", () 
 test("dalga ekonomisini ve rejenerasyon ölçeklemesini sabitler", () => {
   // Gelir +%30 (2026-10-21): 1,5 x (1,8 x 1,3) x 1,2; dalga sonu da 1,8 x 1,3.
   assert.ok(Math.abs(ENEMY_REWARD_MULTIPLIER - 4.212) < 1e-9, "oldurme altini 1,5 x 2,34 x 1,2");
-  assert.equal(getWaveCompletionGold(1), 61);
-  assert.equal(getWaveCompletionGold(19), 187);
+  // Oyuncunun dalgasi iki kademenin toplami.
+  assert.equal(getWaveCompletionGold(1), 61 + 68);
+  assert.equal(getWaveCompletionGold(10), 187 + 194);
 
   const brute = getEnemyCombatDefinition("brute");
   const wave20Regen = brute.healthRegenPerSecond * getWaveHpMultiplier(20);

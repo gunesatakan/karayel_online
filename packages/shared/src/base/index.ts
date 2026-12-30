@@ -7,7 +7,7 @@
  * - Takimin tek, ortak nexusu var; yeri sabit: haritanin sol alt kosesi
  *   (`getNexusFootprint`). Kurulmuyor, tasinmiyor.
  * - 2x2 kare (dort kare) kapliyor. Cani takimin ortagi; dusunce yenilgi.
- * - Dusman ilk 7 dalgada yalnizca ustten, 8. dalgadan sonra hem ustten hem
+ * - Dusman ilk 4 dalgada yalnizca ustten, 5. dalgadan sonra hem ustten hem
  *   sagdan geliyor. Soldan ve alttan hicbir zaman (`getWaveEdges`).
  * - Dusman nexusa ulasinca carpip kayboluyor, canindan payini aliyor.
  *
@@ -129,17 +129,17 @@ export function getCellEdges(col: number, row: number, cols: number, rows: numbe
 }
 
 /** Bu dalgadan itibaren sag kenar da acik; oncesinde yalnizca ust kenar. */
-export const SIDE_EDGE_FROM_WAVE = 8;
+export const SIDE_EDGE_FROM_WAVE = 5;
 
-/** Sag kenar acilmadan onceki molada oyuncunun arka arkaya sectigi bedava genel kart. */
-export const SETUP_BREAK_CARD_PICKS = 3;
+/** Her dalgadan sonraki kurulumda oyuncunun arka arkaya sectigi bedava kart (sahibin karari, 2026-12-30). */
+export const SETUP_CARD_PICKS = 2;
+/** Sag kenar acilmadan onceki kurulumda. */
+export const SIDE_EDGE_CARD_PICKS = 3;
 
-/**
- * Bu dalgadan once akis duruyor mu (sahibin karari, 2026-12-27): saha
- * temizlenince kart secimi ve kurulum, sonra baslat dugmesi. Tek mola bu.
- */
-export function hasSetupBreakBefore(wave: number) {
-  return wave === SIDE_EDGE_FROM_WAVE;
+/** `wave` dalgasindan onceki kurulumun bedava kartlari; mac basinda kart yok. */
+export function getSetupCardPicks(wave: number) {
+  if (wave <= 1) return 0;
+  return wave === SIDE_EDGE_FROM_WAVE ? SIDE_EDGE_CARD_PICKS : SETUP_CARD_PICKS;
 }
 
 /** Dalganin acik kenarlari (ilk acilan once). Sol ve alt kenar hic acilmiyor. */

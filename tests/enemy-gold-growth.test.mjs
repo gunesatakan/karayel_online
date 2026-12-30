@@ -26,7 +26,7 @@ test("server scales normal, champion and special payouts exactly once, then play
       [{ reward: 12, special: { budget: { gold: 200 } } }, 200]
     ]) {
       const room = createRoom("warrior");
-      room.wave = wave;
+      room.waveStep = wave;
       const player = room.state.players.get("p1");
       player.gold = 0;
       player.runModifiers = [{ source: "test", scope: { kind: "global" }, stat: "goldGain", add: 0.2 }];

@@ -13,8 +13,7 @@ import {
   MISS_GRUDGE_MAX_STACKS, STICKY_CHARGE_FUSE_MS, VENGEANCE_HITS
 } from "../item-mechanics/index.js";
 
-/** `global`: kuleye takilmayan genel esya (`chest/globalItemCatalog`). */
-export type ShopItemCategory = "power" | "class" | "utility" | "map" | "global";
+export type ShopItemCategory = "power" | "class" | "utility" | "map";
 
 /**
  * Esya nadirligi. Esyalarin cogu nadirliksiz ve vitrine esit agirlikla
@@ -34,8 +33,8 @@ export function getShopItemOfferWeight(item: Pick<ShopItem, "rarity" | "offerWei
 
 /**
  * Bu katalogdaki her esya alinirken tek bir kuleye takilir (envanter yok,
- * 2026-12-22). Butun takima, isciye, nexusa ya da haritaya isleyen genel
- * esyalar kart katalogundan geliyor ve pahali (`chest` modulu).
+ * 2026-12-22). Butun takima, isciye, nexusa ya da haritaya isleyenler
+ * kart (`cards` modulu).
  */
 
 /** Sokulemeyen esyalar icin tavan: her takma gercek bir taahhut olsun. */
@@ -85,7 +84,7 @@ export const SHOP_OFFER_COUNT = 3;
  * Odeme nexusu oldurecek ya da 1'in altina indirecekse kopya o dalga
  * odenmiyor ve bonusu da islemiyor -- esya kendi takimini oldurmuyor.
  */
-export const BLOOD_BANK_NEXUS_COST = 5;
+export const BLOOD_BANK_NEXUS_COST = 10;
 export const SHOP_REROLL_BASE_PRICE = 40;
 export const SHOP_REROLL_PRICE_STEP = 20;
 export const DEFAULT_SHOP_PRICE_GROWTH = 1.6;
@@ -245,7 +244,7 @@ const SINGLE_EYE_EXCLUDED_TOWER_IDS = ["zeynep-3", "zeynep-6", "archer-4"] as co
  * Gizli birlesenler (sahibin karari, 2026-12-26): ayni kulede bulusan iki
  * esya tek bir esyaya donusuyor. Eski etkiler duruyor, bir yuva bosaliyor ve
  * uzerine yeni bir etki geliyor. Oyun tarifi soylemiyor; oyuncu bulunca
- * goruyor. Sonuc `fusedItemCatalog`da: sandiktan cikmiyor, arsivde yok.
+ * goruyor. Sonuc `fusedItemCatalog`da: magazada cikmiyor, arsivde yok.
  */
 export const SHOP_FUSIONS: ReadonlyArray<{ parts: readonly [string, string]; result: string; excludedTowerIds?: readonly string[] }> = [
   { parts: ["buz-ignesi", "kriyo-kovan"], result: "mutlak-sifir" },
@@ -422,7 +421,7 @@ const rawShopCatalog: ShopItem[] = [
 
   // Altin: ekonomi binasinin dalga geliri. Dalga basina altin tavani yok
   // (sahibi kaldirdi); kule katmanindan okunuyor.
-  defineItem("darphane-modulu", "Darphane Modülü", "Takıldığı bina dalga sonunda ayaktaysa +80 altın verir; bir binaya en fazla 3 kez takılır; yalnızca ekonomi binalarına takılır.", "utility", 80, { repeatable: true, maxStacks: 3, priceGrowth: 1.3, axes: ["economy"], scope: { kind: "tagged", axes: ["economy"] }, effects: [effect("darphane-modulu", "waveIncome", 80)] }),
+  defineItem("darphane-modulu", "Darphane Modülü", "Takıldığı bina dalga sonunda ayaktaysa +160 altın verir; bir binaya en fazla 3 kez takılır; yalnızca ekonomi binalarına takılır.", "utility", 80, { repeatable: true, maxStacks: 3, priceGrowth: 1.3, axes: ["economy"], scope: { kind: "tagged", axes: ["economy"] }, effects: [effect("darphane-modulu", "waveIncome", 160)] }),
 
   // Altin primleri: belirli bir olaya baglanan duz altin, hepsi bedelsiz ve
   // tavansiz. Dalga sonu gelirinden (Darphane) ayri kollar: ucan dusman,
@@ -568,7 +567,7 @@ function defineFusedItem(id: string, name: string, description: string, extra: [
   });
 }
 
-/** Gizli birlesenlerin sonuclari; sandiktan cikmiyor (`SHOP_FUSIONS`). */
+/** Gizli birlesenlerin sonuclari; magazada cikmiyor (`SHOP_FUSIONS`). */
 export const fusedItemCatalog: readonly ShopItem[] = [
   defineFusedItem("mutlak-sifir", "Mutlak Sıfır", `Takıldığı kulenin sıcaklığı 30 derecenin altındayken vuruşları +2 hasar verir; yavaşlamış ya da donmuş hedefe attığı atışlar %50 daha az ısı üretir. Kulenin öldürdüğü yavaşlamış düşmanın 1,5 kare çevresi ${trCells(ABSOLUTE_ZERO_FREEZE_MS / 1000)} saniye donar.`, ["absoluteZero", 1.5]),
   defineFusedItem("tek-goz", "Tek Göz", "Takıldığı kule kilitlendiği hedefi menzilden çıksa da bırakmaz. Aynı hedefe ateş ettiği her saniye +%10 menzil (en fazla +%50), art arda her atışta -%10 ısı kazanır (en fazla 5 kez).", ["singleEye", 1]),

@@ -81,7 +81,7 @@ test("yapı hasarının dalga çarpanı işçiye binmiyor: 20. dalgada da temas 
   // Dusman -> yapi hasari dalgayla buyuyor (20. dalgada x2,5); isci o yoldan
   // gecmiyor. Carpan `attack`in kendisine yazilsaydi isci de 2,5 kat yerdi.
   const room = oda();
-  room.wave = 20;
+  room.waveStep = 20;
   const isci = isciler(room)[0];
   temasEttir(room, isci);
   const dusman = [...room.enemies.values()].at(-1);

@@ -33,7 +33,7 @@ import {
   noteSlowKind
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const close = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-9, `${message ?? ""} ${actual} != ${expected}`);
@@ -61,7 +61,7 @@ function kur(room, definitionId = "warrior-1", level) {
 
 function kartAl(room, cardId, towerId) {
   const kart = cardCatalog.find((card) => card.id === cardId);
-  buyGlobal(room, client, cardId);
+  takeCard(room, client, cardId);
 }
 
 function esyaTak(room, tower, itemId) {

@@ -119,7 +119,7 @@ export const atakanTowers: TowerDefinition[] = ([
     characterId: "warrior",
     name: "Ucube",
     role: "Geç oyun hasarı",
-    description: "Geç oyun yatırımı. Çok pahalıdır ve kurulduğu anda maliyetini karşılamaz. Sahada durduğu sürece tamamlanan her 2 dalgada bir kalıcı olarak gelişir, son bonusunu 16. dalgada açar. Ayrıca aralıksız ateş ettikçe atış hızı stack'i toplar, hedefsiz kalırsa stack sıfırlanır. Erken kurup beslemek gerekir; geç kurmak boşa yatırımdır. Hava hedeflerini vurabilir.",
+    description: "Geç oyun yatırımı. Çok pahalıdır ve kurulduğu anda maliyetini karşılamaz. Seviyesi yükseldikçe belirli seviyelerde iki güçlü özellikten birini seçersin. Ayrıca aralıksız ateş ettikçe atış hızı stack'i toplar, hedefsiz kalırsa stack sıfırlanır. Erken kurup beslemek gerekir; geç kurmak boşa yatırımdır. Hava hedeflerini vurabilir.",
     classType: "damage",
     damageType: "electric",
     hitType: "impact",

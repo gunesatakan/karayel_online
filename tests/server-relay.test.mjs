@@ -36,7 +36,7 @@ import {
   gridToWorld,
   towerCatalog
 } from "../packages/shared/dist/index.js";
-import { buyGlobal, RITIM_YIGINI, ritimEsyasi } from "./helpers/chest.mjs";
+import { takeCard, RITIM_YIGINI, ritimEsyasi } from "./helpers/cards.mjs";
 
 const RITIM = ritimEsyasi(cardCatalog);
 
@@ -457,7 +457,7 @@ test("olu bolgeli kule (Jackpot) aktarimda ortagin alanina vurabiliyor: olu bolg
 test("atis ritmi yigini: ortaginin alanina ates eden kulenin yigini suruyor (hedefsiz sayilmiyor)", () => {
   const { room, server, shooter, host } = setup();
   host.standby = true;
-  buyGlobal(room, client, RITIM);
+  takeCard(room, client, RITIM);
   spawnAt(room, host.x + 6, host.y + 4);
   let most = 0;
   for (let index = 0; index < 100; index += 1) {

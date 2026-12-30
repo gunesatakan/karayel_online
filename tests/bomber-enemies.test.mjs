@@ -16,7 +16,7 @@ function roomAt(wave = 1) {
   // Sabit karelere yapi kuruluyor; yasak bolgeler ayri testte.
   clearBuildZones(room);
   room.stage = 2;
-  room.wave = wave;
+  room.waveStep = wave;
   return room;
 }
 function build(room, id, col, row) {

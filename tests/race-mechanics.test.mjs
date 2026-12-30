@@ -57,7 +57,7 @@ function oda(stage) {
   // katlanma testi kosularin ~%5'inde dusuyordu (CI dagitimini da durdurdu).
   clearBuildZones(room);
   room.stage = stage;
-  room.wave = 8;
+  room.waveStep = 8;
   room.sent = sent;
   room.client = client;
   return room;

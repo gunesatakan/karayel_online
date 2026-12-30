@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { cardCatalog, applyTowerStack, getTowerStackMultiplier } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
-import { buyGlobal, RITIM_YIGINI, ritimEsyasi } from "./helpers/chest.mjs";
+import { takeCard, RITIM_YIGINI, ritimEsyasi } from "./helpers/cards.mjs";
 
 const RITIM = ritimEsyasi(cardCatalog);
 
@@ -16,7 +16,7 @@ function setup(characterId, definitionId) {
   return { room, tower: [...room.towers.values()][0], player: room.state.players.get("p1") };
 }
 function pick(room, id, towerId) {
-  buyGlobal(room, client, id);
+  takeCard(room, client, id);
 }
 function warmUp(room, tower) {
   pick(room, RITIM);

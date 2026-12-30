@@ -33,8 +33,8 @@ export const SERVER_TEXT = {
   "lobby.hostOnlyStart": "Sadece oda kurucusu baslatabilir.",
   "lobby.notAllReady": "Baslatmak icin herkes hazir olmali.",
   // `shop:rejected`
-  "shop.nexusTooLow": "Nexusun canı bu eşyanın bedeline yetmiyor.",
-  "shop.depositTooLate": "Bu eşyanın vadesi artık oyun bitmeden dolmuyor.",
+  "card.nexusTooLow": "Nexusun canı bu kartın bedeline yetmiyor. Başka bir kart seç.",
+  "card.tooLate": "Bu kart artık oyun bitmeden işe yaramıyor.",
   // `worker:rejected`
   "worker.nodeDepleted": "Bu kaynak tükendi. Başka bir kaynak seç.",
   // `placement:rejected`

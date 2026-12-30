@@ -32,7 +32,7 @@ export interface RoomRuntime {
   readonly seed: number;
   /** Bagli uretec: dogrudan alana verilebilir (`this.runtime.random`). */
   readonly random: () => number;
-  /** `Date.now` yerine: oyunun saati. Sandik donmasinda (`setPaused`) duruyor. */
+  /** `Date.now` yerine: oyunun saati. Panel donmasinda (`setPaused`) duruyor. */
   now(): number;
   /** Duvar saati: hic durmaz. Mesaj kovasi, terk edilmis oda ve kayit bunu okuyor. */
   wall(): number;

@@ -19,7 +19,7 @@ import {
   resolveTowerEngine
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
-import { buyGlobal, RITIM_YIGINI, ritimEsyasi } from "./helpers/chest.mjs";
+import { takeCard, RITIM_YIGINI, ritimEsyasi } from "./helpers/cards.mjs";
 
 const RITIM = ritimEsyasi(cardCatalog);
 
@@ -37,7 +37,7 @@ function setup(definitionId = "onur-3", characterId = "onur") {
 function pickCard(room, cardId, towerId) {
   const card = cardCatalog.find((candidate) => candidate.id === cardId);
   assert.ok(card, `${cardId} katalogda yok`);
-  buyGlobal(room, client, cardId);
+  takeCard(room, client, cardId);
   return card;
 }
 

@@ -69,7 +69,7 @@ import {
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
 import { finishWave } from "./helpers/flow.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const allTowers = Object.values(towerCatalog).flat();
@@ -136,7 +136,7 @@ function kur(room, definitionId, owner = client) {
 
 /** Karti gercek secim yolundan verir: kilit, modifier ve cevrim ancak oradan geliyor. */
 function kartAl(room, cardId, towerId, owner = client) {
-  buyGlobal(room, owner, cardId);
+  takeCard(room, owner, cardId);
 }
 
 /** Esyayi satin alinmis sayar ve kuleye takar; takildi mi doner. */
@@ -418,7 +418,7 @@ test("altin icerigi: kartlar oyuncuya, Darphane ekonomi binasina, Savas Tazminat
   assert.equal(canEquipShopItem(item("darphane-modulu"), kule("warrior-7"), []).ok, true, "Cephane Merkezi");
   assert.equal(canEquipShopItem(item("savas-tazminati"), kule("warrior-4"), []).ok, true);
   assert.equal(canEquipShopItem(item("savas-tazminati"), kule("warrior-7"), []).ok, false, "kaynak binasi oldurmuyor");
-  assert.ok(item("darphane-modulu").description.startsWith("Takıldığı bina dalga sonunda ayaktaysa +80 altın verir;"));
+  assert.ok(item("darphane-modulu").description.startsWith("Takıldığı bina dalga sonunda ayaktaysa +160 altın verir;"));
 });
 
 test("secim ekrani: altin kartlari 'Genel', nisan kartlari yalnizca nisan alan kuleye sayiliyor", () => {
@@ -713,7 +713,7 @@ test("co-op: altin kartlari yalnizca sahibinin kesesine isliyor", () => {
   near(p1.gold / p2.gold, 2, "oldurme altini takim arkadasina carpilmadi");
   const [g1, g2] = [p1.gold, p2.gold];
   room.awardWaveEndBonusGold(room.wave, false);
-  assert.equal(p1.gold - g1, 160);
+  assert.equal(p1.gold - g1, 320);
   assert.equal(p2.gold - g2, 0, "takim arkadasi odenek aldi");
 });
 
@@ -721,23 +721,23 @@ test("Muharebe Odenegi oyuncu basina bir kez sayiliyor, kule sayisi kadar degil"
   const room = oda();
   for (const id of ["warrior-1", "warrior-4", "warrior-6"]) kur(room, id);
   kartAl(room, "muharebe-odenegi");
-  assert.equal(room.getPlayerWaveIncome("p1"), 160);
+  assert.equal(room.getPlayerWaveIncome("p1"), 320);
 });
 
-test("Darphane Modulu: takildigi bina ayaktayken her dalga sonu +80, uc kopya +240, yikik bina 0", () => {
+test("Darphane Modulu: takildigi bina ayaktayken her dalga sonu +160, uc kopya +480, yikik bina 0", () => {
   const room = oda();
   const bina = kur(room, "warrior-7");
   const savas = kur(room, "warrior-1");
   assert.equal(esyaTak(room, savas, "darphane-modulu"), false, "savas kulesine takildi");
   assert.ok(esyaTak(room, bina, "darphane-modulu"));
-  assert.equal(room.getPlayerWaveIncome("p1"), 80);
+  assert.equal(room.getPlayerWaveIncome("p1"), 160);
   assert.ok(esyaTak(room, bina, "darphane-modulu"));
   assert.ok(esyaTak(room, bina, "darphane-modulu"));
-  assert.equal(room.getPlayerWaveIncome("p1"), 240);
+  assert.equal(room.getPlayerWaveIncome("p1"), 480);
   const player = room.state.players.get("p1");
   const once = player.gold;
   room.awardWaveEndBonusGold(room.wave, false);
-  assert.equal(player.gold - once, 240);
+  assert.equal(player.gold - once, 480);
   bina.hp = 0;
   assert.equal(room.getPlayerWaveIncome("p1"), 0, "yikik bina gelir getirdi");
   // Dorduncu kopya vitrine cikmiyor.
@@ -774,20 +774,20 @@ test("co-op: temiz dalga primi yalnizca kilidi olan oyuncuya", () => {
   assert.equal(p2.gold - g2, 0);
 });
 
-test("Vadeli Mevduat: 5. dalgada secilen kart dört dalga sonunda 1600 altın ödüyor", () => {
+test("Vadeli Mevduat: 5. dalgada secilen kart iki dalga sonunda 1600 altın ödüyor", () => {
   const room = oda();
   const player = room.state.players.get("p1");
   room.wave = 5;
   player.gold = 2000;
   kartAl(room, "vadeli-mevduat");
   assert.equal(player.gold, 2000, "kart bedelsiz");
-  assert.deepEqual(player.goldDeposits, [{ dueWave: 8, amount: 1600 }]);
-  room.awardWaveEndBonusGold(7, false);
+  assert.deepEqual(player.goldDeposits, [{ dueWave: 6, amount: 1600 }]);
+  room.awardWaveEndBonusGold(5, false);
   assert.equal(player.gold, 2000, "erken odendi");
-  room.awardWaveEndBonusGold(8, false);
+  room.awardWaveEndBonusGold(6, false);
   assert.equal(player.gold, 3600);
   assert.deepEqual(player.goldDeposits, []);
-  room.awardWaveEndBonusGold(9, false);
+  room.awardWaveEndBonusGold(7, false);
   assert.equal(player.gold, 3600, "iki kez odendi");
 });
 
@@ -803,7 +803,7 @@ test("Vadeli Mevduat gercek dalga kapanisinda odeniyor", () => {
     dalgayiKapat(room);
     odenen.push(player.gold - once - getWaveCompletionGold(wave));
   }
-  assert.deepEqual(odenen, [0, 0, 0, 1600]);
+  assert.deepEqual(odenen, [0, 1600, 0, 0]);
 });
 
 // ------------------------------------- 5b. Cekilis: epik hazirligi ve sahip olunan kilit
@@ -895,9 +895,7 @@ test("sunucu cekilisi kilidi esyadan gelen karti geri cekiyor, yatirimsiz epigi 
     let count = 0;
     try {
       for (let index = 0; index < 20_000; index += 1) {
-        // Genis sandik: ucte biri genel esya, cekilis basina ortalama uc.
-        room.fillChest("p1", room.state.players.get("p1"), 9);
-        if (room.state.players.get("p1").shopOffers.some((offer) => offer.id === cardId)) count += 1;
+        if (room.drawFreeCards("p1", room.state.players.get("p1")).includes(cardId)) count += 1;
       }
     } finally {
       Math.random = gercek;
@@ -924,13 +922,13 @@ test("yaratici mod: Vadeli Mevduat eklenince vade aciliyor, cikarilinca kapaniyo
   room.sendCreativeLoadout = () => {};
   room.wave = 3;
   room.creativeToggleCard(client, { cardId: "vadeli-mevduat", on: true });
-  assert.deepEqual(player.goldDeposits, [{ dueWave: 6, amount: 1600 }]);
+  assert.deepEqual(player.goldDeposits, [{ dueWave: 4, amount: 1600 }]);
   room.creativeToggleCard(client, { cardId: "vadeli-mevduat", on: true });
   assert.equal(player.goldDeposits.length, 2);
   room.creativeToggleCard(client, { cardId: "vadeli-mevduat", on: false });
   assert.equal(player.goldDeposits.length, 1);
   const once = player.gold;
-  room.awardWaveEndBonusGold(6, false);
+  room.awardWaveEndBonusGold(4, false);
   assert.equal(player.gold - once, 1600);
 });
 
@@ -954,13 +952,13 @@ test("kilidi kartlardan zaten gelen yeni esyalar taniniyor", () => {
 // ------------------------------------- 6. Altin kazanimi: iki kat, sonra dort kat
 
 test("altin sabitleri: deger, metin ve sabit ayni", () => {
-  for (const id of ["muharebe-odenegi"]) near(getModifierAdd(card(id).effects, "waveIncome"), 160, id);
-  near(getModifierAdd(item("darphane-modulu").effects, "waveIncome"), 80);
-  assert.equal(CLEAN_WAVE_GOLD, 360);
+  for (const id of ["muharebe-odenegi"]) near(getModifierAdd(card(id).effects, "waveIncome"), 320, id);
+  near(getModifierAdd(item("darphane-modulu").effects, "waveIncome"), 160);
+  assert.equal(CLEAN_WAVE_GOLD, 720);
   assert.equal(CRIT_KILL_GOLD, 24);
   assert.deepEqual(card("riskli-yatirim").onPick, { gold: 800, nexusCost: 10 });
   assert.equal(card("riskli-yatirim").description, "Nexusun 10 can kaybeder, hemen 800 altın alırsın.");
-  assert.deepEqual(card("vadeli-mevduat").onPick, { deposit: { payout: 1600, waves: 4 } });
+  assert.deepEqual(card("vadeli-mevduat").onPick, { deposit: { payout: 1600, waves: 2 } });
   assert.equal(item("darphane-modulu").price, 80);
 });
 
@@ -973,15 +971,14 @@ test("Riskli Yatirim: 10 nexus cani karsiliginda hemen 800 altin; can yetmiyorsa
   assert.equal(player.gold, 800);
   assert.equal(room.teamHealth, 90);
 
-  // Sandik acildiktan sonra nexus dustu: alim reddediliyor, esya sandikta kaliyor, altin kesilmiyor.
+  // El dagitildiktan sonra nexus dustu: kart reddediliyor, altin verilmiyor.
   room.teamHealth = 10;
   const sent = [];
-  buyGlobal(room, { sessionId: "p1", send: (type, payload) => sent.push([type, payload]) }, "riskli-yatirim");
+  takeCard(room, { sessionId: "p1", send: (type, payload) => sent.push([type, payload]) }, "riskli-yatirim");
   assert.equal(player.gold, 800);
   assert.equal(room.teamHealth, 10);
   assert.equal(player.ownedCardIds.filter((id) => id === "riskli-yatirim").length, 1);
-  assert.deepEqual(sent.map(([type]) => type), ["shop:rejected"]);
-  assert.deepEqual(player.shopOffers.map(({ id }) => id), ["riskli-yatirim"]);
+  assert.deepEqual(sent.map(([type]) => type), ["card:rejected"]);
 });
 
 test("Riskli Yatirim nexusu bedeli kaldirmayan oyuncuya cekilmiyor", () => {
@@ -1281,7 +1278,7 @@ test("Odul Fermani: her sampiyon olunce +300, tavan yok; co-op'ta yalnizca sahib
   const once = p1.gold;
   const enemy = sampiyon(room, ikinciKule);
   room.damageEnemy(enemy, 1e6, 0, ikinciKule.definition.id, "p2", "true", 0, ikinciKule.level, ikinciKule.id);
-  assert.ok(Math.abs(p1.gold - once - (300 + 50 * getEnemyGoldWaveMultiplier(room.wave) * getEarlyWaveRewardMultiplier(room.wave))) < 1e-8, "takim arkadasinin oldurdugu sampiyonda prim yok");
+  assert.ok(Math.abs(p1.gold - once - (300 + 50 * getEnemyGoldWaveMultiplier(room.waveStep) * getEarlyWaveRewardMultiplier(room.waveStep))) < 1e-8, "takim arkadasinin oldurdugu sampiyonda prim yok");
 });
 
 test("Dusurme Primi: her ucan oldurme +32, tavan yok, yalnizca takildigi kule", () => {
@@ -1521,18 +1518,18 @@ function oldurAltin(room, tower, overrides = {}, kaynak = tower.definition.id, o
   return player.gold - once;
 }
 
-test("Garnizon Maasi: dalga sonunda ayakta olan hasar veren kule basina +16, tavan yok; yikik kule ve aura sayilmiyor", () => {
+test("Garnizon Maasi: dalga sonunda ayakta olan hasar veren kule basina +32, tavan yok; yikik kule ve aura sayilmiyor", () => {
   const room = oda();
   const kuleler = [kur(room, "warrior-1"), kur(room, "warrior-4"), kur(room, "warrior-6")];
   kur(room, "warrior-3"); // hasarsiz aura: sayilmiyor
   kartAl(room, "garnizon-maasi");
   const player = room.state.players.get("p1");
   const kapanis = () => { const once = player.gold; room.awardWaveEndBonusGold(room.wave, false); return player.gold - once; };
-  assert.equal(kapanis(), 48);
+  assert.equal(kapanis(), 96);
   kuleler[0].hp = 0;
-  assert.equal(kapanis(), 32, "yikik kule sayildi");
+  assert.equal(kapanis(), 64, "yikik kule sayildi");
   // Tavan yok: kule basina pay buyurse (test), toplam da buyuyor.
-  player.runModifiers.push({ source: "test:seviye", scope: "player", stat: "garrisonGold", add: 34 });
+  player.runModifiers.push({ source: "test:seviye", scope: "player", stat: "garrisonGold", add: 18 });
   assert.equal(kapanis(), 2 * 50, "eski 40 tavani kalkti");
 });
 

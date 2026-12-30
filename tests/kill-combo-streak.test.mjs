@@ -78,15 +78,15 @@ function withClock(run) {
   }
 }
 
-test("dogum araligi: ilk yedi dalgada iki kat (dusman yarida, sure ayni), sunucu onu kullaniyor", () => {
+test("dogum araligi: ilk sekiz kademede (dort dalga) iki kat (dusman yarida, sure ayni), sunucu onu kullaniyor", () => {
   for (let wave = 0; wave <= 25; wave += 1) {
-    assert.equal(getWaveSpawnIntervalMs(wave), Math.max(310, 980 - wave * 34) * (wave < 8 ? 2 : 1), `dalga ${wave}`);
+    assert.equal(getWaveSpawnIntervalMs(wave), Math.max(310, 980 - wave * 34) * (wave <= 8 ? 2 : 1), `kademe ${wave}`);
   }
 
   for (const wave of [1, 7, 20]) {
     const room = createRoom("warrior");
     room.broadcast = () => {};
-    room.wave = wave;
+    room.waveStep = wave;
     room.waveTarget = 50;
     room.waveSpawned = 0;
     room.spawnCooldownMs = 0;
@@ -433,8 +433,8 @@ test("kaynak: seri yalnizca sunucudan, kamera yonetmenden, HUD olaylari eslesiyo
   const client = await readFile(new URL("../apps/web/src/scenes/GameScene.ts", import.meta.url), "utf8");
   const hud = await readFile(new URL("../apps/web/src/game-control-ui.ts", import.meta.url), "utf8");
 
-  assert.ok(server.includes("getWaveSpawnIntervalMs(this.wave)"), "sunucu paylasilan araligi kullaniyor");
-  assert.ok(!/980\s*-\s*this\.wave/.test(server), "sunucuda formulun ikinci kopyasi kalmadi");
+  assert.ok(server.includes("getWaveSpawnIntervalMs(this.waveStep)"), "sunucu paylasilan araligi kullaniyor");
+  assert.ok(!/980\s*-\s*this\.wave(Step)?/.test(server), "sunucuda formulun ikinci kopyasi kalmadi");
   assert.ok(!/const KILL_STREAK_RULES/.test(server), "seri tablosu tek yerde");
 
   assert.ok(!client.includes("cameras.main.shake("), "afis kamerayi yonetmeni atlayarak sallamiyor");

@@ -27,7 +27,7 @@ import {
   shopCatalog
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const client = { sessionId: "p1", send() {} };
 
@@ -47,7 +47,7 @@ test("işçi kartları bütün işçilere ulaşır", () => {
     assert.equal(card?.scope.kind, "global", cardId);
 
     const room = createRoom("warrior");
-    buyGlobal(room, client, cardId);
+    takeCard(room, client, cardId);
     room.ensureLogisticsWorkers();
 
     const workers = [...room.drones.values()].filter((worker) => worker.ownerId === "p1");

@@ -59,7 +59,6 @@ import {
 } from "../packages/shared/dist/index.js";
 import { createStaticEnemySnapshot } from "../apps/server/dist/snapshot/static-data.js";
 import { clearBuildZones, createRoom } from "./helpers/match-room-harness.mjs";
-import { finishWave } from "./helpers/flow.mjs";
 
 const client = { sessionId: "p1", send() {} };
 
@@ -152,7 +151,7 @@ function sahteSaat(fn) {
 
 /** Bir dalganin butun dogumlarini sirayla dogurur (zamanlayicisiz). */
 function dalgayiDogur(room, wave) {
-  room.wave = wave;
+  room.waveStep = wave;
   room.waveSpawned = 0;
   room.planWaveSpawns(wave);
   const spawned = [];
@@ -191,7 +190,7 @@ test("avcı kaynak binasını da hedef alıyor, duvarı hedef almıyor", () => {
 /** Avciyi kulenin dibine koyar ve kule devrilene kadar surer; vurus sayisi ve sure. */
 function avciKuleyiYikar(wave, can) {
   const room = oda();
-  room.wave = wave;
+  room.waveStep = wave;
   const kule = kur(room, "warrior-1", 5, 4);
   kule.maxHp = can;
   kule.hp = can;
@@ -296,7 +295,7 @@ test("avcının canı o dalganın şampiyonunun 1,5 katı, zırhı türünden 1 
   const beklenenZirh = { 6: 1, 9: 1, 14: 2 };
   for (const wave of [6, 9, 14]) {
     const room = oda(3);
-    room.wave = wave;
+    room.waveStep = wave;
     room.waveSpawned = 0;
     room.planWaveSpawns(wave);
     const slots = room.getScaledWaveEnemyCount(wave);
@@ -333,7 +332,7 @@ test("avcının canı o dalganın şampiyonunun 1,5 katı, zırhı türünden 1 
 test("avcı öldüğünde şampiyon değil: 'şampiyon devrildi' ve şampiyon primi yok, bütçesi kadar ödül var", () => {
   const room = oda(3);
   const wave = 8;
-  room.wave = wave;
+  room.waveStep = wave;
   room.planWaveSpawns(wave);
   const champion = getWaveChampionPlan(wave, room.getScaledWaveEnemyCount(wave));
   room.waveSpecialPlan = { stage: 3, wave, spawns: [], replaced: 0, hunter: { ...champion } };
@@ -519,9 +518,9 @@ test("karşı atağın uyarı ve geçiş süresi oyun süresi: oyun hızı çarp
 test("başlamış karşı atak dalga ilerlese de haritayı geçiyor ve alt yarıdaki yapıları vuruyor", () => {
   sahteSaat((saat) => {
     const room = oda(4);
-    room.wave = 6;
+    room.waveStep = 5;
     room.waveSpawned = 0;
-    room.planWaveSpawns(6);
+    room.planWaveSpawns(5);
     const ust = kur(room, "warrior-1", 5, 2);
     const alt = kur(room, "warrior-1", 5, room.activeMap.rows - 2);
     room.startCounterSurge(4, 3, saat.now);
@@ -529,11 +528,12 @@ test("başlamış karşı atak dalga ilerlese de haritayı geçiyor ve alt yarı
     // Kalkistan biraz sonra dalga ilerliyor: serit henuz ustte.
     saat.now += SURGE_UYARI_MS + SURGE_GECIS_MS * 0.2;
     room.updateEnemies(0.05);
-    assert.ok(Math.abs(ust.hp - ust.maxHp * (1 - getCounterSurgeDamageRatio(6))) < 0.001, "ust kule kalkis dalgasinin oraniyla vurulmadi");
+    assert.ok(Math.abs(ust.hp - ust.maxHp * (1 - getCounterSurgeDamageRatio(5))) < 0.001, "ust kule kalkis dalgasinin oraniyla vurulmadi");
     assert.equal(alt.hp, alt.maxHp);
     const vurulan = ust.hp;
-    finishWave(room);
-    assert.equal(ust.hp, vurulan, "dalga gecisi bedava can vermemeli");
+    // Dalga serit surerken kapanmiyor; ikinci yari ise duraksamadan basliyor.
+    room.advanceStep();
+    assert.equal(ust.hp, vurulan, "kademe gecisi bedava can vermemeli");
     assert.equal(room.counterSurge?.id, id, "dalga ilerleyince serit kalkti");
     // Yeni dalgada serit inmeye devam ediyor.
     for (let t = 0; t < SURGE_GECIS_MS; t += 100) {
@@ -542,12 +542,12 @@ test("başlamış karşı atak dalga ilerlese de haritayı geçiyor ve alt yarı
       if (!room.counterSurge) break;
     }
     assert.ok(alt.hp < alt.maxHp, "alt yaridaki kule vurulmadi");
-    // Serit 6. dalgada kalkti, alt kuleye 7. dalgada vardi: oran
-    // kalktigi dalganin (6) orani, vardigi dalganin (7) degil.
-    assert.equal(room.wave, 7);
-    assert.notEqual(getCounterSurgeDamageRatio(6), getCounterSurgeDamageRatio(7));
+    // Serit 5. kademede kalkti, alt kuleye 6. kademede vardi: oran
+    // kalktigi kademenin (5) orani, vardiginin (6) degil.
+    assert.equal(room.waveStep, 6);
+    assert.notEqual(getCounterSurgeDamageRatio(5), getCounterSurgeDamageRatio(6));
     assert.equal(ust.hp, vurulan, "üst kule iki kez vurulmamalı");
-    assert.ok(Math.abs(alt.hp - alt.maxHp * (1 - getCounterSurgeDamageRatio(6))) < 0.001, `alt kule kalkis dalgasinin oraniyla bir kez vurulmadi: ${alt.hp}`);
+    assert.ok(Math.abs(alt.hp - alt.maxHp * (1 - getCounterSurgeDamageRatio(5))) < 0.001, `alt kule kalkis dalgasinin oraniyla bir kez vurulmadi: ${alt.hp}`);
     assert.equal(room.counterSurge, undefined, "serit haritayi gecince kalkmadi");
     const hits = room.sent.filter((entry) => entry.type === "surge:hit" && entry.payload.id === id).flatMap((entry) => entry.payload.hits);
     assert.ok(hits.some((hit) => hit.towerId === alt.id));
@@ -578,7 +578,7 @@ test("karşı atağın hasar payı dalgayla büyüyor: 4. dalga %45, 12. dalga %
   for (const [wave, pay] of [[4, 0.45], [12, 0.65], [20, 0.85]]) {
     sahteSaat((saat) => {
       const room = oda(3);
-      room.wave = wave;
+      room.waveStep = wave;
       const kule = kur(room, "warrior-1", 5, 3);
       const sur1 = duvar(room, 5, 8, "bottom");
       assert.ok(kule.armor > 0, "kulenin zirhi yok; delme olculemiyor");
@@ -681,7 +681,7 @@ test("enerji yiyici sol ya da sağ kenardan, nexusa dayanmadan doğuyor", () => 
 test("enerji yiyicinin canı normal düşmanın 4,5 katı; zırhı türününki", () => {
   assert.equal(ENERGY_EATER_HP_MULTIPLIER, 4.5);
   const room = oda(2);
-  room.wave = 7;
+  room.waveStep = 7;
   room.spawnEnemy(undefined, { kind: "heater", type: "grunt", healthMultiplier: 1, start: gridToWorld(2, 0, room.activeMap) });
   const normal = [...room.enemies.values()].at(-1);
   assert.equal(normal.maxHp, getEnemySpawnHealth("grunt", 7).maxHp, "kat verilmeyen govde normal dusman degil");
@@ -698,7 +698,7 @@ test("ısıtıcının canı normal düşmanın 3 katı, zırhı 1 fazla", () => 
   assert.equal(HEATER_ARMOR_BONUS, 1);
   for (const wave of [1, 7, 16]) {
     const room = oda(2);
-    room.wave = wave;
+    room.waveStep = wave;
     room.specialRandom = createSpecialRandom(1, wave);
     room.spawnSpecialEnemy({ index: 0, kind: "heater", replaced: 1 });
     const isitici = [...room.enemies.values()].at(-1);
@@ -720,7 +720,7 @@ test("dayanıklılık katları paylaşılan tablodan; normal düşman ve şampiy
   assert.deepEqual(getSpecialEnemyDurability("hunter", 8), { healthMultiplier: 12, armorBonus: 1 });
   // Normal dogum (8. dalga: hava yok): zirh turunun tabani, can dalganin normali.
   const room = oda(3);
-  room.wave = 8;
+  room.waveStep = 8;
   assert.equal(getWaveAirMode(8), "none");
   for (let index = 0; index < 40; index += 1) room.spawnEnemy();
   for (const enemy of room.enemies.values()) {

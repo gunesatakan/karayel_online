@@ -2,7 +2,7 @@ import { makeIcon } from "./icons";
 import { createPanelInfo, makeGrid } from "./panel-kit";
 
 /**
- * Oyunu bekleten secim penceresi: kurulum molasinin bedava karti ve Ucube'nin
+ * Oyunu bekleten secim penceresi: dalga sonunun bedava karti ve Ucube'nin
  * seviye secimi. Kucuk panellerle ayni kural: ilk dokunus ne oldugunu yazar,
  * ikinci dokunus (ya da "Seç") alir; alinan geri verilmiyor.
  */
@@ -27,6 +27,8 @@ export type CardPickView = {
   freshLabel?: string;
   options: readonly CardPickOption[];
   onPick: (id: string) => void;
+  /** Elin bedava yenilemesi; hak harcandiysa karo kapali ama gorunur. */
+  reroll?: { label: string; text: string; enabled: boolean; use: () => void };
 };
 
 export function renderCardPick(root: HTMLElement, view: CardPickView) {
@@ -64,7 +66,14 @@ export function renderCardPick(root: HTMLElement, view: CardPickView) {
     tile.dataset.cardId = option.id;
     return tile;
   });
-  panel.append(row, info.detail, makeGrid(tiles, "card-draft__grid"), status);
+  panel.append(row, info.detail, makeGrid(tiles, "card-draft__grid"));
+  if (view.reroll) {
+    panel.append(makeGrid([info.tile({
+      key: "reroll", title: view.reroll.label, text: view.reroll.text, icon: makeIcon("yenile"), below: view.reroll.label,
+      enabled: view.reroll.enabled, repeat: true, use: view.reroll.use, useLabel: view.reroll.label
+    })], "card-draft__actions"));
+  }
+  panel.append(status);
   root.replaceChildren(veil, panel);
 }
 

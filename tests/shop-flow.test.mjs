@@ -1,17 +1,16 @@
 /**
- * Eşya sandığı (sahibin kararı, 2026-12-25): oyuncu istediği an altınla sandık
- * açıyor, içinden 3 farklı eşya çıkıyor, her birinin kendi fiyatı var ve
- * satılmayanlar parayla değişiyor. Eski kartlar aynı sandıktan "genel" eşya
- * olarak çıkıyor ve kule eşyalarından pahalı.
+ * Eşya mağazası (sahibin isteği, 2026-12-30: "eskisi gibi"): yalnızca kurulum
+ * molasında, bedava kartlar bitince kendiliğinden 3 kule eşyası. Her eşyanın
+ * kendi fiyatı var, satılmayanlar parayla değişiyor. Kartlar mağazada değil.
  */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MESSAGE_RULES } from "../apps/server/dist/rooms/MatchRoom.js";
-import {
-  CHEST_PRICE, cardCatalog, drawCards, drawChestOffers, getChestItem, getChestPrice, getGlobalItemPrice, getShopRerollPrice,
-  globalItemCatalog, shopCatalog
-} from "../packages/shared/dist/index.js";
+import * as shared from "../packages/shared/dist/index.js";
+import { clearWave, skipSetup, startWave } from "./helpers/flow.mjs";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+
+const { cardCatalog, drawCards, drawShopOffers, getShopItem, getShopItemPrice, getShopRerollPrice, getWaveFirstStep, shopCatalog } = shared;
 
 function seeded(seed) {
   let state = seed >>> 0;
@@ -24,6 +23,7 @@ function seeded(seed) {
   };
 }
 
+/** 3. dalganın molası; kartlar seçilmiş sayılıyor. */
 function setup(seed = 7) {
   const room = createRoom("warrior");
   const sent = [];
@@ -32,117 +32,98 @@ function setup(seed = 7) {
   room.cardRandom = seeded(seed);
   const player = room.state.players.get("p1");
   Object.assign(player, { gold: 10_000, goldSpent: 0, shopOffers: [], shopRerolls: 0 });
-  room.setupPhase = false;
-  return { room, client, player, sent };
+  startWave(room, 2);
+  clearWave(room);
+  Object.assign(player, { gold: 10_000, goldSpent: 0, cardPicksLeft: 1 });
+  room.dealFreeCards("p1", player);
+  return { room, client, player, sent, step: getWaveFirstStep(3) };
+}
+
+/** Son kartı seçer: mağaza bununla açılıyor. */
+function openShop(seed) {
+  const env = setup(seed);
+  env.room.pickFreeCard(env.client, { cardId: env.player.cardOffers.find((id) => !shared.getCardDefinition(id).onPick) ?? env.player.cardOffers[0] });
+  Object.assign(env.player, { gold: 10_000, goldSpent: 0 });
+  return env;
 }
 
 const ids = (items) => items.map(({ id }) => id);
 
-test("sandık savaş sırasında altınla açılıyor: 3 farklı eşya; parası yetmeyene açılmıyor", () => {
-  const { room, client, player } = setup();
-  assert.deepEqual(MESSAGE_RULES["chest:open"].fields, { hold: "boolean" });
-  assert.deepEqual(MESSAGE_RULES["chest:close"].fields, {});
-  assert.equal(MESSAGE_RULES["card:choose"], undefined, "eski kart seçimi hâlâ kayıtlı");
-  assert.equal(getChestPrice(1), CHEST_PRICE);
-  player.gold = getChestPrice(room.wave) - 1;
-  room.openChest(client);
+test("sandık kalktı: mesajı, fiyatı ve genel eşyası yok", () => {
+  for (const type of ["chest:open", "chest:close"]) assert.equal(MESSAGE_RULES[type], undefined, type);
+  assert.ok(MESSAGE_RULES["card:reroll"]);
+  for (const name of ["CHEST_PRICE", "getChestPrice", "getChestItem", "drawChestOffers", "globalItemCatalog"]) assert.equal(name in shared, false, name);
+  const cards = new Set(ids(cardCatalog));
+  assert.ok(shopCatalog.every((item) => item.category !== "global" && !cards.has(item.id)));
+});
+
+test("mağaza kartlardan sonra bedava açılıyor, dalga başlayınca boşalıyor, savaşta açılmıyor", () => {
+  const { room, player, client } = setup();
   assert.deepEqual(player.shopOffers, []);
-  player.gold = 1000;
-  room.openChest(client);
-  assert.equal(player.gold, 1000 - getChestPrice(room.wave));
-  assert.equal(player.goldSpent, getChestPrice(room.wave));
+  const { gold } = player;
+  room.pickFreeCard(client, { cardId: player.cardOffers.find((id) => !shared.getCardDefinition(id).onPick) ?? player.cardOffers[0] });
   assert.equal(new Set(ids(player.shopOffers)).size, 3);
-  // Yeni sandık eskisinin yerine geçiyor.
-  room.openChest(client);
-  assert.equal(player.shopOffers.length, 3);
-  assert.equal(player.gold, 1000 - 2 * getChestPrice(room.wave));
+  assert.ok(player.gold >= gold, "açılış para istedi");
+  const [offer] = player.shopOffers;
+  skipSetup(room);
+  assert.deepEqual(player.shopOffers, []);
+  const before = player.gold;
+  room.rerollShop(client);
+  room.buyShopItem(client, { itemId: offer.id });
+  assert.equal(player.gold, before);
+  assert.deepEqual(player.shopOffers, []);
 });
 
-test("genel eşya kulesiz alınıyor, fiyatı düşüyor ve etkisi hemen işliyor", () => {
-  const { room, client, player, sent } = setup();
-  const card = cardCatalog.find(({ id }) => id === "verimli-namlu");
-  const other = shopCatalog[0];
-  player.shopOffers = [getChestItem(card.id), other];
-  const price = getGlobalItemPrice(getChestItem(card.id), [], room.wave);
-  player.gold = price - 1;
-  room.buyShopItem(client, { itemId: card.id });
-  assert.deepEqual(player.ownedCardIds, [], "parasız alındı");
-  player.gold = price;
-  room.buyShopItem(client, { itemId: card.id });
-  assert.equal(player.gold, 0);
-  assert.deepEqual(player.ownedCardIds, [card.id]);
-  assert.ok(player.runModifiers.length >= card.effects.length);
-  assert.deepEqual(ids(player.shopOffers), [other.id], "alınan eşya sandıkta kaldı");
-  assert.equal(sent.at(-1).type, "shop:purchased");
-  // Sandıkta olmayan ya da uydurma eşya alınamıyor.
-  player.gold = 1e6;
-  room.buyShopItem(client, { itemId: card.id });
-  room.buyShopItem(client, { itemId: "olmayan" });
-  assert.equal(player.gold, 1e6);
-});
-
-test("kule eşyası tek kuleye takılıyor; kule yoksa altın kesilmiyor", () => {
-  const { room, client, player } = setup();
-  const item = getChestItem("hassas-tetik");
-  player.shopOffers = [item];
+test("kule eşyası tek kuleye takılıyor; kule ya da para yoksa altın kesilmiyor, vitrinde olmayan alınmıyor", () => {
+  const { room, client, player, sent, step } = openShop();
+  const item = getShopItem("hassas-tetik");
+  player.shopOffers = [item, getShopItem("peltier-plakasi")];
   room.buyShopItem(client, { itemId: item.id });
   assert.equal(player.gold, 10_000);
   room.placeTower(client, { ...findBuildableSpot(room, "warrior-1"), definitionId: "warrior-1" });
   const tower = [...room.towers.values()].at(-1);
-  const gold = player.gold;
+  const price = getShopItemPrice(item, [], room.getPlayerShopLoadout("p1"), step);
+  player.gold = price - 1;
   room.buyShopItem(client, { itemId: item.id, towerId: tower.id });
+  assert.deepEqual(tower.equippedShopItemIds, [], "parasız alındı");
+  player.gold = price;
+  room.buyShopItem(client, { itemId: item.id, towerId: tower.id });
+  assert.equal(player.gold, 0);
   assert.deepEqual(tower.equippedShopItemIds, [item.id]);
-  assert.ok(player.gold < gold);
+  assert.deepEqual(ids(player.shopOffers), ["peltier-plakasi"], "alınan eşya vitrinde kaldı");
+  assert.equal(sent.at(-1).type, "shop:purchased");
+  player.gold = 1e6;
+  room.buyShopItem(client, { itemId: item.id, towerId: tower.id });
+  room.buyShopItem(client, { itemId: "olmayan", towerId: tower.id });
+  assert.equal(player.gold, 1e6);
 });
 
-test("değiştirme: satılmayanlar parayla başka eşyalara dönüyor, her seferinde pahalanıyor; boş sandıkta işlemiyor", () => {
-  const { room, client, player } = setup();
-  room.rerollShop(client);
-  assert.equal(player.gold, 10_000, "boş sandık değiştirildi");
-  room.openChest(client);
+test("değiştirme: satılmayanlar parayla başka eşyalara dönüyor, her seferinde pahalanıyor; sonraki molada başa dönüyor", () => {
+  const { room, client, player, step } = openShop();
   player.shopOffers = player.shopOffers.slice(0, 2); // biri alınmış
   const before = ids(player.shopOffers);
-  const first = getShopRerollPrice(0, room.wave);
-  const gold = player.gold;
+  const first = getShopRerollPrice(0, step);
+  assert.equal(room.getSnapshot().players[0].shopRerollPrice, first);
   room.rerollShop(client);
-  assert.equal(gold - player.gold, first);
+  assert.equal(player.gold, 10_000 - first);
   assert.equal(player.shopOffers.length, 2, "alınan eşyanın yeri geri doldu");
   assert.ok(ids(player.shopOffers).every((id) => !before.includes(id)), "az önce gösterilen eşya yine çıktı");
-  assert.ok(getShopRerollPrice(1, room.wave) > first);
-  // Yeni sandıkta değiştirme bedeli başa dönüyor.
-  room.openChest(client);
+  assert.ok(getShopRerollPrice(1, step) > first);
+  player.gold = 1;
+  room.rerollShop(client);
+  assert.equal(player.gold, 1, "parasız değişti");
+  skipSetup(room);
+  clearWave(room);
   assert.equal(player.shopRerolls, 0);
 });
 
-test("genel eşyalar pahalı: her kart sandıkta, en ucuzu bile kule eşyalarının ortancasının iki katı", () => {
-  assert.deepEqual(ids(globalItemCatalog), ids(cardCatalog));
-  assert.ok(globalItemCatalog.every((item) => item.category === "global"));
-  const prices = shopCatalog.map((item) => item.price).sort((a, b) => a - b);
-  const median = prices[Math.floor(prices.length / 2)];
-  assert.ok(Math.min(...globalItemCatalog.map((item) => item.price)) >= median * 2);
-  // Yığınlı eşyanın ikinci kopyası daha pahalı; fiyat dalgayla artıyor.
-  const item = getChestItem("verimli-namlu");
-  assert.ok(getGlobalItemPrice(item, [item.id], 1) > getGlobalItemPrice(item, [], 1));
-  assert.ok(getGlobalItemPrice(item, [], 10) > getGlobalItemPrice(item, [], 1));
-  // Sabit altın ödeyen eşyanın fiyatı da sabit.
-  const deposit = getChestItem("riskli-yatirim");
-  assert.equal(getGlobalItemPrice(deposit, [], 18), getGlobalItemPrice(deposit, [], 1));
-});
-
-test("sandık iki tür eşyayı da veriyor; bir havuz bitse de üç dolu, tekrar yok", () => {
-  const cards = { preferredAxes: [], towers: [], ownedCardIds: [] };
-  const shop = { preferredAxes: [], towers: [], ownedItemIds: [], loadout: undefined };
-  let globals = 0;
+test("mağaza çekilişi: üç farklı kule eşyası", () => {
   const random = seeded(3);
-  for (let draw = 0; draw < 300; draw += 1) {
-    const offers = drawChestOffers({ random, shop, cards });
+  for (let draw = 0; draw < 100; draw += 1) {
+    const offers = drawShopOffers({ random, wave: 3, preferredAxes: [], towers: [], ownedItemIds: [], loadout: undefined });
     assert.equal(new Set(ids(offers)).size, 3);
-    globals += offers.filter((item) => item.category === "global").length;
+    assert.ok(offers.every((item) => getShopItem(item.id)));
   }
-  const share = globals / 900;
-  assert.ok(share > 0.27 && share < 0.4, `genel eşya payı ${share}`);
-  const empty = drawChestOffers({ random: seeded(5), cards, shop: { ...shop, excludeItemIds: ids(shopCatalog) } });
-  assert.equal(new Set(ids(empty)).size, 3);
 });
 
 test("çekiliş: dışlanan kartlar yalnızca havuz eli dolduramazsa geri geliyor", () => {
@@ -153,10 +134,14 @@ test("çekiliş: dışlanan kartlar yalnızca havuz eli dolduramazsa geri geliyo
   assert.deepEqual(ids(drawCards({ ...options, random: seeded(4) })), ids(drawCards({ ...options, random: seeded(4), excludeCardIds: [] })));
 });
 
-test("yeniden bağlanan oyuncunun açık sandığı yerinde", () => {
-  const { room, client, player } = setup();
-  room.openChest(client);
-  const offers = ids(player.shopOffers);
-  room.transferPlayerSession("p1", "yeni", player, "Test");
-  assert.deepEqual(ids(room.state.players.get("yeni").shopOffers), offers);
+test("yeniden bağlanan oyuncunun açık mağazası ve kart eli yerinde", () => {
+  const shop = openShop();
+  const offers = ids(shop.player.shopOffers);
+  shop.room.transferPlayerSession("p1", "yeni", shop.player, "Test");
+  assert.deepEqual(ids(shop.room.state.players.get("yeni").shopOffers), offers);
+
+  const draft = setup();
+  const hand = [...draft.player.cardOffers];
+  draft.room.transferPlayerSession("p1", "yeni", draft.player, "Test");
+  assert.deepEqual(draft.room.state.players.get("yeni").cardOffers, hand);
 });

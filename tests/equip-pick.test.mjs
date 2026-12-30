@@ -54,7 +54,7 @@ test("envanter yok: cekmece, dugme, durum ve takma mesaji kalkti", () => {
 });
 
 test("vitrinde kule esyasina dokunmak kule secmeyi baslatiyor; satin alma istegi gitmiyor", () => {
-  assert.match(caseBody("buyShopItem"), /if \(getCardDefinition\(detail\.itemId\)\) this\.confirmGlobalPurchase\(detail\.itemId\);\n\s+else if \(getShopItem\(detail\.itemId\)\) this\.beginItemPurchase\(detail\.itemId\);/);
+  assert.match(caseBody("buyShopItem"), /if \(detail\.itemId && getShopItem\(detail\.itemId\)\) this\.beginItemPurchase\(detail\.itemId\);/);
   const begin = method(scene, "beginItemPurchase");
   assert.match(begin, /if \(this\.countEquippableLocalTowers\(itemId\) === 0\) \{\n\s+this\.showNotice\(t\("controls\.equip\.noTarget"\)\);\n\s+return;/);
   assert.match(begin, /this\.pendingEquipItemId = itemId;/);
@@ -71,38 +71,25 @@ test("onay tek istekle alip takiyor; dugmede fiyat yaziyor", () => {
   assert.match(scene, /preview\.changed, pending\.applyLabel\);/);
 });
 
-test("genel esya kulesiz aliniyor: onay penceresi fiyati yaziyor, istek onaydan sonra gidiyor", () => {
-  const confirm = method(scene, "confirmGlobalPurchase");
-  assert.match(confirm, /openDefenseDialog\(card\.name,[\s\S]*\(\) => \{[\s\S]*this\.room\?\.send\("shop:buy", \{ itemId \}\);/);
-  assert.match(confirm, /t\("scene\.card\.buy", \{ price: this\.getLocalShopItemPrice\(itemId\) \}\)/);
-  assert.equal(confirm.split("send(").length - 1, 1, "onaydan once istek yok");
-});
-
-test("sandik: alt bardaki dugme sandigi hemen acar; panel kapaninca oyun yurur", () => {
-  assert.match(controls, /dispatch\(\{ action: "openShop" \}\);/);
-  // Parasi yetmeyen ya da paneli zaten acik oyuncunun istegi gitmiyor.
-  assert.match(caseBody("openShop"), /if \(this\.chestPanelOpen \|\| !this\.getChestButtonState\(\)\.enabled\) break;[\s\S]*this\.requestChest\(\);[\s\S]*this\.chestPanelOpen = true;/);
-  // Istenen sandik gelmeden ikinci istek (ikinci odeme) yok.
-  assert.match(caseBody("openChest"), /if \(this\.isChestRequestPending\(\)\) break;[\s\S]*this\.requestChest\(\);/);
-  assert.match(method(scene, "requestChest"), /this\.room\?\.send\("chest:open", \{ hold: true \}\);/);
-  assert.match(caseBody("closeShop"), /this\.closeChestPanel\(\);/);
-  assert.match(method(scene, "closeChestPanel"), /this\.chestPanelOpen = false;[\s\S]*this\.room\?\.send\("chest:close"\);/);
-  assert.match(controls, /t\("controls\.launch\.chest", \{ price: state\.chest\?\.price \?\? 0 \}\), "game-controls__launch", state\.chest\?\.enabled === true,/);
-  assert.match(controls, /const canOpen = !shop\.opening && shop\.gold >= shop\.chestPrice;/);
-  assert.match(controls, /const canReroll = shop\.offers\.length > 0 && shop\.gold >= shop\.rerollPrice;/);
-  assert.match(controls, /className: "gold-shop__reroll", enabled: canReroll, use: \(\) => dispatch\(\{ action: "rerollShop" \}\)/);
-  assert.match(controls, /className: "gold-shop__open", enabled: canOpen, use: \(\) => dispatch\(\{ action: "openChest" \}\)/);
+test("magaza yalniz kurulumda, kart ve kare secimi bitince aciliyor; kapatilan dugmeden geri geliyor", () => {
+  const available = method(scene, "isShopAvailable");
+  assert.match(available, /this\.latestPerfSnapshot\?\.setupPhase \|\| this\.tutorialMode/);
+  assert.match(available, /!this\.cardChoiceRoot && !this\.pendingCardTile && this\.getShopOfferIds\(\)\.length > 0/);
+  assert.match(method(scene, "isGoldShopOpen"), /this\.isShopAvailable\(\) && this\.shopDismissedWave !== this\.latestPerfSnapshot\?\.team\.wave/);
+  assert.match(caseBody("openShop"), /this\.shopDismissedWave = 0;/);
+  assert.match(caseBody("closeShop"), /this\.dismissShop\(\);/);
+  assert.match(controls, /if \(state\.shopAvailable\) \{/);
+  assert.match(controls, /className: "gold-shop__reroll", enabled: shop\.gold >= shop\.rerollPrice, use: \(\) => dispatch\(\{ action: "rerollShop" \}\)/);
+  for (const source of [scene, controls]) assert.doesNotMatch(source, /[cC]hestPrice|"chest:|openChest/);
 });
 
 test("teklif vitrinden duserse secim ve onay penceresi kapaniyor", () => {
   const drop = method(scene, "dropStaleItemPurchase");
   assert.match(drop, /shopOffers\?\.some\(\(offer\) => offer\.id === itemId\)\) return;/);
   assert.match(drop, /this\.cancelItemPurchase\(\);/);
-  // Sandik oyun surerken de acik: dalga ilerleyince secim kapanmiyor.
-  assert.doesNotMatch(drop, /setupPhase/);
   assert.match(method(scene, "handleTutorialCommand"), /case "closeShop":[\s\S]*?this\.cancelItemPurchase\(\);/);
   assert.match(method(scene, "cancelItemPurchase"), /this\.pendingEquipItemId = undefined;/);
-  assert.match(scene, /this\.localPlayerSnapshot = player;\n\s+this\.syncFrozenChest\(snapshot\);\n\s+this\.dropStaleItemPurchase\(\);/);
+  assert.match(scene, /this\.dropStaleItemPurchase\(\);/);
 });
 
 test("arayuz: secim baslayinca magaza ve cekmeceler kapaniyor, yerinde serit; baska cekmece secimi birakiyor", () => {

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { canEquipShopItem, cardCatalog, getMapGridSize, getShopItem, shopCatalog, towerCatalog } from "../packages/shared/dist/index.js";
 import { importWebModule } from "./helpers/web-module.mjs";
 import { clearBuildZones, createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const { enCards } = await importWebModule("apps/web/src/locales/catalog/en-cards.ts");
 const { enShopItems } = await importWebModule("apps/web/src/locales/catalog/en-shop.ts");
@@ -46,7 +46,7 @@ function oda() {
   return { room, client, sent, player: room.state.players.get("p1") };
 }
 const sec = (room, client, cardId) => {
-  buyGlobal(room, client, cardId);
+  takeCard(room, client, cardId);
 };
 
 test("kulesiz alim reddediliyor: altin gitmiyor, esya sahiplenilmiyor", () => {
@@ -93,7 +93,7 @@ test("Bariyer: iki kare hakki tek tek isteniyor, bitince istek kesiliyor", () =>
   assert.equal(room.cardTileCharges.get("p1").bariyer, 0);
 });
 
-test("Nexus Kalkani: her dalganin basinda bir hak; secim aninda yok, ust uste birikmiyor", () => {
+test("Nexus Kalkani: her dalganin basinda iki hak; secim aninda yok, ust uste birikmiyor", () => {
   const { room, client, player } = oda();
   sec(room, client, "nexus-kalkani");
   assert.ok(player.ownedCardIds.includes("nexus-kalkani"));
@@ -106,7 +106,7 @@ test("Nexus Kalkani: her dalganin basinda bir hak; secim aninda yok, ust uste bi
     room.setupReadyPlayerIds.add("p1");
     room.tryFinishSetupPhase();
     assert.equal(room.setupPhase, false, "dalga baslamadi");
-    assert.equal(player.nexusShieldCharges, 1);
+    assert.equal(player.nexusShieldCharges, 2);
     player.nexusShieldCharges = 0;
   }
 });

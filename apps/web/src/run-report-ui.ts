@@ -96,7 +96,7 @@ function renderHero(view: RunReportView) {
         </p>
         ${badgeHtml ? `<p class="run-report__badge-line">${badgeHtml}</p>` : ""}`;
   }
-  // Yenilgide bas ve rozet tek satir: "Dalga 13/20 — YENİ REKOR (önceki 11)".
+  // Yenilgide bas ve rozet tek satir: "Dalga 7/10 — YENİ REKOR (önceki 6)".
   return `
         <p class="run-report__hero run-report__hero--wave">
           <span class="run-report__wave">${escapeHtml(hero.text)}</span>${badge
@@ -106,7 +106,7 @@ function renderHero(view: RunReportView) {
 }
 
 /**
- * Dalga seridi: 20 hucre, altinda 1/5/10/15/20 numaralari ve bir aciklama.
+ * Dalga seridi: 10 hucre, altinda 1/5/10 numaralari ve bir aciklama.
  * Renk tek isaret degil: dusulen dalgada "✕", hava dalgasinda ust isaret,
  * her hucrenin tam metni `aria-label` ve `title`da.
  */
@@ -117,7 +117,7 @@ function renderStrip(view: RunReportView) {
     return `<li class="${classes}" style="--i:${index}" title="${escapeHtml(cell.label)}" aria-label="${escapeHtml(cell.label)}">${mark}</li>`;
   }).join("");
   const count = Math.max(1, view.strip.length);
-  const ticks = [1, 5, 10, 15, 20]
+  const ticks = [1, 5, 10]
     .filter((wave) => wave <= count)
     .map((wave) => `<span style="grid-column:${wave}">${wave}</span>`)
     .join("");

@@ -16,7 +16,7 @@ import { getEnemyStructureDamageMultiplier } from "../balance/index.js";
  *   kosuyor. Yangin o olse de suruyor; tamirci ya da altinla onarim sonduruyor.
  *   Duvari ancak kendi zayif vurusuyla kirabiliyor.
  *
- * Oyun sahanin bosalmasini beklerken (8. dalga molasindan once ve son dalgada)
+ * Oyun sahanin bosalmasini beklerken (her dalganin ikinci yarisinda)
  * sahada yalniz akincilar kaldiysa nexusa yuruyorlar (`areFacilityRaidersReleased`).
  *
  * Bombaci'dan farki: o tek kez, alana patliyor ve yalnizca cephaneligi ariyor.

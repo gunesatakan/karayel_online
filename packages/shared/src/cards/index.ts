@@ -18,17 +18,21 @@ import { TIME_LOCK_CHAMPION_SECONDS } from "../item-mechanics/index.js";
 import { FINAL_WAVE } from "../balance/index.js";
 
 /**
- * Yeni esya turlerinin (elle tetiklenen, atis bicimi, isabet) sandik agirligi
+ * Yeni esya turlerinin (elle tetiklenen, atis bicimi, isabet) cekilis agirligi
  * katsayisi (sahibin karari, 2026-12-26): 250'yi asan havuzda siradan
  * agirlikla neredeyse hic gorulmezlerdi. Kule esyalariyla ortak.
  */
 export const NEW_KIND_OFFER_WEIGHT = 3;
 
+/** Bir elde gosterilen kart; Genis Arama varken bir fazla. */
+export const CARD_OFFER_COUNT = 3;
+export const WIDE_CARD_OFFER_COUNT = CARD_OFFER_COUNT + 1;
+
 /**
- * "Kart" artik oyuncunun gordugu bir sey degil (sahibin karari, 2026-12-25):
- * bu katalog sandiktan altinla alinan **genel esyalar** (`chest` modulu).
- * Herkese etki eden sey burada ve pahali; tek kuleye etki eden sey
- * `shopCatalog`da ve ucuz. Tek kuleye baglanan kapsam bu yuzden tipte yok.
+ * Kartlar dalga sonundaki kurulumda bedava seciliyor (sahibin karari,
+ * 2026-12-30). Butun kulelere ya da oyuncuya etki eden sey burada; tek kuleye
+ * takilan sey `shopCatalog`da ve altinla. Tek kuleye baglanan kapsam bu yuzden
+ * tipte yok.
  */
 export type CardScope =
   | { kind: "global" }
@@ -256,7 +260,7 @@ export const COLD_ACCURACY_BONUS = 0.5;
  * `gold:cleanWave`: sizintisiz biten dalganin sonunda Temiz Sicil kartinin
  * odedigi altin.
  */
-export const CLEAN_WAVE_GOLD = 360;
+export const CLEAN_WAVE_GOLD = 720;
 /**
  * `gold:critKill`: kritik vurusla gelen her oldurmenin altini. Kart ve esya
  * ayni kilidi veriyor; ikisini birden almak primi iki katina cikarmiyor.
@@ -351,7 +355,7 @@ export const CARD_RARITY_WEIGHT: Record<CardRarity, number> = {
 export const CARD_RARITY_ORDER: readonly CardRarity[] = ["common", "uncommon", "rare", "epic", "legendary"];
 
 /** Nexus Kalkani: her dalganin basinda dolan sarj; her sarj bir sizintiyi hasarsiz gecirir. */
-export const NEXUS_SHIELD_CHARGES_PER_WAVE = 1;
+export const NEXUS_SHIELD_CHARGES_PER_WAVE = 2;
 
 /** Haritada kare secilerek kullanilan kart etkileri. */
 export type CardTileKind = MapCardTile["kind"];
@@ -380,7 +384,7 @@ export type CardDefinition = {
   maxStacks?: number;
   /** Belirtilmezse geniş kapsamlı kartlar common, dar kapsamlılar uncommon sayılır. */
   rarity?: CardRarity;
-  /** Sandik agirligi katsayisi, nadirligin ustune; yazilmazsa 1 (`NEW_KIND_OFFER_WEIGHT`). */
+  /** Cekilis agirligi katsayisi, nadirligin ustune; yazilmazsa 1 (`NEW_KIND_OFFER_WEIGHT`). */
   offerWeight?: number;
   effects: Modifier[];
   /** Sayı yerine davranış veren kartlar; efekt listesi boş olabilir. */
@@ -556,9 +560,9 @@ export const cardCatalog: CardDefinition[] = [
   // Ikisi anahtarin **az kullanilan** tarafini oduluyor: bekleme modu ve
   // lojistigi kapatmak. Bir anahtarin iki tarafi da bir sey vermiyorsa o
   // anahtar bir karar degil, bir sustur.
-  { id: "nexus-tamiri", name: "Nexus Tamiri", description: "Her dalga sonunda nexus 4 can yeniler.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["nexus:mend"] },
-  { id: "genis-arama", name: "Geniş Arama", description: "Sandıktan 3 yerine 4 eşya çıkar.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["card:wideSearch"] },
-  { id: "tezgah-iliskisi", name: "Tezgâh İlişkisi", description: "Sandık yenileme bedeli -%50.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("tezgah-iliskisi", "shopRerollCost", -0.5)] },
+  { id: "nexus-tamiri", name: "Nexus Tamiri", description: "Her dalga sonunda nexus 8 can yeniler.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["nexus:mend"] },
+  { id: "genis-arama", name: "Geniş Arama", description: "Kart seçiminde 3 yerine 4 seçenek çıkar.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["card:wideSearch"] },
+  { id: "tezgah-iliskisi", name: "Tezgâh İlişkisi", description: "Mağaza yenileme bedeli -%50.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("tezgah-iliskisi", "shopRerollCost", -0.5)] },
 
   // --- Kontrol ve nisan ---
   // Hicbiri otekini gerektirmiyor: her biri sahada zaten olan bir seye
@@ -652,7 +656,7 @@ export const cardCatalog: CardDefinition[] = [
   // canini hayatta kalinan dalgaya, biri yapinin o anki canina, biri
   // oldurucu vurusa bagliyor. Uc karti da her yapi aliyor: duvar ve kaynak
   // binasi da.
-  { id: "sertlesen-govde", name: "Sertleşen Gövde", description: "Dalga sonunda ayakta kalan her yapının azami canı +10 artar; en fazla 8 dalga (+80). Sayaç yapıya ait ve eşya alındıktan sonra işler.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("sertlesen-govde", "veteranHealth", 10)] },
+  { id: "sertlesen-govde", name: "Sertleşen Gövde", description: "Dalga sonunda ayakta kalan her yapının azami canı +20 artar; en fazla 4 dalga (+80). Sayaç yapıya ait ve kart alındıktan sonra işler.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("sertlesen-govde", "veteranHealth", 20)] },
   { id: "inatci-siper", name: "İnatçı Siper", description: "Canı %50'nin altına inmiş yapılar her vuruştan 5 daha az hasar alır (vuruş en az 1).", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("inatci-siper", "woundedDamageReduction", 5)] },
   { id: "son-nefes", name: "Son Nefes", description: "Bir yapıyı yıkacak vuruş, dalga başına yapı başına bir kez, onu 1 canla bırakır; yapı ardından 3 saniye hasar almaz.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("son-nefes", "lastStand", 3)] },
   // Zirh turu (`durability-mechanics`): kartlarda zirh yoktu (yalnizca
@@ -661,7 +665,7 @@ export const cardCatalog: CardDefinition[] = [
   // korkuya ceviriyor (zirh buyudukce korku uzuyor).
   { id: "takviye-levhasi", name: "Takviye Levhası", description: "Tüm yapıların zırhı +2: her vuruştan 2 hasar daha düşülür (vuruş en az 1).", axes: ["barricade"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "common", effects: [effect("takviye-levhasi", "armorFlat", 2)] },
   { id: "tam-govde", name: "Tam Gövde", description: "Canı %75 ve üstündeki yapıların zırhı +4; can eşiğin altına inince zırh payı kalkar, onarılınca geri gelir.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("tam-govde", "highHealthArmor", 4)] },
-  { id: "katmanli-zirh", name: "Katmanlı Zırh", description: "Dalga sonunda ayakta kalan her yapının zırhı +1 artar; en fazla 5 dalga (+5). Sayaç yapıya ait ve eşya alındıktan sonra işler.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("katmanli-zirh", "veteranArmor", 1)] },
+  { id: "katmanli-zirh", name: "Katmanlı Zırh", description: "Dalga sonunda ayakta kalan her yapının zırhı +2 artar; en fazla 3 dalga (+6). Sayaç yapıya ait ve kart alındıktan sonra işler.", axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [effect("katmanli-zirh", "veteranArmor", 2)] },
 
   // Vurus turu (`hit-mechanics`): hasar yuzdeyle degil, bir kosula bagli duz
   // puanla. Yaninda cephaneyi, sogumayi, savunmayi ve becerileri baglayanlar;
@@ -736,20 +740,20 @@ export const cardCatalog: CardDefinition[] = [
   // istegiyle kalkti (2026-12-22).
   // Hepsi oyuncunun kendi kesesine: co-op'ta herkes kendi kartinin karsiligini
   // aliyor, takim arkadasinin payi degismiyor.
-  { id: "muharebe-odenegi", name: "Muharebe Ödeneği", description: "Her dalga sonunda +160 altın.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("muharebe-odenegi", "waveIncome", 160)] },
-  { id: "temiz-sicil", name: "Temiz Sicil", description: "Sızıntısız biten her dalga sonunda +360 altın.", axes: ["economy", "barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["gold:cleanWave"] },
+  { id: "muharebe-odenegi", name: "Muharebe Ödeneği", description: "Her dalga sonunda +320 altın.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("muharebe-odenegi", "waveIncome", 320)] },
+  { id: "temiz-sicil", name: "Temiz Sicil", description: "Sızıntısız biten her dalga sonunda +720 altın.", axes: ["economy", "barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [], unlocks: ["gold:cleanWave"] },
   // Ikinci tur altin kartlari: esyalarin bakmadigi olaylar -- dalga sonunda
   // ayakta kalan kuleler, gelistirme, agir hedef ve sureli hasarla gelen
   // olum. Hepsi oyuncunun listesinden okunuyor ve oyuncu basina tavanli.
-  { id: "garnizon-maasi", name: "Garnizon Maaşı", description: "Dalga sonunda ayakta olan her hasar veren kulen için +16 altın.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("garnizon-maasi", "garrisonGold", 16)] },
+  { id: "garnizon-maasi", name: "Garnizon Maaşı", description: "Dalga sonunda ayakta olan her hasar veren kulen için +32 altın.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("garnizon-maasi", "garrisonGold", 32)] },
   { id: "terfi-ikramiyesi", name: "Terfi İkramiyesi", description: "Her kule geliştirmende +10 altın.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("terfi-ikramiyesi", "upgradeGold", 10)] },
   { id: "agir-hedef-odulu", name: "Ağır Hedef Ödülü", description: "Öldürdüğün her brute ve kuşatma düşmanı +24 altın verir.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("agir-hedef-odulu", "heavyKillGold", 24)] },
   { id: "yavas-olum-primi", name: "Yavaş Ölüm Primi", description: "Yanma ve kanamanla ölen her düşman +16 altın verir.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("yavas-olum-primi", "statusKillGold", 16)] },
   // Tecrube kartlari: seviye ve isci agaci tecrubeyle ilerliyor, tecrube ise
   // yalnizca oldurmeden geliyordu. Ikisi de duz ve kosullu (dalga sonu ayakta kule
   // ve temiz dalga); yuzdeli olan yok, sahibin istegiyle kalktilar. Altin kartlarinin aynasi; oyuncunun kendi kesesine.
-  { id: "harp-akademisi", name: "Harp Akademisi", description: "Dalga sonunda ayakta olan her hasar veren kulen için +10 tecrübe.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("harp-akademisi", "garrisonExperience", 10)] },
-  { id: "temiz-ders", name: "Temiz Ders", description: "Sızıntısız biten her dalga sonunda +80 tecrübe.", axes: ["economy", "barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("temiz-ders", "cleanWaveExperience", 80)] },
+  { id: "harp-akademisi", name: "Harp Akademisi", description: "Dalga sonunda ayakta olan her hasar veren kulen için +20 tecrübe.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "common", effects: [effect("harp-akademisi", "garrisonExperience", 20)] },
+  { id: "temiz-ders", name: "Temiz Ders", description: "Sızıntısız biten her dalga sonunda +160 tecrübe.", axes: ["economy", "barricade"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("temiz-ders", "cleanWaveExperience", 160)] },
 
   // --- Epik: cevrim kartlari ---
   //
@@ -777,24 +781,24 @@ export const cardCatalog: CardDefinition[] = [
   { id: "patlayici-dolgu", name: "Patlayıcı Dolgu", description: `Her kulenin her 5. vuruşu patlar: ${trNumber(HIT_BLAST_RADIUS_CELLS)} kare içindeki bütün düşmanlara 2 hasar.`, axes: ["dps"], scope: { kind: "tagged", combat: true }, stackable: false, rarity: "uncommon", effects: [effect("patlayici-dolgu", "fifthHitBlast", 2)] },
   { id: "yuksek-infilak", name: "Yüksek İnfilak", description: `Kulelerin öldürdüğü düşman patlar: ${trNumber(HIT_BLAST_RADIUS_CELLS)} kare içindeki düşmanlara 1 hasar. Kulelerinin bütün patlamaları +1 hasar verir.`, axes: ["dps"], scope: { kind: "tagged", combat: true }, stackable: true, maxStacks: 2, rarity: "rare", effects: [effect("yuksek-infilak", "killBlast", 1), effect("yuksek-infilak", "blastHit", 1)] },
 
-  // Elle tetiklenen genel esyalar (2026-12-26, `item-mechanics`): dalga basina
+  // Elle tetiklenen kartlar (2026-12-26, `item-mechanics`): dalga basina
   // bir kez, beceri cubugundaki dugmeden.
   { id: "ortak-hedef", name: "Ortak Hedef", description: "Seçtiğin düşmana, menzili yeten bütün kuleler 5 saniye boyunca ateş eder; elle tetiklenir, dalga başına 1 kez.", axes: ["dps"], scope: { kind: "global" }, stackable: false, rarity: "rare", offerWeight: NEW_KIND_OFFER_WEIGHT, effects: [effect("ortak-hedef", "focusOrder", 5)] },
   { id: "zaman-kilidi", name: "Zaman Kilidi", description: `Sahadaki bütün düşmanlar 3 saniye donar, şampiyonlar ${TIME_LOCK_CHAMPION_SECONDS} saniye; elle tetiklenir, dalga başına 1 kez.`, axes: ["cc"], scope: { kind: "global" }, stackable: false, rarity: "epic", offerWeight: NEW_KIND_OFFER_WEIGHT, effects: [effect("zaman-kilidi", "timeLock", 3)] },
 
-  // --- Eskiden magazadaki genel esyalar (2026-12-25) ---
-  // Sahibin kurali: herkese etki eden sey burada (genel esya), tek kuleye
+  // --- Eskiden magazadaki takim esyalari (2026-12-25) ---
+  // Sahibin kurali: herkese etki eden sey burada, tek kuleye
   // etki eden yalnizca esya. Isciler, nexus, altin ve harita kareleri burada.
   { id: "seyyar-depo", name: "Seyyar Depo", description: "Tüm işçilerin taşıma kapasitesi +%50.", axes: ["economy"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "rare", effects: [effect("seyyar-depo", "workerCapacity", 0.5)] },
   { id: "celik-yelek", name: "Çelik Yelek", description: "Tüm işçilerin canı +%50.", axes: ["economy"], scope: { kind: "global" }, stackable: true, maxStacks: 3, rarity: "common", effects: [effect("celik-yelek", "workerHealth", 0.5)] },
   { id: "yedek-parca-sandigi", name: "Yedek Parça Sandığı", description: "Tamircilerin onarım hızı +%100 ama taşıma kapasitesi -%25.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("yedek-parca-sandigi", "workerRepairRate", 1), effect("yedek-parca-sandigi", "workerCapacity", -0.25)] },
   { id: "besinci-isci", name: "Beşinci İşçi", description: "Kalıcı olarak 1 ek işçi verir.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [] },
   { id: "odul-fermani", name: "Ödül Fermanı", description: "Bir şampiyon düşman öldüğünde (kim öldürürse öldürsün) +300 altın.", axes: ["economy"], scope: { kind: "global" }, stackable: false, rarity: "uncommon", effects: [effect("odul-fermani", "championGold", 300)] },
-  { id: "nexus-kalkani", name: "Nexus Kalkanı", description: `Her dalgada nexusa ulaşan ilk 1 düşman hasar vermez.`, axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["nexusShield"] },
+  { id: "nexus-kalkani", name: "Nexus Kalkanı", description: `Her dalgada nexusa ulaşan ilk 2 düşman hasar vermez.`, axes: ["barricade"], scope: { kind: "global" }, stackable: false, rarity: "rare", effects: [], unlocks: ["nexusShield"] },
   { id: "bariyer", name: "Bariyer", description: "Haritada seçeceğin 2 yol karesini kapatır.", axes: ["barricade"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "uncommon", effects: [], onPick: { tiles: { kind: "bariyer", count: 2 } } },
   { id: "ziftli-zemin", name: "Ziftli Zemin", description: "Haritada seçeceğin 4 karede düşmanlar %25 yavaşlar.", axes: ["cc"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "uncommon", effects: [], onPick: { tiles: { kind: "ziftli-zemin", count: 4 } } },
   { id: "riskli-yatirim", name: "Riskli Yatırım", description: "Nexusun 10 can kaybeder, hemen 800 altın alırsın.", axes: ["economy"], scope: { kind: "global" }, stackable: true, maxStacks: 3, rarity: "uncommon", effects: [], onPick: { gold: 800, nexusCost: 10 } },
-  { id: "vadeli-mevduat", name: "Vadeli Mevduat", description: "4 dalga tamamlanınca 1600 altın öder.", axes: ["economy"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "uncommon", effects: [], onPick: { deposit: { payout: 1600, waves: 4 } } },
+  { id: "vadeli-mevduat", name: "Vadeli Mevduat", description: "2 dalga tamamlanınca 1600 altın öder.", axes: ["economy"], scope: { kind: "global" }, stackable: true, maxStacks: 2, rarity: "uncommon", effects: [], onPick: { deposit: { payout: 1600, waves: 2 } } },
 
   // --- Efsanevi: vurus etkileri ---
   //
@@ -1151,7 +1155,7 @@ export function isCardPickAffordable(card: CardDefinition, state: { wave?: numbe
 }
 
 export function drawCards(options: { wave?: number; nexusHp?: number; count?: number; preferredAxes: TowerAxis[]; towers: CardTowerProfile[]; ownedCardIds: string[]; marksAvailable?: boolean; sourceBonuses?: CardDrawSourceBonuses; ownedUnlocks?: CardDrawOwnedUnlocks; random?: () => number; excludeCardIds?: readonly string[] }) {
-  const count = options.count ?? 3;
+  const count = options.count ?? CARD_OFFER_COUNT;
   const random = options.random ?? Math.random;
   const ownedCounts = new Map<string, number>();
   for (const id of options.ownedCardIds) ownedCounts.set(id, (ownedCounts.get(id) ?? 0) + 1);

@@ -190,6 +190,8 @@ export const glyphs = {
   etkiler: { family: "bosluk", body: [p("f","M14 4c2 7 6 11 13 13-7 2-11 6-13 13-2-7-6-11-13-13C8 15 12 11 14 4z"), p("A","M36 24c1.500 5 4 7.500 9 9-5 1.500-7.500 4-9 9-1.500-5-4-7.500-9-9 5-1.500 7.500-4 9-9z")].join("") },
   ayarlar: { family: "zirh", body: [p("f","M20 3h8l1 6 5 2 5-4 5 6-4 5 2 5 5 1v7l-6 1-2 5 4 5-6 5-5-4-4 2-1 5h-7l-1-6-5-2-5 4-5-6 4-5-2-5-5-1v-7l6-1 2-5-4-5 6-5 5 4z"), c("h",24,25,7)].join("") },
   sandik: { family: "ganimet", body: [p("f","M4 22C4 12 9 7 16 7h16c7 0 12 5 12 15zM4 26h40v17H4z"), p("A","M20 21h8v11h-8z")].join("") },
+  magaza: { family: "ganimet", body: [p("f","M7 5h34l4 13H3zM7 22h34v21H7z"), p("A","M27 28h9v15h-9z"), p("k","M12 28h9v8h-9z")].join("") },
+  kartlar: { family: "nisan", body: [p("f","M17 6h23v32H17z"), p("s","M12 10l-7 2 7 31 13-3"), p("A","M28.500 14l6 8-6 8-6-8z")].join("") },
   esyalar: { family: "ganimet", body: [p("f","M5 5h16v16H5zM27 5h16v16H27zM5 27h16v16H5z"), p("a","M35 28v14M28 35h14")].join("") },
   yaratici: { family: "ulti", body: [p("f","M6 42l3-12L32 7l9 9-23 23z"), p("k","M27 13l8 8"), p("a","M10 4v10M5 9h10M40 32v10M35 37h10")].join("") },
   ozet: { family: "mermi", body: [p("f","M8 6h32v38H8z"), p("k","M15 18h18M15 26h18M15 34h11"), p("A","M17 2h14v8H17z")].join("") },

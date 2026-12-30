@@ -1,4 +1,4 @@
-import { FINAL_WAVE, KILL_STREAK_RULES, getWaveAirMode, type KillStreakTier } from "../balance/index.js";
+import { FINAL_WAVE, KILL_STREAK_RULES, getFullWaveAirMode, getStepWave, type KillStreakTier } from "../balance/index.js";
 import type { KillAssistKind } from "../feedback/assists.js";
 import { getArenaSize } from "../map.js";
 import type { CharacterId } from "../index.js";
@@ -63,7 +63,7 @@ export type WaveRecord = {
   k: number;
   /** Yuva sirasiyla oyuncu basina oldurme: `p[slot]`. Sahipsiz oldurme yalnizca `k`da. */
   p: number[];
-  /** Dalganin hava duzeni (`getWaveAirMode`); kara dalgasinda alan yok. */
+  /** Dalganin hava duzeni (`getFullWaveAirMode`); kara dalgasinda alan yok. */
   m?: "all" | "mixed";
   /** Bu dalga dahil ust uste temiz dalga sayisi; sizintili dalgada 0. */
   c: number;
@@ -244,9 +244,12 @@ export type RunSummaryContext = {
  * satira degil, oyuncunun kurdugu usse dort kenardan geliyor. Baska bir
  * oyun: anahtar "base@2" / "base@4". Eski "arena@" rekorlari silinmiyor,
  * yalnizca yeni kosularla yarismiyor.
+ *
+ * 2026-12-30'da oyun 20 dalgadan 10 dalgaya indi (dalgalar ikiser birlesti):
+ * "w10@2" / "w10@4". Eski "base@" rekorlari 20 dalgalik, onlar da duruyor.
  */
 export function getRunMapKey(mapScale: number) {
-  return `base@${getArenaSize(Math.round(mapScale))}`;
+  return `w10@${getArenaSize(Math.round(mapScale))}`;
 }
 
 /** Kosu kimligi: zaman ve rastgele kuyruk; ayni odanin iki kosusu da ayrisiyor. */
@@ -479,7 +482,7 @@ export class RunLedger {
     if (this.waveShieldLeaks > 0) record.s = this.waveShieldLeaks;
     const hpLost = Math.round(this.waveHpLost);
     if (hpLost > 0) record.h = hpLost;
-    const airMode = getWaveAirMode(wave);
+    const airMode = getFullWaveAirMode(wave);
     if (airMode !== "none") record.m = airMode;
     if (options.died) record.d = 1;
     // Rol olgulari yalnizca co-op'ta: soloda unvan yok, karne de buyumesin.
@@ -512,6 +515,37 @@ export class RunLedger {
     this.waveRepairBySlot = [];
     this.waveTowerDamageBySlot = [];
     return record;
+  }
+
+  /**
+   * 20 dalgalik eski kaydin karnesini 10 dalgaya cevirir: 1+2 -> 1, 3+4 -> 2.
+   * `step` siradaki eski dalga; ciftse esi olan yari dalga henuz kapanmadi,
+   * sayilari suren dalgaya katiliyor.
+   */
+  mergeHalfWaves(step: number) {
+    const halves = this.history.splice(0);
+    this.cleanStreak = 0;
+    this.bestCleanStreak = 0;
+    this.cleanWaves = 0;
+    this.totalLeaks = 0;
+    const wave = getStepWave(step);
+    const add = (into: number[], from: readonly number[] = []) => from.forEach((value, slot) => addAt(into, slot, value));
+    for (let current = 1; current <= wave; current += 1) {
+      for (const half of halves) {
+        if (getStepWave(half.w) !== current) continue;
+        this.waveLeaks += half.l;
+        this.waveAirLeaks += half.a ?? 0;
+        this.waveShieldLeaks += half.s ?? 0;
+        this.waveHpLost += half.h ?? 0;
+        this.waveKills += half.k;
+        add(this.waveKillsBySlot, half.p);
+        add(this.waveAssistsBySlot, half.n);
+        add(this.waveCommandAssistsBySlot, half.z);
+        add(this.waveRepairBySlot, half.r);
+        add(this.waveTowerDamageBySlot, half.t);
+      }
+      if (current < wave) this.closeWave(current, { slots: this.waveKillsBySlot.map((_, slot) => slot) });
+    }
   }
 
   /** Son kapanan dalganin karnesi; yeniden baglanan oyuncuya gidiyor. */

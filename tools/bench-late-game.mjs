@@ -1,5 +1,5 @@
 /**
- * Gec oyun sunucu olcumu: dort oyuncu, oyuncu basina ~20 kule, dalga 20.
+ * Gec oyun sunucu olcumu: dort oyuncu, oyuncu basina ~20 kule, kademe 20 (10. dalganin ikinci yarisi).
  *
  * Gercek `MatchRoom` (derlenmis) suruluyor; `onCreate` cagrilmiyor (gercek
  * Colyseus saati kurardi), oda alanlari elle kuruluyor. Sahte istemciler
@@ -11,7 +11,7 @@
  *   node tools/bench-late-game.mjs --realtime       gercek zamanlayici: olay dongusu gecikmesi, ping gecikmesi
  *   node tools/bench-late-game.mjs --verify out.txt  belirlenimci parmak izi (tick basina durum + istemcinin gordugu)
  *
- * Secenekler: --wave N (20), --seconds N (75), --seed N, --scale N (harita
+ * Secenekler: --wave N (guc kademesi, 20), --seconds N (75), --seed N, --scale N (harita
  * olcegi, 2), --stage N (asama, 1; 2+ ozel dusman ve karsi atak), --burst N (dalga basinda N dusman birden), --breakdown (snapshot
  * bolum/alan baytlari), --slow (en yavas tickler), --surges (2. asama+: olcum basinda iki karsi atak,
  * siper ve capraz kesme; olcum boyunca haritada).
@@ -331,7 +331,7 @@ function setupRoom() {
 
   // Dalga: kurulum evresinden herkes "hazir" diyerek cikiyor.
   room.teamHealth = 1e9;
-  room.wave = WAVE;
+  room.waveStep = WAVE;
   room.waveSpawned = 0;
   room.planWaveSpawns(WAVE);
   room.waveClearedAt = 0;

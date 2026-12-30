@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import { cardCatalog, getTowerLevelExpCost, shopCatalog } from "../packages/shared/dist/index.js";
 import { importWebModule } from "./helpers/web-module.mjs";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const { enCards } = await importWebModule("apps/web/src/locales/catalog/en-cards.ts");
 const { enShopItems } = await importWebModule("apps/web/src/locales/catalog/en-shop.ts");
@@ -36,7 +36,7 @@ function kur(room, definitionId = "warrior-1") {
 }
 
 function kartAl(room, cardId) {
-  buyGlobal(room, client, cardId);
+  takeCard(room, client, cardId);
 }
 
 function satinAl(room, itemId) {
@@ -89,7 +89,7 @@ test("tecrube yuzdesi: kart kalmadi ama eski kayittaki bonus islemeye devam ediy
   assert.ok(Math.abs(oldurTecrube(room, tower) - base * 1.2) < 1e-9);
 });
 
-test("Harp Akademisi: dalga sonunda ayakta olan her hasar veren kule icin +10 tecrube", () => {
+test("Harp Akademisi: dalga sonunda ayakta olan her hasar veren kule icin +20 tecrube", () => {
   const room = oda();
   kur(room); kur(room); kur(room);
   const duvar = kur(room, "wall-1");
@@ -97,15 +97,15 @@ test("Harp Akademisi: dalga sonunda ayakta olan her hasar veren kule icin +10 te
   kartAl(room, "harp-akademisi");
   player.experience = 0;
   room.awardWaveEndBonusExperience(false);
-  assert.equal(player.experience, 30, "uc hasar kulesi (duvar sayilmaz)");
+  assert.equal(player.experience, 60, "uc hasar kulesi (duvar sayilmaz)");
   [...room.towers.values()][0].hp = 0;
   player.experience = 0;
   room.awardWaveEndBonusExperience(false);
-  assert.equal(player.experience, 20, "yikilan kule sayilmaz");
+  assert.equal(player.experience, 40, "yikilan kule sayilmaz");
   assert.ok(duvar);
 });
 
-test("Temiz Ders: yalnizca sizintisiz dalgada +80 tecrube", () => {
+test("Temiz Ders: yalnizca sizintisiz dalgada +160 tecrube", () => {
   const room = oda();
   const player = room.state.players.get("p1");
   kartAl(room, "temiz-ders");
@@ -113,7 +113,7 @@ test("Temiz Ders: yalnizca sizintisiz dalgada +80 tecrube", () => {
   room.awardWaveEndBonusExperience(false);
   assert.equal(player.experience, 0);
   room.awardWaveEndBonusExperience(true);
-  assert.equal(player.experience, 80);
+  assert.equal(player.experience, 160);
 });
 
 test("gelistirme iadesi (katalogda veren kart yok): tecrube bedelinin %20'si geri donuyor, altin bedeli ayni", () => {

@@ -24,6 +24,11 @@ import {
   enemyRaceDefinitions,
   ATAKAN_ISOLATION_DAMAGE_MULTIPLIER,
   FINAL_WAVE,
+  FINAL_STEP,
+  getSetupCardPicks,
+  getStepWave,
+  getWaveFirstStep,
+  isWaveLastStep,
   ENEMY_REWARD_MULTIPLIER,
   getEnemyGoldWaveMultiplier,
   getEarlyWaveRewardMultiplier,
@@ -122,11 +127,12 @@ const WALL_DAMAGE_PER_WAVE = 0.45;
 
 /**
  * Dalganin halkasi kac duvar: cevre eksi acik kenar basina bir kapi
- * (`getWaveEdges`: 1-7. dalga bir, sonra iki kenar).
+ * (`getWaveEdges`: sag taraf 5. dalgada aciliyor). Buradaki `step` 1..20
+ * guc kademesi; bir dalga iki kademe.
  * Yeni kenar acilinca bot o kapinin duvarlarini satiyor.
  */
-export function getRingWallTarget(wave) {
-  return RING_SEGMENTS - getWaveEdges(wave).length * BASE_SIZE_CELLS;
+export function getRingWallTarget(step) {
+  return RING_SEGMENTS - getWaveEdges(getStepWave(step)).length * BASE_SIZE_CELLS;
 }
 
 /**
@@ -140,11 +146,11 @@ export function getRingWallTarget(wave) {
  * Delikli halka (eksik duvar) daha az oyalar: dusman delikten girer; katki
  * tamlikla dogru orantili.
  */
-function getWallDelaySeconds(wallCount, wallHp, groundRatio, wave) {
+function getWallDelaySeconds(wallCount, wallHp, groundRatio, step) {
   if (wallCount <= 0 || wallHp <= 0 || groundRatio <= 0) return 0;
   const secondsPerCell = MAP_CELL_SIZE / REFERENCE_ENEMY_SPEED;
-  const completeness = Math.min(1, wallCount / getRingWallTarget(wave));
-  const detourCells = (RING_SIDE_SEGMENTS / 2 + RING_SEGMENTS / getWaveEdges(wave).length) / 2;
+  const completeness = Math.min(1, wallCount / getRingWallTarget(step));
+  const detourCells = (RING_SIDE_SEGMENTS / 2 + RING_SEGMENTS / getWaveEdges(getStepWave(step)).length) / 2;
   return groundRatio * completeness * detourCells * secondsPerCell;
 }
 
@@ -152,11 +158,11 @@ function getWallDelaySeconds(wallCount, wallHp, groundRatio, wave) {
  * Dalganin duvara verdigi asinmanin carpani: kusatma dusmanlarinin ek
  * asinmasi ve butun dusman -> yapi hasarinin dalga carpani.
  */
-function getWallWearMultiplier(wave) {
-  const siege = wave >= SIEGE_FIRST_WAVE
+function getWallWearMultiplier(step) {
+  const siege = step >= SIEGE_FIRST_WAVE
     ? 1 + SIEGE_SPAWN_RATIO * (SIEGE_STRUCTURE_DAMAGE_MULTIPLIER - 1)
     : 1;
-  return siege * getEnemyStructureDamageMultiplier(wave);
+  return siege * getEnemyStructureDamageMultiplier(step);
 }
 
 export const botStrategies = {
@@ -202,19 +208,21 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
   let wallCount = 0;
   let wallHealthRatio = 1;
 
-  for (let wave = 1; wave <= FINAL_WAVE; wave += 1) {
+  for (let step = 1; step <= FINAL_STEP; step += 1) {
+    const wave = getStepWave(step);
+    const setup = step === getWaveFirstStep(wave);
     spendGold({ towers, definitions, playerModifiers, config, goldRef: { get value() { return gold; }, set value(value) { gold = value; } } });
     // Esyalar kule basina takildigi icin tek bir esya artik anlamli bir yatirim
     // degil; gercek oyuncu her hazirlik fazinda parasi yettigince alir. Teklif
     // listesi tukenene veya altin bitene kadar satin alinir.
     // Kule esyalarinin sinirlari ve fiyati kule basina; bot aldigini hemen takiyor, envanteri bos.
     const shopLoadout = () => ({ towers: towers.map((tower) => ({ definition: tower.definition, equippedItemIds: tower.equippedShopItemIds })) });
-    const shopOffers = drawShopOffers({ preferredAxes: config.axes, towers: definitions, ownedItemIds: ownedShopItemIds, ownedCardIds, loadout: shopLoadout(), random });
+    const shopOffers = !setup || wave === 1 ? [] : drawShopOffers({ preferredAxes: config.axes, towers: definitions, ownedItemIds: ownedShopItemIds, ownedCardIds, loadout: shopLoadout(), random });
     const remainingOffers = [...shopOffers];
     let shopSafety = SHOP_OFFER_COUNT;
     while (shopSafety-- > 0) {
       const purchase = remainingOffers
-        .map((item) => ({ item, price: getShopItemPrice(item, ownedShopItemIds, shopLoadout(), wave), score: shopItemScore(item) }))
+        .map((item) => ({ item, price: getShopItemPrice(item, ownedShopItemIds, shopLoadout(), step), score: shopItemScore(item) }))
         .filter(({ price, score }) => price <= gold && score > 0)
         .sort((a, b) => b.score / Math.max(1, b.price) - a.score / Math.max(1, a.price))[0];
       if (!purchase) break;
@@ -234,8 +242,8 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
       target.equippedShopItemIds.push(purchase.item.id);
       target.modifiers.push(...purchase.item.effects);
     }
-    const wallState = maintainWalls({
-      wave,
+    const wallState = !setup ? { wallCount, wallHealthRatio } : maintainWalls({
+      step,
       config,
       playerModifiers,
       wallCount,
@@ -248,9 +256,9 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
     spendExperience({ towers, config, experienceRef: { get value() { return experience; }, set value(value) { experience = value; } }, goldRef: { get value() { return gold; }, set value(value) { gold = value; } } });
     // Orijinal dogum sayisi; sampiyon bunun ortasindaki birkac dogumun yerine
     // geciyor (sunucuyla ayni kural, `getWaveChampionPlan`).
-    const slotCount = getArenaWaveEnemyCount(wave, 1, 1);
-    const champion = getWaveChampionPlan(wave, slotCount);
-    const count = getWaveSpawnCount(wave, slotCount, champion);
+    const slotCount = getArenaWaveEnemyCount(step, 1, 1);
+    const champion = getWaveChampionPlan(step, slotCount);
+    const count = getWaveSpawnCount(step, slotCount, champion);
     let totalHealth = 0;
     let totalReward = 0;
     let totalExperience = 0;
@@ -258,12 +266,12 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
     for (let index = 0; index < slotCount; index += 1) {
       // Zar yerine gecilen dogumda da atiliyor: kart ve magaza zarlari
       // sampiyonlu ve sampiyonsuz kosuda ayni kalsin, fark yalnizca sampiyondan.
-      const enemyType = pickWaveEnemyType(wave, random());
+      const enemyType = pickWaveEnemyType(step, random());
       if (champion && index >= champion.slot && index < champion.slot + champion.replaced) {
         if (index === champion.slot) {
           // Sampiyon karada; cani ve kalkani sunucunun dogurdugu sayilar,
           // altin ve deneyimi yerine gectigi dogumlarin beklenen toplami.
-          const health = getEnemySpawnHealth(champion.type, wave, champion.hpMultiple);
+          const health = getEnemySpawnHealth(champion.type, step, champion.hpMultiple);
           groundCount += 1;
           totalHealth += health.maxHp + health.maxShield;
           totalReward += champion.gold;
@@ -272,12 +280,12 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
         continue;
       }
       const enemy = getEnemyCombatDefinition(enemyType);
-      const isAir = isFlyingWaveSpawn(wave, index);
+      const isAir = isFlyingWaveSpawn(step, index);
       const airMultiplier = isAir ? AIR_ENEMY_HEALTH_MULTIPLIER : 1;
       if (!isAir) groundCount += 1;
-      totalHealth += getWaveEnemyMaxHp(enemy.maxHp, wave, airMultiplier) + getWaveEnemyMaxShield(enemy.shield, wave, airMultiplier);
+      totalHealth += getWaveEnemyMaxHp(enemy.maxHp, step, airMultiplier) + getWaveEnemyMaxShield(enemy.shield, step, airMultiplier);
       totalReward += Math.round(enemy.reward * ENEMY_REWARD_MULTIPLIER);
-      totalExperience += getEnemyExp(wave, enemyType, isAir ? "air" : "ground");
+      totalExperience += getEnemyExp(step, enemyType, isAir ? "air" : "ground");
     }
     // Ucanlar duvari yok sayar; duvarin katkisi dalganin kara payi kadardir.
     const groundRatio = count > 0 ? groundCount / count : 1;
@@ -285,7 +293,7 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
     // Duvarin tek katkisi budur: dusmani oyalayip kulelere fazladan ates
     // saniyesi kazandirmak.
     const wallHp = getWallHealth(playerModifiers) * wallHealthRatio;
-    const combatSeconds = config.combatSeconds + getWallDelaySeconds(wallCount, wallHp, groundRatio, wave);
+    const combatSeconds = config.combatSeconds + getWallDelaySeconds(wallCount, wallHp, groundRatio, step);
     const damageBudget = towers.reduce((sum, tower) => sum + getTowerDps(tower, playerModifiers, ownedCardIds), 0) * combatSeconds * execution;
     const dealt = Math.min(totalHealth, damageBudget);
     distributeDamage(towers, dealt);
@@ -296,20 +304,22 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
       }
     }
     // Dalga duvari yipratir; kusatma dusmani bunu belirgin sekilde hizlandirir.
-    wallHealthRatio = Math.max(0, wallHealthRatio - WALL_DAMAGE_PER_WAVE * getWallWearMultiplier(wave));
+    wallHealthRatio = Math.max(0, wallHealthRatio - WALL_DAMAGE_PER_WAVE * getWallWearMultiplier(step));
     if (wallHealthRatio <= 0) {
       // Yikilan duvar kendiliginden geri gelmez; oyuncu yeniden insa etmeli.
       wallCount = 0;
       wallHealthRatio = 1;
     }
 
-    reachedWave = wave;
+    reachedWave = isWaveLastStep(step) ? wave : wave - 1;
+    // Dalga bitince ayakta kalan yapilar yenileniyor (sunucudaki `renewTowersAfterWave`).
+    if (isWaveLastStep(step)) wallHealthRatio = 1;
     // Oldurme altini oyuncunun carpaniyla (sunucudaki `awardEnemyGold`). Bir
     // donem carpan hic okunmuyordu: altin kartlari puanlaniyor ama botun
     // kesesine hicbir sey eklemiyordu.
-    gold += totalReward * getEarlyWaveRewardMultiplier(wave) * getEnemyGoldWaveMultiplier(wave) * getModifierMultiplier(playerModifiers, "goldGain")
+    gold += totalReward * getEarlyWaveRewardMultiplier(step) * getEnemyGoldWaveMultiplier(step) * getModifierMultiplier(playerModifiers, "goldGain")
       + getCritKillGold({ towers, playerModifiers, ownedCardIds, count });
-    if (wave < FINAL_WAVE) {
+    if (isWaveLastStep(step) && wave < FINAL_WAVE) {
       gold += getWaveCompletionGold(wave);
       // Faiz Hesabi: sunucuyla ayni sira, dalga altinindan sonra, primlerden once.
       // Dalga sonu primleri: odenek, temiz dalga (sizinti yoksa) ve vadesi gelen mevduat.
@@ -321,17 +331,19 @@ export function simulateRun({ seed = 1, strategy = "balanced", stage = 1, operat
         deposits.splice(index, 1);
       }
     }
-    experience += totalExperience * getEarlyWaveRewardMultiplier(wave);
-    if (wave < FINAL_WAVE) {
-      const choices = drawCards({ wave, nexusHp: nexusHealth, preferredAxes: config.axes, towers: definitions, ownedCardIds, random });
-      const card = chooseCard(choices, config.axes, towers);
-      if (card) {
-        ownedCardIds.push(card.id);
-        cardHistory.push({ wave, id: card.id, name: card.name });
-        playerModifiers.push(...card.effects);
-        if (card.onPick?.gold) gold += card.onPick.gold;
-        if (card.onPick?.nexusCost) nexusHealth -= card.onPick.nexusCost;
-        if (card.onPick?.deposit) deposits.push({ dueWave: wave + card.onPick.deposit.waves, amount: card.onPick.deposit.payout });
+    experience += totalExperience * getEarlyWaveRewardMultiplier(step);
+    if (isWaveLastStep(step) && wave < FINAL_WAVE) {
+      for (let pick = getSetupCardPicks(wave + 1); pick > 0; pick -= 1) {
+        const choices = drawCards({ wave: wave + 1, nexusHp: nexusHealth, preferredAxes: config.axes, towers: definitions, ownedCardIds, random });
+        const card = chooseCard(choices, config.axes, towers);
+        if (card) {
+          ownedCardIds.push(card.id);
+          cardHistory.push({ wave, id: card.id, name: card.name });
+          playerModifiers.push(...card.effects);
+          if (card.onPick?.gold) gold += card.onPick.gold;
+          if (card.onPick?.nexusCost) nexusHealth -= card.onPick.nexusCost;
+          if (card.onPick?.deposit) deposits.push({ dueWave: wave + card.onPick.deposit.waves, amount: card.onPick.deposit.payout });
+        }
       }
     }
   }
@@ -373,9 +385,9 @@ function getWallHealth(playerModifiers) {
  * bot" ayni olcekte karsilastirilabilir. Yeni kenar acilinca kapinin
  * duvarlari satiliyor: halka dalganin hedefini (`getRingWallTarget`) asmiyor.
  */
-function maintainWalls({ wave, config, playerModifiers, wallCount, wallHealthRatio, goldRef }) {
+function maintainWalls({ step, config, playerModifiers, wallCount, wallHealthRatio, goldRef }) {
   const wallBias = config.wallBias ?? 0;
-  const target = getRingWallTarget(wave);
+  const target = getRingWallTarget(step);
   wallCount = Math.min(wallCount, target);
   if (wallBias <= 0) return { wallCount, wallHealthRatio };
 

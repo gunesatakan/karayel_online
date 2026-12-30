@@ -27,7 +27,7 @@ import {
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 import { importWebModule } from "./helpers/web-module.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const close = (actual, expected, message) => assert.ok(Math.abs(actual - expected) < 1e-9, `${message ?? ""} ${actual} != ${expected}`);
@@ -52,7 +52,7 @@ function kur(room, definitionId = "warrior-1") {
 }
 
 function kartAl(room, cardId, towerId) {
-  buyGlobal(room, client, cardId);
+  takeCard(room, client, cardId);
 }
 
 // ------------------------------------------------------------ 1. Menziller

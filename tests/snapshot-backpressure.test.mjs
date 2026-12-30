@@ -59,7 +59,7 @@ test("sıfır ve boş metin telde kalır", () => {
 
 test("snapshot kapalı bayrak taşımaz", () => {
   const room = createRoom("warrior");
-  room.wave = 6;
+  room.waveStep = 6;
   room.clients = [];
   room.broadcast = () => {};
   const spot = findBuildableSpot(room, "warrior-1");
@@ -129,7 +129,7 @@ function driveRoom(room, seconds) {
 
 function countingRoom(towerCount) {
   const room = createRoom("warrior");
-  room.wave = 15;
+  room.waveStep = 15;
   let sent = 0;
   room.clients = [{
     sessionId: "p1",

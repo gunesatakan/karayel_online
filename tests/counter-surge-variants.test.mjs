@@ -69,7 +69,7 @@ function oda(stage = 3) {
   // Sabit karelere yapi kuruluyor; yasak bolgeler ayri testte.
   clearBuildZones(room);
   room.stage = stage;
-  room.wave = 8;
+  room.waveStep = 8;
   room.sent = sent;
   room.client = client;
   return room;
@@ -388,10 +388,10 @@ test("odada en fazla iki şerit ve bir siper: sırası gelen fazlası atlanıyor
   sahteSaat((saat) => {
     const room = oda(5);
     room.waveSpawned = 0;
-    room.planWaveSpawns(room.wave);
+    room.planWaveSpawns(room.waveStep);
     baslat(room, saat, "aegis", "down", 3);
     room.waveSpecialPlan = {
-      stage: 5, wave: room.wave, spawns: [], replaced: 0,
+      stage: 5, wave: room.waveStep, spawns: [], replaced: 0,
       surges: [
         { atSpawn: 0, kind: "aegis", travel: "down", lane: 0, width: 6 },
         { atSpawn: 1, kind: "band", travel: "down", lane: 2, width: 3 },
@@ -437,7 +437,7 @@ for (const variant of DAMAGING) {
       // Oyun suresi: uyari ve gecis oyun hizi carpaniyla.
       assert.equal(surge.launchAt - surge.createdAt, oyun(spec.telegraphMs));
       assert.equal(surge.crossMs, oyun(spec.crossMs));
-      const ratio = getCounterSurgeDamageRatio(room.wave) * spec.damageMultiplier;
+      const ratio = getCounterSurgeDamageRatio(room.waveStep) * spec.damageMultiplier;
       assert.ok(Math.abs(surge.damageRatio - ratio) < 1e-12, `carpan ${surge.damageRatio}`);
       // Beklenen vurus ani: on cizgi yapinin merkezine vardiginda.
       const map = room.activeMap;

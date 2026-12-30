@@ -1,38 +1,76 @@
 /**
- * Aralıksız akışta dalga geçişi: odanın kendi doğum yolu sürülüyor.
+ * Dalga geçişi, odanın kendi yolundan: iki yarının doğumları bitmiş sayılır,
+ * saha boşaltılır, bitiş beklemesi sahte saatle geçer.
  *
- * `finishWave`: bu dalganın doğumları bitmiş gibi yapıp sıradakini başlatır;
- * son dalgada sahayı boşaltıp bitiş beklemesini sahte saatle geçirir (zafer).
- * Yeni dalganın ilk düşmanı da doğar; `keepFirst: false` onu sahadan alır.
+ * `clearWave`: dalgayı bitirir; oda sıradaki dalganın kurulum molasında (son
+ * dalgada zaferde) kalır. `finishWave`: molayı da geçip dalgayı başlatır.
  */
-export function finishWave(room, { keepFirst = false } = {}) {
-  const wave = room.wave;
+import { FINAL_WAVE, isWaveLastStep } from "../../packages/shared/dist/index.js";
+
+export function passClearPause(room) {
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    room.updateSpawning(0.001);
+    now += 3000;
+    room.updateSpawning(0.001);
+  } finally {
+    Date.now = realNow;
+  }
+}
+
+/** İlk yarıdaysa ikinci yarıya geçirir (duraklama yok); ikinci yarının ilk düşmanı da doğar. */
+export function reachLastHalf(room) {
   room.setupPhase = false;
+  if (isWaveLastStep(room.waveStep)) return;
   room.waveSpawned = room.waveTarget;
   room.spawnCooldownMs = 0;
-  if (wave >= 20) {
-    room.enemies.clear();
-    const realNow = Date.now;
-    let now = realNow();
-    Date.now = () => now;
-    try {
-      room.updateSpawning(0.001);
-      now += 3000;
-      room.updateSpawning(0.001);
-    } finally {
-      Date.now = realNow;
-    }
-    return;
-  }
-  const before = new Set(room.enemies.keys());
   room.updateSpawning(0.001);
-  if (room.wave !== wave + 1) throw new Error(`dalga ilerlemedi: ${room.wave}`);
-  if (!keepFirst) for (const id of [...room.enemies.keys()]) if (!before.has(id)) room.enemies.delete(id);
+}
+
+export function clearWave(room) {
+  const wave = room.wave;
+  reachLastHalf(room);
+  room.waveSpawned = room.waveTarget;
+  room.facilityRaid = [];
+  room.enemies.clear();
+  room.counterSurges = [];
+  passClearPause(room);
+  if (wave < FINAL_WAVE && (room.wave !== wave + 1 || !room.setupPhase)) throw new Error(`dalga bitmedi: ${room.wave}`);
+}
+
+/** Molayı kart seçmeden geçip dalgayı başlatır. */
+export function skipSetup(room) {
+  for (const [id, player] of room.state.players) {
+    player.cardPicksLeft = 0;
+    player.cardOffers = [];
+    player.connected = true;
+    room.setupReadyPlayerIds.add(id);
+  }
+  room.tryFinishSetupPhase();
+  if (room.setupPhase) throw new Error("dalga başlamadı");
+}
+
+export function finishWave(room, { keepFirst = false } = {}) {
+  const wave = room.wave;
+  clearWave(room);
+  if (wave >= FINAL_WAVE) return;
+  skipSetup(room);
+  if (!keepFirst) return;
+  room.spawnCooldownMs = 0;
+  room.updateSpawning(0.001);
 }
 
 /** `wave` dalgasını, bir öncekinin gerçek geçiş yolundan başlatır. */
 export function startWave(room, wave, options) {
-  room.wave = wave - 1;
-  room.planWaveSpawns(room.wave);
-  finishWave(room, options);
+  if (wave > 1) {
+    room.wave = wave - 1;
+    room.planWaveSpawns(room.waveStep);
+    finishWave(room, options);
+  } else {
+    room.setupPhase = true;
+    room.planWaveSpawns(room.waveStep);
+    skipSetup(room);
+  }
 }

@@ -55,6 +55,7 @@ export const TUTORIAL_STEPS = [
   "xpGold",
   "upgrade",
   "workerTree",
+  "card",
   "shop",
   "skill",
   "ultimate"
@@ -87,7 +88,7 @@ export type TutorialRun = { step: number; done: boolean; page?: number };
  * Oyunun o anki hali (sahne snapshot'tan kuruyor, `tutorialFacts`). Hedefi
  * zaten saglanmis adim (depo onceden kurulmus, tamirci zaten var...) etkin
  * olur olmaz sessizce geciliyor: oyuncu ayni seyi ikinci kez yapmak zorunda
- * kalmiyor. Yalnizca eylemle anlasilan adimlar (ayar, uretim, alim,
+ * kalmiyor. Yalnizca eylemle anlasilan adimlar (ayar, uretim, kart, alim,
  * beceri, ulti) icin durum yok.
  */
 export type TutorialFacts = {
@@ -203,6 +204,8 @@ export function isTutorialStepCompletedBy(id: TutorialStepId, progress: Tutorial
       return progress.action === "upgrade";
     case "workerTree":
       return progress.action === "workerTree";
+    case "card":
+      return progress.action === "card";
     case "shop":
       return progress.action === "shop";
     case "skill":
@@ -310,6 +313,8 @@ export function advanceTutorial(run: TutorialRun, signal: TutorialSignal): Tutor
 /** Adima girerken sunucudan istenen hazirlik; her adim en az kaynak tabani ister. */
 export function getTutorialStepPrepare(id: TutorialStepId): TutorialPrepareId {
   switch (id) {
+    case "card":
+      return "cards";
     case "shop":
       return "shop";
     case "skill":
@@ -353,6 +358,7 @@ export const TUTORIAL_TARGETS: Readonly<Record<TutorialStepId, readonly string[]
   xpGold: [".game-hud__vital--xp", ".game-hud__chip--xp", ".game-hud__vital--gold"],
   upgrade: [".game-controls__action--upgrade", ".tower-sheet"],
   workerTree: [".worker-development__viewport", '[data-worker-tab="tree"]', '[data-launch="worker"]'],
+  card: [],
   // Esya secilince magaza kapanip kule secme seridi geliyor.
   shop: [".gold-shop__actions", ".equip-pick"],
   skill: [".game-controls__skills", '[data-launch="skills"]'],
@@ -391,7 +397,7 @@ function materialName(kind: ResourceKind) {
 }
 
 /**
- * Kutunun metni. `windowOpen`: sandik adiminda panel ekranda mi;
+ * Kutunun metni. `windowOpen`: kart ve magaza adiminda pencere ekranda mi;
  * kapaliysa kutu onu yeniden acan bir dugme gosteriyor. `context`: cok
  * sayfali adimin sayfasi ve muhimmat zinciri adimlarinin okudugu oyun hali
  * (uretilen muhimmat, hammaddesi, bosta tasiyici, ilk teslimat).
@@ -420,9 +426,12 @@ export function getTutorialCopy(id: TutorialStepId, windowOpen = true, context: 
     copy.body = t("tutorial.delivery.wait", params);
     delete copy.ack;
   }
-  if (id === "shop" && !windowOpen) copy.reopen = t("tutorial.shop.reopen");
+  if ((id === "card" || id === "shop") && !windowOpen) copy.reopen = t(id === "card" ? "tutorial.card.reopen" : "tutorial.shop.reopen");
   return copy;
 }
+
+/** Kart adiminda kutunun ortmemesi gereken satir: Yenile (kart perdesi). */
+export const TUTORIAL_CARD_AVOID_SELECTOR = ".card-draft__actions";
 
 export type TutorialSpan = { top: number; bottom: number };
 
@@ -518,15 +527,17 @@ export type TutorialCommand =
   | { type: "closeShop" };
 
 /**
- * Sandik paneli acikken, adim o degilse kutu yine gorunuyor: cerceve yok
- * (hedef perdenin altinda), kutu alt kenarda ve panelin dugme satirini
- * ortmuyor. Saf.
+ * Kart perdesi ya da magaza acikken, adim onlarin degilse kutu yine gorunuyor:
+ * cerceve yok (hedef perdenin altinda), kutu alt kenarda ve perdenin dugme
+ * satirini ortmuyor. Saf.
  */
-export function getTutorialOverlayAvoid(id: TutorialStepId, overlay: { shopOpen: boolean }): string | undefined {
-  return overlay.shopOpen && id !== "shop" ? TUTORIAL_SHOP_AVOID_SELECTOR : undefined;
+export function getTutorialOverlayAvoid(id: TutorialStepId, overlay: { cardOpen: boolean; shopOpen: boolean }): string | undefined {
+  if (overlay.cardOpen && id !== "card") return TUTORIAL_CARD_AVOID_SELECTOR;
+  if (overlay.shopOpen && id !== "shop") return TUTORIAL_SHOP_AVOID_SELECTOR;
+  return undefined;
 }
 
-/** Sandik panelinin dugme satiri. */
+/** Magazanin dugme satiri. */
 export const TUTORIAL_SHOP_AVOID_SELECTOR = ".gold-shop__actions";
 
 type ControlsStateLike = {
@@ -675,8 +686,11 @@ export function setupTutorial(game: Phaser.Game) {
    * - Cekmece aciksa kutu cekmecenin tamamina yaslaniyor: icindeki dugmeye
    *   yaslaninca cekmecenin basligini ve kapatma dugmesini ortuyordu.
    * - HUD'daki hedefte kutu HUD'un ve ongoru satirinin altinda.
+   * - Kart perdesi ekrani kapliyor: kutu alt kenarda, cerceve yok; Yenile
+   *   satirini ortuyorsa ust kenara kaciyor (`avoid`).
    */
   const findTarget = (id: TutorialStepId): { element: HTMLElement | null; anchor?: HTMLElement | "hud" | "bottom"; avoid?: Element | null } => {
+    if (id === "card") return { element: null, anchor: "bottom", avoid: document.querySelector(TUTORIAL_CARD_AVOID_SELECTOR) };
     const picked = pickTutorialTarget(getTutorialTargets(id, controls.tutorialFacts), (selector) => {
       const element = document.querySelector<HTMLElement>(selector);
       return element && isOnScreen(element) ? element : undefined;
@@ -788,16 +802,17 @@ export function setupTutorial(game: Phaser.Game) {
     }
 
     const id = TUTORIAL_STEPS[run.step];
-    // Adima giris: sunucudan hazirlik (kaynak tabani, sandik, sarj).
+    // Adima giris: sunucudan hazirlik (kaynak tabani, kart eli, magaza, sarj).
     if (enteredStep !== run.step) {
       enteredStep = run.step;
       command({ type: "prepare", step: getTutorialStepPrepare(id) });
     }
 
+    const cardOpen = Boolean(document.querySelector("#card-root.card-draft--visible"));
     const shopOpen = Boolean(controls.goldShop);
-    const windowOpen = id === "shop" ? shopOpen : true;
-    // Baska adimda sandik acik: kutu kaybolmuyor, perdenin ustunde alt kenarda duruyor.
-    const overlayAvoid = getTutorialOverlayAvoid(id, { shopOpen });
+    const windowOpen = id === "card" ? cardOpen : id === "shop" ? shopOpen : true;
+    // Baska adimda perde acik: kutu kaybolmuyor, perdenin ustunde alt kenarda duruyor.
+    const overlayAvoid = getTutorialOverlayAvoid(id, { cardOpen, shopOpen });
     const target = overlayAvoid
       ? { element: null, anchor: "bottom" as const, avoid: document.querySelector(overlayAvoid) }
       : findTarget(id);

@@ -28,7 +28,7 @@ import {
   wallTower
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 function kart(id) {
   const card = cardCatalog.find((entry) => entry.id === id);
@@ -138,7 +138,7 @@ test("kart secimi etkilenen kuleleri istemciye bildiriyor", () => {
 
   const sec = (cardId) => {
     sent.length = 0;
-    buyGlobal(room, client, cardId);
+    takeCard(room, client, cardId);
     const applied = sent.find((entry) => entry.type === "card:applied");
     assert.ok(applied, `${cardId} icin card:applied gelmedi`);
     assert.equal(applied.message.cardId, cardId);
@@ -164,7 +164,7 @@ function canOdasi(definitionIds) {
   });
   const sec = (cardId) => {
     sent.length = 0;
-    buyGlobal(room, client, cardId);
+    takeCard(room, client, cardId);
     const applied = sent.find((entry) => entry.type === "card:applied");
     assert.ok(applied, `${cardId} icin card:applied gelmedi`);
     return applied.message.towerIds;

@@ -10,10 +10,10 @@
  * Adres parametreleri: `?tower=warrior-1|warrior-3|warrior-5` ya da bina
  * (`warehouse-1`, `warrior-7` cephanelik, `repair-depot-1`, `warrior-8` enerji),
  * `dock=top|bottom`, `ro=1` (takim arkadasinin kulesi), `pending=1`,
- * `mode=build` (kulesiz alt bar: butun cekmeceler), `shop=1` (sandik acik).
+ * `mode=build` (kulesiz alt bar: butun cekmeceler), `shop=1` (magaza acik).
  */
 import type Phaser from "phaser";
-import { characters, getChestItem, getShopItem, towerCatalog, MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER, type TowerStatsWire } from "@karayel/shared";
+import { characters, getShopItem, towerCatalog, MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER, type TowerStatsWire } from "@karayel/shared";
 import { setupGameControlUi } from "../game-control-ui";
 import type { TowerSheetInput } from "../tower-sheet";
 
@@ -86,7 +86,7 @@ function buildModeState(): Record<string, unknown> {
   const cooldowns = [0, 7, 0];
   const roles = ["gatherer", "gatherer", "gatherer", "carrier", "carrier", "carrier", "repairer", "idle"] as const;
   const offers = ["peltier-plakasi", "graviton-cekirdegi", "bumerang-namlu"].map((id, index) => {
-    const item = getChestItem(id)!;
+    const item = getShopItem(id)!;
     return { id, name: item.name, description: item.description, price: 180 + index * 240, category: item.category, legendary: item.rarity === "legendary", affordable: index < 2, fresh: index === 1, noTower: false };
   });
   return {
@@ -94,7 +94,7 @@ function buildModeState(): Record<string, unknown> {
     characterId,
     characterName: character.displayName,
     setup: false,
-    chest: { price: 150, enabled: true },
+    shopAvailable: true,
     towers: towerCatalog[characterId].map((tower, index) => ({
       id: tower.id, name: tower.name, cost: 120 + index * 25, color: typeof tower.color === "number" ? `#${tower.color.toString(16).padStart(6, "0")}` : tower.color, selected: index === 0
     })),
@@ -110,7 +110,7 @@ function buildModeState(): Record<string, unknown> {
     workerBan: { active: false, count: 2 },
     workerDevelopment: { experience: 130, selectedSkillIds: ["gather-energy-1"], open: false },
     ownedCardIds: ["nisan-takimi", "doner-kaide", "nisan-takimi"],
-    goldShop: params.get("shop") === "1" ? { gold: 640, opening: false, rerollPrice: 60, chestPrice: 150, offers } : undefined
+    goldShop: params.get("shop") === "1" ? { gold: 640, rerollPrice: 60, offers } : undefined
   };
 }
 

@@ -18,6 +18,7 @@ import { pathToFileURL } from "node:url";
 import { cpus } from "node:os";
 import { summarize } from "./sim/match.mjs";
 import { runJobs } from "./sim/jobs.mjs";
+import { FINAL_WAVE } from "../packages/shared/dist/index.js";
 import { POLICIES, BUILDS } from "./sim/policies.mjs";
 
 // Eski API (testler ve hizli taramalar): yaklasik model.
@@ -129,7 +130,7 @@ export function formatSummary(reports) {
   };
   lines.push(`sik kartlar: ${count((report) => report.players[0].cards)}`);
   lines.push(`sik esyalar: ${count((report) => report.players[0].items)}`);
-  const leakWaves = new Array(20).fill(0);
+  const leakWaves = new Array(FINAL_WAVE).fill(0);
   for (const report of reports) report.leaksPerWave.forEach((leaks, index) => { leakWaves[index] += leaks / reports.length; });
   lines.push(`dalga basina sizinti (ort): ${leakWaves.map((value) => fmt(value)).join(" ")}`);
   return lines.join("\n");

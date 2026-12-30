@@ -39,7 +39,7 @@ export const MASTERY_MAX_LEVEL = 10;
 /** Puan kaynaklari. Sabit bir tablo: "bu seviye nereden geldi" okunabilir kalsin. */
 export const MASTERY_POINTS = {
   /** Temizlenen her dalga; olunen dalga sayilmiyor. */
-  wave: 1,
+  wave: 2,
   /** Asama bu operatorle ilk kez temizlendi (★). */
   firstClear: 30,
   /** Asamada bu operatorle ilk ★★. */
@@ -53,7 +53,7 @@ export const MASTERY_POINTS = {
 /**
  * Seviyenin alt siniri: `5 * (L - 1) * (L + 2)`.
  *
- * 0, 20, 50, 90, 140, 200, 270, 350, 440, 540. Ilk temizleme (20 dalga + 30)
+ * 0, 20, 50, 90, 140, 200, 270, 350, 440, 540. Ilk temizleme (10 dalga x 2 + 30)
  * operatoru 3. seviyeye tasiyor -- ilk zafer bir an olsun. Sonrasi uzuyor:
  * 10. seviye bes asamanin ilk temizlemeleriyle bile ~15 tam kosu. Adimlar
  * yuvarlak ki menude "270 puan" diye okunabilsin.

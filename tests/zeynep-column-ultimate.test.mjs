@@ -126,7 +126,7 @@ test("sarj dolu degilse ulti calismaz", () => {
 /** Secilen sutundaki hedefin aldigi hasar. */
 function sutunHasari(wave, ultimatePower = 0) {
   const room = createRoom("zeynep");
-  room.wave = wave;
+  room.waveStep = wave;
   const enemies = fillColumns(room);
   const player = readyUltimate(room);
   player.ultimatePower = ultimatePower;

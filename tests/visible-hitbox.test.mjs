@@ -491,7 +491,7 @@ test("sunucu ve istemci ayni govdeyi kullaniyor: dogum, sampiyon, hava, ozel, ru
   take();
   room.spawnEnemy(undefined, { kind: "harvester", type: "brute", healthMultiplier: 1, start: { x: 100, y: 100 } });
   take();
-  room.wave = 5;
+  room.waveStep = 5;
   room.spawnEnemy();
   assert.equal(take().movementKind, "air", "5. dalga havada");
   // Istemci modulu paylasilan paketin kendi kopyasiyla paketleniyor: cokgen ayni sayilar (ayni nesne degil).
@@ -2333,7 +2333,7 @@ test("siperin direkleri: cizilen direkler de levha; kaba kuvvette onden gelen at
     room.configureArenaForScale();
     room.buildZones = undefined;
     room.stage = 3;
-    room.wave = 8;
+    room.waveStep = 8;
     const map = room.activeMap;
     const grid = getMapGridSize(map);
     assert.equal(getProjectileSceneScale(grid), 1);

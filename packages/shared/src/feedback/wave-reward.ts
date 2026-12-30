@@ -1,13 +1,10 @@
-import { FINAL_WAVE } from "../balance/index.js";
+import { FINAL_WAVE, getWaveCompletionGold } from "../balance/index.js";
 import { enPlural, lt } from "../i18n/index.js";
 import { FEEDBACK_KIND_RULES } from "./index.js";
 
 /**
- * Dalga gecisi damgasi.
- *
- * Oyun dalga aralarinda durmuyor: bir dalganin dogumu biter bitmez siradaki
- * basliyor. Sayi ilerledigi an kisa bir damga yeni dalgayi ve biten dalganin
- * hasilatini soyluyor.
+ * Dalga temizleme damgasi: saha bosalinca biten dalganin hasilatini soyluyor;
+ * sunucunun kisa beklemesinden sonra kart secimi aciliyor.
  *
  * Buradaki kurallar saf: snapshot disaridan geliyor, cizim istemcide
  * (apps/web/src/game-control-ui.ts).
@@ -15,12 +12,13 @@ import { FEEDBACK_KIND_RULES } from "./index.js";
 
 /** Damganin ekranda kaldigi sure; yonetmenin etiket butcesindekiyle ayni. */
 export const WAVE_CLEAR_STAMP_MS = FEEDBACK_KIND_RULES.waveClear.visualMs;
-/** Damga satirlarinin (dusman, altin, nisan) arka arkaya belirme araligi. */
+/** Damga satirlarinin (dusman, altin, bonus) arka arkaya belirme araligi. */
 export const WAVE_CLEAR_LINE_STAGGER_MS = 150;
 
 export type WaveClearObservation = {
-  /** Snapshot'taki dalga; kurulumda ilk dalga. */
+  /** Snapshot'taki dalga; kurulumda siradaki dalga. */
   wave: number;
+  enemiesLeft: number;
   setupPhase: boolean;
   /** Mac bitti (sonuc var): damga yok, sonuc ekrani konusuyor. */
   over: boolean;
@@ -37,69 +35,99 @@ export type WaveClearObservation = {
 };
 
 export type WaveClearSummary = {
-  /** Dogumu biten dalga. */
   wave: number;
-  /** Baslayan dalga. */
-  nextWave: number;
   finalWave: number;
-  /** Biten dalga boyunca takimin oldurdugu dusman; dalganin basi gorulmediyse yok. */
+  /** Bu dalgada takimin oldurdugu dusman; dalganin basi gorulmediyse yok. */
   kills?: number;
-  /** Biten dalga boyunca yerel oyuncunun kazandigi altin (dalga bonusu dahil); bilinmiyorsa yok. */
+  /** Bu dalgada yerel oyuncunun kazandigi altin; bilinmiyorsa yok. */
   gold?: number;
+  /** Sunucunun molanin sonunda herkese yazacagi dalga bonusu. */
+  bonus: number;
 };
 
 /**
- * Dalganin bir sonrakine gectigi an.
+ * Dalganin temizlendigi an.
  *
- * Kural: savasta dalga sayisi tam bir artmis. Sayilar dalganin basinda alinan
- * tabandan; dalganin ortasinda katilan ya da yeniden baglanan oyuncuda taban
- * eksik oldugu icin sayilar yazilmiyor -- yanlis bir sayi gostermektense hic
- * gostermemek. Yaratici modda dalga atlanirsa (ya da geri sarilirsa) damga yok.
+ * Kural: ayni dalgada once savas icinde kalan dusman gorulmus, sonra kurulum
+ * disinda sifira inmis. Ikisi birlikte sart -- oyuna molada katilan ya da
+ * yeniden baglanan oyuncu ilk snapshot'ta "0 kaldi" goruyor ama o an onun
+ * icin bir temizlenme degil.
+ *
+ * Sayilar dalganin basinda alinan tabandan: kurulumdaki son snapshot. Taban
+ * yoksa (oyuna dalga ortasinda girildi, yaratici modda dalga degisti) satir
+ * gosterilmiyor; yanlis bir sayi gostermektense hic gostermemek.
+ *
+ * Son dalgada damga yok: sunucu ayni molanin sonunda zaferi yaziyor ve sonuc
+ * ekrani o ani anlatiyor.
  */
 export class WaveClearWatch {
-  private baseline?: { wave: number; kills: number; earned?: number; whole: boolean };
+  private armedWave?: number;
+  private stampedWave?: number;
+  private baseline?: { wave: number; kills: number; earned?: number };
 
   observe(observation: WaveClearObservation): WaveClearSummary | undefined {
-    const { wave, kills, earned } = observation;
+    const { wave } = observation;
     if (observation.over || !Number.isFinite(wave)) {
-      this.baseline = undefined;
+      this.armedWave = undefined;
       return undefined;
     }
-    const base = this.baseline;
     if (observation.setupPhase) {
-      // Kurulumdaki kazanc (beceri altini) ilk dalganin hasilati sayilmasin.
-      this.baseline = { wave, kills, earned, whole: true };
+      // Kurulum boyunca taban guncelleniyor: kurulumdaki beceri altini ya da
+      // satin alim dalganin kazanci sayilmasin.
+      this.baseline = { wave, kills: observation.kills, earned: observation.earned };
+      this.armedWave = undefined;
+      this.stampedWave = undefined;
       return undefined;
     }
-    if (base?.wave === wave) return undefined;
-    const passed = base !== undefined && wave === base.wave + 1;
-    this.baseline = { wave, kills, earned, whole: passed };
-    if (!passed) return undefined;
+    if (observation.enemiesLeft > 0) {
+      this.armedWave = wave;
+      return undefined;
+    }
+    // Molada bir dusman geri gelip yeniden olurse (Melis'in dondurdugu) ikinci
+    // damga yok: dalga bir kez temizleniyor.
+    if (this.armedWave !== wave || this.stampedWave === wave) {
+      return undefined;
+    }
+    this.armedWave = undefined;
+    this.stampedWave = wave;
+    if (wave >= FINAL_WAVE) {
+      return undefined;
+    }
+
+    const base = this.baseline?.wave === wave ? this.baseline : undefined;
+    const earnedNow = observation.earned;
+    const earnedBase = base?.earned;
     return {
-      wave: base.wave,
-      nextWave: wave,
+      wave,
       finalWave: FINAL_WAVE,
-      kills: base.whole ? Math.max(0, kills - base.kills) : undefined,
-      gold: base.whole && earned !== undefined && base.earned !== undefined
-        ? Math.max(0, Math.floor(earned) - Math.floor(base.earned))
-        : undefined
+      kills: base ? Math.max(0, observation.kills - base.kills) : undefined,
+      gold: earnedNow !== undefined && earnedBase !== undefined
+        ? Math.max(0, Math.floor(earnedNow) - Math.floor(earnedBase))
+        : undefined,
+      bonus: getWaveCompletionGold(wave)
     };
   }
 
   /** Yeni mac ya da oda: eski dalganin tabani yeni oyuna sizmasin. */
   reset() {
+    this.armedWave = undefined;
+    this.stampedWave = undefined;
     this.baseline = undefined;
   }
 }
 
 /** `badge`: bekleyen nisan bildirimi (`BadgeNoticeQueue`). */
-export type WaveClearStampLine = { kind: "kills" | "gold" | "badge"; text: string };
+export type WaveClearStampLine = { kind: "kills" | "gold" | "bonus" | "badge"; text: string };
 
 export type WaveClearStampText = { title: string; lines: WaveClearStampLine[] };
 
 /**
- * Damganin metni. Sifir altin satiri yazilmiyor (bilgi tasimiyor); sifir
- * oldurme yaziliyor, cunku tum dalganin sizdigi bir gecis de dogru bir haber.
+ * Damganin metni.
+ *
+ * Sifir altin satiri yazilmiyor (bilgi tasimiyor); sifir oldurme yaziliyor,
+ * cunku tum dalganin sizdigi bir temizlenme de dogru bir haber. Bonus her
+ * dalgada sifirdan buyuk. Satirin turu renk icin: altin HUD'daki altin
+ * rengiyle ayni olmali ki "bu senin altinin" diye okunsun.
  */
 export function getWaveClearStampText(summary: WaveClearSummary): WaveClearStampText {
   const lines: WaveClearStampLine[] = [];
@@ -109,5 +137,8 @@ export function getWaveClearStampText(summary: WaveClearSummary): WaveClearStamp
   if (summary.gold !== undefined && summary.gold > 0) {
     lines.push({ kind: "gold", text: `+${summary.gold} ◆` });
   }
-  return { title: lt(`DALGA ${summary.nextWave}/${summary.finalWave}`, `WAVE ${summary.nextWave}/${summary.finalWave}`), lines };
+  if (summary.bonus > 0) {
+    lines.push({ kind: "bonus", text: lt(`+${summary.bonus} dalga bonusu`, `+${summary.bonus} wave bonus`) });
+  }
+  return { title: lt(`DALGA ${summary.wave}/${summary.finalWave} TEMİZLENDİ`, `WAVE ${summary.wave}/${summary.finalWave} CLEARED`), lines };
 }

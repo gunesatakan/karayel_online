@@ -22,7 +22,7 @@ function arena(seed) {
   room.mapScale = 1;
   room.resourceLayoutSeed = seed;
   room.configureArenaForScale();
-  room.wave = 3;
+  room.waveStep = 3;
   return room;
 }
 

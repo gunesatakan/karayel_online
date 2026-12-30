@@ -89,7 +89,7 @@ function soloRun({ waves, leaks = {}, died = false }) {
   const tower = { id: "t1", level: 7, definition: { id: "t1-def", name: "Tracker" } };
   for (let wave = 1; wave <= waves; wave += 1) {
     for (let index = 0; index < (leaks[wave] ?? 0); index += 1) {
-      ledger.recordLeak({ air: wave === 5 || wave === 10, absorbed: false, hpLost: 8 });
+      ledger.recordLeak({ air: wave === 3 || wave === 5, absorbed: false, hpLost: 8 });
     }
     for (let kill = 0; kill < 3; kill += 1) ledger.recordKill(0);
     ledger.recordTowerDamage(tower, 0, 620);
@@ -112,30 +112,30 @@ test("varsayilan dil Turkce; inBoth sonunda Turkceye donuyor", () => {
 });
 
 test("kosu raporu: Turkce satirlar ayni, Ingilizcede Turkce harf yok", () => {
-  const run = soloRun({ waves: 13, died: true, leaks: { 5: 2, 9: 1, 13: 3 } });
-  const merge = mergeRecord({ bestWave: 11, clears: 0, bestStars: 0, bestCleanWaves: 4, runs: 2 }, run);
-  const build = (stage) => buildRunReportView({ result: "defeat", wave: 13, kills: 39, stage, creative: false, run, localSlot: 0, merge, finale: false });
+  const run = soloRun({ waves: 7, died: true, leaks: { 3: 2, 6: 1, 7: 3 } });
+  const merge = mergeRecord({ bestWave: 6, clears: 0, bestStars: 0, bestCleanWaves: 4, runs: 2 }, run);
+  const build = (stage) => buildRunReportView({ result: "defeat", wave: 7, kills: 21, stage, creative: false, run, localSlot: 0, merge, finale: false });
   const { tr, en } = inBoth(() => build(undefined));
 
   assert.equal(tr.heading.eyebrow, "KOŞU RAPORU");
   assert.equal(tr.heading.title, "YENİLGİ");
-  assert.equal(`${tr.hero.text}${tr.badge.separator}${tr.badge.text}`, "Dalga 13/20 — YENİ REKOR (önceki 11)");
-  assert.equal(tr.strip[4].label, "5. dalga (hava): 2 sızıntı (2 hava)");
-  assert.equal(tr.strip[12].label, "13. dalga: düştü · 3 sızıntı");
-  assert.equal(tr.strip[14].label, "15. dalga (karışık hava): oynanmadı");
-  assert.equal(tr.totals, "39 düşman · 6 sızıntı · 10 temiz dalga");
-  assert.equal(tr.mvp, "Tracker · SV 7 · 8.060 hasar");
-  assert.equal(tr.goal, "Sıradaki hedef: Dalga 14 · ★★ için 16 temiz dalga");
+  assert.equal(`${tr.hero.text}${tr.badge.separator}${tr.badge.text}`, "Dalga 7/10 — YENİ REKOR (önceki 6)");
+  assert.equal(tr.strip[2].label, "3. dalga (karışık hava): 2 sızıntı (2 hava)");
+  assert.equal(tr.strip[6].label, "7. dalga: düştü · 3 sızıntı");
+  assert.equal(tr.strip[7].label, "8. dalga (karışık hava): oynanmadı");
+  assert.equal(tr.totals, "21 düşman · 6 sızıntı · 4 temiz dalga");
+  assert.equal(tr.mvp, "Tracker · SV 7 · 4.340 hasar");
+  assert.equal(tr.goal, "Sıradaki hedef: Dalga 8 · ★★ için 8 temiz dalga");
 
   assertEnglish(en, "kosu raporu");
   assert.equal(en.heading.eyebrow, "RUN REPORT");
   assert.equal(en.heading.title, "DEFEAT");
-  assert.equal(`${en.hero.text}${en.badge.separator}${en.badge.text}`, "Wave 13/20 — NEW RECORD (was 11)");
-  assert.equal(en.strip[4].label, "Wave 5 (air): 2 leaks (2 air)");
-  assert.equal(en.strip[12].label, "Wave 13: fell · 3 leaks");
-  assert.equal(en.totals, "39 enemies · 6 leaks · 10 clean waves");
-  assert.equal(en.mvp, "Tracker · LV 7 · 8,060 damage");
-  assert.equal(en.goal, "Next goal: Wave 14 · 16 clean waves for ★★");
+  assert.equal(`${en.hero.text}${en.badge.separator}${en.badge.text}`, "Wave 7/10 — NEW RECORD (was 6)");
+  assert.equal(en.strip[2].label, "Wave 3 (mixed air): 2 leaks (2 air)");
+  assert.equal(en.strip[6].label, "Wave 7: fell · 3 leaks");
+  assert.equal(en.totals, "21 enemies · 6 leaks · 4 clean waves");
+  assert.equal(en.mvp, "Tracker · LV 7 · 4,340 damage");
+  assert.equal(en.goal, "Next goal: Wave 8 · 8 clean waves for ★★");
 
   // Asamali baslik: asama adi katalogdan (istemci ceviriyor); kalan kisim dile gore.
   const staged = inBoth(() => build(1));
@@ -206,9 +206,12 @@ test("dalga karnesi: ciplerin metni ve erisilebilir adi iki dilde", () => {
 });
 
 test("dalga damgasi, sampiyon ve agir dalga satiri", () => {
-  const stamp = inBoth(() => getWaveClearStampText({ wave: 4, nextWave: 5, finalWave: FINAL_WAVE, kills: 12, gold: 80 }));
-  assert.deepEqual(stamp.tr, { title: "DALGA 5/20", lines: [{ kind: "kills", text: "12 düşman" }, { kind: "gold", text: "+80 ◆" }] });
-  assert.equal(stamp.en.title, "WAVE 5/20");
+  const stamp = inBoth(() => getWaveClearStampText({ wave: 4, finalWave: FINAL_WAVE, kills: 12, gold: 80, bonus: 40 }));
+  assert.deepEqual(stamp.tr, {
+    title: "DALGA 4/10 TEMİZLENDİ",
+    lines: [{ kind: "kills", text: "12 düşman" }, { kind: "gold", text: "+80 ◆" }, { kind: "bonus", text: "+40 dalga bonusu" }]
+  });
+  assert.equal(stamp.en.title, "WAVE 4/10 CLEARED");
   assertEnglish(stamp.en, "dalga damgasi");
 
   const hp = inBoth(() => formatWaveHpStep(1.4925));

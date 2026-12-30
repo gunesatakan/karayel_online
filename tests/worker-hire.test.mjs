@@ -24,7 +24,7 @@ import {
   isHirableWorkerRole
 } from "../packages/shared/dist/index.js";
 import { createRoom } from "./helpers/match-room-harness.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const client = { sessionId: "p1", send() {} };
 
@@ -272,7 +272,7 @@ test("eski kayittaki normal isci gelismis oluyor, yarasi oraniyla kaliyor", () =
 function pazarlikKartiniAl(room, client = { sessionId: "p1", send() {} }) {
   const kart = cardCatalog.find((card) => card.id === "isci-pazarligi");
   room.broadcast = () => {};
-  buyGlobal(room, client, kart.id);
+  takeCard(room, client, kart.id);
   return kart;
 }
 
