@@ -10,7 +10,7 @@ import { RESOURCE_KINDS, type ResourceKind } from "@karayel/shared";
  * bir sefer 10-15 saniye suruyor, daha kisa pencere her yukte sifirla iki yuz
  * arasinda zipliyordu.
  * Iki sayi da **dakika basina**: 60 saniyelik ortalama, son dakikada depoya
- * giren miktarin kendisi. Donan oyunun suresi sayilmiyor.
+ * giren miktarin kendisi. Kurulum molasinin suresi sayilmiyor.
  */
 export const RATE_NOW_WINDOW_MS = 20_000;
 export const RATE_AVERAGE_WINDOW_MS = 60_000;
@@ -23,7 +23,7 @@ export type ResourceRate = { kind: ResourceKind; now: number; average: number };
 type Sample = { at: number; totals: readonly number[] };
 
 export class ResourceRateMeter {
-  /** Donmalar dusulmus sure. */
+  /** Molalar dusulmus sure. */
   private activeMs = 0;
   private lastAt?: number;
   private wasFrozen = false;
@@ -43,7 +43,7 @@ export class ResourceRateMeter {
     const current = RESOURCE_KINDS.map((_, index) => totals[index] ?? 0);
     const elapsed = this.lastAt === undefined ? 0 : Math.max(0, now - this.lastAt);
     this.lastAt = now;
-    // Donan oyunda sunucu kare yollamiyor: uzun ara o zaman kopma degil.
+    // Molada sunucu kare yollamiyor: uzun ara o zaman kopma degil.
     const paused = frozen || this.wasFrozen;
     this.wasFrozen = frozen;
     // Toplam geri gittiyse baska bir mac.

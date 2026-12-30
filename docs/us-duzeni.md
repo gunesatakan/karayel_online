@@ -76,19 +76,10 @@ Hiç üs yokken (test düzeneğinin eski haritası, `createRoom`) oda eski kural
 
 Testler: `tests/player-base.test.mjs`, `tests/blind-navigation-goal.test.mjs`, `tests/wave-clear-pause.test.mjs`, `tests/shop-flow.test.mjs`.
 
-## Panel açıkken oyun durur (2026-12-27)
+## Oyun yalnız dalga aralarında bekler (2026-12-31)
 
-Tek kişilik maçta dalga akarken şunlardan biri ekrandaysa oyun durur, hepsi kapanınca kendiliğinden sürer:
+Dalga akarken hiçbir şey oyunu durdurmaz: panel, çekmece, kule izdüşümü ve işçiye yer seçimi açıkken de düşman yürür. Tek istisna bağlantı kopması: odada bağlı kimse yoksa oyun dönüşe kadar bekler. 2026-12-27'de eklenen panel donması (`panel:hold`, `syncFreeze`, `runtime.setPaused`) sahibin isteğiyle kalktı.
 
-- Kuleler, Beceriler, İşçi, Eşyalar çekmeceleri ve şeritleri (işçiye yer seçme, eşyayı takacak kuleyi seçme)
-- Kule paneli, Detay, istatistik, ayarlar (≡), savunma özeti
-- Parmaktaki kule izdüşümü ve duvar tutamacı
-
-İstemci ekrandaki durumu her karede sunucununkiyle karşılaştırır ve yalnız fark varken `panel:hold { on }` yollar (`apps/web/src/panel-hold.ts`, liste: `PAUSING_PANELS`). Durduran sunucudur: `syncFreeze`; saat de durur.
-
-- Takımda, kurulumda, öğreticide ve maç bitince panel oyunu durdurmaz.
-- Panelden kullanılan beceri, ulti ya da elle eşya reddedilmez; kabul edilince oyunu sürdürür ve istemci açık panelleri kapatır (`panel:released`).
-- "Dalgayı başlat" açık panelleri kapatır.
-- Performans penceresi durdurmaz: akan oyunu ölçer.
-
-Yeni bir panel eklenirse kök seçicisi `PAUSING_PANELS` listesine yazılmalı.
+- Oyun kurulum molasında (`setupPhase`: maç başı ve her dalganın sonu) oyuncu "Dalgayı başlat" diyene kadar bekler. Kayıttan dönen maç da aynı düğmeyi bekler.
+- Molada gün ilerlemez: `dayClockMs` yalnız dalga oynanırken artar, sonraki dalga kaldığı saatten sürer. Yaratıcı mod deneme alanıdır, orada gün hep akar.
+- "Dalgayı başlat" moladan açık kalan panelleri kapatır (`closePanels`).

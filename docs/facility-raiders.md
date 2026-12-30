@@ -21,7 +21,7 @@ yenisi 5000 altın; oyuncu bunları korumak zorunda kalsın diye bu üç binayı
   molayı ve zaferi kilitliyordu. Akışta yeni düşman hep geldiği için orada
   işleri binadır.
 - Yangın 12 saniye sürer, saniyede bir zırhı delen tam sayı hasar verir
-  (4. dalgada toplam 72, 20. dalgada 120), üst üste binmez, oyun donunca durur.
+  (4. dalgada toplam 72, 20. dalgada 120), üst üste binmez, molada durur.
   Kundakçı ölse de sürer. Tamircinin dokunuşu ya da altınla onarım söndürür;
   tamirci elindeki işi bırakıp yanan
   binaya gider. Binayı yıkımdan kurtaran beceriler de yangını söndürür.

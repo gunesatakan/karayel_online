@@ -392,7 +392,6 @@ import { getClearedStages, markStageCleared } from "../stage-progress";
 import { recordRun, type RunRecordOutcome } from "../run-records";
 import { markArchiveOffered, recordArchiveRunResult } from "../card-archive";
 import { cardRarityLabels } from "../codex";
-import { PanelHoldSync, PAUSING_PANELS } from "../panel-hold";
 import { removeRunReport, renderRunReport, type RunReportChoice, type RunReportNote } from "../run-report-ui";
 import { saveQuickStartIntent } from "../quick-start";
 import { readResolvedCosmetics, recordRunProgress, recordWaveBadges, resolveRoomFirstLiveWave, type RunProgressOutcome } from "../progress-store";
@@ -2025,7 +2024,6 @@ export class GameScene extends Phaser.Scene {
   private lastPerfOverlayAt = 0;
   private lastShopEventAt = 0;
   private lastRenderedSnapshotServerTime = 0;
-  private lastFrozenSnapshot?: HydratedGameSnapshot;
   /**
    * Yerel saatten sunucu saatine donusum farki (serverTime - performance.now()).
    *
@@ -2081,8 +2079,7 @@ export class GameScene extends Phaser.Scene {
   private readonly mapTaps = new SingleTapTracker();
   /** Kurulum magazasi bu dalgada kapatildi mi; alt bardaki "Mağaza" yeniden aciyor. */
   private shopDismissedWave = 0;
-  private readonly panelHold = new PanelHoldSync();
-  /** Sahne acik cekmeceyi kapatmak isteyince artiyor (`closePausingPanels`). */
+  /** Sahne acik cekmeceyi kapatmak isteyince artiyor (`closePanels`). */
   private drawerCloseSerial = 0;
   private pendingAction: PendingAction;
   private draggedTowerDefinition?: TowerDefinition;
@@ -2531,9 +2528,6 @@ export class GameScene extends Phaser.Scene {
     this.lastVfxFrameAt = now;
     this.matchDebug?.noteFrame(frameMs, now);
     this.vfxFrameCost = 0;
-    this.syncPanelHold(now);
-    // Donan oyunda sunucudaki etki de bekliyor: isaret erken sonmesin.
-    if (this.focusOrderMark && this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot.frozen) this.focusOrderMark.until += frameMs;
     this.renderPlaybackFrame(now);
     const vfxStart = performance.now();
     this.applyCombatClarity(now);
@@ -4224,7 +4218,7 @@ export class GameScene extends Phaser.Scene {
       case "continueWave":
         if (this.getStarterBuild()) break;
         this.room?.send("wave:continue");
-        this.closePausingPanels();
+        this.closePanels();
         this.ignoreMapPointerUntil = performance.now() + 220;
         break;
       case "togglePerfHud":
@@ -7663,12 +7657,11 @@ export class GameScene extends Phaser.Scene {
       snapshot: hydratedSnapshot,
       receivedAt: performance.now()
     };
-    // Donmus oyunda `serverTime` ilerlemiyor: yeni kayit ayni anin yerine geciyor.
+    // Ayni anin yeni kaydi eskisinin yerine geciyor.
     if (this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot.serverTime === hydratedSnapshot.serverTime) this.snapshotBuffer.pop();
     this.snapshotBuffer.push(bufferedSnapshot);
     this.snapshotBuffer.sort((a, b) => a.snapshot.serverTime - b.snapshot.serverTime);
-    if (snapshot.frozen) this.playbackClock.hold(snapshot.serverTime);
-    else this.playbackClock.observe(snapshot.serverTime, bufferedSnapshot.receivedAt);
+    this.playbackClock.observe(snapshot.serverTime, bufferedSnapshot.receivedAt);
 
     if (this.snapshotBuffer.length > 120) {
       this.droppedSnapshotCount += this.snapshotBuffer.length - 120;
@@ -8267,9 +8260,7 @@ export class GameScene extends Phaser.Scene {
     this.vfxFrameCost += signaturesMs;
     this.lastPlaybackAlpha = frame.alpha;
 
-    // Donmus oyunda saat ayni ama altin degisebiliyor: kayit yeni mi diye bakiliyor.
-    if (frame.snapshot.serverTime !== this.lastRenderedSnapshotServerTime || (frame.snapshot.frozen && frame.snapshot !== this.lastFrozenSnapshot)) {
-      this.lastFrozenSnapshot = frame.snapshot.frozen ? frame.snapshot : undefined;
+    if (frame.snapshot.serverTime !== this.lastRenderedSnapshotServerTime) {
       this.renderSnapshotPayload(frame.snapshot);
       this.lastRenderedSnapshotServerTime = frame.snapshot.serverTime;
     }
@@ -8901,7 +8892,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     room.onMessage("ultimate:cast", (message: UltimateCastMessage) => this.receiveTeamUltimate(message));
     // AttackLord'un Execute'u: infaz herkese (gorsel), red yalnizca atana.
     room.onMessage("skill:execute", (message: SkillExecuteMessage) => this.receiveSkillExecute(message));
-    room.onMessage("panel:released", () => this.closePausingPanels());
     room.onMessage("skill:rejected", (message: SkillRejectedMessage) => this.receiveSkillRejected(message));
     // Sunucu baska birinin kulesine baglanabiliyor: tek seferlik mesaj.
     room.onMessage("link:joined", (message: ServerLinkJoinedMessage) => this.receiveServerLinkJoined(message));
@@ -9871,7 +9861,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const mapClear = !choosingCard && !this.isGoldShopOpen() && !this.isTowerSheetOnTop();
     const forecastVisible = active && mapClear;
     const airWarning = Boolean(localPlayer?.noAirDefense);
-    this.resourceRates.push(performance.now(), localPlayer?.gathered, active || snapshot.frozen);
+    this.resourceRates.push(performance.now(), localPlayer?.gathered, active);
     const hudPatch: Partial<HudState> = {
       continueVisible: active,
       continueWaiting: localReady,
@@ -9915,20 +9905,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     this.emitControlState();
   }
 
-  /** Panel acikken, kule izdusumu tasinirken ve isciye yer secilirken oyun duruyor; bitince suruyor. */
-  private syncPanelHold(now: number) {
-    const held = this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot.panelHold;
-    const wanted = held !== undefined && (Boolean(this.draggedTowerDefinition || this.wallHandleDrag || this.workerPick)
-      || document.querySelector(PAUSING_PANELS) !== null);
-    const next = this.panelHold.next(wanted, held, now);
-    if (next !== undefined) this.room?.send("panel:hold", { on: next });
-  }
-
-  /**
-   * Dalga baslatildi ya da panelden beceri, ulti, elle esya kullanildi
-   * (`panel:released`): acik kalan paneller kapaniyor, yoksa oyun hemen dururdu.
-   */
-  private closePausingPanels() {
+  /** Dalga baslatildi: moladan acik kalan paneller kapaniyor, akan sahayi ortmesinler. */
+  private closePanels() {
     if (this.playerSnapshots.length > 1) return;
     this.drawerCloseSerial += 1;
     this.workerPick = undefined;

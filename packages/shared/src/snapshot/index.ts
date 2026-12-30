@@ -167,7 +167,6 @@ export const SERVER_CLOCK_SMOOTHING = 0.05;
 export class SnapshotPlaybackClock {
   private offset?: number;
   private lastTarget?: number;
-  private held?: number;
 
   constructor(
     private readonly playbackDelayMs: number,
@@ -178,13 +177,6 @@ export class SnapshotPlaybackClock {
   /** Gelen bir snapshotin sunucu zamanini ve yerel varis anini isler. */
   observe(serverTime: number, receivedAt: number) {
     const observed = serverTime - receivedAt;
-    if (this.held !== undefined) {
-      // Sunucunun saati duraklama kadar geri kaldi: fark bastan. `lastTarget`
-      // duruyor, goruntu dondugu andan geriye sarmadan yuruyor.
-      this.held = undefined;
-      this.offset = observed;
-      return;
-    }
     if (this.offset === undefined || Math.abs(observed - this.offset) > this.resyncThresholdMs) {
       this.offset = observed;
       this.lastTarget = undefined;
@@ -193,17 +185,8 @@ export class SnapshotPlaybackClock {
     this.offset += (observed - this.offset) * this.smoothing;
   }
 
-  /**
-   * Sunucu oyunu durdurdu: oynatma kendi hiziyla bu ana varip sonraki
-   * `observe`e kadar bekliyor. Hemen o ana atlamak goruntuyu gecikme kadar
-   * (yarim saniye) ileri sicratirdi.
-   */
-  hold(serverTime: number) {
-    this.held = serverTime;
-  }
-
   isReady() {
-    return this.offset !== undefined || this.held !== undefined;
+    return this.offset !== undefined;
   }
 
   /**
@@ -212,8 +195,7 @@ export class SnapshotPlaybackClock {
    * `undefined`. Kelepce yok, `getTargetServerTime`in durumunu degistirmiyor.
    */
   getServerTimeAt(localTime: number) {
-    if (this.offset === undefined) return this.held;
-    return Math.min(localTime + this.offset, this.held ?? Number.POSITIVE_INFINITY);
+    return this.offset === undefined ? undefined : localTime + this.offset;
   }
 
   /**
@@ -225,9 +207,7 @@ export class SnapshotPlaybackClock {
    * fark edilir.
    */
   getTargetServerTime(now: number) {
-    // Donmus oyuna yeni baglanan sayfanin farki yok: dogrudan donma ani.
-    const live = this.offset === undefined ? this.held ?? 0 : now + this.offset - this.playbackDelayMs;
-    const target = Math.min(live, this.held ?? Number.POSITIVE_INFINITY);
+    const target = this.offset === undefined ? 0 : now + this.offset - this.playbackDelayMs;
     const safeTarget = this.lastTarget !== undefined && target < this.lastTarget ? this.lastTarget : target;
     this.lastTarget = safeTarget;
     return safeTarget;

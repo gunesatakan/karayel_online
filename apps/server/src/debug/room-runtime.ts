@@ -32,16 +32,10 @@ export interface RoomRuntime {
   readonly seed: number;
   /** Bagli uretec: dogrudan alana verilebilir (`this.runtime.random`). */
   readonly random: () => number;
-  /** `Date.now` yerine: oyunun saati. Panel donmasinda (`setPaused`) duruyor. */
+  /** `Date.now` yerine: oyunun saati. */
   now(): number;
-  /** Duvar saati: hic durmaz. Mesaj kovasi, terk edilmis oda ve kayit bunu okuyor. */
+  /** Duvar saati. Mesaj kovasi, terk edilmis oda ve kayit bunu okuyor. */
   wall(): number;
-  /**
-   * Oyunun saatini durdurur ya da kaldigi yerden yurutur. Odadaki butun
-   * bekleme sureleri mutlak anlar oldugu icin duraklama boyunca hicbiri
-   * islemiyor.
-   */
-  setPaused(paused: boolean): void;
   /** `performance.now` yerine (yayin zamanlamasi gibi monoton isler). */
   mono(): number;
   /** Tick basi: nicemlenmis deltaTime'i dondurur ve saati dondurur. */
@@ -60,39 +54,17 @@ export interface RoomRuntime {
   readonly lastDeltaUs: number;
 }
 
-/** Duraklamalari dusulmus oyun saati; duraklama yokken duvar saatinin aynisi. */
-class PausableClock {
-  private pausedAt?: number;
-  private pausedMs = 0;
-  toGame(wall: number) {
-    return this.pausedAt ?? wall - this.pausedMs;
-  }
-  setPaused(paused: boolean, wall: number) {
-    if (paused === (this.pausedAt !== undefined)) return;
-    if (paused) {
-      this.pausedAt = wall - this.pausedMs;
-    } else {
-      this.pausedMs = wall - this.pausedAt!;
-      this.pausedAt = undefined;
-    }
-  }
-}
-
-/** Canli kip: surecin kaynaklari, eskisiyle ayni davranis. Oda basina bir tane: duraklama odanin. */
+/** Canli kip: surecin kaynaklari, eskisiyle ayni davranis. */
 export class LiveRoomRuntime implements RoomRuntime {
-  private readonly pausable = new PausableClock();
   readonly seeded = false;
   readonly seed = 0;
   readonly random = () => Math.random();
   lastDeltaUs = 0;
   now() {
-    return this.pausable.toGame(Date.now());
+    return Date.now();
   }
   wall() {
     return Date.now();
-  }
-  setPaused(paused: boolean) {
-    this.pausable.setPaused(paused, Date.now());
   }
   mono() {
     return performance.now();
@@ -140,9 +112,8 @@ export class SeededRoomRuntime implements RoomRuntime {
   readonly seeded = true;
   readonly random: () => number;
   lastDeltaUs = 0;
-  /** Giris noktasinin duvar saati; oyun saati bundan duraklamalar dusulerek okunuyor. */
+  /** Giris noktasinin saati: bir tik ya da mesaj boyunca sabit. */
   private frozenNow: number;
-  private readonly pausable = new PausableClock();
   /**
    * Monoton saat sifirdan degil: yayin zamanlayicisinin "son gonderim" alanlari
    * 0'dan basliyor; canli kipteki `performance.now` gibi ilk tick'te ilk
@@ -159,15 +130,11 @@ export class SeededRoomRuntime implements RoomRuntime {
   }
 
   now() {
-    return this.pausable.toGame(this.frozenNow);
+    return this.frozenNow;
   }
 
   wall() {
     return this.frozenNow;
-  }
-
-  setPaused(paused: boolean) {
-    this.pausable.setPaused(paused, this.frozenNow);
   }
 
   mono() {
