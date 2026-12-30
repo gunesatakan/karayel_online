@@ -35,7 +35,7 @@ import {
 } from "../packages/shared/dist/index.js";
 import { importWebModule } from "./helpers/web-module.mjs";
 import { clearBuildZones, createRoom, findBuildableSpot, findEdgeSpot } from "./helpers/match-room-harness.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const { enCards } = await importWebModule("apps/web/src/locales/catalog/en-cards.ts");
 const { enShopItems } = await importWebModule("apps/web/src/locales/catalog/en-shop.ts");
@@ -91,7 +91,7 @@ function esyaTak(room, tower, itemId) {
 }
 
 function kartAl(room, cardId, towerId) {
-  buyGlobal(room, client, cardId);
+  takeCard(room, client, cardId);
   assert.ok(room.state.players.get("p1").ownedCardIds.includes(cardId), `${cardId} secilemedi`);
 }
 
@@ -191,7 +191,7 @@ test("Tam Govde: cani %75 ve ustundeki yapinin zirhi +4; esigin altinda kalkiyor
   assert.equal(vurus(room, tower, 20), 20 - BASE_ARMOR - bonus, "vurustan onceki cana bakiyor");
 });
 
-test("Katmanli Zirh: ayakta biten her dalga +1 zirh, tavan 5 dalga; yikik yapi ve sonra kurulan yapi sifirdan", () => {
+test("Katmanli Zirh: ayakta biten her dalga +2 zirh, tavan 3 dalga; yikik yapi ve sonra kurulan yapi sifirdan", () => {
   const room = oda();
   const tower = kur(room);
   const fallen = kur(room, "warrior-1");
@@ -199,13 +199,13 @@ test("Katmanli Zirh: ayakta biten her dalga +1 zirh, tavan 5 dalga; yikik yapi v
   assert.equal(room.getTowerArmor(tower), BASE_ARMOR, "kart aninda zirh degismiyor");
   fallen.hp = 0;
   room.advanceWaveGrowth();
-  assert.equal(room.getTowerArmor(tower), BASE_ARMOR + 1, "bir dalga");
+  assert.equal(room.getTowerArmor(tower), BASE_ARMOR + 2, "bir dalga");
   assert.equal(fallen.veteranArmorWaves ?? 0, 0, "yikik yapi saymiyor");
   for (let wave = 0; wave < VETERAN_ARMOR_MAX_WAVES + 3; wave += 1) room.advanceWaveGrowth();
   assert.equal(room.getTowerArmor(tower), BASE_ARMOR + VETERAN_ARMOR_MAX_WAVES * cardAdd("katmanli-zirh", "veteranArmor"), "tavan");
   const late = kur(room, "warrior-4");
   room.advanceWaveGrowth();
-  assert.equal(room.getTowerArmor(late), BASE_ARMOR + 1, "sonra kurulan yapi");
+  assert.equal(room.getTowerArmor(late), BASE_ARMOR + 2, "sonra kurulan yapi");
 });
 
 test("Agir Plaka: zirh +6, onarim bedeli +%30", () => {

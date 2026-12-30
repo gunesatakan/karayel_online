@@ -31,6 +31,7 @@ import {
   stageCatalog,
   enemyCombatDefinitions,
   getEnemyDamageResistances,
+  getStepWave,
   LATE_ARMOR_FROM_WAVE,
   getWaveEnemyArmor,
   getWaveEnemyMaxHp,
@@ -1045,9 +1046,9 @@ function renderStageBoard(stageState: StageState) {
 }
 
 /**
- * Asama satirinin rekor seridi: 20 dalgalik cubuk en iyi dalgaya kadar dolu,
- * hava dalgalari (5/10/15/20) uzerinde kucuk isaretler; kayit varsa yaninda
- * "En iyi 13/20" ve yildizlar.
+ * Asama satirinin rekor seridi: 10 dalgalik cubuk en iyi dalgaya kadar dolu,
+ * hava dalgalari (3/5/8/10) uzerinde kucuk isaretler; kayit varsa yaninda
+ * "En iyi 7/10" ve yildizlar.
  *
  * Asama tek bir hep-ya-hic hedef olmaktan cikiyor: 13. dalgada biten kosu da
  * burada iz birakiyor. Hava dalgalari asamanin dogal kontrol noktalari;
@@ -1740,7 +1741,7 @@ function renderSpecialThreats() {
             <div class="bestiary-tags">
               <span>${escapeHtml(t("menu.bestiary.threat", { threat: t(`menu.enemy.threat.${entry.threat}`) }))}</span>
               <span>${escapeHtml(t("menu.bestiary.fromStage", { n: "stage" in entry ? entry.stage : SPECIAL_ENEMIES_FIRST_STAGE }))}</span>
-              ${entry.id.startsWith("surge") ? `<span>${escapeHtml(t("menu.bestiary.fromWave", { n: COUNTER_SURGE_FIRST_WAVE }))}</span>` : ""}
+              ${entry.id.startsWith("surge") ? `<span>${escapeHtml(t("menu.bestiary.fromWave", { n: getStepWave(COUNTER_SURGE_FIRST_WAVE) }))}</span>` : ""}
             </div>
           </article>
         `).join("")}
@@ -1748,10 +1749,10 @@ function renderSpecialThreats() {
   `;
 }
 
-/** Zirh 11. dalgadan sonra artiyor: "0 (dalga 11+: 1)". */
+/** Zirh 6. dalgadan sonra artiyor: "0 (dalga 6+: 1)". */
 function formatBestiaryArmor(type: EnemyType, armor: number) {
   const late = getWaveEnemyArmor(armor, type, LATE_ARMOR_FROM_WAVE);
-  return late === armor ? armor : t("menu.bestiary.armorLate", { v: armor, w: LATE_ARMOR_FROM_WAVE, l: late });
+  return late === armor ? armor : t("menu.bestiary.armorLate", { v: armor, w: getStepWave(LATE_ARMOR_FROM_WAVE), l: late });
 }
 
 function renderBestiaryStat(label: string, value: string | number) {

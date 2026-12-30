@@ -29,8 +29,8 @@ export const trServer = {
   "server.lobby.notAllReady": "Baslatmak icin herkes hazir olmali.",
 
   // ------------------------------------------------------------ Kart secimi
-  "server.shop.nexusTooLow": "Nexusun canı bu eşyanın bedeline yetmiyor.",
-  "server.shop.depositTooLate": "Bu eşyanın vadesi artık oyun bitmeden dolmuyor.",
+  "server.card.nexusTooLow": "Nexusun canı bu kartın bedeline yetmiyor. Başka bir kart seç.",
+  "server.card.tooLate": "Bu kart artık oyun bitmeden işe yaramıyor.",
   "server.worker.nodeDepleted": "Bu kaynak tükendi. Başka bir kaynak seç.",
   "server.placement.forbiddenZone": "Bu bölgeye kurulum yapılamaz",
   "server.placement.barrierSeals": "Bariyer yolu tamamen kapatamaz",
@@ -169,8 +169,8 @@ export const enServer: Readonly<Record<keyof typeof trServer, string>> = {
   "server.lobby.hostOnlyStart": "Only the room host can start.",
   "server.lobby.notAllReady": "Everyone must be ready to start.",
 
-  "server.shop.nexusTooLow": "Your nexus has too little health to pay for this item.",
-  "server.shop.depositTooLate": "This item would no longer pay out before the match ends.",
+  "server.card.nexusTooLow": "Your nexus has too little health to pay for this card. Pick another one.",
+  "server.card.tooLate": "This card would no longer pay out before the match ends.",
   "server.worker.nodeDepleted": "This resource is depleted. Pick another one.",
   "server.placement.forbiddenZone": "Can't build in a no-build zone",
   "server.placement.barrierSeals": "A barrier can't seal the path completely",

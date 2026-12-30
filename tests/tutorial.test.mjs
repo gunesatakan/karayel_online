@@ -92,6 +92,7 @@ const COMPLETE = {
   xpGold: { kind: "ack" },
   upgrade: progress("upgrade"),
   workerTree: progress("workerTree"),
+  card: progress("card"),
   shop: progress("shop"),
   skill: progress("skill"),
   ultimate: progress("ultimate")
@@ -212,7 +213,7 @@ test("metinler kisa; bilgi adiminda ANLADIM, kapali pencerede yeniden ac dugmesi
   }
   assert.equal(getTutorialCopy("workerTypes").ack, "ANLADIM");
   assert.equal(getTutorialCopy("shop", true).reopen, undefined, "panel acikken dugme yok");
-  assert.equal(getTutorialCopy("shop", false).reopen, "SANDIĞI AÇ");
+  assert.equal(getTutorialCopy("shop", false).reopen, "MAĞAZAYI AÇ");
   assert.equal(getTutorialCopy("tower", false).reopen, undefined);
   // Metinler sabit operatorun (ZentaX) gercek yapilarini aniyor.
   assert.match(getTutorialCopy("tower").body, /Hiza Emri/);
@@ -323,14 +324,14 @@ test("yeniden yukleme: ayni odada kaldigi adim, baska odada ya da bozuk kayitta 
   assert.match(readSource("apps/web/src/scenes/GameScene.ts"), /tutorialRoomId: this\.tutorialMode \? this\.room\?\.roomId : undefined,/);
 });
 
-test("perde acikken baska adim: kutu kaybolmuyor, perdenin dugme satirindan kaciyor; sandik adimi gecilince panel kapaniyor", () => {
+test("perde acikken baska adim: kutu kaybolmuyor, perdenin dugme satirindan kaciyor; magaza adimi gecilince panel kapaniyor", () => {
   assert.equal(getTutorialOverlayAvoid("skill", { shopOpen: true }), TUTORIAL_SHOP_AVOID_SELECTOR);
   assert.equal(getTutorialOverlayAvoid("shop", { shopOpen: true }), undefined, "kendi adimi: normal hedef");
   assert.equal(getTutorialOverlayAvoid("tower", { shopOpen: false }), undefined);
   const source = readSource("apps/web/src/tutorial.ts");
   assert.match(source, /if \(leaving === "shop" && controls\.goldShop\) command\(\{ type: "closeShop" \}\);/);
   const scene = readSource("apps/web/src/scenes/GameScene.ts");
-  assert.match(scene, /case "closeShop":\n\s*this\.cancelItemPurchase\(\);\n\s*this\.closeChestPanel\(\);/);
+  assert.match(scene, /case "closeShop":\n\s*this\.cancelItemPurchase\(\);\n\s*this\.dismissShop\(\);/);
 });
 
 test("ogretici etiketleri: HUD'da sayac yerine Eğitim, damga yok", () => {
@@ -340,7 +341,7 @@ test("ogretici etiketleri: HUD'da sayac yerine Eğitim, damga yok", () => {
   assert.match(readSource("apps/web/src/style.css"), /\.game-hud__vital--wave\.is-tutorial \.game-hud__wave-total \{\n\s*display: none;/);
   const scene = readSource("apps/web/src/scenes/GameScene.ts");
   assert.match(scene, /this\.emitHudState\(\{ tutorial: this\.tutorialMode \}\);/);
-  assert.match(scene, /if \(!summary \|\| this\.cardChoiceRoot \|\| this\.tutorialMode\) return;/);
+  assert.match(scene, /if \(!summary \|\| this\.cardChoiceRoot \|\| this\.tutorialMode \|\| this\.creativeMode\) return;/);
   const controls = readSource("apps/web/src/locales/areas/controls.ts");
   assert.match(controls, /"hud\.tutorial": "Eğitim",/);
   assert.match(controls, /"hud\.tutorial": "Training",/);

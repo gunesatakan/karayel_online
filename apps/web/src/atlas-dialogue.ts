@@ -12,8 +12,7 @@
  * Tetikler (hepsi kosu basina bir kez; ogretici ve yaratici kosuda yok):
  *
  * - `mid-wave` (dalganin ortasi): o dalganin dusmanlarinin yarisi dogdu.
- *   Dalgalar aralarinda durmadigi icin sahadakiler sayilmiyor: `enemiesLeft`
- *   burada yalnizca dogmamis olanlar (`getUnspawnedEnemyCount`). Snapshot'ta sunucunun iki takim alani
+ *   Sahadakiler sayilmiyor: `enemiesLeft` burada yalnizca dogmamis olanlar (`getUnspawnedEnemyCount`). Snapshot'ta sunucunun iki takim alani
  *   var: `team.waveEnemyCount` (dalganin planlanan toplami) ve
  *   `team.enemiesLeft` (dogmamis + sahadaki). Ikisi de delta onbellegine,
  *   gorus alanina ya da istemci saatine bagli degil; yeniden baglanan ilk
@@ -69,12 +68,12 @@ const line = (dialogue: string, index: number, speaker: AtlasDialogueSpeaker): A
 const script = (id: string, speakers: readonly AtlasDialogueSpeaker[]) => speakers.map((speaker, index) => line(id, index + 1, speaker));
 
 /** Asama/dalga her konusmada tek yerde. Dosyalar tools/build-dialogue-voice.mjs. */
-const CONV_1 = { stage: 1, wave: 9 } as const;
-const CONV_2 = { stage: 1, wave: 19 } as const;
-const CONV_3 = { stage: 2, wave: 6 } as const;
+const CONV_1 = { stage: 1, wave: 5 } as const;
+const CONV_2 = { stage: 1, wave: 10 } as const;
+const CONV_3 = { stage: 2, wave: 3 } as const;
 const CONV_4 = { stage: 2, windowMs: 5_000, distinctSkills: 2 } as const;
 const CONV_5 = { stage: 3, percent: 20 } as const;
-const CONV_6 = { stage: 2, wave: 14 } as const;
+const CONV_6 = { stage: 2, wave: 7 } as const;
 
 export const ATLAS_DIALOGUES: readonly AtlasDialogue[] = Object.freeze([
   {

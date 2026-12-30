@@ -24,7 +24,7 @@ import { ROLE_TITLE_LABELS, getWaveRoleFacts, pickRoleTitles, type RoleTitleKind
  */
 
 /**
- * Temiz serinin kutlandigi adim: 5, 10, 15, 20.
+ * Temiz serinin kutlandigi adim: 5 ve 10.
  *
  * Seri her temiz dalgada sessizce bir artiyor; neredeyse her dalga olan bir
  * seye her seferinde gosteri yapmak onu gurultuye cevirirdi. Yalnizca bu
@@ -41,7 +41,7 @@ export const CLEAN_STREAK_MILESTONE_STEP = 5;
  */
 export const NEAR_MISS_HEALTH_RATIO = 0.3;
 
-/** Temiz seri kutlanacak bir esikte mi (5/10/15/20). Kosunun son dalgasindan otesi yok. */
+/** Temiz seri kutlanacak bir esikte mi (5/10). Kosunun son dalgasindan otesi yok. */
 export function isCleanStreakMilestone(streak: number) {
   return Number.isInteger(streak) && streak > 0 && streak <= FINAL_WAVE && streak % CLEAN_STREAK_MILESTONE_STEP === 0;
 }
@@ -54,7 +54,7 @@ export type WaveReportChip = {
   text: string;
   /** Ekran okuyucu icin acik hali ("◆ +412" yerine "+412 altın"). */
   label: string;
-  /** Temiz seri 5/10/15/20'de: cip bir kez parliyor. */
+  /** Temiz seri 5/10'da: cip bir kez parliyor. */
   milestone?: true;
   /** Yalnizca unvan cipi: hangi unvan (renk icin). */
   title?: RoleTitleKind;
@@ -75,7 +75,7 @@ export type WaveReportCard = {
   wave: number;
   chips: WaveReportChip[];
   highlight?: WaveReportHighlight;
-  /** Kutlanan temiz seri (5/10/15/20); yoksa alan yok. */
+  /** Kutlanan temiz seri (5/10); yoksa alan yok. */
   milestone?: number;
   /** Tek cumle: seridin erisilebilir adi. Istemci degisti mi diye de buna bakiyor. */
   label: string;

@@ -18,9 +18,9 @@
  *   Zeynep kuleleri ucgen uclu;
  * - insa/yukseltme: kurulus karisimindan siradaki kule, deneyim + altinla
  *   yukseltme, onarim payi;
- * - sandik (`chest:open`): dalgada bir; icinden butcesine siganlari aliyor.
- *   `shop`: greedy / random / none; `cards`: genel esyanin secimi (greedy /
- *   random / worst / focus:<eksen>); kule esyasi en iyi uygun kuleye;
+ * - kurulum molasi: bedava kartlar (`cards`: greedy / random / worst /
+ *   focus:<eksen>), sonra vitrinden butcesine siganlar (`shop`: greedy /
+ *   random / none); esya en iyi uygun kuleye;
  * - isciler: baslangic dortlusu + hammadde tasiyicisi; kitlik olculup
  *   darbogaza gore ek isci; toplayicilar halkanin icindeki dugumlere;
  * - beceriler: Execute ve Metal Kalkan ussune en yakin dusmana (kalkan usse
@@ -41,8 +41,7 @@ const {
   towerDealsDamage,
   canEquipShopItem,
   getShopItemPrice,
-  getGlobalItemPrice,
-  getChestPrice,
+  getWaveFirstStep,
   getCardDefinition,
   TEAM_BASE_OWNER_ID,
   getUcubePerkTier,
@@ -177,7 +176,6 @@ export function createBot(ctx, rawOptions = {}) {
   let layout;
   let layoutKey = "";
   let bookedWave = 0;
-  let openedChestWave = 0;
   let setupTicks = 0;
   let setupFailures = new Set();
   let lastCombatSpendTick = -1;
@@ -413,7 +411,7 @@ export function createBot(ctx, rawOptions = {}) {
     if (need.energy && findOwn(providers.energy).length === 0 && player().gold >= getNextBuildCost(findDefinition(operator, providers.energy), player().builtFacilityIds)) {
       acted = Boolean(tryPlace(providers.energy, nearNodes("energy"), "support")) || acted;
     }
-    if (need.ammo && combatTowers().length > 0 && (room.wave >= 2 || player().gold > 400)) {
+    if (need.ammo && combatTowers().length > 0 && (room.waveStep >= 2 || player().gold > 400)) {
       if (findOwn("warehouse-1").length === 0 && player().gold >= getNextBuildCost(findDefinition(operator, "warehouse-1"), player().builtFacilityIds)) {
         acted = Boolean(tryPlace("warehouse-1", nearNodes("gunpowder"), "support")) || acted;
       }
@@ -728,7 +726,7 @@ export function createBot(ctx, rawOptions = {}) {
     const counts = new Map(mixIds.map((id) => [id, 0]));
     for (const tower of combatTowers()) if (counts.has(tower.definition.id)) counts.set(tower.definition.id, counts.get(tower.definition.id) + 1);
     // Hava korumasi: ucanlardan once havayi vurabilen en az iki kule.
-    if (options.airGuard && room.wave >= 3) {
+    if (options.airGuard && room.waveStep >= 3) {
       const airCapable = combatTowers().filter((tower) => tower.definition.engine?.canHitAir).length;
       if (airCapable < 2 && !mixIds.some((id) => findDefinition(operator, id)?.engine?.canHitAir)) return AIR_GUARD[operator];
     }
@@ -746,7 +744,7 @@ export function createBot(ctx, rawOptions = {}) {
   }
 
   function desiredTowerCount() {
-    return Math.min(towerLimit() - 3, 2 + Math.ceil(room.wave * 0.9));
+    return Math.min(towerLimit() - 3, 2 + Math.ceil(room.waveStep * 0.9));
   }
 
   function buildCombatTower() {
@@ -868,7 +866,7 @@ export function createBot(ctx, rawOptions = {}) {
   }
 
   function repairReserve() {
-    return Math.min(120, 20 + room.wave * 5);
+    return Math.min(120, 20 + room.waveStep * 5);
   }
 
   function repairStructures(threshold) {
@@ -884,10 +882,10 @@ export function createBot(ctx, rawOptions = {}) {
     return acted;
   }
 
-  // ------------------------------------------------------------ sandik
+  // ------------------------------------------------------------ kart ve magaza
 
-  /** Genel esyanin (eski kart) puani; `cards` secenegi ona bakiyor. */
-  function globalScore(card, definitions) {
+  /** Kartin puani; `cards` secenegi ona bakiyor. */
+  function freeCardScore(card, definitions) {
     if (SKIPPED_CARDS.has(card.id)) return -1;
     const focus = typeof options.cards === "string" && options.cards.startsWith("focus:") ? options.cards.slice(6) : undefined;
     const score = cardScore(card, axes, definitions) + (focus && (card.axes ?? []).includes(focus) ? 100 : 0);
@@ -895,46 +893,30 @@ export function createBot(ctx, rawOptions = {}) {
     return options.cards === "worst" ? Math.max(0.01, 3 - score) : score;
   }
 
-  /** Dalgada bir sandik acar; parasi yetenlerden puani en iyi olani altin basina degerine gore alir. */
+  /** Kurulumun vitrininden parasi yetenleri, altin basina puani en iyi olandan baslayarak alir. */
   function shopping(budget) {
     if (options.shop === "none") return false;
     const p = player();
-    if ((p.shopOffers ?? []).length === 0) {
-      const price = getChestPrice(room.wave);
-      if (openedChestWave === room.wave || budget < price * 2) return false;
-      openedChestWave = room.wave;
-      send("chest:open", {});
-      if (p.shopOffers.length === 0) return false;
-      budget -= price;
-      decisions.push(`w${room.wave}:chest`);
-    }
     let acted = false;
     for (let guard = 0; guard < 5; guard += 1) {
       const loadout = room.getPlayerShopLoadout(playerId);
-      const definitions = combatTowers().map((tower) => tower.definition);
-      const priced = p.shopOffers.map((item) => {
-        const card = item.category === "global" ? getCardDefinition(item.id) : undefined;
-        return card
-          ? { item, card, price: getGlobalItemPrice(item, p.ownedCardIds, room.wave), score: globalScore(card, definitions) }
-          : { item, price: getShopItemPrice(item, p.ownedShopItemIds, loadout, room.wave), score: shopItemScore(item) };
-      }).filter((entry) => entry.price <= Math.min(p.gold, budget) && (entry.card ? entry.score > 0 : equipTarget(entry.item)));
+      const priced = (p.shopOffers ?? [])
+        .map((item) => ({ item, price: getShopItemPrice(item, p.ownedShopItemIds, loadout, getWaveFirstStep(room.wave)), score: shopItemScore(item) }))
+        .filter((entry) => entry.price <= Math.min(p.gold, budget) && equipTarget(entry.item));
       if (priced.length === 0) break;
       let pick;
       if (options.shop === "random") {
         if (rng() < 0.4) break;
         pick = priced[Math.floor(rng() * priced.length)];
       } else {
-        // Genel esya butun kulelere isliyor: puani kule sayisiyla buyuyor.
-        const worth = (entry) => entry.score * (entry.card ? Math.max(1, combatTowers().length * 0.6) : 1) / Math.max(1, entry.price);
+        const worth = (entry) => entry.score / Math.max(1, entry.price);
         pick = priced.filter((entry) => entry.score > 0).sort((a, b) => worth(b) - worth(a))[0];
       }
       if (!pick) break;
-      const target = pick.card ? undefined : equipTarget(pick.item);
-      const owned = () => p.ownedShopItemIds.length + p.ownedCardIds.length;
-      if (!attempt("shop:buy", { itemId: pick.item.id, ...(target ? { towerId: target.id } : {}) }, owned)) break;
+      if (!attempt("shop:buy", { itemId: pick.item.id, towerId: equipTarget(pick.item).id }, () => p.ownedShopItemIds.length)) break;
       budget -= pick.price;
       acted = true;
-      decisions.push(`w${room.wave}:${pick.card ? "global" : "buy"}:${pick.item.id}`);
+      decisions.push(`w${room.wave}:buy:${pick.item.id}`);
     }
     return acted;
   }
@@ -1077,23 +1059,23 @@ export function createBot(ctx, rawOptions = {}) {
     if (missingWalls().length > 0 && buildWalls(6) > 0) return true;
     if (ensureEconomy()) return true;
     if (combatTowers().length < 2 && buildCombatTower()) return true;
-    // 2) Onarim (bedava yenilenme yok), darbogaz iscisi.
+    // 2) Dalga icinde onarim (dalga bitince hepsi yenileniyor), darbogaz iscisi.
     if (repairStructures(0.6)) return true;
     if (relieveStarvation()) return true;
     if (growEconomy()) return true;
-    // 3) Sandik: dalgada bir.
-    if (!room.setupPhase && combatTowers().length >= 3 && shopping(player().gold * options.shopShare)) return true;
+    // 3) Magaza: yalniz kurulumda, kartlardan sonra.
+    if (room.setupPhase && combatTowers().length >= 3 && shopping(player().gold * options.shopShare)) return true;
     if (ensureServer()) return true;
     // 4) Yukseltme (deneyim varsa), sonra yeni kule.
     const under = combatTowers().length < desiredTowerCount();
     return (under && buildCombatTower()) || upgradeOnce(reserve) || buildCombatTower();
   }
 
-  /** Kurulum molasinin bedava kartlari: sandiktaki genel esyayla ayni puan. */
+  /** Kurulum molasinin bedava kartlari. */
   function pickFreeCards() {
     for (let guard = 0; player().cardPicksLeft > 0 && guard < 5; guard += 1) {
       const definitions = combatTowers().map((tower) => tower.definition);
-      const scored = player().cardOffers.map((id) => ({ id, score: globalScore(getCardDefinition(id), definitions) }));
+      const scored = player().cardOffers.map((id) => ({ id, score: freeCardScore(getCardDefinition(id), definitions) }));
       const pick = scored.sort((a, b) => b.score - a.score)[0];
       send("card:pick", { cardId: pick.id });
       decisions.push(`w${room.wave}:free:${pick.id}`);

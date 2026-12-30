@@ -31,7 +31,7 @@ function arena() {
   room.configureArenaForScale({ cols: COLS, rows: ROWS });
   clearBuildZones(room);
   room.stage = 3;
-  room.wave = 8;
+  room.waveStep = 8;
   assert.equal(room.activeMap.cols, COLS);
   assert.equal(room.activeMap.rows, ROWS);
   room.buildZones = { cols: COLS, rows: ROWS, cells: [...HILL, ...PIT].sort((a, b) => a - b), blobs: [HILL, PIT], source: "random", attempts: 1 };

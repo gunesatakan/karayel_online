@@ -140,12 +140,12 @@ const dialogueUrls = (audio) => audio.plays.map((play) => play.url).filter((url)
 
 test("tablo: alti konusma, asama/tetik sahibin karari, satir sirasi ve konusmacilar dosya adindan", () => {
   assert.deepEqual(ATLAS_DIALOGUES.map((dialogue) => dialogue.id), ["conv-1", "conv-2", "conv-3", "conv-4", "conv-5", "conv-6"]);
-  assert.deepEqual([byId("conv-1").stage, byId("conv-1").trigger], [1, { kind: "mid-wave", wave: 9 }]);
-  assert.deepEqual([byId("conv-2").stage, byId("conv-2").trigger], [1, { kind: "mid-wave", wave: 19 }]);
-  assert.deepEqual([byId("conv-3").stage, byId("conv-3").trigger], [2, { kind: "mid-wave", wave: 6 }]);
+  assert.deepEqual([byId("conv-1").stage, byId("conv-1").trigger], [1, { kind: "mid-wave", wave: 5 }]);
+  assert.deepEqual([byId("conv-2").stage, byId("conv-2").trigger], [1, { kind: "mid-wave", wave: 10 }]);
+  assert.deepEqual([byId("conv-3").stage, byId("conv-3").trigger], [2, { kind: "mid-wave", wave: 3 }]);
   assert.deepEqual([byId("conv-4").stage, byId("conv-4").trigger], [2, { kind: "skill-combo", windowMs: 5000, distinctSkills: 2 }]);
   assert.deepEqual([byId("conv-5").stage, byId("conv-5").trigger], [3, { kind: "nexus-below", percent: 20 }]);
-  assert.deepEqual([byId("conv-6").stage, byId("conv-6").trigger], [2, { kind: "mid-wave", wave: 14 }]);
+  assert.deepEqual([byId("conv-6").stage, byId("conv-6").trigger], [2, { kind: "mid-wave", wave: 7 }]);
   assert.equal(byId("conv-4").audience, "local", "kombo yalnizca yapana");
   for (const id of ["conv-1", "conv-2", "conv-3", "conv-5", "conv-6"]) assert.equal(byId(id).audience, "team");
   const speakers = (id) => byId(id).lines.map((line) => line.speaker);
@@ -164,16 +164,16 @@ test("tablo: alti konusma, asama/tetik sahibin karari, satir sirasi ve konusmaci
   assert.deepEqual(getStageDialogues(2).map((dialogue) => dialogue.id), ["conv-3", "conv-4", "conv-6"]);
   // Asama/dalga her konusmada tek sabit.
   const source = read("apps/web/src/atlas-dialogue.ts");
-  assert.match(source, /const CONV_1 = \{ stage: 1, wave: 9 \} as const;/);
-  assert.match(source, /const CONV_2 = \{ stage: 1, wave: 19 \} as const;/);
-  assert.match(source, /const CONV_6 = \{ stage: 2, wave: 14 \} as const;/);
+  assert.match(source, /const CONV_1 = \{ stage: 1, wave: 5 \} as const;/);
+  assert.match(source, /const CONV_2 = \{ stage: 1, wave: 10 \} as const;/);
+  assert.match(source, /const CONV_6 = \{ stage: 2, wave: 7 \} as const;/);
 });
 
 // --- Dalga ortasi -------------------------------------------------------------------
 
 const combat = (overrides = {}) => ({
   stage: 1,
-  wave: 9,
+  wave: 5,
   setupPhase: false,
   tutorial: false,
   creative: false,
@@ -185,24 +185,24 @@ const combat = (overrides = {}) => ({
 const none = () => false;
 const ids = (list) => list.map((dialogue) => dialogue.id);
 
-test("dalga ortasi: 1. asama 9. dalgada dusmanlarin yarisi cozulunce; once, kurulumda, bitince yok", () => {
+test("dalga ortasi: 1. asama 5. dalgada dusmanlarin yarisi cozulunce; once, kurulumda, bitince yok", () => {
   assert.deepEqual(ids(findDueAtlasDialogues(combat(), none)), ["conv-1"]);
   assert.deepEqual(ids(findDueAtlasDialogues(combat({ enemiesLeft: 21 }), none)), [], "yarisi cozulmeden");
   assert.deepEqual(ids(findDueAtlasDialogues(combat({ enemiesLeft: 5 }), none)), ["conv-1"], "orta gecildiyse (yeniden baglanma) hala dalga icinde");
   assert.deepEqual(ids(findDueAtlasDialogues(combat({ enemiesLeft: 0 }), none)), [], "dalga bitti");
   assert.deepEqual(ids(findDueAtlasDialogues(combat({ setupPhase: true }), none)), [], "kurulum");
   assert.deepEqual(ids(findDueAtlasDialogues(combat({ waveEnemyCount: undefined }), none)), [], "toplam yok");
-  for (const wave of [1, 8, 10, 18, 20]) assert.deepEqual(ids(findDueAtlasDialogues(combat({ wave }), none)), [], `dalga ${wave}`);
+  for (const wave of [1, 4, 6, 9]) assert.deepEqual(ids(findDueAtlasDialogues(combat({ wave }), none)), [], `dalga ${wave}`);
   for (const stage of [2, 3, 4, 5, undefined]) assert.deepEqual(ids(findDueAtlasDialogues(combat({ stage }), none)), [], `asama ${stage}`);
   assert.deepEqual(ids(findDueAtlasDialogues(combat({ tutorial: true }), none)), [], "ogretici");
   assert.deepEqual(ids(findDueAtlasDialogues(combat({ creative: true }), none)), [], "yaratici");
   assert.deepEqual(ids(findDueAtlasDialogues(combat({ over: true }), none)), [], "mac bitti");
   assert.deepEqual(ids(findDueAtlasDialogues(combat(), (id) => id === "conv-1")), [], "bu kosuda caldi");
   // Oteki dalga ortasi konusmalari.
-  assert.deepEqual(ids(findDueAtlasDialogues(combat({ wave: 19 }), none)), ["conv-2"]);
-  assert.deepEqual(ids(findDueAtlasDialogues(combat({ stage: 2, wave: 6 }), none)), ["conv-3"]);
-  assert.deepEqual(ids(findDueAtlasDialogues(combat({ stage: 2, wave: 14 }), none)), ["conv-6"]);
-  assert.deepEqual(ids(findDueAtlasDialogues(combat({ stage: 2, wave: 9 }), none)), []);
+  assert.deepEqual(ids(findDueAtlasDialogues(combat({ wave: 10 }), none)), ["conv-2"]);
+  assert.deepEqual(ids(findDueAtlasDialogues(combat({ stage: 2, wave: 3 }), none)), ["conv-3"]);
+  assert.deepEqual(ids(findDueAtlasDialogues(combat({ stage: 2, wave: 7 }), none)), ["conv-6"]);
+  assert.deepEqual(ids(findDueAtlasDialogues(combat({ stage: 2, wave: 5 }), none)), []);
   assert.equal(isMidWave({ setupPhase: false, waveEnemyCount: 7, enemiesLeft: 3 }), true, "tek sayida toplam: 3.5'in alti");
   assert.equal(isMidWave({ setupPhase: false, waveEnemyCount: 7, enemiesLeft: 4 }), false);
 });
@@ -467,13 +467,13 @@ test("calan konusma varken gelen konusma siraya giriyor, ilki bitince 2 sn sonra
 
 // --- Ara sozler -----------------------------------------------------------------------
 
-test("ara soz plani: 1. ve 2. asamada uc farkli dalga, aralik >= 5, konusma dalgalari ve 1/20 yok; tohumla ayni; 3+ asamada yok", () => {
-  assert.equal(ATLAS_AMBIENT_RULES.lastWave, 20);
-  assert.equal(ATLAS_AMBIENT_RULES.minWaveStep, 5);
+test("ara soz plani: 1. ve 2. asamada uc farkli dalga, aralik >= 2, konusma dalgalari ve 1/10 yok; tohumla ayni; 3+ asamada yok", () => {
+  assert.equal(ATLAS_AMBIENT_RULES.lastWave, 10);
+  assert.equal(ATLAS_AMBIENT_RULES.minWaveStep, 2);
   assert.deepEqual(ATLAS_AMBIENT_LINES.filter((line) => line.stage === 1).map((line) => line.id), ["every-little-part-of-you", "i-gave-you-mind", "let-them-fear-you"]);
   assert.deepEqual(ATLAS_AMBIENT_LINES.filter((line) => line.stage === 2).map((line) => line.id), ["my-finest-work", "yours-is-listening", "i-designed-you"]);
-  assert.deepEqual([...getDialogueWaves(1)].sort((a, b) => a - b), [9, 19]);
-  assert.deepEqual([...getDialogueWaves(2)].sort((a, b) => a - b), [6, 14]);
+  assert.deepEqual([...getDialogueWaves(1)].sort((a, b) => a - b), [5, 10]);
+  assert.deepEqual([...getDialogueWaves(2)].sort((a, b) => a - b), [3, 7]);
   const seen = new Set();
   for (const stage of [1, 2]) {
     const avoid = getDialogueWaves(stage);
@@ -483,9 +483,9 @@ test("ara soz plani: 1. ve 2. asamada uc farkli dalga, aralik >= 5, konusma dalg
       assert.equal(new Set(plan.map((entry) => entry.line.id)).size, 3, "uc farkli satir");
       assert.ok(plan.every((entry) => entry.line.stage === stage));
       const waves = plan.map((entry) => entry.wave);
-      for (let index = 1; index < waves.length; index += 1) assert.ok(waves[index] - waves[index - 1] >= 5, `aralik ${waves}`);
+      for (let index = 1; index < waves.length; index += 1) assert.ok(waves[index] - waves[index - 1] >= 2, `aralik ${waves}`);
       for (const wave of waves) {
-        assert.ok(wave > 1 && wave < 20, `1/20: ${waves}`);
+        assert.ok(wave > 1 && wave < 10, `1/10: ${waves}`);
         assert.ok(!avoid.has(wave), `konusma dalgasi: ${waves}`);
       }
       seen.add(`${stage}:${waves.join(",")}:${plan.map((entry) => entry.line.id).join(",")}`);
@@ -508,7 +508,7 @@ function memoryStore() {
 
 const ambientState = (wave, resolved, overrides = {}) => ({ wave, setupPhase: false, waveEnemyCount: 100, enemiesLeft: 100 - resolved, ...overrides });
 
-test("ara soz zamanlayicisi: planli dalgada, savasta, tohumlu anda; mesgulse bekliyor; kosu basina bir kez; tasima ve 5 dalga", () => {
+test("ara soz zamanlayicisi: planli dalgada, savasta, tohumlu anda; mesgulse bekliyor; kosu basina bir kez; tasima ve iki dalga", () => {
   const store = memoryStore();
   const scheduler = new AtlasAmbientScheduler(store);
   scheduler.start("roomX:1", 1);
@@ -523,14 +523,14 @@ test("ara soz zamanlayicisi: planli dalgada, savasta, tohumlu anda; mesgulse bek
   scheduler.markPlayed(first.line.id, first.wave);
   assert.equal(scheduler.due(ambientState(first.wave, 99), false), undefined, "bir kez");
   assert.equal(scheduler.pending.entry.line.id, second.line.id);
-  assert.equal(scheduler.pending.earliestWave, Math.max(second.wave, first.wave + 5));
+  assert.equal(scheduler.pending.earliestWave, Math.max(second.wave, first.wave + 2));
 
   // Tasima: ikinci satirin dalgasi firsat vermeden bitti -> sonraki dalga.
   const carried = second.wave + 1;
   const carriedMoment = Math.ceil(getAmbientMoment("roomX:1", second.line.id, carried) * 100);
   assert.equal(scheduler.due(ambientState(carried, carriedMoment), false)?.id, second.line.id);
   scheduler.markPlayed(second.line.id, carried);
-  assert.equal(scheduler.pending.earliestWave, Math.max(scheduler.entries[2].wave, carried + 5), "aralik GERCEKTEN caldigi dalgadan");
+  assert.equal(scheduler.pending.earliestWave, Math.max(scheduler.entries[2].wave, carried + 2), "aralik GERCEKTEN caldigi dalgadan");
 
   // Yeniden yukleme: depo calanlari hatirliyor.
   const reloaded = new AtlasAmbientScheduler(store);

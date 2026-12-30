@@ -33,7 +33,7 @@ import {
   getShopItem
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const yakin = (actual, expected, message, epsilon = 1e-6) =>
@@ -61,7 +61,7 @@ function kur(room, definitionId = "warrior-3", level = 1) {
 function kartAl(room, cardId, towerId) {
   const kart = cardCatalog.find((card) => card.id === cardId);
   assert.ok(kart, `${cardId} katalogda yok`);
-  buyGlobal(room, client, cardId);
+  takeCard(room, client, cardId);
   return kart;
 }
 

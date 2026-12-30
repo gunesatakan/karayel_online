@@ -45,7 +45,7 @@ import { sanitizeWaveRecord } from "./wave-report.js";
  * - Yaratici kosu hicbir nisan acmiyor (`checkBadgeRecordable`), rekor ve
  *   yildizla ayni kapi.
  * - Olcumde hic gorulmeyen olgular (LEGENDARY serisi, 10. seviye kule,
- *   20/20 temiz dalga) yalnizca "uzun vadeli" nisan: zorunlu bir hedef degil.
+ *   10/10 temiz dalga) yalnizca "uzun vadeli" nisan: zorunlu bir hedef degil.
  * - Nisan bildirimi dalga ortasinda hicbir sey acmiyor; dalga temizleme
  *   anina ve kosu raporuna kuyruklaniyor (`BadgeNoticeQueue`).
  */
@@ -56,9 +56,9 @@ export const BADGE_BOOK_VERSION = 1;
 /** Arsivci: bu kadar farkli kart gorulmus olmali (katalog 137; esik bilerek sabit). */
 export const ARCHIVIST_CARD_TARGET = 50;
 /** Kesintisiz: tek kosuda ust uste temiz dalga. */
-export const UNBROKEN_CLEAN_STREAK = 10;
+export const UNBROKEN_CLEAN_STREAK = 5;
 /** Hava Sahasi: tamamen hava dalgasi (5 ve 10'dan zor olani). */
-export const AIRSPACE_WAVE = 10;
+export const AIRSPACE_WAVE = 5;
 /** Onur'un Kasa nisani: sans penceresinde zar en az bu (×1,9). */
 export const LUCK_SAFE_MULTIPLIER = 1.9;
 /** Omer'in Kilit Alan nisani: tek ultide bu kadar dusman. */
@@ -251,7 +251,7 @@ export const BADGE_CATALOG: readonly BadgeDefinition[] = [
   {
     id: "hava-sahasi",
     name: "Hava Sahası",
-    condition: "10. dalgayı (tamamen hava) sızıntısız temizle.",
+    condition: `${AIRSPACE_WAVE}. dalgayı (hava saldırılı) sızıntısız temizle.`,
     group: "defense",
     phase: "wave",
     check: (facts) => facts.waves.some((record) => record.w === AIRSPACE_WAVE && isCleanRecord(record))
@@ -296,7 +296,7 @@ export const BADGE_CATALOG: readonly BadgeDefinition[] = [
   {
     id: "sampiyon-avcisi",
     name: "Şampiyon Avcısı",
-    condition: "Bir şampiyonu devir (6. dalgadan itibaren gelir).",
+    condition: "Bir şampiyonu devir (3. dalgadan itibaren gelir).",
     group: "defense",
     phase: "wave",
     check: (facts) => facts.flags.championDowns >= 1
@@ -371,7 +371,7 @@ export const BADGE_CATALOG: readonly BadgeDefinition[] = [
   {
     id: "arsivci",
     name: "Arşivci",
-    condition: `Eşya Arşivi'nde ${ARCHIVIST_CARD_TARGET} farklı genel eşya gör.`,
+    condition: `Kart Arşivi'nde ${ARCHIVIST_CARD_TARGET} farklı kart gör.`,
     group: "explore",
     phase: "run",
     check: (_facts, context) => (context.archive ? getArchiveProgress(context.archive, "cards").seen : 0) >= ARCHIVIST_CARD_TARGET,

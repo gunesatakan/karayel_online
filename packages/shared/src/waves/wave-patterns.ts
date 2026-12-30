@@ -1,7 +1,7 @@
 import type { EnemyType } from "../index.js";
 import { getEnemyExp } from "../index.js";
 import { getEffectiveHp, getEnemyKillGold, getEnemySpawnHealth } from "../balance/champion.js";
-import { FINAL_WAVE, SIEGE_FIRST_WAVE, getWaveAirMode, getWaveEnemyTypeWeights, getWaveSpawnIntervalMs } from "../balance/index.js";
+import { FINAL_STEP, SIEGE_FIRST_WAVE, getWaveAirMode, getWaveEnemyTypeWeights, getWaveSpawnIntervalMs } from "../balance/index.js";
 
 /**
  * Dalga paternleri: dalganin dusman karisimi ve dogum ritmi.
@@ -218,7 +218,7 @@ export function getWavePatternCandidates(stage: number, wave: number): Array<{ p
  * `WAVE_PATTERN_REPEAT_WEIGHT` ile kisiliyor, iki dalgadir ayni olan patern
  * havuzdan cikiyor. Hava dalgalari zar atmadan.
  */
-export function getWavePatternSequence(stage: number, seed: number, upTo = FINAL_WAVE): WavePatternId[] {
+export function getWavePatternSequence(stage: number, seed: number, upTo = FINAL_STEP): WavePatternId[] {
   const sequence: WavePatternId[] = [];
   const last = Math.max(1, Math.floor(upTo));
   for (let wave = 1; wave <= last; wave += 1) {

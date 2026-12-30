@@ -23,6 +23,7 @@ export type TutorialActionId =
   | "production"
   | "repair"
   | "workerTree"
+  | "card"
   | "shop"
   | "skill"
   | "ultimate"
@@ -49,6 +50,7 @@ export const TUTORIAL_TRACKED_MESSAGES: Readonly<Record<string, TutorialActionId
   "structure:repair": "repair",
   "structure:repairAll": "repair",
   "worker:development": "workerTree",
+  "card:pick": "card",
   "shop:buy": "shop",
   useSkill: "skill",
   useUltimate: "ultimate"
@@ -69,11 +71,12 @@ export type TutorialProgressMessage = {
  * Adim basinda istemcinin istedigi hazirlik (`tutorial:prepare`).
  *
  * - `resources`: altin ve tecrube tabana cekiliyor (her hazirlik bunu da yapar).
- * - `shop`: sandik bedelsiz doluyor.
+ * - `cards`: tek secimlik kart eli aciliyor.
+ * - `shop`: magaza vitrini aciliyor.
  * - `skill`: becerilerin bekleme suresi sifir, ZentaX icin itibar dolu.
  * - `ultimate`: ulti sarji dolu.
  */
-export const TUTORIAL_PREPARE_IDS = ["resources", "shop", "skill", "ultimate"] as const;
+export const TUTORIAL_PREPARE_IDS = ["resources", "cards", "shop", "skill", "ultimate"] as const;
 export type TutorialPrepareId = (typeof TUTORIAL_PREPARE_IDS)[number];
 
 export function isTutorialPrepareId(value: unknown): value is TutorialPrepareId {

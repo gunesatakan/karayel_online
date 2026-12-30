@@ -148,7 +148,7 @@ test("projectile:hit sunucunun yetkili son çarpma konumunu taşır", () => {
 
 test("50 düşman ve 10 kule snapshotı sabit alan ayrımıyla en az yüzde 30 küçülür", () => {
   const { room } = setupRoom();
-  room.wave = 20;
+  room.waveStep = 20;
   for (let index = 0; index < 50; index += 1) room.spawnEnemy();
   const first = placeFirstTower(room);
   for (let index = 1; index < 10; index += 1) {

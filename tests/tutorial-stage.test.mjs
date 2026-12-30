@@ -354,6 +354,11 @@ test("hazirlik: ulti sarji, beceri itibari ve sandik", async () => {
 
     send(room, client, "tutorial:prepare", { step: "bilinmeyen" });
 
+    // Kule adimi gecildi: dugme olu kalmiyor, vitrin yine aciliyor.
+    send(room, client, "tutorial:prepare", { step: "shop" });
+    assert.ok(player.shopOffers.length > 0, "kulesiz oyuncuda magaza acilmadi");
+    player.shopOffers = [];
+
     const spot = findBuildableSpot(room, "zeynep-1");
     send(room, client, "placeTower", { ...spot, definitionId: "zeynep-1" });
     arrive(room, client);

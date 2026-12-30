@@ -123,7 +123,7 @@ test("defter: temiz seri sizintili dalgada sifirlaniyor, en iyi seri ve toplamla
 
 test("defter: karne sifir ayrintiyi yazmiyor, hava duzeni ve yuva dizisi dogru", () => {
   const ledger = new RunLedger();
-  const kara = ledger.closeWave(3, { slots: [0, 2] });
+  const kara = ledger.closeWave(4, { slots: [0, 2] });
   // Telde `undefined` anahtar da yer tutuyor (msgpack): hic yazilmamali.
   assert.deepEqual(Object.keys(kara).sort(), ["c", "k", "l", "p", "w"]);
   assert.deepEqual(kara.p, [0, 0, 0], "hic oldurmeyen oyuncu da 0 olarak gorunuyor");
@@ -134,12 +134,12 @@ test("defter: karne sifir ayrintiyi yazmiyor, hava duzeni ve yuva dizisi dogru",
   ledger.recordLeak({ air: true, absorbed: false, hpLost: 8 });
   ledger.recordLeak({ air: true, absorbed: true, hpLost: 0 });
   const hava = ledger.closeWave(5, { slots: [0] });
-  assert.deepEqual(hava, { w: 5, l: 2, a: 2, s: 1, h: 8, k: 3, p: [0, 0, 2], m: "all", c: 0 });
-  assert.equal(ledger.closeWave(15, { slots: [0] }).m, "mixed");
+  assert.deepEqual(hava, { w: 5, l: 2, a: 2, s: 1, h: 8, k: 3, p: [0, 0, 2], m: "mixed", c: 0 });
+  assert.equal(ledger.closeWave(8, { slots: [0] }).m, "mixed");
   // Bozuk yuva seyrek dizi acmiyor.
   ledger.recordKill(-1);
   ledger.recordKill(99);
-  assert.deepEqual(ledger.closeWave(16, { slots: [0] }).p, [0]);
+  assert.deepEqual(ledger.closeWave(9, { slots: [0] }).p, [0]);
 });
 
 test("defter: yaratici geri sarma raporu sisirmiyor, seri kademesi sirasi kurallardan", () => {

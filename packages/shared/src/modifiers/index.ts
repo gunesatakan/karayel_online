@@ -461,7 +461,7 @@ export type ModifierStat =
   | "missRefund"
   | "missGrudge"
   /**
-   * Gizli birlesenler (`SHOP_FUSIONS`); hicbiri sandiktan cikmiyor:
+   * Gizli birlesenler (`SHOP_FUSIONS`); hicbiri magazada cikmiyor:
    * - `absoluteZero`: yavaslamis dusman olunce bu kadar kare cevresi donar.
    * - `singleEye`: kule kilitlendigi hedefi menzil disinda da birakmaz.
    * - `vengeance`: yapi her on darbede cevresine bu kadar hasar yayar.

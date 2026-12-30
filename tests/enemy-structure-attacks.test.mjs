@@ -16,7 +16,7 @@ import {
   ENEMY_STRUCTURE_DAMAGE_FINAL_WAVE_MULTIPLIER,
   ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE,
   ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE_MULTIPLIER,
-  FINAL_WAVE,
+  FINAL_STEP,
   REFERENCE_STRUCTURE_BREAK_DPS,
   SIEGE_STRUCTURE_DAMAGE_MULTIPLIER,
   TOWER_HUNTER_HIT_DAMAGE,
@@ -156,11 +156,11 @@ test("kuşatma düşmanı yapı çarpanını bitişik vuruşta korur", () => {
 
 // --- Dalga carpani ------------------------------------------------------------------
 
-test("yapı hasarının dalga çarpanı: 1. dalga ×1,25, 20. dalga ×2,5, arası doğrusal, uçlarda kesik", () => {
+test("yapı hasarının dalga çarpanı: 1. kademe ×1, 20. kademe ×2, arası doğrusal, uçlarda kesik", () => {
   assert.equal(ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE, 1);
   assert.equal(ENEMY_STRUCTURE_DAMAGE_FIRST_WAVE_MULTIPLIER, 1);
   assert.equal(ENEMY_STRUCTURE_DAMAGE_FINAL_WAVE_MULTIPLIER, 2);
-  assert.equal(FINAL_WAVE, 20, "formulun paydasi (19) son dalgaya bagli");
+  assert.equal(FINAL_STEP, 20, "formulun paydasi (19) son kademeye bagli");
   assert.equal(getEnemyStructureDamageMultiplier(1), 1);
   assert.equal(getEnemyStructureDamageMultiplier(20), 2);
   for (let wave = 1; wave <= 20; wave += 1) {
@@ -189,7 +189,7 @@ function tekVurus(room, dusman, yapi) {
 test("her düşman → yapı vuruşu aynı dalga çarpanını zırhtan önce alıyor: bitişik, nişancı, kuşatma, avcı, şampiyon", () => {
   for (const wave of [1, 10, 20]) {
     const room = oda();
-    room.wave = wave;
+    room.waveStep = wave;
     const carpan = getEnemyStructureDamageMultiplier(wave);
     const kuleNokta = findBuildableSpot(room, "warrior-1");
     room.placeTower(client, { x: kuleNokta.x, y: kuleNokta.y, definitionId: "warrior-1" });
@@ -242,7 +242,7 @@ test("her düşman → yapı vuruşu aynı dalga çarpanını zırhtan önce al�
 test("çarpan dalgayla büyüyor ve düşmanın taban saldırısını, nexus sızıntısını değiştirmiyor", () => {
   const hasar = (wave) => {
     const room = oda();
-    room.wave = wave;
+    room.waveStep = wave;
     const { yapi, dusman } = nisanciKarsisindaYapi(room, "warrior-1");
     yapi.maxHp = 10_000;
     yapi.hp = 10_000;

@@ -22,7 +22,7 @@ Bounty Board yüklenen oyunu saydam olmayan kökenli (opaque origin) bir çerçe
 - **Açılış sırası.** Giriş noktası `apps/web/src/boot.ts`. Önce köprü yüklenir ve katman kurulur; oyunun kendisi (`main.ts`) ancak bulut okuması indikten sonra yüklenir. Yoksa menü ilk karede ilerlemeyi boş okurdu. Bekleme en fazla 8 saniye (`ARCADE_STORAGE_WAIT_MS`); barındırıcı cevap vermezse oyun yine açılır.
 - **Misafir.** Bounty Board'a giriş yapmamış oyuncuda katman bellek kipindedir: ilerleme oturum boyunca tutulur, sayfa kapanınca gider. Uyarı gösterilmiyor (bilinçli karar).
 - **Sinyaller.** `init`, menü hazır olunca `gameLoadingFinished`, canlı maçta `gameplayStart`, sonuç ekranında ve menüye dönüşte `gameplayStop`.
-- **Skor.** Koşu raporu açılırken bir kez `gameOver(skor)`. Skor aşamalar boyunca ulaşılan toplam dalga: `(aşama − 1) × 20 + dalga` (`apps/web/src/arcade-score.ts`). Yaratıcı koşu 0 yollar; maç bittikten sonra katılan istemci hiçbir şey yollamaz. Skorun sayılması için başvuruda Liderlik Tablosu ayrıca beyan edilmelidir.
+- **Skor.** Koşu raporu açılırken bir kez `gameOver(skor)`. Skor aşamalar boyunca ulaşılan toplam dalga: `((aşama − 1) × 10 + dalga) × 2` (`apps/web/src/arcade-score.ts`). Yaratıcı koşu 0 yollar; maç bittikten sonra katılan istemci hiçbir şey yollamaz. Skorun sayılması için başvuruda Liderlik Tablosu ayrıca beyan edilmelidir.
 - **Reklam.** Ödüllü reklam kapalı (`rewardedAds.enabled: false`); reklam betiği hiç yüklenmez.
 
 SDK hiçbir zaman yük taşımaz: her çağrı `try/catch` içindedir ve barındırıcı yokken oyun aynen çalışır.

@@ -354,10 +354,12 @@ test("sunucu vitrini ve yenilemesi operatorun kurabildigi yapilara bakiyor", () 
     const { room, client, player } = oda(characterId);
     const buildable = towerCatalog[characterId];
     player.gold = 1e9;
+    room.setupPhase = true;
     for (let round = 0; round < 40; round += 1) {
-      if (round % 2 === 0) room.openChest(client);
+      if (round % 2 === 0) room.fillShop("p1", player);
       else room.rerollShop(client);
-      for (const offer of player.shopOffers.filter((entry) => entry.category !== "global")) {
+      assert.equal(player.shopOffers.length, 3);
+      for (const offer of player.shopOffers) {
         assert.ok(buildable.some((tower) => isShopItemUsefulOnTower(offer, tower)), `${characterId}: ${offer.id}`);
       }
     }
@@ -472,15 +474,15 @@ test("Uzun Fitil Takipci isaretini uzatiyor", () => {
 
 // ------------------------------------------------------------ 9. Altin
 
-test("S kademesindeki altin esyalari yariya indi; Temiz Sicil karti ayni", () => {
+test("S kademesindeki altin esyalarinin degeri ve fiyati; dalga basina verenler 10 dalgaya gore iki kat", () => {
   const table = [
     ["artik-enerji-toplayici", "overkillGold", 2, 70],
     ["savas-tazminati", "damageGold", 20, 90],
-    ["darphane-modulu", "waveIncome", 80, 80]
+    ["darphane-modulu", "waveIncome", 160, 80]
   ];
   for (const [id, stat, value, price] of table) {
     near(getModifierAdd(item(id).effects, stat), value, id);
     assert.equal(item(id).price, price, `${id} fiyati`);
   }
-  assert.equal(CLEAN_WAVE_GOLD, 360, "Temiz Sicil karti degismemeli");
+  assert.equal(CLEAN_WAVE_GOLD, 720);
 });

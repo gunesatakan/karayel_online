@@ -109,7 +109,7 @@ test("istemcinin paylaşılan kuralları sunucunun kendisi: Abartı dikdörtgeni
   const sent = [];
   room.broadcast = (type, payload) => sent.push({ type, payload });
   for (let count = 0; count < 12; count += 1) {
-    room.wave = 1 + count;
+    room.waveStep = 1 + count;
     room.spawnEnemy();
     const enemy = [...room.enemies.values()].at(-1);
     // Istemcinin gordugu: dogum mesaji (statik kayit).

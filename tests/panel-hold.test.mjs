@@ -45,19 +45,6 @@ test("panel açılınca dünya ve saat duruyor, kapanınca kaldığı yerden sü
   assert.notEqual(world(room), before);
 });
 
-test("sandık ve panel birlikte: ikisi de kapanmadan oyun sürmüyor", () => {
-  const { room, client } = setup();
-  room.openChest(client, { hold: true });
-  room.holdForPanel(client, true);
-  room.closeChest(client);
-  assert.equal(room.gameFrozen, true);
-  room.openChest(client, { hold: true });
-  room.holdForPanel(client, false);
-  assert.equal(room.gameFrozen, true);
-  room.closeChest(client);
-  assert.equal(room.gameFrozen, false);
-});
-
 const released = (sent) => sent.filter(({ type }) => type === "panel:released").length;
 
 for (const character of ["warrior", "zeynep"]) {
@@ -94,14 +81,6 @@ test("kabul edilmeyen beceri ve ulti paneli kapatmıyor, oyun duruyor kalıyor",
   room.commandSkill(client, { slot: 2, enemyId: "yok" });
   assert.equal(room.gameFrozen, true);
   assert.equal(released(sent), 0);
-});
-
-test("açık sandıkta beceri reddediliyor", () => {
-  const { room, client } = setup();
-  room.openChest(client, { hold: true });
-  room.holdForPanel(client, true);
-  assert.equal(room.rejectWhilePaused(client, 0), true);
-  assert.equal(room.gameFrozen, true);
 });
 
 test("kurulumda açılan panel sonraki dalgaya sarkmıyor", () => {

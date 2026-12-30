@@ -25,11 +25,11 @@ import {
 } from "../packages/shared/dist/index.js";
 import { createRoom } from "./helpers/match-room-harness.mjs";
 
-test("bes asama var ve her biri yirmi tur", () => {
+test("bes asama var ve her biri on dalga", () => {
   assert.equal(stageCatalog.length, STAGE_COUNT);
   assert.equal(STAGE_COUNT, 5);
   assert.equal(WAVES_PER_STAGE, FINAL_WAVE);
-  assert.equal(WAVES_PER_STAGE, 20);
+  assert.equal(WAVES_PER_STAGE, 10);
   assert.deepEqual(stageCatalog.map(({ id }) => id), [1, 2, 3, 4, 5]);
 });
 
@@ -47,7 +47,7 @@ test("bir asamanin yirmi turu boyunca tek irk geliyor", () => {
     room.stage = stage.id;
     const gorulen = new Set();
     for (let wave = 1; wave <= WAVES_PER_STAGE; wave += 1) {
-      room.wave = wave;
+      room.waveStep = wave;
       room.enemies.clear();
       for (let index = 0; index < 6; index += 1) room.spawnEnemy();
       for (const enemy of room.enemies.values()) gorulen.add(enemy.race);
@@ -109,7 +109,7 @@ test("oda asamasini secenekten aliyor ve dusman irki oradan cikiyor", () => {
   for (const stage of stageCatalog) {
     const room = createRoom("warrior");
     room.stage = getStage(stage.id).id;
-    room.wave = 7;
+    room.waveStep = 7;
     room.spawnEnemy();
     assert.equal([...room.enemies.values()][0].race, stage.race);
   }

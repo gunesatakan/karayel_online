@@ -41,13 +41,12 @@ Her maddenin sonuna ✅ / ❌ ve kısa bir not yaz. ❌ için cihaz modelini, ta
   - Bir satıra dokununca döküm açılıyor.
 - [ ] **Akış:** Başlat'a bas. Dalgalar arasında oyun durmuyor; geçişte kısa "DALGA n/20" damgası çıkıyor. Takılma ya da ani yavaşlama var mı? Varsa hangi dalgada?
 - [ ] **Nexus ve yön:** nexus sol alt köşede ve alt çubuğun altında kalmıyor. 7. dalgada sağ kenarda yaklaşan kenar uyarısı, 8. dalgadan sonra sağdan gelen düşman; soldan ve alttan gelen yok.
-- [ ] **Sandık:**
-  - Alt çubuktaki Sandık düğmesi oyun akarken de açılıyor; "Sandık aç" altını kesiyor, yetmezse kapalı.
-  - En fazla 4 eşya var, kaydırma ve kapatma çalışıyor; "Yenile" bedeli yazıyor.
-  - Genel eşya kule istemiyor, onay penceresinden sonra alınıyor.
-  - Bariyer ve Ziftli Zemin eşyasında haritadan kare seçimi çalışıyor; konan çelik blok ve zift lekesi haritada görünüyor; kalan hak yazıyor.
+- [ ] **Dalga sonu kartları ve mağaza:**
+  - Dalga bitince saha duruyor, damgadan sonra kart eli geliyor; arka arkaya 2 kart (5. dalgadan önce 3). "Değiştir" her elde bir kez.
+  - Kartlar bitince mağaza kendiliğinden açılıyor: 3 eşya, "Yenile" bedeli yazıyor. Kapatınca alt çubuktaki düğmeden geri geliyor; dalga başlayınca düğme kayboluyor.
+  - Bariyer ve Ziftli Zemin kartında haritadan kare seçimi çalışıyor; konan çelik blok ve zift lekesi haritada görünüyor; kalan hak yazıyor.
   - Takılacak kulesi olmayan eşyanın düğmesi kapalı ve "uygun kule yok" yazıyor.
-  - Kule eşyasına dokununca sandık, çekmeceler ve kule paneli kapanıyor; takılabileceği kuleler halkalı, takılamayanlar soluk; altta tek satır şerit (eşyanın adı ve fiyatı, kaç kule, "Vazgeç"). Halkalı kuleye dokunmak önizlemeyi açıyor, kule panelini açmıyor; "Satın al ve tak" altını kesip eşyayı takıyor, sandık geri geliyor. Vazgeçmek ya da başka bir çekmece açmak altın kesmeden sandığa döndürüyor.
+  - Eşyaya dokununca mağaza, çekmeceler ve kule paneli kapanıyor; takılabileceği kuleler halkalı, takılamayanlar soluk; altta tek satır şerit (eşyanın adı ve fiyatı, kaç kule, "Vazgeç"). Halkalı kuleye dokunmak önizlemeyi açıyor, kule panelini açmıyor; "Satın al ve tak" altını kesip eşyayı takıyor, mağaza geri geliyor. Vazgeçmek ya da başka bir çekmece açmak altın kesmeden mağazaya döndürüyor.
 - [ ] **İşçi:**
   - İşçi › İşe Al ile işçi alınıyor.
   - Uzmanlık penceresi çıkıyor ve seçilebiliyor.

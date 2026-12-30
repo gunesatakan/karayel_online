@@ -5,7 +5,7 @@ import { WaveDamageLabel, waveDamageRank, waveLeader } from "../vfx/wave-damage"
 import type { ProjectileTransferEvent } from "@karayel/shared";
 import { drawTrace, ReactionVfx } from "../vfx/reactions";
 import { HARVESTER_QUOTA } from "@karayel/shared";
-import { BASE_MAX_HP, BASE_SIZE_CELLS, getBaseCenter, getChestItem, getChestPrice, getGlobalItemPrice, isCellInBase, type ArenaEdge, type BaseSnapshot, type ReactionElement } from "@karayel/shared";
+import { BASE_MAX_HP, BASE_SIZE_CELLS, getBaseCenter, isCellInBase, type ArenaEdge, type BaseSnapshot, type ReactionElement } from "@karayel/shared";
 import { getSupplyOverview } from "../match-overview";
 import { buildWorkerRoster, findTappedWorker, getWorkerRosterRole, isWorkerPostTower, listResourceNodes, resolveWorkerMapTarget, type WorkerPick, type WorkerRosterState } from "../worker-roster";
 import { getTowerMaxLevel } from "@karayel/shared";
@@ -184,7 +184,8 @@ import {
   getCardDefinition,
   getCardTowerReach,
   getCardRarity,
-  SETUP_BREAK_CARD_PICKS,
+  getSetupCardPicks,
+  getWaveFirstStep,
   towerCatalog,
   type CharacterDefinition,
   type CardDefinition,
@@ -622,7 +623,6 @@ type ControlActionDetail = {
     | "toggleAbartiOrientation"
     | "continueWave"
     | "openShop"
-    | "openChest"
     | "togglePerfHud"
     | "toggleStatsHud"
     | "setStatsTab"
@@ -1096,9 +1096,6 @@ const LOCAL_ECHO_TIMEOUT_MS = 2500;
 /** Kartlarin sirayla donme araligi; perde acilir acilmaz gelen dokunus secim sayilmiyor. */
 const CARD_DRAFT_GUARD_MS = 600;
 const CARD_DRAFT_TIMEOUT_MS = 4000;
-/** `chest:close` yoldayken gelen donmus snapshot paneli yeniden acmasin. */
-const CHEST_CLOSE_GRACE_MS = 2000;
-const CHEST_REQUEST_TIMEOUT_MS = 1500;
 /**
  * AttackLord ultisinde sok dalgasi kendi kulelerinde; kalabalik bir
  * kurulumda hepsine halka cizmek dalgayi gurultuye cevirirdi.
@@ -1322,7 +1319,7 @@ export class GameScene extends Phaser.Scene {
   private latestDefenseSummary?: DefenseSummary;
   private pendingPreview?: { requestId: string; apply: () => void; applyLabel?: string; itemId: string; dialog: HTMLDialogElement };
   /** Acik satin alma onayi: fiyati dalgayla tazeleniyor. */
-  private purchaseDialog?: { dialog: HTMLDialogElement; itemId: string; labelKey: "scene.card.buy" | "scene.preview.buy" };
+  private purchaseDialog?: { dialog: HTMLDialogElement; itemId: string; labelKey: "scene.preview.buy" };
   private previewSequence = 0;
   /**
    * Kule panelinin sunucu blogu (`tower:stats`): yalnizca secili kule icin,
@@ -1777,6 +1774,7 @@ export class GameScene extends Phaser.Scene {
   private cardChoiceRoot?: HTMLElement;
   /** Acik bedava elin anahtari (kalan secim + kartlar); baska bir secim aciksa ya da el yoksa bos. */
   private cardDraftKey?: string;
+  private cardDraftTotal = 0;
   private readonly cardDraftArchiveLatch = new ArchiveOfferLatch();
   /** Dalga temizlenmesini yakalayan saf kural; dalganin tabanini kurulumda aliyor. */
   private readonly waveClearWatch = new WaveClearWatch();
@@ -2079,15 +2077,13 @@ export class GameScene extends Phaser.Scene {
   private workerPick?: WorkerPick;
   /** Isci kadrosunun okundugu son anlik goruntu (isciler ve kaynaklar). */
   private workerRosterSource?: Pick<GameSnapshot, "drones" | "crystalNodes" | "ammoNodes">;
-  /** Sandik paneli acik mi (alt bardaki "Sandık"); oyun arkada akmaya devam ediyor. */
   /** Birakilan basis kaymayan tek parmak miydi (yakinlastirma ve kaydirma bina kurmasin). */
   private readonly mapTaps = new SingleTapTracker();
-  private chestPanelOpen = false;
+  /** Kurulum magazasi bu dalgada kapatildi mi; alt bardaki "Mağaza" yeniden aciyor. */
+  private shopDismissedWave = 0;
   private readonly panelHold = new PanelHoldSync();
   /** Sahne acik cekmeceyi kapatmak isteyince artiyor (`closePausingPanels`). */
   private drawerCloseSerial = 0;
-  private chestClosedAt = Number.NEGATIVE_INFINITY;
-  private chestRequest?: { offers: string; until: number };
   private pendingAction: PendingAction;
   private draggedTowerDefinition?: TowerDefinition;
   /** Kac kez yarim kalmis surukleme temizlendi; tani satirinda gorunur. */
@@ -3261,8 +3257,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Dalganin dogmamis dusmani. Sahadakiler onceki dalgalardan da olabilir
-   * (akis kesilmiyor), dalganin neresinde olundugunu yalnizca bu soyluyor.
+   * Dalganin dogmamis dusmani: dalganin neresinde olundugunu sahadakilerden
+   * bagimsiz soyluyor.
    */
   private getUnspawnedEnemyCount(snapshot: HydratedGameSnapshot) {
     return Math.max(0, snapshot.team.enemiesLeft - snapshot.enemies.length);
@@ -4481,33 +4477,21 @@ export class GameScene extends Phaser.Scene {
         }
         break;
       case "buyShopItem":
-        if (detail.itemId) {
-          if (getCardDefinition(detail.itemId)) this.confirmGlobalPurchase(detail.itemId);
-          else if (getShopItem(detail.itemId)) this.beginItemPurchase(detail.itemId);
-        }
+        if (detail.itemId && getShopItem(detail.itemId)) this.beginItemPurchase(detail.itemId);
         break;
       case "rerollShop":
         this.room?.send("shop:reroll");
         break;
-      case "openChest":
-        if (this.isChestRequestPending()) break;
-        this.feedback?.unlockAudio();
-        this.requestChest();
-        break;
       case "openShop":
-        // Tek dokunus: sandik hemen aciliyor. Sunucu tek kisilik oyunu
-        // `chest:close` gelene kadar durduruyor.
-        if (this.chestPanelOpen || !this.getChestButtonState().enabled) break;
         this.feedback?.unlockAudio();
-        this.requestChest();
         this.hideZeynepTierChoicesIfOpen();
         this.clearPlacedTowerSelection();
-        this.chestPanelOpen = true;
+        this.shopDismissedWave = 0;
         this.refreshSetupForecast();
         this.emitControlState();
         break;
       case "closeShop":
-        this.closeChestPanel();
+        this.dismissShop();
         break;
       case "setTargeting":
         if (this.selectedPlacedTowerId && detail.targetingMode) this.room?.send("tower:targeting", { towerId: this.selectedPlacedTowerId, mode: detail.targetingMode });
@@ -4548,20 +4532,6 @@ export class GameScene extends Phaser.Scene {
     this.emitControlState();
   }
 
-  /**
-   * Genel esya: kule secilmiyor, etkisi hemen basliyor. Pahali oldugu icin
-   * tek dokunusla alinmiyor; onay penceresi fiyati ve kapsami yaziyor.
-   */
-  private confirmGlobalPurchase(itemId: string) {
-    const card = getCardDefinition(itemId);
-    if (!card) return;
-    const dialog = openDefenseDialog(card.name, [card.description, "", this.getCardReach(card, this.getLocalTowerProfiles()).text], () => {
-      this.feedback?.unlockAudio();
-      this.room?.send("shop:buy", { itemId });
-    }, undefined, t("scene.card.buy", { price: this.getLocalShopItemPrice(itemId) }));
-    this.purchaseDialog = { dialog, itemId, labelKey: "scene.card.buy" };
-  }
-
   /** Onay penceresi acikken dalga ilerlerse fiyat artiyor: dugme odenecek tutari yaziyor. */
   private refreshPurchaseDialogPrice() {
     const open = this.purchaseDialog;
@@ -4575,10 +4545,10 @@ export class GameScene extends Phaser.Scene {
     if (button && button.textContent !== label) button.textContent = label;
   }
 
-  /** Teklif sandiktan dustu (yenilendi, baska sandik acildi): secim ve onay penceresi kapaniyor. */
+  /** Teklif vitrinden dustu (yenilendi, dalga basladi): secim ve onay penceresi kapaniyor. */
   private dropStaleItemPurchase() {
     const itemId = this.pendingEquipItemId;
-    if (!itemId || this.getChestPlayer()?.shopOffers?.some((offer) => offer.id === itemId)) return;
+    if (!itemId || this.getLatestPlayer()?.shopOffers?.some((offer) => offer.id === itemId)) return;
     this.cancelItemPurchase();
   }
 
@@ -8297,7 +8267,7 @@ export class GameScene extends Phaser.Scene {
     this.vfxFrameCost += signaturesMs;
     this.lastPlaybackAlpha = frame.alpha;
 
-    // Donmus oyunda saat ayni ama altin ve sandik degisebiliyor: kayit yeni mi diye bakiliyor.
+    // Donmus oyunda saat ayni ama altin degisebiliyor: kayit yeni mi diye bakiliyor.
     if (frame.snapshot.serverTime !== this.lastRenderedSnapshotServerTime || (frame.snapshot.frozen && frame.snapshot !== this.lastFrozenSnapshot)) {
       this.lastFrozenSnapshot = frame.snapshot.frozen ? frame.snapshot : undefined;
       this.renderSnapshotPayload(frame.snapshot);
@@ -8869,8 +8839,8 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     });
     room.send("defense:request");
     room.onMessage("card:applied", (message: { cardId?: string; towerIds?: string[] }) => this.handleCardApplied(message));
-    // Genel esya alinamadi (nexus cani, vade); sunucunun gerekcesi secili dilde.
-    room.onMessage("shop:rejected", (message: { reason?: string; key?: string }) => {
+    // Kart alinamadi (nexus cani, vade); sunucunun gerekcesi secili dilde.
+    room.onMessage("card:rejected", (message: { reason?: string; key?: string }) => {
       this.showNotice(localizeServerText(message?.reason, message?.key) ?? t("scene.card.rejected"));
     });
     // Atama reddi: istemci tukenmis kaynagi kendisi de reddediyor, buraya
@@ -8909,11 +8879,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     // Sunucu bu onaylari yalnizca yapan oyuncuya yolluyor; hepsi ayni
     // yoldan geciyor: toast, yonetmen sesi, kule varsa atim.
     room.onMessage("shop:purchased", (message: ShopPurchasedMessage) => {
-      // Genel esyanin toast'ini `card:applied` yaziyor (etkiledigi kule sayisiyla).
-      if (message?.itemId && getCardDefinition(message.itemId)) {
-        this.feedback?.playSfx("cardPick");
-        return;
-      }
       this.confirmServerAction(getShopPurchaseCue(message, { towerName: this.findTowerName(message?.towerId) }));
     });
 
@@ -9381,7 +9346,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     switch (command.type) {
       case "prepare":
         if (!isTutorialPrepareId(command.step)) return;
-        if (command.step === "shop") this.chestPanelOpen = true;
+        if (command.step === "shop") this.shopDismissedWave = 0;
         room.send("tutorial:prepare", { step: command.step });
         return;
       case "continue":
@@ -9392,7 +9357,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
         return;
       case "closeShop":
         this.cancelItemPurchase();
-        this.closeChestPanel();
+        this.dismissShop();
         return;
       default:
         return;
@@ -9654,11 +9619,11 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
 
   /**
    * Kurulum molasinin bedava kart secimi: sunucunun eli snapshot'ta duruyor,
-   * perde ona uyuyor (sayfa yenilense de el geri geliyor). Ucube secimi ya da
-   * sandik aciksa onlarin kapanmasini bekliyor.
+   * perde ona uyuyor (sayfa yenilense de el geri geliyor). Ucube secimi
+   * aciksa onun kapanmasini bekliyor.
    */
   private syncCardDraft() {
-    const draft = this.matchResultShown || this.matchEndReport ? undefined : this.getChestPlayer()?.cardDraft;
+    const draft = this.matchResultShown || this.matchEndReport ? undefined : this.getLatestPlayer()?.cardDraft;
     const key = draft && draft.offers.length > 0 ? `${draft.left}:${draft.offers.join()}` : undefined;
     if (key === this.cardDraftKey) return;
     if (!draft || !key) {
@@ -9667,11 +9632,11 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       if (this.pendingCardTile) this.showCardTilePrompt(this.pendingCardTile, this.pendingCardTilesLeft);
       return;
     }
-    if ((this.cardChoiceRoot && !this.cardDraftKey) || this.isGoldShopOpen()) return;
+    if (this.cardChoiceRoot && !this.cardDraftKey) return;
     this.showCardDraft(key, draft);
   }
 
-  private showCardDraft(key: string, draft: { left: number; offers: string[] }) {
+  private showCardDraft(key: string, draft: { left: number; offers: string[]; reroll?: true }) {
     const root = document.querySelector<HTMLElement>("#card-root");
     if (!root) return;
     const cards = draft.offers.flatMap((id) => getCardDefinition(id) ?? []);
@@ -9679,12 +9644,24 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     const shownAt = performance.now();
     this.hideArenaHudOverlays();
     this.cardChoiceRoot = root;
+    const continued = this.cardDraftKey !== undefined;
     this.cardDraftKey = key;
     const localTowers = this.getLocalTowerProfiles();
+    // Ogretici tek kart sectiriyor, sayac "2/2" demesin.
+    // Devreden haklarla toplam molanin sayisini asabiliyor: ilk elde gorulen toplam korunuyor.
+    this.cardDraftTotal = this.tutorialMode ? draft.left : Math.max(draft.left, continued ? this.cardDraftTotal : 0, getSetupCardPicks(this.latestPerfSnapshot?.team.wave ?? 0));
+    const total = this.cardDraftTotal;
+    /** Yanit bekleniyor: secenekler kapali, gelmezse yeniden aciliyor. */
+    const waitForServer = (cardId?: string) => {
+      this.setCardChoicePending(true, t("scene.draft.applying"), cardId);
+      window.setTimeout(() => {
+        if (this.cardDraftKey === key) this.setCardChoicePending(false, t("scene.draft.noResponse"));
+      }, CARD_DRAFT_TIMEOUT_MS);
+    };
     renderCardPick(root, {
       label: t("scene.draft.aria"),
       title: t("scene.draft.title"),
-      step: t("scene.draft.step", { step: Math.max(1, SETUP_BREAK_CARD_PICKS - draft.left + 1), total: SETUP_BREAK_CARD_PICKS }),
+      step: t("scene.draft.step", { step: total - draft.left + 1, total }),
       hint: t("scene.draft.subtitle"),
       pickLabel: t("scene.draft.take"),
       freshLabel: t("scene.draft.new"),
@@ -9703,11 +9680,18 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       onPick: (cardId) => {
         // Perde kendiliginden aciliyor: haritaya yapilan son dokunuslar kart secmesin.
         if (performance.now() - shownAt < CARD_DRAFT_GUARD_MS) return;
-        this.setCardChoicePending(true, t("scene.draft.applying"), cardId);
+        waitForServer(cardId);
+        this.feedback?.playSfx("cardPick");
         this.room?.send("card:pick", { cardId });
-        window.setTimeout(() => {
-          if (this.cardDraftKey === key) this.setCardChoicePending(false, t("scene.draft.noResponse"));
-        }, CARD_DRAFT_TIMEOUT_MS);
+      },
+      reroll: {
+        label: t("scene.card.reroll"),
+        text: t(draft.reroll ? "scene.card.rerollText" : "scene.card.rerollSpent"),
+        enabled: draft.reroll === true,
+        use: () => {
+          waitForServer();
+          this.room?.send("card:reroll");
+        }
       }
     });
   }
@@ -9829,12 +9813,11 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
 
   /** Vitrindeki fiyat; sunucunun `buyShopItem` hesabiyla ayni. */
   private getLocalShopItemPrice(itemId: string) {
-    const item = getChestItem(itemId);
+    const item = getShopItem(itemId);
     if (!item) return 0;
-    if (item.category === "global") return getGlobalItemPrice(item, this.localPlayerSnapshot?.ownedCardIds ?? [], this.hudState.stats.wave);
     // Kule esyalarinin fiyati kule basina; sunucunun `getPlayerShopLoadout` yukuyle ayni.
     const loadout = { towers: this.getLocalTowerProfiles().map(({ tower, definition }) => ({ definition, equippedItemIds: tower.equippedShopItemIds ?? [] })) };
-    return getShopItemPrice(item, this.localPlayerSnapshot?.ownedShopItemIds ?? [], loadout, this.hudState.stats.wave);
+    return getShopItemPrice(item, this.localPlayerSnapshot?.ownedShopItemIds ?? [], loadout, getWaveFirstStep(this.hudState.stats.wave));
   }
 
   /** Kule secme seridi: esya, bedeli ve takilabilecegi (haritada halkali) kule sayisi. */
@@ -9877,11 +9860,11 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   }
 
   private renderSetupPhase(snapshot: GameSnapshot) {
-    // Kurulum ilk dalgadan once ve sag kenar acilmadan onceki molada.
+    // Kurulum ilk dalgadan once ve her dalgadan sonra.
     this.syncCardDraft();
     const active = Boolean(snapshot.setupPhase);
     const localReady = Boolean(this.localSessionId && snapshot.setupReadyPlayerIds?.includes(this.localSessionId));
-    // Ucube secimi, sandik paneli ve uste yaslanan kule paneli ayni yerde:
+    // Kart secimi, magaza ve uste yaslanan kule paneli ayni yerde:
     // cubugun altina asili ongoru kutusu onlarin basligini ortuyordu.
     const localPlayer = snapshot.players.find((player) => player.id === this.localSessionId);
     const choosingCard = this.cardChoiceRoot !== undefined;
@@ -9896,6 +9879,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       forecastEnemyCount: forecastVisible ? snapshot.team.waveEnemyCount ?? 0 : 0,
       forecastHpStep: forecastVisible ? getHeavyWaveHpStep(snapshot.team.wave) : undefined,
       forecastPattern: forecastVisible ? snapshot.team.wavePattern : undefined,
+      forecastLaterPattern: forecastVisible ? snapshot.team.laterWavePattern : undefined,
       forecastEdges: forecastVisible ? sanitizeArenaEdges(snapshot.team.edges).join(",") || undefined : undefined,
       airWarning,
       resourceRates: mapClear ? formatResourceRates(this.resourceRates.rates()) : ""
@@ -9919,16 +9903,14 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     if (!choosingCard) this.announceMissingAirDefense(airWarning);
   }
 
-  /** Ucube secimi, sandik ya da kule paneli acilip kapaninca ongoru kutusu hemen guncelleniyor. */
+  /** Magaza ya da kule paneli acilip kapaninca ongoru kutusu hemen guncelleniyor. */
   private refreshSetupForecast() {
     if (this.latestPerfSnapshot) this.renderSetupPhase(this.latestPerfSnapshot);
   }
 
-  /** Panel kapaniyor: sunucu alinmayan esyalari birakip oyunu yurutuyor. */
-  private closeChestPanel() {
-    this.chestPanelOpen = false;
-    this.chestClosedAt = performance.now();
-    this.room?.send("chest:close");
+  /** Magazayi bu kurulum icin kapatir; alt bardaki "Mağaza" yeniden aciyor. */
+  private dismissShop() {
+    this.shopDismissedWave = this.latestPerfSnapshot?.team.wave ?? 0;
     this.refreshSetupForecast();
     this.emitControlState();
   }
@@ -9957,43 +9939,22 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   }
 
   /**
-   * Oyun duruyor ama panel yok (sayfa yenilendi, kapatma mesaji yolda
-   * kayboldu): panel aciliyor, oyuncu donmus ekranda care aramasin.
+   * Altin, vitrin ve kart eli son gelen kayittan, oynatma gecikmesi olmadan:
+   * alinan esya yarim saniye daha satiliyor gorunmesin.
    */
-  private syncFrozenChest(snapshot: GameSnapshot) {
-    if (!snapshot.frozen || snapshot.panelHold || this.chestPanelOpen || performance.now() - this.chestClosedAt < CHEST_CLOSE_GRACE_MS) return;
-    this.chestPanelOpen = true;
-  }
-
-  /**
-   * Sandigin altini ve esyalari son gelen kayittan, oynatma gecikmesi olmadan:
-   * yarim saniye bos gorunen panelde oyuncu ikinci sandiga para odemesin.
-   */
-  private getChestPlayer() {
+  private getLatestPlayer() {
     const latest = this.snapshotBuffer[this.snapshotBuffer.length - 1]?.snapshot;
     return latest?.players.find((player) => player.id === this.localSessionId) ?? this.localPlayerSnapshot;
   }
 
-  private getChestOfferIds() {
-    return (this.getChestPlayer()?.shopOffers ?? []).map((offer) => offer.id);
+  private getShopOfferIds() {
+    return (this.getLatestPlayer()?.shopOffers ?? []).map((offer) => offer.id);
   }
 
-  private requestChest() {
-    this.chestRequest = { offers: this.getChestOfferIds().join(), until: performance.now() + CHEST_REQUEST_TIMEOUT_MS };
-    this.room?.send("chest:open", { hold: true });
-  }
-
-  /** Istenen sandigin esyalari henuz gelmedi: ikinci istek ikinci kez para keserdi. */
-  private isChestRequestPending() {
-    return this.chestRequest !== undefined && performance.now() < this.chestRequest.until && this.getChestOfferIds().join() === this.chestRequest.offers;
-  }
-
-  /** Icinde esya kalmis sandik (ogretici, takimda yenilenen sayfa) bedelsiz aciliyor. */
-  private getChestButtonState() {
-    const price = getChestPrice(this.hudState.stats.wave);
-    // Kapatma yoldayken gorunen esyalar gitmek uzere, bedelsiz acilis sayilmiyor.
-    const waiting = performance.now() - this.chestClosedAt >= CHEST_CLOSE_GRACE_MS && this.getChestOfferIds().length > 0;
-    return { price, enabled: this.localPlayerSnapshot !== undefined && (waiting || (this.getChestPlayer()?.gold ?? 0) >= price) };
+  /** Kurulumda (ogreticide her zaman) dolu vitrin var; kart secimi ve kare secimi once bitiyor. */
+  private isShopAvailable() {
+    return Boolean((this.latestPerfSnapshot?.setupPhase || this.tutorialMode) && this.localPlayerSnapshot) && !this.matchResultShown
+      && !this.cardChoiceRoot && !this.pendingCardTile && this.getShopOfferIds().length > 0;
   }
 
   /**
@@ -10021,26 +9982,20 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     return true;
   }
 
-  /** Sandik paneli ekranda mi. */
+  /** Magaza ekranda mi: kart secimi bitince kendiliginden aciliyor, oyuncu kapatana kadar. */
   private isGoldShopOpen() {
-    return this.chestPanelOpen && Boolean(this.localPlayerSnapshot) && !this.matchResultShown;
+    return this.isShopAvailable() && this.shopDismissedWave !== this.latestPerfSnapshot?.team.wave;
   }
 
   /**
-   * Sandiktaki esyalarin "YENİ" etiketleri. Esya, panel ekrandayken gorulmus
+   * Vitrindeki esyalarin "YENİ" etiketleri. Esya, panel ekrandayken gorulmus
    * sayiliyor. Satin alinan esya listeden dusuyor ama bu yeni bir sunum
    * degil: kimlikler ilk listenin alt kumesiyse kalanlarin etiketi yerinde
    * (`resolveNarrowing`); depo yalnizca yeni sunumda okunuyor.
    */
   private resolveShopNovelty(): ReadonlySet<string> {
-    const ids = this.getChestOfferIds();
-    const globals = ids.filter((id) => getCardDefinition(id));
-    const items = ids.filter((id) => !getCardDefinition(id));
-    const context = { creative: this.isArchiveSandbox() };
-    return this.shopArchiveLatch.resolveNarrowing("chest", ids, () => new Set([
-      ...markArchiveOffered("cards", globals, context),
-      ...markArchiveOffered("items", items, context)
-    ]));
+    const ids = this.getShopOfferIds();
+    return this.shopArchiveLatch.resolveNarrowing("shop", ids, () => markArchiveOffered("items", ids, { creative: this.isArchiveSandbox() }));
   }
 
   /** Hava uyarisi toast olarak bir kez; baska bir bildirim varsa onun bitmesini bekliyor. */
@@ -10364,7 +10319,6 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   private renderHud(snapshot: GameSnapshot) {
     const player = snapshot.players.find((candidate) => candidate.id === this.localSessionId);
     this.localPlayerSnapshot = player;
-    this.syncFrozenChest(snapshot);
     this.dropStaleItemPurchase();
     this.refreshPurchaseDialogPrice();
     this.playerSnapshots = snapshot.players;
@@ -13161,7 +13115,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
 
   private renderKillEvents(snapshot: GameSnapshot) {
     this.newKillEventsInSnapshot = 0;
-    const comboWindowMs = getComboWindowMs(snapshot.team.wave);
+    const comboWindowMs = getComboWindowMs(getWaveFirstStep(snapshot.team.wave));
     let comboTouched = false;
     // Kritik oldurme: oldurme olayi kritik bayragi tasimiyor, ama oldurucu
     // hasar olayi (`c:1, k:1`) ayni snapshot'ta geliyor. Bu kontrol oldurme
@@ -13630,21 +13584,24 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   }
 
   /**
-   * Dalga gecisi: akis durmuyor, sayi ilerleyince kisa bir damga yeni dalgayi
-   * ve biten dalganin hasilatini yaziyor. Kural ve sayilar `WaveClearWatch`ta.
-   * Akor yonetmenden (P1, etiket butcesi). Bekleyen nisan bildirimi damganin
-   * son satiri. Ucube secimi acikken ve ogreticide damga yok.
+   * Dalga temizlendi: saha bosaldigi an kisa bir damga hasilati yaziyor, kart
+   * secimi onun ardindan geliyor. Kural ve sayilar `WaveClearWatch`ta. Akor
+   * yonetmenden (P1, etiket butcesi). Bekleyen nisan bildirimi damganin son
+   * satiri. Bir secim acikken, ogreticide ve yaratici modda (odul yok) damga yok.
    */
   private watchWaveClear(snapshot: GameSnapshot) {
     const player = this.localPlayerSnapshot;
     const summary = this.waveClearWatch.observe({
       wave: snapshot.team.wave,
+      enemiesLeft: snapshot.team.enemiesLeft,
       setupPhase: Boolean(snapshot.setupPhase),
       over: Boolean(snapshot.result) || this.matchResultShown,
       kills: snapshot.team.kills,
       earned: player ? (player.gold ?? 0) + (player.goldSpent ?? 0) : undefined
     });
-    if (!summary || this.cardChoiceRoot || this.tutorialMode) return;
+    // Dalga bitti: hedef kalmadi, acik infaz hedeflemesi sonraki dalgaya tasinmasin.
+    if (summary) this.cancelExecuteTargeting();
+    if (!summary || this.cardChoiceRoot || this.tutorialMode || this.creativeMode) return;
     this.feedback?.emit("waveClear", { own: true, lifetimeMs: WAVE_CLEAR_STAMP_MS });
     const stamp = getWaveClearStampText(summary);
     const notice = formatBadgeNotice(this.badgeNotices.take("waveClear"));
@@ -14338,7 +14295,7 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
     // Magaza acilinca HUD'daki altin sayimi beklemeden gercek degere oturuyor:
     // magazanin basligi gercek altini yaziyor, cip bir an bile farkli okunmasin.
     const starterBuild = this.getStarterBuild();
-    const chestPlayer = this.getChestPlayer();
+    const shopPlayer = this.getLatestPlayer();
     const goldShopOpen = this.isGoldShopOpen();
     if (goldShopOpen && !this.goldShopWasOpen) {
       this.game.events.emit("game:hud-gold-settle");
@@ -14471,29 +14428,24 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
       targeting: selectedTower && towerOperations && definition?.engine?.attack.shape !== "orbit"
         ? { current: selectedTower.targetingMode ?? definition?.engine?.targeting ?? "first", modes: [...new Set(targetModes)] }
         : undefined,
-      chest: this.getChestButtonState(),
+      shopAvailable: this.isShopAvailable(),
       starterBuild: starterBuild ? {
         name: getTowerDisplayName(starterBuild.definition.id, starterBuild.definition.name),
         step: starterBuild.step, total: starterBuild.total, cost: starterBuild.cost
       } : undefined,
-      goldShop: goldShopOpen && chestPlayer ? {
-        gold: Math.floor(chestPlayer.gold),
-        opening: this.isChestRequestPending(),
-        rerollPrice: chestPlayer.shopRerollPrice ?? getShopRerollPrice(0, this.hudState.stats.wave),
-        chestPrice: getChestPrice(this.hudState.stats.wave),
-        offers: (chestPlayer.shopOffers ?? []).flatMap(({ id }) => {
-          const item = getChestItem(id);
+      goldShop: goldShopOpen && shopPlayer ? {
+        gold: Math.floor(shopPlayer.gold),
+        rerollPrice: shopPlayer.shopRerollPrice ?? getShopRerollPrice(0, getWaveFirstStep(this.hudState.stats.wave)),
+        offers: (shopPlayer.shopOffers ?? []).flatMap(({ id }) => {
+          const item = getShopItem(id);
           if (!item) return [];
           const price = this.getLocalShopItemPrice(id);
-          const card = getCardDefinition(id);
           return [{
             id, name: item.name, description: item.description, price, category: item.category,
             legendary: item.rarity === "legendary",
-            affordable: chestPlayer.gold >= price,
+            affordable: shopPlayer.gold >= price,
             fresh: shopFresh?.has(id) === true,
-            ...(card
-              ? { reach: this.getCardReach(card, this.getLocalTowerProfiles()).text }
-              : { alreadyUnlocked: this.isShopItemAlreadyUnlockedLocally(id), noTower: this.countEquippableLocalTowers(id) === 0 })
+            alreadyUnlocked: this.isShopItemAlreadyUnlockedLocally(id), noTower: this.countEquippableLocalTowers(id) === 0
           }];
         })
       } : undefined,

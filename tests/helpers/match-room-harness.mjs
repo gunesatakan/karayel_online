@@ -72,7 +72,7 @@ export function createRoom(characterId) {
   room.state = { players: new Map([["p1", player]]) };
   room.gameStarted = true;
   room.setupPhase = false;
-  room.wave = 1;
+  room.waveStep = 1;
   return room;
 }
 

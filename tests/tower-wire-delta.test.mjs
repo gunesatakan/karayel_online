@@ -30,7 +30,7 @@ function ikiKisilikOda(kulePerOyuncu = 10) {
     { sessionId: "p2", ref: { bufferedAmount: 0 }, send() {} }
   ];
   room.broadcast = () => {};
-  room.wave = 12;
+  room.waveStep = 12;
   room.waveTarget = room.getScaledWaveEnemyCount(12);
   for (const owner of ["p1", "p2"]) {
     for (let i = 0; i < kulePerOyuncu; i += 1) {

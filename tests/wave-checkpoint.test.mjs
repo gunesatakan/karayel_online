@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CheckpointStore } from "../apps/server/dist/rooms/checkpoint-store.js";
 import { MatchRoom } from "../apps/server/dist/rooms/MatchRoom.js";
-import { cardCatalog, getShopItem, getShopItemPrice, shopCatalog } from "../packages/shared/dist/index.js";
+import { cardCatalog, getShopItem, getWaveFirstStep, getShopItemPrice, shopCatalog } from "../packages/shared/dist/index.js";
 import { findBuildableSpot } from "./helpers/match-room-harness.mjs";
-import { finishWave } from "./helpers/flow.mjs";
+import { clearWave, finishWave } from "./helpers/flow.mjs";
 
 const options = { autoStart: true, ownerSecret: "f".repeat(48), characterId: "warrior", playerName: "Atakan", stage: 2 };
 
@@ -36,7 +36,7 @@ function useStore(t) {
   return dir;
 }
 
-test("wave boundary survives disposal with rewards, open chest, towers and ownership intact", async t => {
+test("wave boundary survives disposal with rewards, open shop, towers and ownership intact", async t => {
   const dir = useStore(t);
   const { room, client } = await create("first");
   assert.equal(readdirSync(dir).length, 1);
@@ -49,9 +49,11 @@ test("wave boundary survives disposal with rewards, open chest, towers and owner
   tower.waveDamageDealt = 123;
   tower.hp = 5;
   room.bases.get("team").hp = 61;
-  player.shopOffers = [getShopItem("peltier-plakasi")];
   room.resourceNodeRemaining.set("test", 25);
-  finishWave(room);
+  clearWave(room);
+  // Kartlar secildi, magaza acik.
+  Object.assign(player, { cardPicksLeft: 0, cardOffers: [], shopOffers: [getShopItem("peltier-plakasi")] });
+  room.saveCheckpoint();
   assert.equal(room.wave, 2);
   const gold = player.gold;
   player.gold = 1;
@@ -61,7 +63,7 @@ test("wave boundary survives disposal with rewards, open chest, towers and owner
   const { room: next, client: returned } = await create("second", { ...options, resumeCheckpoint: true, stage: 1 });
   assert.equal(next.stage, 2);
   assert.equal(next.wave, 2);
-  // Kalinan dalga baslat dugmesini bekliyor (saha bostu; dolu saha: continuous-flow).
+  // Kurulum molasina donuldu (dalga ortasindaki dolu saha: continuous-flow).
   assert.equal(next.setupPhase, true);
   assert.equal(next.waveSpawned, 0);
   assert.equal(next.enemies.size, 0);
@@ -69,7 +71,7 @@ test("wave boundary survives disposal with rewards, open chest, towers and owner
   assert.equal(next.state.players.get("second").gold, gold);
   assert.deepEqual([...next.bases.keys()], ["team"]);
   assert.equal(next.bases.get("team").hp, 61);
-  assert.equal(next.towers.get(tower.id).hp, 5, "kayittan bedava can");
+  assert.equal(next.towers.get(tower.id).hp, tower.maxHp, "dalga sonunda kule yenilenmedi");
   assert.equal(next.towers.get(tower.id).ownerId, "second");
   assert.equal(next.towers.get(tower.id).lastWaveDamage, 123);
   assert.equal(next.resourceNodeRemaining.get("test"), 25);
@@ -148,18 +150,18 @@ test("eski kayittaki envanter: takilmamis esya duser, dalganin taban fiyati alti
   const { room } = await create("first");
   const player = room.state.players.get("first");
   player.gold = 500;
-  // Envanterli surumun kaydi: iki takilmamis esya ve dort teklif.
+  // Envanterli surumun kaydi: iki takilmamis esya ve uc teklif.
   player.inventoryItemIds = ["peltier-plakasi", "kaldirilmis-esya"];
   player.ownedShopItemIds = ["peltier-plakasi", "kaldirilmis-esya"];
-  player.shopOffers = shopCatalog.slice(0, 4);
+  player.shopOffers = shopCatalog.slice(0, 3);
   room.saveCheckpoint();
   room.onDispose();
   const { room: next } = await create("second", { ...options, resumeCheckpoint: true });
   const restored = next.state.players.get("second");
-  assert.equal(restored.gold, 500 + getShopItemPrice(getShopItem("peltier-plakasi"), [], undefined, next.wave));
+  assert.equal(restored.gold, 500 + getShopItemPrice(getShopItem("peltier-plakasi"), [], undefined, getWaveFirstStep(next.wave)));
   assert.deepEqual(restored.ownedShopItemIds, []);
   assert.equal("inventoryItemIds" in restored, false);
-  assert.equal(restored.shopOffers.length, 4);
+  assert.equal(restored.shopOffers.length, 3);
 });
 
 test("katalogdan kalkan hiz esyalari: kayit yukleniyor, bedava el yeniden dagitiliyor", async t => {
@@ -214,6 +216,6 @@ test("eski kayittaki hedefli kart takili esyaya, herkese etki eden esya karta do
   assert.equal(next.getTowerFireInterval(restoredTower), interval, "etki iki kez ya da hic islemedi");
   assert.deepEqual(restored.ownedShopItemIds, ["zirhli-govde"]);
   assert.deepEqual(restored.ownedCardIds, ["genis-ufuk", "celik-yelek", "lojistik-doktrini"]);
-  assert.deepEqual(restored.shopOffers.map(({ id }) => id), ["peltier-plakasi", "bariyer"]);
+  assert.deepEqual(restored.shopOffers.map(({ id }) => id), ["peltier-plakasi"], "kart olan teklif vitrinde kaldi");
   assert.deepEqual([...next.cardTileCharges.values()], [{ bariyer: 1, "ziftli-zemin": 0 }], "parasi odenmis bariyer kayboldu");
 });

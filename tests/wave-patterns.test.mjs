@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
   getEarlyWaveRewardMultiplier,
-  FINAL_WAVE,
+  FINAL_STEP,
   GROUND_WAVE_PATTERN_IDS,
   STAGE_WAVE_FLAVOR,
   WAVE_PATTERN_IDS,
@@ -71,9 +71,9 @@ test("secim: 1. dalga dengeli, erken dalgalar sade, hava dalgalari yerinde, ayni
   for (const stage of [1, 2, 3, 4, 5]) {
     for (const seed of SEEDS) {
       const sequence = getWavePatternSequence(stage, seed);
-      assert.equal(sequence.length, FINAL_WAVE);
+      assert.equal(sequence.length, FINAL_STEP);
       assert.equal(sequence[0], "balanced", `${stage}/${seed}: 1. dalga`);
-      for (let wave = 1; wave <= FINAL_WAVE; wave += 1) {
+      for (let wave = 1; wave <= FINAL_STEP; wave += 1) {
         const pattern = sequence[wave - 1];
         assert.ok(WAVE_PATTERN_IDS.includes(pattern));
         const air = getWaveAirMode(wave);
@@ -148,7 +148,7 @@ test("butce: efektif can, altin ve deneyim bugunku karisimin beklenen toplamina 
   const factors = {};
   for (const seed of SEEDS.slice(0, 120)) {
     for (const stage of [1, 2, 3, 4, 5]) {
-      for (let wave = 1; wave <= FINAL_WAVE; wave += 1) {
+      for (let wave = 1; wave <= FINAL_STEP; wave += 1) {
         for (const [scale, players] of [[1, 1], [2, 2], [4, 3]]) {
           const base = getArenaWaveEnemyCount(wave, scale, players);
           const plan = planWavePattern({ stage, wave, baseSlotCount: base, seed });
@@ -288,7 +288,7 @@ function oda(stage, seed) {
 }
 
 function dalgayiDogur(room, wave) {
-  room.wave = wave;
+  room.waveStep = wave;
   room.setupPhase = false;
   room.waveSpawned = 0;
   room.enemies.clear();
@@ -352,7 +352,7 @@ test("sunucu: oldurme altini ve deneyimi paternin olcegiyle; dalga sonu altini d
     if (getWavePattern(3, wave, 5) === "swarm") found = wave;
   }
   assert.ok(found, "suru dalgasi yok");
-  room.wave = found;
+  room.waveStep = found;
   room.planWaveSpawns(found);
   const plan = room.wavePatternPlan;
   assert.ok(plan.goldScale < 1, "suruda kosucu basina altin dusmedi");

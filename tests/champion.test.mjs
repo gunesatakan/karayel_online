@@ -32,6 +32,7 @@ import {
   ENEMY_MIX_RUNNER_FROM,
   ENEMY_MIX_SHOOTER_FROM,
   FEEDBACK_KIND_RULES,
+  FINAL_STEP,
   FINAL_WAVE,
   GAME_SPEED_MULTIPLIER,
   HEAVY_WAVE_HP_STEP,
@@ -71,7 +72,7 @@ import {
 import { createStaticEnemySnapshot } from "../apps/server/dist/snapshot/static-data.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 
-const CHAMPION_WAVES = Array.from({ length: FINAL_WAVE }, (_, index) => index + 1).filter((wave) => hasWaveChampion(wave));
+const CHAMPION_WAVES = Array.from({ length: FINAL_STEP }, (_, index) => index + 1).filter((wave) => hasWaveChampion(wave));
 
 /** Tek oyuncu 1x, iki oyuncu 2x, dort oyuncu 4x: orijinal dogum sayilari. */
 const SLOT_COUNTS = (wave) => [getArenaWaveEnemyCount(wave, 1, 1), getArenaWaveEnemyCount(wave, 2, 2), getArenaWaveEnemyCount(wave, 4, 4)];
@@ -109,7 +110,7 @@ function withClock(start, run) {
 
 /** Dalgayi odanin kendi dogurma yoluyla sonuna kadar doldurur. */
 function dalgayiDogur(room, wave) {
-  room.wave = wave;
+  room.waveStep = wave;
   room.setupPhase = false;
   room.waveSpawned = 0;
   room.planWaveSpawns(wave);
@@ -133,9 +134,10 @@ function dalgayiDogur(room, wave) {
 
 test("takvim: 1-5. ve tam hava dalgalari sampiyonsuz, gerisinde tek ve karada", () => {
   assert.equal(CHAMPION_FIRST_WAVE, 6);
+  // Kademeler: oyuncunun dalgasi iki kademe (ilk sampiyon 3. dalgada).
   const beklenen = [6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
   assert.deepEqual(CHAMPION_WAVES, beklenen);
-  for (let wave = 1; wave <= FINAL_WAVE; wave += 1) {
+  for (let wave = 1; wave <= FINAL_STEP; wave += 1) {
     for (const slots of SLOT_COUNTS(wave)) {
       const plan = getWaveChampionPlan(wave, slots);
       assert.equal(Boolean(plan), beklenen.includes(wave), `${wave}. dalga, ${slots} dogum`);
@@ -298,7 +300,7 @@ test("sunucu: dalga planla doguyor, sampiyon ortada ve tek, sayac sampiyonu bir 
 
 test("dalga baslangicindan son girise kadar 100 saniyelik plan 70 saniyede biter", () => {
   const { room } = oda();
-  room.wave = 1;
+  room.waveStep = 1;
   room.setupPhase = false;
   room.waveTarget = 91;
   room.waveSpawned = 0;
@@ -316,7 +318,7 @@ test("dalga baslangicindan son girise kadar 100 saniyelik plan 70 saniyede biter
 
 test("sunucu: plan baska dalganinsa (sayaclar elle) eski aralik", () => {
   const { room } = oda();
-  room.wave = 6;
+  room.waveStep = 6;
   room.waveTarget = 20;
   room.waveSpawned = 0;
   room.spawnCooldownMs = 0;
@@ -327,7 +329,7 @@ test("sunucu: plan baska dalganinsa (sayaclar elle) eski aralik", () => {
 
 test("sunucu: sampiyon turunun kalin hali; direncler, zirh ve hiz turunden", () => {
   const { room } = oda();
-  room.wave = 8;
+  room.waveStep = 8;
   room.planWaveSpawns(8);
   const plan = room.waveChampionPlan;
   assert.equal(plan.type, "grunt");
@@ -359,7 +361,7 @@ test("sunucu: sampiyon turunun kalin hali; direncler, zirh ve hiz turunden", () 
 
 test("sunucu: sampiyonu oldurmek yerine gectigi dogumlarin altinini, deneyimini, sarjini ve itibarini veriyor", () => {
   const { room, player } = oda("zeynep");
-  room.wave = 7;
+  room.waveStep = 7;
   room.planWaveSpawns(7);
   const plan = room.waveChampionPlan;
   room.spawnEnemy(plan);
@@ -368,7 +370,7 @@ test("sunucu: sampiyonu oldurmek yerine gectigi dogumlarin altinini, deneyimini,
   const experience = player.experience;
   const reputation = player.reputation;
   assert.equal(room.damageEnemy(champion, 1e9, 0, "test", "p1", "true"), true);
-  assert.ok(Math.abs(player.gold - gold - plan.gold * getEnemyGoldWaveMultiplier(room.wave) * getEarlyWaveRewardMultiplier(room.wave)) < 1e-9);
+  assert.ok(Math.abs(player.gold - gold - plan.gold * getEnemyGoldWaveMultiplier(room.waveStep) * getEarlyWaveRewardMultiplier(room.waveStep)) < 1e-9);
   assert.ok(Math.abs(player.experience - experience - 2 * plan.exp) < 1e-9, "7. dalgada odul iki kat (dusman yari sayida)");
   assert.equal(player.ultimateCharge, 7 * plan.replaced, "ulti sarji birim birim");
   assert.equal(room.kills, 1, "oldurme sayaci sampiyonu bir sayiyor");
@@ -376,7 +378,7 @@ test("sunucu: sampiyonu oldurmek yerine gectigi dogumlarin altinini, deneyimini,
   // Itibar yerine gecilen karisimin agirlikli toplami (brute 4, nisanci 3,
   // digerleri 2): kendi turunun `replaced` kati degil, o eksik kalirdi.
   const { room: tekli, player: tekOyuncu } = oda("zeynep");
-  tekli.wave = 7;
+  tekli.waveStep = 7;
   withRandom([0.1, 0.5], () => tekli.spawnEnemy());
   const normal = [...tekli.enemies.values()].at(-1);
   assert.equal(normal.type, "siege");
@@ -398,14 +400,14 @@ test("sunucu: sampiyonun sizintisi yerine gectigi dogumlarin hasari; kalkan biri
   };
 
   const { room } = oda();
-  room.wave = 6;
+  room.waveStep = 6;
   room.planWaveSpawns(6);
   const plan = room.waveChampionPlan;
   sizdir(room, plan);
   assert.equal(room.teamHealth, 100 - plan.leakDamage);
 
   const { room: kalkanli, player } = oda();
-  kalkanli.wave = 6;
+  kalkanli.waveStep = 6;
   kalkanli.planWaveSpawns(6);
   player.nexusShieldCharges = 1;
   // Kart "ilk dusman hasar vermez" diyor: sampiyon da tek dusman.
@@ -424,7 +426,7 @@ test("sunucu: sampiyonun sizintisi yerine gectigi dogumlarin hasari; kalkan biri
 
 test("tel: sampiyon bayragi yalnizca sampiyonun statik kaydinda", () => {
   const { room, yayinlar } = oda();
-  room.wave = 9;
+  room.waveStep = 9;
   room.planWaveSpawns(9);
   room.spawnEnemy();
   room.spawnEnemy(room.waveChampionPlan);
@@ -451,14 +453,14 @@ test("tel: sampiyon bayragi yalnizca sampiyonun statik kaydinda", () => {
 test("devrilme mesaji: dogumdan olume oyun saniyesi, ikincide bir oncekinin suresi", () => {
   const { room, yayinlar } = oda();
   withClock(1_800_000_000_000, (clock) => {
-    room.wave = 6;
+    room.waveStep = 6;
     room.planWaveSpawns(6);
     room.spawnEnemy(room.waveChampionPlan);
     const first = [...room.enemies.values()].at(-1);
     clock.now += 13_250;
     room.damageEnemy(first, 1e9, 0, "test", "p1", "true");
 
-    room.wave = 7;
+    room.waveStep = 7;
     room.planWaveSpawns(7);
     room.spawnEnemy(room.waveChampionPlan);
     const second = [...room.enemies.values()].at(-1);
@@ -519,21 +521,18 @@ test("sampiyon kurali kapali oda eski davranisi aynen surduruyor (olcum dayanagi
   assert.ok(dogumlar.every((enemy) => !enemy.champion));
 });
 
-test("agir dalga: dusman basina can adimi bir onceki kara dalgasina gore", () => {
-  assert.equal(HEAVY_WAVE_HP_STEP, 1.35);
+test("agir dalga: dusman basina can adimi bir onceki dalgaya gore, ikinci yarilar arasinda", () => {
+  assert.equal(HEAVY_WAVE_HP_STEP, 1.7);
   const heavy = [];
   for (let wave = 1; wave <= FINAL_WAVE; wave += 1) {
     if (getHeavyWaveHpStep(wave) !== undefined) heavy.push(wave);
   }
   // Can duz artiyor (tek haneli denge, 2026-12-24): hicbir dalga sicramiyor.
   assert.deepEqual(heavy, []);
-  // 6. dalga 4'e (5 tam hava), 11. dalga 9'a gore.
-  assert.ok(Math.abs(getWaveHpStep(6) - getWaveHpMultiplier(6) / getWaveHpMultiplier(4)) < 1e-12);
-  assert.ok(Math.abs(getWaveHpStep(11) - getWaveHpMultiplier(11) / getWaveHpMultiplier(9)) < 1e-12);
+  assert.ok(Math.abs(getWaveHpStep(3) - getWaveHpMultiplier(6) / getWaveHpMultiplier(4)) < 1e-12);
+  assert.ok(Math.abs(getWaveHpStep(6) - getWaveHpMultiplier(12) / getWaveHpMultiplier(10)) < 1e-12);
   assert.equal(getWaveHpStep(1), undefined);
-  assert.equal(getWaveHpStep(5), undefined, "tam hava dalgasi olcu disi");
-  assert.equal(getWaveHpStep(10), undefined);
-  assert.equal(formatWaveHpStep(getWaveHpStep(6)), "Can ×1,33");
+  assert.equal(formatWaveHpStep(getWaveHpStep(3)), "Can ×1,33");
   assert.equal(formatWaveHpStep(1.4), "Can ×1,40");
 });
 
@@ -572,7 +571,7 @@ test("ilk dalga secenegi sabitin altina da iniyor (olcum icin)", () => {
 test("iki oyuncu: sampiyonun cani ve kalkani oyuncu carpani x kalinlik", () => {
   const { room, player } = oda();
   room.state.players.set("p2", { ...player, id: "p2", slot: 1, runModifiers: [], ownedCardIds: [], hiredWorkers: [] });
-  room.wave = 8;
+  room.waveStep = 8;
   room.planWaveSpawns(8);
   const plan = room.waveChampionPlan;
   assert.equal(plan.slot, getWaveChampionPlan(8, room.wavePatternPlan.slotCount).slot);
@@ -594,7 +593,7 @@ test("iki oyuncu: sampiyonun cani ve kalkani oyuncu carpani x kalinlik", () => {
 
 test("seri ve kule oldurme yiginlari sampiyonu yerine gectigi dogumlar kadar sayiyor", () => {
   const { room } = oda("warrior");
-  room.wave = 6;
+  room.waveStep = 6;
   room.planWaveSpawns(6);
   const plan = room.waveChampionPlan;
   const spot = findBuildableSpot(room, "warrior-1");
@@ -642,7 +641,7 @@ test("Melis'in cevirdigi sampiyon olurken butcesini oduyor; cevrilen normal dusm
 
   for (const evolution of [1, 3]) {
     const { room, player, yayinlar } = oda("archer");
-    room.wave = 9;
+    room.waveStep = 9;
     room.planWaveSpawns(9);
     const plan = room.waveChampionPlan;
     const gold = player.gold;
@@ -654,7 +653,7 @@ test("Melis'in cevirdigi sampiyon olurken butcesini oduyor; cevrilen normal dusm
       room.damageMelisWhisperTurnedBlocker(champion, evolution === 3 ? champion.hp * 0.95 : champion.hp + 1);
       assert.equal(room.enemies.has(champion.id), false, `evrim ${evolution}: sampiyon kalkmadi`);
     });
-    assert.ok(Math.abs(player.gold - gold - plan.gold * getEnemyGoldWaveMultiplier(room.wave) * getEarlyWaveRewardMultiplier(room.wave)) < 1e-9, `evrim ${evolution}: altin`);
+    assert.ok(Math.abs(player.gold - gold - plan.gold * getEnemyGoldWaveMultiplier(room.waveStep) * getEarlyWaveRewardMultiplier(room.waveStep)) < 1e-9, `evrim ${evolution}: altin`);
     assert.ok(Math.abs(player.experience - experience - plan.exp) < 1e-9, `evrim ${evolution}: deneyim`);
     assert.equal(room.kills, 1);
     assert.equal(player.ultimateCharge, 7 * plan.replaced);
@@ -665,7 +664,7 @@ test("Melis'in cevirdigi sampiyon olurken butcesini oduyor; cevrilen normal dusm
   }
 
   const { room, player } = oda("archer");
-  room.wave = 9;
+  room.waveStep = 9;
   const gold = player.gold;
   const normal = cevrilmis(room, undefined, 1);
   room.damageMelisWhisperTurnedBlocker(normal, normal.hp + 1);
@@ -678,10 +677,10 @@ test("yaratici patlama sampiyonun sirasini gecse de sampiyon bir kez doguyor", (
   const { room } = oda("warrior");
   room.creativeMode = true;
   const client = { sessionId: "p1", send() {} };
-  room.creativeSetWave(client, { wave: 8 });
+  room.creativeSetWave(client, { wave: 4 });
   const plan = room.waveChampionPlan;
   const target = room.waveTarget;
-  assert.equal(target, getWaveSpawnCount(8, room.wavePatternPlan.slotCount));
+  assert.equal(target, getWaveSpawnCount(7, room.wavePatternPlan.slotCount));
   const champions = () => [...room.enemies.values()].filter((enemy) => enemy.champion);
   // Bir patlama en fazla 40 dusman (`CREATIVE_MAX_SPAWN_BURST`). Sampiyonun
   // sirasi rastgele paterne gore 40'i gecebiliyor (ornegin 44); tek patlamayla

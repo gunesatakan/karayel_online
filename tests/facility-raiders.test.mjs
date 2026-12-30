@@ -67,7 +67,7 @@ const yan = (room, saniye, dt = 0.05) => {
   for (let elapsed = 0; elapsed < saniye - 1e-9; elapsed += dt) room.updateFacilityFires(dt);
 };
 
-test("akin takvimi: Kundakci 4., Yikici 7. dalgada baslar; hicbiri ilk dogumla gelmez", () => {
+test("akin takvimi: Kundakci 4., Yikici 7. kademede baslar (2. ve 4. dalga); hicbiri ilk dogumla gelmez", () => {
   const sayilar = (kind) => [1, 3, 4, 7, 9, 10, 13, 14, 16, 20].map((wave) => getFacilityRaiderCount(kind, wave));
   assert.deepEqual(sayilar("arsonist"), [0, 0, 1, 1, 1, 2, 2, 2, 3, 3]);
   assert.deepEqual(sayilar("wrecker"), [0, 0, 0, 1, 1, 1, 1, 2, 2, 2]);
@@ -86,13 +86,16 @@ test("butun asamalarda dalgaya ek geliyor, sayac onlari bastan sayiyor, ogretici
     const room = oda(stage);
     for (const wave of [3, 4, 7, 20]) {
       room.enemies.clear();
-      room.wave = wave;
+      room.waveStep = wave;
       room.waveSpawned = 0;
       room.planWaveSpawns(wave);
       const beklenen = planFacilityRaid(wave, room.waveTarget);
       const kalan = () => room.getSnapshot().team.enemiesLeft;
-      const toplam = room.waveTarget + getHarvesterRaidCount(wave) + beklenen.length;
-      assert.equal(room.getSnapshot().team.waveEnemyCount, toplam);
+      // Sayac oyuncunun dalgasini soyluyor: ilk yaridayken ikinci yari da kalanin icinde.
+      const yari = room.waveTarget + getHarvesterRaidCount(wave) + beklenen.length;
+      const toplam = yari + (wave % 2 === 0 ? 0 : room.otherHalfEnemyCount);
+      assert.ok(room.otherHalfEnemyCount > 0);
+      assert.equal(room.getSnapshot().team.waveEnemyCount, yari + room.otherHalfEnemyCount);
       assert.equal(kalan(), toplam, `${stage}/${wave}: dogumdan once kalan`);
       for (let index = 0; index < room.waveTarget; index += 1) {
         room.spawnNextWaveEnemy();
@@ -137,12 +140,12 @@ test("bina kalmayinca ikisi de normal dusman gibi nexusa yuruyor", () => {
   }
 });
 
-test("saha beklenirken yalniz kalan akinci binayi birakip nexusa yuruyor; akista ya da baska dusman varken hayir", () => {
+test("saha beklenirken yalniz kalan akinci binayi birakip nexusa yuruyor; dogum surerken ya da baska dusman varken hayir", () => {
   for (const kind of ["wrecker", "arsonist"]) {
     const dene = (wave, { baska = false, dogumBitti = true } = {}) => {
       const room = oda();
       const depo = kur(room, "warehouse-1", 8, 3);
-      room.wave = wave;
+      room.waveStep = wave;
       room.planWaveSpawns(wave);
       room.waveSpawned = dogumBitti ? room.waveTarget : room.waveTarget - 1;
       const enemy = akinci(room, kind, 6, 3);
@@ -164,7 +167,9 @@ test("saha beklenirken yalniz kalan akinci binayi birakip nexusa yuruyor; akista
     // Baska dusman, bitmemis dogum ya da suren akis: isi hala bina.
     assert.ok(dene(20, { baska: true }).hasarli, `${kind} baska dusman varken binayi birakti`);
     assert.ok(dene(20, { dogumBitti: false }).hasarli, `${kind} dogum surerken binayi birakti`);
-    assert.ok(dene(10).hasarli, `${kind} akista binayi birakti`);
+    // Ilk yari: dogumlari bitse de ikinci yari geliyor, saha beklenmiyor.
+    assert.ok(dene(9).hasarli, `${kind} ilk yarida binayi birakti`);
+    assert.equal(dene(10).hasarli, false, `${kind} molayi kilitledi`);
   }
 });
 
@@ -173,7 +178,7 @@ test("Yikici'nin balyozu tam sayi, dalgayla sertlesiyor, duvara iki kat", () => 
   assert.equal(getWreckerHitDamage(7, true), 64);
   for (const [wave, beklenenVurus] of [[7, 4], [20, 3]]) {
     const room = oda();
-    room.wave = wave;
+    room.waveStep = wave;
     const depo = kur(room, "warehouse-1", 5, 4);
     const net = getWreckerHitDamage(wave) - depo.armor;
     akinci(room, "wrecker", 5, 3);
@@ -191,7 +196,7 @@ test("Yikici'nin balyozu tam sayi, dalgayla sertlesiyor, duvara iki kat", () => 
 
 test("Kundakci tutusturup yanmayan siradaki binaya geciyor; tel yaniyor bayragini tasiyor", () => {
   const room = oda();
-  room.wave = 4;
+  room.waveStep = 4;
   const depo = kur(room, "warehouse-1", 5, 4);
   const cephanelik = kur(room, "warrior-7", 5, 9);
   akinci(room, "arsonist", 5, 3);
@@ -213,7 +218,7 @@ test("Kundakci tutusturup yanmayan siradaki binaya geciyor; tel yaniyor bayragin
 test("yangin: saniyede tam sayi, zirhi delen hasar; Kundakci olse de surup kendiliginden sonuyor, ust uste binmiyor", () => {
   assert.deepEqual([4, 10, 20].map(getFacilityFireDamage), [6, 7, 10]);
   const room = oda();
-  room.wave = 4;
+  room.waveStep = 4;
   const depo = kur(room, "warehouse-1", 5, 4);
   akinci(room, "arsonist", 5, 3);
   assert.ok(sur(room, 10, () => Boolean(depo.fire)));
@@ -282,7 +287,7 @@ test("binayi yikimdan kurtaran beceriler yangini da sonduruyor", () => {
 
 test("Yikici duvara iki kat vuruyor; sersemleyen ya da donan Kundakci bastan basliyor, hepsi yaniyorsa atesi tazeliyor", () => {
   const room = oda();
-  room.wave = 7;
+  room.waveStep = 7;
   const vuruslar = [];
   const damage = room.damageTower;
   room.damageTower = function (tower, raw, options) { vuruslar.push([tower.definition.id, raw]); return damage.call(this, tower, raw, options); };
@@ -310,7 +315,7 @@ test("Yikici duvara iki kat vuruyor; sersemleyen ya da donan Kundakci bastan bas
   assert.ok(sur(room, 5, () => depo.fire?.leftMs === FACILITY_FIRE_MS || depo.fire?.leftMs > FACILITY_FIRE_MS - 100), "tek bina yanarken tazelemedi");
 });
 
-test("yangin gercek oyun tikinde yaniyor; sandik donmasinda ve kurulum arasinda duruyor", () => {
+test("yangin gercek oyun tikinde yaniyor; panel donmasinda ve kurulum arasinda duruyor", () => {
   const room = createRoom("warrior");
   room.broadcast = () => {};
   room.soloRoom = true;
@@ -328,10 +333,10 @@ test("yangin gercek oyun tikinde yaniyor; sandik donmasinda ve kurulum arasinda 
   tik(30);
   const kalan = depo.fire.leftMs;
   assert.ok(kalan < FACILITY_FIRE_MS, "yangin oyun tikinde yanmiyor");
-  room.openChest(client, { hold: true });
+  room.holdForPanel(client, true);
   tik(60);
   assert.equal(depo.fire.leftMs, kalan, "donmus oyunda yandi");
-  room.closeChest(client);
+  room.holdForPanel(client, false);
   tik(30);
   const sonra = depo.fire.leftMs;
   assert.ok(sonra < kalan);

@@ -58,7 +58,7 @@ export const enTowers: Readonly<Record<string, { name: string; role: string; des
   "warrior-6": {
     name: "Ucube",
     role: "Late-game damage",
-    description: "A late-game investment. Very expensive and does not pay for itself when built. As long as it stays on the field it evolves permanently every 2 completed waves, unlocking its final bonus at wave 16. It also gains fire rate stacks while firing nonstop; stacks reset if it is left without a target. Build it early and feed it; building it late wastes the investment. Can hit air targets."
+    description: "A late-game investment. Very expensive and does not pay for itself when built. At certain levels you choose one of two powerful traits. It also gains fire rate stacks while firing nonstop; stacks reset if it is left without a target. Build it early and feed it; building it late wastes the investment. Can hit air targets."
   },
   "warrior-7": { name: "Ammo Depot", role: "Ammo supply", description: AMMO_SUPPLY_DESCRIPTION },
   "warrior-8": { name: "Energy Reactor", role: "Energy supply", description: ENERGY_SUPPLY_DESCRIPTION },

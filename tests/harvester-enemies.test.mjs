@@ -9,7 +9,7 @@ function setup(wave = 3) {
   room.configureArenaForScale();
   // Sabit karelere yapi kuruluyor; yasak bolgeler ayri testte.
   clearBuildZones(room);
-  room.wave = wave;
+  room.waveStep = wave;
   return room;
 }
 function spawn(room, start = gridToWorld(0, 3, room.activeMap)) {
@@ -108,6 +108,7 @@ test("many workers share the last resource units without duplicating or over-ext
 test("living raiders keep the wave open, cargo and retreat state reach clients", () => {
   const room = setup();
   const worker = spawn(room);
+  room.waveStep = 2;
   room.waveSpawned = room.waveTarget;
   room.updateSpawning(16);
   assert.equal(room.setupPhase, false);

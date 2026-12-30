@@ -5,7 +5,7 @@ import { DEFAULT_MUSIC_VOLUME } from "./menu-music";
  * Dalga muzigi: belirli dalgalarin savasinda arkada calan donguler.
  *
  * Kurallar (sahibin karari):
- * - TRACK_01 6, 10, 14 ve 18. dalgalarda; TRACK_02 4, 9 ve 16. dalgalarda.
+ * - TRACK_01 3, 5, 7 ve 9. dalgalarda; TRACK_02 2 ve 8. dalgalarda.
  *   Diger dalgalar muziksiz.
  * - Yalnizca savas sirasinda: kurulumda, dalga temizlenince (dusman kalmadi,
  *   kart perdesi) ve mac bitince soluyor. Her muzikli dalga parcayi bastan
@@ -40,7 +40,7 @@ export const WAVE_MUSIC_TRACKS: readonly WaveMusicTrack[] = Object.freeze([
   {
     id: "track-01",
     path: "audio/music/track-01.mp3",
-    waves: Object.freeze([6, 10, 14, 18]),
+    waves: Object.freeze([3, 5, 7, 9]),
     loopStartSec: 75499 / SOURCE_RATE,
     loopEndSec: 1133939 / SOURCE_RATE,
     lengthSec: 1133939 / SOURCE_RATE
@@ -48,7 +48,7 @@ export const WAVE_MUSIC_TRACKS: readonly WaveMusicTrack[] = Object.freeze([
   {
     id: "track-02",
     path: "audio/music/track-02.mp3",
-    waves: Object.freeze([4, 9, 16]),
+    waves: Object.freeze([2, 8]),
     loopStartSec: 206300 / SOURCE_RATE,
     loopEndSec: 1178974 / SOURCE_RATE,
     lengthSec: 1178974 / SOURCE_RATE

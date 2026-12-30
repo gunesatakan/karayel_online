@@ -17,7 +17,7 @@
  * dalga icin buyuyor (dalga basina puan kartin `veteranHealth`i). Yapinin
  * kendi sayaci; kart alinmadan once gecen dalgalar sayilmiyor.
  */
-export const VETERAN_HEALTH_MAX_WAVES = 8;
+export const VETERAN_HEALTH_MAX_WAVES = 4;
 
 /** Sertlesen Govde'nin azami cana ekledigi puan: dalga basina pay x dalga (tavanli). */
 export function getVeteranHealthBonus(perWave: number, waves: number) {
@@ -89,7 +89,7 @@ export const IDLE_REGEN_DELAY_MS = 4000;
 /** Tam Govde: yapinin cani azami caninin bu oraninda ya da ustundeyken zirh payi isliyor. */
 export const HIGH_HEALTH_ARMOR_HP_RATIO = 0.75;
 /** Katmanli Zirh: dalga sonunda ayakta duran yapinin zirhi en fazla bu kadar dalga buyuyor. */
-export const VETERAN_ARMOR_MAX_WAVES = 5;
+export const VETERAN_ARMOR_MAX_WAVES = 3;
 /** Reaktif Zirh: yapinin cani azami caninin bu oraninin altindayken zirhi buyuyor. */
 export const WOUNDED_ARMOR_HP_RATIO = 0.5;
 

@@ -75,7 +75,7 @@ export const enShopItems: Readonly<Record<string, { name: string; description: s
   "irtifa-olcer": { name: "Altimeter", description: "Equipped tower's accuracy vs air targets +50%; up to 2 per tower; aiming projectile and impact towers only." },
   "sessiz-mevzi": { name: "Quiet Emplacement", description: "Equipped tower gains +100% projectile speed while it has no neighbors; projectile-firing towers only." },
   "gauss-bobini": { name: "Gauss Coil", description: "Equipped tower's projectile speed +25%, range +5%; up to 3 per tower; projectile-firing towers only." },
-  "darphane-modulu": { name: "Mint Module", description: "Equipped building gives +80 gold if still standing at wave end; up to 3 per building; Economy buildings only." },
+  "darphane-modulu": { name: "Mint Module", description: "Equipped building gives +160 gold if still standing at wave end; up to 3 per building; Economy buildings only." },
   "dusurme-primi": { name: "Shootdown Bonus", description: "Each flying enemy the equipped tower kills gives +32 gold." },
   "savas-tazminati": { name: "War Reparations", description: "At wave end, the equipped tower earns +20 gold for every 40 damage it dealt that wave." },
   "ders-defteri": { name: "Lesson Log", description: "At wave end, the equipped tower earns +10 XP for every 40 damage it dealt that wave." },

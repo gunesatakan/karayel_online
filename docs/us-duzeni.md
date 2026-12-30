@@ -1,8 +1,8 @@
 # Nexus ve akış
 
-Oyunun temel akışı (sahibin kararı, 2026-12-25): takımın tek nexusu haritanın sol alt köşesinde sabit durur; düşmanlar üstten, 8. dalgadan sonra sağdan da gelir; oyun 20 dalga boyunca durmadan akar. Önceki kural (6-25 Aralık 2026) her oyuncunun kendi üssünü kurduğu ve dört kenarın sırayla açıldığı düzendi.
+Oyunun temel akışı (sahibin kararı, 2026-12-25): takımın tek nexusu haritanın sol alt köşesinde sabit durur; düşmanlar üstten, 5. dalgadan sonra sağdan da gelir. Oyun 10 dalga; her dalgadan sonra kurulum molası var (2026-12-30; 25-30 Aralık arasında 20 dalga durmadan akıyordu). Önceki kural (6-25 Aralık 2026) her oyuncunun kendi üssünü kurduğu ve dört kenarın sırayla açıldığı düzendi.
 
-Kuralların saf parçası `packages/shared/src/base/index.ts`, oda tarafı `apps/server/src/rooms/MatchRoom.ts` (`placeTeamNexus`, `destroyBase`, `getEnemyTargetBase`, `findReachedBase`, `updateSpawning`, `advanceWave`).
+Kuralların saf parçası `packages/shared/src/base/index.ts`, oda tarafı `apps/server/src/rooms/MatchRoom.ts` (`placeTeamNexus`, `destroyBase`, `getEnemyTargetBase`, `findReachedBase`, `updateSpawning`, `advanceStep`, `completeWave`).
 
 ## Nexus
 
@@ -15,29 +15,32 @@ Kuralların saf parçası `packages/shared/src/base/index.ts`, oda tarafı `apps
 
 ## Kenarlar
 
-- 1-7. dalga yalnız üst, 8. dalgadan sonra (`SIDE_EDGE_FROM_WAVE`) üst ve sağ (`getWaveEdges`). Sol ve alt hiçbir zaman açılmıyor; şampiyon, avcı, enerji yiyici, hasatçı dahil bütün düşmanlar bu kurala uyuyor.
+- 1-4. dalga yalnız üst, 5. dalgadan sonra (`SIDE_EDGE_FROM_WAVE`) üst ve sağ (`getWaveEdges`). Sol ve alt hiçbir zaman açılmıyor; şampiyon, avcı, enerji yiyici, hasatçı dahil bütün düşmanlar bu kurala uyuyor.
 - Doğumlar açık kenarlara sırayla dağılıyor; dalga paterninin giriş kuralı her kenarın kendi uzunluğuna uygulanıyor.
 - Yaklaşan kenar bir dalga önceden telde (`team.newEdges`) ve haritada nabızlı şeritle yazıyor.
 
-## Aralıksız akış
+## Dalga, kademe ve mola (2026-12-30)
 
-- **Kurulum molası (2026-12-27).** 7. dalganın sahası temizlenince akış bir kez duruyor (`hasSetupBreakBefore`, `beginSetupBreak`): oyuncu arka arkaya 3 elden birer bedava genel kart seçiyor (`SETUP_BREAK_CARD_PICKS`, `card:pick`, telde `cardDraft`), savunmasını kuruyor ve başlat düğmesiyle sağ kenarın açıldığı 8. dalgaya geçiyor. Seçim bitmeden başlat düğmesi görünmüyor; kart ekranını bilmeyen eski bir istemci başlatırsa kalan kartlar elin ilkinden veriliyor. Takımda herkes kendi kartlarını seçiyor. Mola duran saha sayılıyor (boş `pausedField`): kule soğumuyor, beceri dolmuyor, işçi çalışmıyor ve iyileşmiyor, aşırı ısınan kule açılmıyor.
-- **İlk 7 dalga yarı kalabalık (2026-12-27).** `EARLY_WAVE_ENEMY_SHARE` = 0,5. Doğum aralığı iki kat, yani dalganın süresi aynı; öldürme altını, tecrübesi ve itibarı iki kat, yani toplam kazanç aynı. Dalgaya ek gelen hasatçı, Kundakçı ve Yıkıcı ne azalıyor ne de iki kat ödüyor. Ulti şarjı öldürme başına aynı kaldı.
-- Bunun dışında hazırlık evresi yalnız ilk dalgadan önce ve kayıtlı maça dönünce var; ikisinde de başlat düğmesi bekleniyor. Sonrasında dalganın son düşmanı doğunca sıradaki dalga başlıyor (`updateSpawning` → `advanceWave`); sahadakilerin ölmesi beklenmiyor.
-- Kayıt dalga başında, sahadaki düşmanlarla birlikte alınıyor (`pausedField`). Dönülen maçta düşmanlar başlat düğmesine kadar donuk görünüyor; bu sırada kule soğumuyor, beceri ve ulti ne doluyor ne kullanılıyor, operatör ve işçi iyileşmiyor, ölen işçi dönmüyor. Üzerlerindeki geçici etkiler (yavaşlatma, yanık, işaret) düşüyor.
-- Öbür geçişlerde: dalga altını, dalga sayan kart ve eşyalar, savunma özeti ve kontrol noktası kaydı. Oyun durmuyor; istemci yalnız kısa bir "DALGA n/20" damgası gösteriyor.
-- **Bedava yenilenme yok:** geçiş yapıları onarmıyor, ısıyı sıfırlamıyor. Can tamirciyle ve altınla onarımla (artık her an), ısı soğuyarak iniyor.
-- Son dalganın bütün düşmanları ölünce zafer.
+Sahibin isteği: "Toplam 10 dalga olsun. Yani dalgalar 2'şer 2'şer olsun. Kart ve eşya açma mantığı eskisi gibi olsun."
+
+- **10 dalga, 20 kademe.** Zorluk eğrisi, takvimler ve düşman planı eski 20 basamakta duruyor (`FINAL_STEP`, odada `waveStep`). Oyuncunun dalgası iki kademe (`FINAL_WAVE`, `getStepWave`, odada `wave`): tek kademe dalganın ilk, çift kademe ikinci yarısı. Telde ve ekranda yalnız dalga var. `packages/shared` içinde "wave" adlı parametre, zorluk ya da fiyat hesaplıyorsa kademedir.
+- **Yarılar arasında durma yok.** İlk yarının son düşmanı doğunca ikinci yarı başlıyor (`advanceStep`); o anda sahadaki düşmanlarla birlikte ara kayıt alınıyor (`pausedField`). Buradan dönülen maçta düşmanlar başlat düğmesine kadar donuk; dalga başı etkileri ikinci kez işlemiyor.
+- **Dalga sonu.** İkinci yarının doğumları bitip saha ve karşı atak şeritleri boşalınca 2 sn sonra dalga kapanıyor (`completeWave`): dalga altını, dalga sayan kart ve eşyalar, savunma özeti, kayıt. Ayaktaki yapılar tam cana, bütün kuleler sıfır ısıya dönüyor (`renewTowersAfterWave`). 10. dalganın sonu zafer.
+- **Kurulum molası** (`beginSetupBreak`): önce arka arkaya 2 elden birer bedava kart, sağ kenar açılmadan önce (5. dalga) 3 (`getSetupCardPicks`; koşu boyunca 19). Her el bir kez bedava değişiyor (`card:reroll`). Kartlar bitince eşya mağazası kendiliğinden açılıyor (`docs/kart-sistemi.md`), sonra başlat düğmesi bekleniyor. Kart ekranını bilmeyen eski bir istemci başlatırsa kalan kartlar elin ilkinden veriliyor. Maç başındaki kurulumda kart ve mağaza yok.
+- Mola duran saha sayılıyor (boş `pausedField`): beceri dolmuyor, işçi çalışmıyor; beklemek kazanç getirmiyor.
+- **İlk dört dalga yarı kalabalık.** `EARLY_WAVE_ENEMY_SHARE` = 0,5. Doğum aralığı iki kat, yani dalganın süresi aynı; öldürme altını, tecrübesi ve itibarı iki kat, yani toplam kazanç aynı. Dalgaya ek gelen hasatçı, Kundakçı ve Yıkıcı ne azalıyor ne de iki kat ödüyor.
+- **Dalga sayan değerler.** Dalga iki kat uzun olduğu için dalga başına ödül iki kat, dalga sayan süreler yarım. Dalga altını iki kademenin toplamı (`getWaveCompletionGold`).
+- **Eski kayıt.** 20 dalgalık kaydın dalgası kademe olarak okunuyor (`restoreCheckpoint`); karne ikişer birleşiyor (`mergeHalfWaves`).
 - Düşman hızı 1,25 kat (2026-12-25).
 
-Altınla açılan sandık ve genel eşyalar: `docs/kart-sistemi.md`.
+Kartlar ve eşya mağazası: `docs/kart-sistemi.md`.
 
 ## Yön bulma: görüşle gezinme (9 Aralık 2026)
 
 Düşman haritanın tamamını bilmiyor ama kör de değil (`packages/shared/src/navigation/sighted.ts`, odada `findSightedRoute`):
 
 - **Görüş.** Her yeni kareye girince çevresindeki 4 kare yarıçaplı daireye bakıyor (`ENEMY_SIGHT_RADIUS_CELLS`). Duvarlar ve kare kaplayan yapılar görüşü kesiyor: duvarın arkası görünmüyor.
-- **Ortak hafıza.** Düşmanlar gördüklerini paylaşıyor: öndekiler keşfediyor, arkadakiler öğrenilen yoldan gidiyor. Hafıza dalga geçişinde silinmiyor (akış durmadığı için sahadakiler yolunu unuturdu); yalnız yeni arenada ve öğretici döngüsünde boşalıyor (`resetSightKnowledge`). Bir yapı ancak kurulduktan sonra yeri görülmüşse biliniyor; görülmeden kurulan duvar bilinmiyor. Yıkılan ya da satılan yapının yeri hemen açık sayılıyor.
+- **Ortak hafıza.** Düşmanlar gördüklerini paylaşıyor: öndekiler keşfediyor, arkadakiler öğrenilen yoldan gidiyor. Hafıza yarı geçişinde silinmiyor (sahadakiler yolunu unuturdu); yalnız yeni arenada ve öğretici döngüsünde boşalıyor (`resetSightKnowledge`). Bir yapı ancak kurulduktan sonra yeri görülmüşse biliniyor; görülmeden kurulan duvar bilinmiyor. Yıkılan ya da satılan yapının yeri hemen açık sayılıyor.
 - **Plan.** Nexusa en kısa yol, bilinenlerle çizilmiş haritada aranıyor (nexustan geriye Dijkstra, sekiz yön, köşe kesmeden). Görülmemiş kare açık sayılıyor ama ihtiyat kadar pahalı (`ENEMY_UNSEEN_CELL_COST` = 3: dik adımda 1 yerine 3); düşman gördüğü yolu hayali kestirmeye yeğliyor. Yanıldığını görünce plan yenileniyor. Eşit yollar arasında önce çapraz (köşegene oturuyor, merdiven çizmiyor).
 - **Kırma.** Bilinen haritada nexusa hiç yol yoksa (nexus bilinen duvarlarla tamamen kapalı) ikinci bir alan: bilinen yapılar kırılabilir sayılıyor (`ENEMY_BREAK_STRUCTURE_COST` + can / `ENEMY_BREAK_HP_PER_CELL`) ve en ucuz geçiş seçiliyor. Kaynak düğümü ve Metal Kalkan kırılamaz; yalnız onlar kapatıyorsa düşman bekliyor.
 
@@ -56,8 +59,8 @@ Neden: kör gezinme ("üsten uzaklaştıran yön en sona") oyuncunun kurduğu yo
 
 - `base:place`, `base:rejected` ve katılımdaki `bases` seçeneği kalktı.
 - Telde `bases: BaseSnapshot[]` tek kayıt (`ownerId: "team"`, `col`, `row`, `hp`, `maxHp`, `destroyed?`); `team.health/maxHealth` onun canı.
-- Kart mesajları (`card:choose`, `card:reroll`, `card:sync`, `card:choices`) kalktı; sandık `chest:open`, yenileme `shop:reroll`, alım `shop:buy`; yanıtlar `shop:purchased` ve `shop:rejected`.
-- Rekor anahtarı `base@2` / `base@4` (`getRunMapKey`); eski `arena@` rekorları silinmedi, yeni koşularla yarışmıyor.
+- Kart: `card:pick`, `card:reroll`; el oyuncu kaydında (`cardDraft`), yanıtlar `card:applied` ve `card:rejected`. Mağaza: yenileme `shop:reroll`, alım `shop:buy`; yanıtlar `shop:purchased` ve `shop:rejected`. Sandık mesajları (`chest:open`, `chest:close`) kalktı.
+- Rekor anahtarı `w10@2` / `w10@4` (`getRunMapKey`); 20 dalgalık `base@` ve daha eski `arena@` rekorları silinmedi, yeni koşularla yarışmıyor.
 
 ## Eski kural
 
@@ -78,10 +81,10 @@ Testler: `tests/player-base.test.mjs`, `tests/blind-navigation-goal.test.mjs`, `
 Tek kişilik maçta dalga akarken şunlardan biri ekrandaysa oyun durur, hepsi kapanınca kendiliğinden sürer:
 
 - Kuleler, Beceriler, İşçi, Eşyalar çekmeceleri ve şeritleri (işçiye yer seçme, eşyayı takacak kuleyi seçme)
-- Kule paneli, Detay, istatistik, ayarlar (≡), savunma özeti, sandık
+- Kule paneli, Detay, istatistik, ayarlar (≡), savunma özeti
 - Parmaktaki kule izdüşümü ve duvar tutamacı
 
-İstemci ekrandaki durumu her karede sunucununkiyle karşılaştırır ve yalnız fark varken `panel:hold { on }` yollar (`apps/web/src/panel-hold.ts`, liste: `PAUSING_PANELS`). Durduran sunucudur: `syncFreeze`, sandığın kullandığı donma yoluyla aynıdır, saat de durur.
+İstemci ekrandaki durumu her karede sunucununkiyle karşılaştırır ve yalnız fark varken `panel:hold { on }` yollar (`apps/web/src/panel-hold.ts`, liste: `PAUSING_PANELS`). Durduran sunucudur: `syncFreeze`; saat de durur.
 
 - Takımda, kurulumda, öğreticide ve maç bitince panel oyunu durdurmaz.
 - Panelden kullanılan beceri, ulti ya da elle eşya reddedilmez; kabul edilince oyunu sürdürür ve istemci açık panelleri kapatır (`panel:released`).

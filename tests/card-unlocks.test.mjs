@@ -22,7 +22,7 @@ import {
   shopCatalog
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const client = { sessionId: "p1", send() {} };
 
@@ -155,7 +155,7 @@ test("genel kart kilidi oyuncunun tum kulelerinde acilir", () => {
   const other = [...room.towers.values()].find((candidate) => candidate.id !== tower.id);
 
   const card = cardCatalog.find((candidate) => candidate.id === "soguk-dus");
-  buyGlobal(room, client, card.id);
+  takeCard(room, client, card.id);
 
   assert.equal(room.towerHasUnlock(tower, "heat:quickRelease"), true);
   assert.equal(room.towerHasUnlock(other, "heat:quickRelease"), true);
@@ -166,7 +166,7 @@ test("etiketli kart kilidi yalnizca kapsamina uyan kulede acilir", () => {
   // Av Refleksi yalnizca nisan alan kulelere kilit verir; Izolasyon nisan almiyor.
   const { room, tower, player } = setup("warrior-3", "warrior");
   const card = cardCatalog.find((candidate) => candidate.id === "av-refleksi");
-  buyGlobal(room, client, card.id);
+  takeCard(room, client, card.id);
 
   assert.ok(player.ownedCardIds.includes(card.id));
   assert.equal(room.towerHasUnlock(tower, "aim:killSnap"), false, "kapsam disi kuleye kilit sizdi");
@@ -180,7 +180,7 @@ test("kilit kaynagi ayirt edilmez: kart da esya da ayni davranisi acar", () => {
 
   const viaCard = setup();
   const card = cardCatalog.find((candidate) => candidate.id === "radyator");
-  buyGlobal(viaCard.room, client, card.id);
+  takeCard(viaCard.room, client, card.id);
 
   assert.equal(viaItem.room.towerHasUnlock(viaItem.tower, "heat:radiator"), true);
   assert.equal(viaCard.room.towerHasUnlock(viaCard.tower, "heat:radiator"), true);
@@ -192,7 +192,7 @@ test("kilitsiz kule sinirli hedefleme moduna sahiptir", () => {
   assert.notEqual(tower.targetingMode, "weakest", "kilitsiz mod uygulandi");
 
   const card = cardCatalog.find((candidate) => candidate.id === "avci-egitimi");
-  buyGlobal(room, client, card.id);
+  takeCard(room, client, card.id);
   assert.ok(player.ownedCardIds.includes(card.id));
 
   room.setTowerTargeting(client, { towerId: tower.id, mode: "weakest" });

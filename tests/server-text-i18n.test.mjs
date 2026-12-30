@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { SERVER_FULL_MESSAGE, SERVER_TEXT, activityLabels, cardCatalog, getRoomRejectionKey, getShopItem } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
 import { importWebModule } from "./helpers/web-module.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const web = await importWebModule("tests/fixtures/i18n-entry.ts");
 web.installCatalogLocale();
@@ -38,9 +38,9 @@ const FORMER_TURKISH = {
   "lobby.characterTaken": "Bu karakter zaten secildi.",
   "lobby.hostOnlyStart": "Sadece oda kurucusu baslatabilir.",
   "lobby.notAllReady": "Baslatmak icin herkes hazir olmali.",
-  // Genel esya alimi redleri (`shop:rejected`).
-  "shop.nexusTooLow": SERVER_TEXT["shop.nexusTooLow"],
-  "shop.depositTooLate": SERVER_TEXT["shop.depositTooLate"],
+  // Bedava kart redleri (`card:rejected`).
+  "card.nexusTooLow": SERVER_TEXT["card.nexusTooLow"],
+  "card.tooLate": SERVER_TEXT["card.tooLate"],
   // Yeni metin (isci atama reddi, `worker:rejected`); eskisi yok.
   "worker.nodeDepleted": "Bu kaynak tükendi. Başka bir kaynak seç.",
   // Yeni metin (kurulum yasak bolge reddi, `placement:rejected`); eskisi yok.
@@ -126,21 +126,21 @@ test("lobi redleri anahtar tasiyor", () => {
   ]);
 });
 
-test("genel esya redleri anahtar tasiyor; altin kesilmiyor, esya sandikta kaliyor", () => {
+test("kart redleri anahtar tasiyor; kart verilmiyor, altin degismiyor", () => {
   const room = createRoom("warrior");
   const { sent, client } = capture();
   const player = room.state.players.get("p1");
   const gold = player.gold;
-  // Bedeli nexustan odenen esya: can yetmiyorsa alim reddediliyor.
+  // Bedeli nexustan odenen kart: can yetmiyorsa reddediliyor.
   const riskli = cardCatalog.find((card) => card.id === "riskli-yatirim");
   room.teamHealth = riskli.onPick.nexusCost;
-  assert.equal(buyGlobal(room, client, riskli.id), false);
+  assert.equal(takeCard(room, client, riskli.id), false);
   // Vadesi oyun bitmeden dolmayan mevduat.
-  room.wave = 20;
-  assert.equal(buyGlobal(room, client, "vadeli-mevduat"), false);
+  room.waveStep = 20;
+  assert.equal(takeCard(room, client, "vadeli-mevduat"), false);
   assert.equal(player.gold, gold);
-  assert.deepEqual(sent.filter(({ type }) => type === "shop:rejected").map(({ payload }) => payload.key), ["shop.nexusTooLow", "shop.depositTooLate"]);
-  assert.equal(sent.some(({ type }) => type === "shop:purchased"), false);
+  assert.deepEqual(sent.filter(({ type }) => type === "card:rejected").map(({ payload }) => payload.key), ["card.nexusTooLow", "card.tooLate"]);
+  assert.deepEqual(player.ownedCardIds ?? [], []);
 });
 
 test("oda katilim redleri bilinen metinle; istemci metinden anahtari cozuyor", () => {

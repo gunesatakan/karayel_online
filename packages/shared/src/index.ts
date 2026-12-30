@@ -386,15 +386,15 @@ export type PlayerSnapshot = {
   experience: number;
   /** XP ile acilan, oyuncunun tum isci hucrelerine uygulanan global beceriler. */
   workerSkillIds?: import("./worker-skills.js").WorkerSkillId[];
-  /** Alinmis genel esyalar (kart katalogunun kimlikleri); yiginli esya her alimda bir kez. Hic yoksa alan gonderilmez. */
+  /** Alinmis kartlar (katalog kimlikleri); yiginli kart her alimda bir kez. Hic yoksa alan gonderilmez. */
   ownedCardIds?: string[];
   ownedShopItemIds?: string[];
-  /** Bu dalgada kullanilmis, elle tetiklenen genel esyalar; yoksa alan gonderilmez. */
+  /** Bu dalgada kullanilmis, elle tetiklenen kartlar; yoksa alan gonderilmez. */
   usedItemIds?: string[];
-  /** Acik sandigin satilmamis esyalari (`chest/getChestItem`). Ad, aciklama ve fiyat istemcide katalogdan. */
+  /** Kurulum magazasinin satilmamis esyalari. Ad, aciklama ve fiyat istemcide katalogdan. */
   shopOffers?: Array<{ id: string }>;
-  /** Kurulum molasinin bedava kart secimi; secim bitince alan yok. `left`: bu elle birlikte kalan secim. */
-  cardDraft?: { left: number; offers: string[] };
+  /** Kurulum molasinin bedava kart secimi; secim bitince alan yok. `left`: bu elle birlikte kalan secim. `reroll`: elin bedava yenileme hakki duruyor. */
+  cardDraft?: { left: number; offers: string[]; reroll?: true };
   /** Icindekileri degistirmenin bedeli. */
   shopRerollPrice?: number;
   towersBuilt: number;
@@ -1038,6 +1038,8 @@ export type TeamSnapshot = {
    * "Zırhlı kol" yaziyor. Plan yoksa (eski sunucu, test duzenegi) alan yok.
    */
   wavePattern?: import("./waves/wave-patterns.js").WavePatternId;
+  /** Kurulumda: dalganin ikinci yarisinin paterni. */
+  laterWavePattern?: import("./waves/wave-patterns.js").WavePatternId;
   /** `wave` dalgasinin acik kenarlari (`base/getWaveEdges`); yalnizca arenada. */
   edges?: import("./base/index.js").ArenaEdge[];
   /** `edges`ten bu dalgada ilk kez acilanlar; yoksa alan yok. */
@@ -1110,7 +1112,7 @@ export type GameSnapshot = {
    */
   effectStats?: Record<string, number>;
   setupPhase?: boolean;
-  /** Tek kisilik macta sandik ya da baska bir panel acik: oyun duruyor, `serverTime` da ilerlemiyor. */
+  /** Tek kisilik macta bir panel acik: oyun duruyor, `serverTime` da ilerlemiyor. */
   frozen?: boolean;
   /** Panel oyunu durdurabiliyorsa var (tek kisilik mac, dalga akarken); `true`: su an durduruyor. */
   panelHold?: boolean;
@@ -1864,6 +1866,8 @@ export {
   FROZEN_CRIT_CHANCE,
   cardAppliesToTower,
   cardReachesTower,
+  CARD_OFFER_COUNT,
+  WIDE_CARD_OFFER_COUNT,
   drawCards,
   isCardUnlockAlreadyOwned,
   isConversionCardReady,
@@ -2037,6 +2041,12 @@ export {
   ENEMY_REWARD_MULTIPLIER,
   getEnemyGoldWaveMultiplier,
   getEarlyWaveRewardMultiplier,
+  FINAL_STEP,
+  STEPS_PER_WAVE,
+  getFullWaveAirMode,
+  getStepWave,
+  getWaveFirstStep,
+  isWaveLastStep,
   EARLY_WAVE_ENEMY_SHARE,
   GOLD_INCOME_MULTIPLIER,
   REFERENCE_STRUCTURE_BREAK_DPS,
@@ -2534,7 +2544,6 @@ export {
 } from "./navigation/sighted.js";
 export type { FieldCell, FieldStep, GoalFieldGraph } from "./navigation/sighted.js";
 export * from "./base/index.js";
-export * from "./chest/index.js";
 export * from "./defense-insights.js";
 export * from "./worker-skills.js";
 export * from "./synergy/index.js";

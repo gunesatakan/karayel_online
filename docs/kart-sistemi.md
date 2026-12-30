@@ -3,23 +3,19 @@
 Roguelike katmanının veri dili. Yeni içerik eklemek için sunucuya kod yazman
 gerekmiyor; bu dosyadaki üç yoldan biriyle kartı tanımlaman yeterli.
 
-## Kalıcı kural: her şey eşya, genel olan pahalı
+## Kalıcı kural: kart herkese, eşya tek kuleye
 
-Sahibin kararı (2026-12-25; aynı günkü "kart herkese, eşya tek kuleye" kuralının yerine geçti):
+Sahibin kararı (2026-12-30, "eskisi gibi"; 25-30 Aralık arasında hepsi altınla
+açılan sandıktan çıkıyordu):
 
-- Kart seçimi yalnız sağ kenar açılmadan önceki kurulum molasında var: 3 bedava genel eşya (`docs/us-duzeni.md`, 2026-12-27). Onun dışında eski kartlar **genel eşya** oldu: aynı sandıktan çıkıyor,
-  altınla alınıyor, bütün savunmaya işliyor ve pahalı.
-- Öbür eşyalar satın alınırken bir kuleye (ya da binaya) takılıyor.
-
-Kodda katalog adı hâlâ `cardCatalog` ve bu dosyada "kart" geçen yerler genel
-eşyayı anlatıyor. Sandığın kuralları `packages/shared/src/chest/index.ts`:
-
-- `chest:open` sandığı açar: 80 altın, dalga başına ×1,1 (`getChestPrice`).
-  İçinde 3 farklı eşya var, Geniş Arama ile 4; ortalama üçte biri genel eşya.
-- Her eşyanın kendi fiyatı var; istenen kadarı alınır. Genel eşya fiyatı
-  nadirliğe göre 300 / 450 / 650 / 900 / 1400 (`getGlobalItemPrice`).
-- `shop:reroll` alınmamış eşyaları değiştirir; bedeli her yenilemede artar.
-- Alım maçın her anında yapılabilir; hazırlık evresi gerekmez.
+- **Kart bedava ve bütün savunmaya işliyor.** Her dalga sonu molasında arka
+  arkaya 2 kez 3 karttan biri seçiliyor, 5. dalgadan önce 3 kez; Geniş Arama
+  ile el 4 kart. Her el bir kez bedava değişiyor.
+- **Eşya altınla alınıyor ve alınırken bir kuleye (ya da binaya) takılıyor.**
+  Mağaza yalnız molada, kartlar bitince kendiliğinden 3 eşyayla açılıyor;
+  açılışı bedava, dalga başlayınca boşalıyor. Her eşyanın kendi fiyatı var
+  (`getShopItemPrice`), alınmamışlar `shop:reroll` ile değişiyor ve bedeli o
+  mola içinde her seferinde artıyor.
 
 `tests/card-item-rule.test.mjs` ve `tests/shop-flow.test.mjs` kilitliyor. Eski
 kayıtlar yüklenirken `migrateLegacyLoadout` ile çevriliyor.

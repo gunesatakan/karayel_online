@@ -27,22 +27,22 @@ const {
   getWaveMusicLoopPoints
 } = music;
 
-test("dalga listesi: TRACK_01 6-10-14-18, TRACK_02 4-9-16, digerleri muziksiz", () => {
+test("dalga listesi: TRACK_01 3-5-7-9, TRACK_02 2-8, digerleri muziksiz", () => {
   const byWave = {};
-  for (let wave = 1; wave <= 20; wave += 1) byWave[wave] = getWaveMusicTrack(wave)?.id;
+  for (let wave = 1; wave <= 10; wave += 1) byWave[wave] = getWaveMusicTrack(wave)?.id;
   assert.deepEqual(Object.entries(byWave).filter(([, id]) => id).map(([wave, id]) => `${wave}:${id}`), [
-    "4:track-02", "6:track-01", "9:track-02", "10:track-01", "14:track-01", "16:track-02", "18:track-01"
+    "2:track-02", "3:track-01", "5:track-01", "7:track-01", "8:track-02", "9:track-01"
   ]);
 });
 
 test("yalnizca savas sirasinda: kurulum, temizlenme ve mac sonu sessiz", () => {
-  const base = { wave: 6, setupPhase: false, enemiesLeft: 12, over: false };
+  const base = { wave: 3, setupPhase: false, enemiesLeft: 12, over: false };
   assert.equal(getWaveMusicTrackForState(base)?.id, "track-01");
   assert.equal(getWaveMusicTrackForState({ ...base, setupPhase: true }), undefined);
   assert.equal(getWaveMusicTrackForState({ ...base, enemiesLeft: 0 }), undefined);
   assert.equal(getWaveMusicTrackForState({ ...base, over: true }), undefined);
-  assert.equal(getWaveMusicTrackForState({ ...base, wave: 5 }), undefined);
-  assert.equal(getWaveMusicTrackForState({ ...base, wave: 9 })?.id, "track-02");
+  assert.equal(getWaveMusicTrackForState({ ...base, wave: 4 }), undefined);
+  assert.equal(getWaveMusicTrackForState({ ...base, wave: 8 })?.id, "track-02");
 });
 
 test("seviye: varsayilan kaydiricida %30, kaydiriciyla olcekli, ATLAS kisiyor", () => {
@@ -98,7 +98,7 @@ test("oynatici: dongu kuruluyor, ayni parca yeniden baslamiyor, temizlenince sol
     load: (url) => { loads.push(url); return Promise.resolve({ duration: WAVE_MUSIC_TRACKS[0].lengthSec }); }
   });
   player.setLevel(0.3);
-  const track = getWaveMusicTrack(6);
+  const track = getWaveMusicTrack(3);
   player.update(track);
   player.update(track);
   await flush();
@@ -126,7 +126,7 @@ test("oynatici: dongu kuruluyor, ayni parca yeniden baslamiyor, temizlenince sol
   assert.equal(player.playingTrackId, undefined);
 
   // Sonraki muzikli dalga parcayi bastan aliyor; tampon onbellekte.
-  player.update(getWaveMusicTrack(10));
+  player.update(getWaveMusicTrack(5));
   await flush();
   assert.equal(ctx.sources.length, 2);
   assert.equal(loads.length, 1);
@@ -138,7 +138,7 @@ test("oynatici: kilitli baglamda baslamiyor, acilinca sonraki cagrida basliyor; 
   const ctx = new FakeContext();
   ctx.state = "suspended";
   const player = new WaveMusicPlayer({ getContext: () => ctx, load: () => Promise.resolve({ duration: 30 }) });
-  const track = getWaveMusicTrack(4);
+  const track = getWaveMusicTrack(2);
   player.update(track);
   await flush();
   assert.equal(ctx.sources.length, 0);

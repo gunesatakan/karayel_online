@@ -68,7 +68,7 @@ test("nexus tamiri dalga sonunda can yeniliyor", () => {
   room.setupReadyPlayerIds.add("p1");
   player.connected = true;
   room.tryFinishSetupPhase();
-  assert.equal(room.teamHealth, 54);
+  assert.equal(room.teamHealth, 58);
 });
 
 test("nexus tamiri tavani asmiyor", () => {
@@ -81,12 +81,10 @@ test("nexus tamiri tavani asmiyor", () => {
   assert.equal(room.teamHealth, 100);
 });
 
-test("genis arama sandiktan dort esya cikariyor", () => {
+test("genis arama bedava elde dort kart cikariyor", () => {
   for (const [cardId, count] of [["genis-arama", 4], [undefined, 3]]) {
     const { room, player } = kur(cardId);
-    Object.assign(player, { gold: 1000, shopOffers: [], shopRerolls: 0 });
-    room.openChest(client);
-    assert.equal(player.shopOffers.length, count);
+    assert.equal(room.drawFreeCards("p1", Object.assign(player, { cardOffers: [] })).length, count);
   }
 });
 
@@ -99,7 +97,7 @@ test("yenileme bedeli karta bagli", () => {
   // Kosum takimi oyuncusu magaza alanlarini tasimiyor; gercek Player tasiyor.
   player.shopRerolls = 0;
   player.shopOffers = [];
-  room.openChest(client);
+  room.fillShop("p1", player);
 
   const tam = getShopRerollPrice(player.shopRerolls);
   const oncekiAltin = player.gold;

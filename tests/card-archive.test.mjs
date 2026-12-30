@@ -159,7 +159,7 @@ test("gercek oda: sunucunun kosu raporu arsive yerel destesiyle giriyor", () => 
   room.clients = [];
   const player = room.state.players.get("p1");
   Object.assign(player, { slot: 0, connected: true, shopOffers: [], shopRerolls: 0, nexusShieldCharges: 0, ownedCardIds: ["genis-ufuk", "kalin-zirh", "genis-ufuk"] });
-  room.wave = 5;
+  room.waveStep = 5;
   room.finishMatch("defeat");
   const run = yayinlar.find((yayin) => yayin.type === "match:defeat").payload.run;
   const kosu = getArchiveRun(run, { slot: 0 });
@@ -293,10 +293,10 @@ test("kaynak: depo surumlu ve try icinde, yaratici kapisi yazmadan once, etiket 
 
   const scene = (await readFile(new URL("../apps/web/src/scenes/GameScene.ts", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
   assert.equal(scene.includes("karayel_archive_v1"), false, "sahne depoya kendisi yazmiyor");
-  // Kart de esya de ayni sandiktan: panel ekrandayken gorulmus yaziliyor.
+  // Esya panel ekrandayken, kart bedava el acilinca gorulmus yaziliyor.
   const chest = scene.slice(scene.indexOf("private resolveShopNovelty("), scene.indexOf("private", scene.indexOf("private resolveShopNovelty(") + 10));
-  assert.ok(chest.includes('markArchiveOffered("cards", globals, context)'), "genel esya arsive yaziliyor");
-  assert.ok(chest.includes('markArchiveOffered("items", items, context)'), "kule esyasi arsive yaziliyor");
+  assert.ok(scene.includes('markArchiveOffered("cards", cards.map((card) => card.id), { creative: this.isArchiveSandbox() })'), "bedava eldeki kart arsive yaziliyor");
+  assert.ok(chest.includes('markArchiveOffered("items", ids, {'), "kule esyasi arsive yaziliyor");
   assert.ok(chest.includes("creative: this.isArchiveSandbox()"), "yaratici kosu arsive yazmiyor");
   // Satin alinan esya listeden dusunce kalanlarin etiketi silinmiyor.
   assert.ok(chest.includes("this.shopArchiveLatch.resolveNarrowing("));

@@ -43,7 +43,7 @@ import {
   towerFiresAlongFacing
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const allTowers = Object.values(towerCatalog).flat();
@@ -79,7 +79,7 @@ function kur(room, definitionId) {
 
 /** Karti gercek secim yolundan verir: kilit ve modifier ancak oradan geliyor. */
 function kartAl(room, cardId, towerId) {
-  buyGlobal(room, client, cardId);
+  takeCard(room, client, cardId);
 }
 
 /** Esyayi satin alinmis sayar ve kuleye takar. */

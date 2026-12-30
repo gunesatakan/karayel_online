@@ -53,7 +53,7 @@ test("Zeynep sutun ultisi dalgadan bagimsizdir", () => {
   const room = createRoom("zeynep");
   const olculen = new Set();
   for (const wave of [1, 3, 10, 20]) {
-    room.wave = wave;
+    room.waveStep = wave;
     olculen.add(room.getZeynepColumnUltimateDamage("p1"));
   }
 

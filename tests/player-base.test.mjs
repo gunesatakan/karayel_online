@@ -101,15 +101,15 @@ function leakInto(room, enemy, base) {
   room.updateEnemies(0.016);
 }
 
-test("kenarlar: ilk 7 dalga yalnizca ust, 8. dalgadan sonra ust ve sag; sol ve alt hic", () => {
-  for (let wave = 1; wave <= 20; wave += 1) {
-    assert.deepEqual(getWaveEdges(wave), wave <= 7 ? [0] : [0, 1], `${wave}. dalga`);
-    assert.deepEqual(getNewWaveEdges(wave), wave === 1 ? [0] : wave === 8 ? [1] : [], `${wave}. dalganin yeni kenari`);
+test("kenarlar: ilk dort dalga yalnizca ust, 5. dalgadan sonra ust ve sag; sol ve alt hic", () => {
+  for (let wave = 1; wave <= 10; wave += 1) {
+    assert.deepEqual(getWaveEdges(wave), wave <= 4 ? [0] : [0, 1], `${wave}. dalga`);
+    assert.deepEqual(getNewWaveEdges(wave), wave === 1 ? [0] : wave === 5 ? [1] : [], `${wave}. dalganin yeni kenari`);
   }
 });
 
-test("rekor anahtari us duzeninin: base@2 ve base@4", () => {
-  assert.deepEqual([1, 2].map((scale) => getRunMapKey(scale)), ["base@2", "base@4"]);
+test("rekor anahtari 10 dalgalik duzenin: w10@2 ve w10@4", () => {
+  assert.deepEqual([1, 2].map((scale) => getRunMapKey(scale)), ["w10@2", "w10@4"]);
 });
 
 test("nexus mac baslarken sol alt kosede, en dipte; tasinmiyor, ustune kule kurulmuyor", async () => {
@@ -143,12 +143,13 @@ test("nexus mac baslarken sol alt kosede, en dipte; tasinmiyor, ustune kule kuru
 });
 
 test("dogumlar yalnizca acik kenarlardan; dusman nexusa bakarak doguyor ve ona yuruyor", async () => {
-  for (const wave of [7, 10]) {
+  // Kademeler: 7 = 4. dalganin ilk yarisi, 11 = 6. dalganin ilk yarisi.
+  for (const wave of [7, 11]) {
     const { room, client } = await soloRoom();
     try {
       const base = room.bases.get(TEAM_BASE_OWNER_ID);
       base.hp = 1e9; // sizintilar dogum sayilirken maci bitirmesin
-      room.wave = wave;
+      room.waveStep = wave;
       room.planWaveSpawns(wave);
       const edges = room.getCurrentWaveEdges();
       assert.deepEqual(edges, wave <= 7 ? [0] : [0, 1]);
@@ -158,11 +159,11 @@ test("dogumlar yalnizca acik kenarlardan; dusman nexusa bakarak doguyor ve ona y
         const before = new Set(room.enemies.keys());
         spawn(...args);
         for (const [id, enemy] of room.enemies) {
-          if (!before.has(id)) spawned.push({ id, wave: room.wave, x: enemy.x, y: enemy.y, target: enemy.targetBaseOwnerId, hx: enemy.body.headingX, hy: enemy.body.headingY });
+          if (!before.has(id)) spawned.push({ id, wave: room.waveStep, x: enemy.x, y: enemy.y, target: enemy.targetBaseOwnerId, hx: enemy.body.headingX, hy: enemy.body.headingY });
         }
       };
       send(room, client, "wave:continue");
-      for (let step = 0; step < 60 * 40 && spawned.length < 24 && room.wave === wave; step += 1) room.update(1000 / 60);
+      for (let step = 0; step < 60 * 40 && spawned.length < 24 && room.waveStep === wave; step += 1) room.update(1000 / 60);
       const own = spawned.filter((entry) => entry.wave === wave);
       assert.ok(own.length >= 15, `${own.length} dogum`);
       const centre = getBaseCenter(base, getMapGridSize(room.activeMap), getMapOrigin(room.activeMap));
@@ -221,10 +222,10 @@ test("telde nexus ve kenarlar; sag kenar bir dalga once haber veriliyor", async 
     assert.equal(first.team.health, BASE_MAX_HP);
     assert.equal(first.team.maxHealth, BASE_MAX_HP);
     send(room, client, "wave:continue");
-    const edgesAt = (wave) => { room.wave = wave; room.planWaveSpawns(wave); const { edges, newEdges } = room.getSnapshot().team; return [edges, newEdges]; };
-    assert.deepEqual(edgesAt(6), [[0], undefined]);
-    assert.deepEqual(edgesAt(7), [[0], [1]], "7. dalgada sag kenar haberi yok");
-    assert.deepEqual(edgesAt(8), [[0, 1], undefined]);
+    const edgesAt = (wave) => { room.wave = wave; room.planWaveSpawns(room.waveStep); const { edges, newEdges } = room.getSnapshot().team; return [edges, newEdges]; };
+    assert.deepEqual(edgesAt(3), [[0], undefined]);
+    assert.deepEqual(edgesAt(4), [[0], [1]], "4. dalgada sag kenar haberi yok");
+    assert.deepEqual(edgesAt(5), [[0, 1], undefined]);
   } finally {
     cleanup(room);
   }

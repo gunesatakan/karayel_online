@@ -130,11 +130,11 @@ test("canlı başlamamış koşu skor yollamıyor; menüye dönüş yalnızca oy
 });
 
 test("skor aşamalar boyunca ulaşılan toplam dalga", () => {
-  assert.equal(getArcadeRunScore({ stage: 1, wave: 7 }), 7);
-  assert.equal(getArcadeRunScore({ stage: 3, wave: 7 }), 47);
-  assert.equal(getArcadeRunScore({ stage: 5, wave: 20 }), 100);
+  assert.equal(getArcadeRunScore({ stage: 1, wave: 7 }), 14);
+  assert.equal(getArcadeRunScore({ stage: 3, wave: 7 }), 54);
+  assert.equal(getArcadeRunScore({ stage: 5, wave: 10 }), 100);
   // Asama bilinmiyorsa 1; bozuk degerler sifira, dalga asamanin son dalgasina kirpiliyor.
-  assert.equal(getArcadeRunScore({ wave: 12.8 }), 12);
+  assert.equal(getArcadeRunScore({ wave: 6.8 }), 12);
   assert.equal(getArcadeRunScore({ stage: 2, wave: 999 }), 40);
   assert.equal(getArcadeRunScore({ stage: Number.NaN, wave: -4 }), 0);
   assert.equal(getArcadeRunScore({}), 0);

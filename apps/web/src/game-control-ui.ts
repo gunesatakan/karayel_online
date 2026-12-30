@@ -7,7 +7,7 @@ import { assetUrl } from "./asset-url";
 import type { WavePatternId } from "@karayel/shared";
 import type Phaser from "phaser";
 import { getTowerMaxLevel, towerCatalog, getStage, type EnemyRace, type TowerDefinition } from "@karayel/shared";
-import { CountUpValue, FINAL_WAVE, GOLD_COUNT_UP_MS, GOLD_GAIN_LABEL_MS, HIRABLE_WORKER_ROLES, SHOP_CATEGORY_LABELS, ULTIMATE_READY_PULSE_MS, ULTIMATE_STAMP_MS, WAVE_CLEAR_LINE_STAGGER_MS, WAVE_CLEAR_STAMP_MS, WORKER_DEVELOPMENT_CELLS, WORKER_DEVELOPMENT_XP_COSTS, WORKER_ROLE_LABELS, getWorkerSkill, isWorkerSkillForRole, type HirableWorkerRole, type WorkerSkillChoice, type WorkerSkillId, cardCatalog, getCardDefinition, getCardRarity, getChestItem, expandFusedItems, shopCatalog, type CardDefinition, type ShopItemCategory, type ComboHudState, type UltimateStampText, type WaveClearStampText } from "@karayel/shared";
+import { CountUpValue, FINAL_WAVE, GOLD_COUNT_UP_MS, GOLD_GAIN_LABEL_MS, HIRABLE_WORKER_ROLES, SHOP_CATEGORY_LABELS, ULTIMATE_READY_PULSE_MS, ULTIMATE_STAMP_MS, WAVE_CLEAR_LINE_STAGGER_MS, WAVE_CLEAR_STAMP_MS, WORKER_DEVELOPMENT_CELLS, WORKER_DEVELOPMENT_XP_COSTS, WORKER_ROLE_LABELS, getWorkerSkill, isWorkerSkillForRole, type HirableWorkerRole, type WorkerSkillChoice, type WorkerSkillId, cardCatalog, getCardDefinition, getCardRarity, getShopItem, expandFusedItems, shopCatalog, type CardDefinition, type ShopItemCategory, type ComboHudState, type UltimateStampText, type WaveClearStampText } from "@karayel/shared";
 import { damageTypeCodex, AMMO_TYPE_ORDER, ammoTypeLabels, cardRarityLabels, towerAxisLabels } from "./codex";
 import { describeTowerAmmo, makeAmmoMarker } from "./tower-ammo";
 import { getLocale, numberLocale, onLocaleChange, t, tMaybe, upper, type MessageKey } from "./i18n";
@@ -74,7 +74,7 @@ export function parseForecastEdges(key: string | undefined): number[] {
 }
 
 /** Efsanevi esya: karosunun kenari altin rengi. */
-const isLegendaryShopItem = (itemId: string) => getChestItem(itemId)?.rarity === "legendary";
+const isLegendaryShopItem = (itemId: string) => getShopItem(itemId)?.rarity === "legendary";
 
 /**
  * Hedefleme kipinin adi (`controls.targeting.<kip>`); Debug Lazer'in
@@ -235,8 +235,8 @@ type ControlState = {
   workerRoster?: WorkerRosterState;
   /** Isci alimi ("Ise Al" bolumu): tek tip isci, isi atandigi yerden. */
   workerHire?: { hired: number; cost: number; affordable: boolean };
-  /** Sandik dugmesi: bedeli ve basilabilirligi. Dokununca sandik hemen aciliyor. */
-  chest?: { price: number; enabled: boolean };
+  /** Kurulumda dolu vitrin var: alt bardaki "Mağaza" kapatilan magazayi yeniden aciyor. */
+  shopAvailable?: boolean;
   /** Mac basinda sirayla kurdurulan bina (`starter-build.ts`); bitene kadar baslat dugmesi yok. */
   starterBuild?: { name: string; step: number; total: number; cost: number };
   workerDevelopment?: {
@@ -266,7 +266,7 @@ type ControlState = {
   selectedTowerId?: string;
   /** Secili kuleye takili esyalar; "Bu kuleye etki edenler" bolumunde listelenir. */
   equippedItems?: Array<{ id: string; name: string; description: string }>;
-  /** Elle tetiklenen esyalar: secili kulede takili olanlar ve oyuncunun genel esyalari. */
+  /** Elle tetiklenenler: secili kuledeki esyalar ve oyuncunun kartlari. */
   towerActiveItems?: ActiveItemButton[];
   globalActiveItems?: ActiveItemButton[];
   equippedCapacity?: number;
@@ -292,20 +292,15 @@ type ControlState = {
     /** Onaylaninca kesilecek altin. */
     price: number;
   };
-  /** Sandik paneli acik: sandigin bedeli, icindeki esyalar ve yenileme bedeli. */
+  /** Magaza acik: vitrindeki esyalar ve yenileme bedeli. */
   goldShop?: {
     gold: number;
-    chestPrice: number;
-    /** Yeni sandik istendi, esyalari yolda. */
-    opening?: boolean;
     rerollPrice: number;
     offers: Array<{
       id: string; name: string; description: string; price: number; category: string; affordable: boolean;
       legendary?: boolean; fresh?: boolean; alreadyUnlocked?: boolean;
-      /** Kule esyasi, takilabilecegi kule yok: satin alinamaz. */
+      /** Takilabilecegi kule yok: satin alinamaz. */
       noTower?: boolean;
-      /** Genel esya: kac kuleye etki edecegi. */
-      reach?: string;
     }>;
   };
   targeting?: { current: string; modes: string[] };
@@ -1501,7 +1496,7 @@ export function setupGameControlUi(game: Phaser.Game) {
     };
   };
 
-  /** Oyuncunun genel esyalari; dokununca ne yaptigi. */
+  /** Oyuncunun kartlari; dokununca ne yaptigi. */
   const buildOwnedCards = (state: ControlState) => {
     const ids = state.ownedCardIds ?? [];
     const info = openInfo("cards", "", t("controls.ownedCards.header", { count: ids.length }), t(ids.length === 0 ? "controls.ownedCards.empty" : "controls.ownedCards.intro"));
@@ -1510,18 +1505,18 @@ export function setupGameControlUi(game: Phaser.Game) {
   };
 
   /**
-   * Sandik: oyun duruyorken acik. Ilk dokunus esyayi anlatir, ikincisi alir;
-   * kule esyasi sonra haritada bir kule bekler, genel esya hemen isler.
+   * Magaza: kurulumda, kart seciminden sonra kendiliginden acik. Ilk dokunus
+   * esyayi anlatir, ikincisi alir; esya sonra haritada bir kule bekler.
    */
   const buildShopDrawer = (shop: NonNullable<ControlState["goldShop"]>) => {
-    const info = openInfo("shop", `${shop.gold}g`, t("controls.shop.title"), t(shop.offers.length > 0 ? "controls.shop.intro" : "controls.shop.empty"));
+    const info = openInfo("shop", `${shop.gold}g`, t("controls.shop.title"), t("controls.shop.intro"));
     const offers = shop.offers.map((item) => {
       // Takilacak kulesi olmayan esya satin alinamaz (envanter yok).
       const enabled = item.affordable && item.noTower !== true;
       return info.tile({
         key: item.id,
         title: item.name,
-        text: item.reach ? `${item.description} ${item.reach}` : item.description,
+        text: item.description,
         note: [
           item.legendary ? cardRarityLabels.legendary : "", formatShopCategory(item.category),
           item.noTower ? t("controls.shop.noTower") : item.alreadyUnlocked ? t("controls.alreadyUnlocked") : ""
@@ -1536,16 +1531,14 @@ export function setupGameControlUi(game: Phaser.Game) {
         useLabel: t("controls.shop.buy", { price: item.price })
       });
     });
-    const canOpen = !shop.opening && shop.gold >= shop.chestPrice;
-    const canReroll = shop.offers.length > 0 && shop.gold >= shop.rerollPrice;
     const actions = [
       info.tile({
         key: "reroll", title: t("controls.shop.reroll"), text: t("controls.shop.rerollText"), icon: "yenile", below: `${shop.rerollPrice}g`,
-        className: "gold-shop__reroll", enabled: canReroll, use: () => dispatch({ action: "rerollShop" }), useLabel: t("controls.shop.buy", { price: shop.rerollPrice })
+        className: "gold-shop__reroll", enabled: shop.gold >= shop.rerollPrice, use: () => dispatch({ action: "rerollShop" }), useLabel: t("controls.shop.buy", { price: shop.rerollPrice })
       }),
       info.tile({
-        key: "open", title: t("controls.shop.openChest"), text: t("controls.shop.empty"), icon: "sandik", below: `${shop.chestPrice}g`,
-        className: "gold-shop__open", enabled: canOpen, use: () => dispatch({ action: "openChest" }), useLabel: t("controls.shop.buy", { price: shop.chestPrice })
+        key: "close", title: t("controls.shop.close"), icon: "kapat", below: t("controls.shop.closeShort"),
+        className: "gold-shop__close", instant: true, use: () => dispatch({ action: "closeShop" })
       })
     ];
     const drawer = makeTileDrawer(t("controls.shop.title"), undefined, info,
@@ -1554,7 +1547,7 @@ export function setupGameControlUi(game: Phaser.Game) {
     return drawer;
   };
 
-  /** Bu kuleye isleyen genel esyalar ve takili esyalar (Etkiler sekmesi). */
+  /** Bu kuleye isleyen kartlar ve takili esyalar (Etkiler sekmesi). */
   const buildTowerEffects = (state: ControlState, info: PanelInfo) => {
     const ownerIds = state.towerCards?.ownerCardIds ?? [];
     const items = state.equippedItems ?? [];
@@ -1895,23 +1888,24 @@ export function setupGameControlUi(game: Phaser.Game) {
       skillsButton.classList.add("game-controls__launch--ult-ready");
       applyUltimateReadyPulse(skillsButton, state.ultimate.readyPulseAt);
     }
-    // Sandik: dokununca bedeli odenip aciliyor (sahibin istegi, 2026-12-26).
-    const chestButton = makeActionButton(t("controls.launch.chest", { price: state.chest?.price ?? 0 }), "game-controls__launch", state.chest?.enabled === true, () => {
-      openDrawer = undefined;
-      // Esya kule beklerken: sandik zaten acik, secimi birakip ona donuyor.
-      if (latestState?.equipPick) dispatch({ action: "cancelEquip" });
-      else dispatch({ action: "openShop" });
-    });
-    chestButton.dataset.launch = "chest";
-    chestButton.replaceChildren(makeIcon(LAUNCH_ICONS.chest), launchLabel(`${state.chest?.price ?? 0}g`));
-    chestButton.setAttribute("aria-label", t("controls.launch.chest", { price: state.chest?.price ?? 0 }));
     const buttons = [
       makeLaunchButton(t("controls.launch.towers"), "towers"),
       skillsButton,
       makeLaunchButton(t("controls.launch.worker"), "worker"),
-      chestButton,
       makeLaunchButton(t("controls.launch.cards"), "cards")
     ];
+    // Magaza yalnizca kurulumda: savasta yeri obur dugmelere kaliyor.
+    if (state.shopAvailable) {
+      const shopButton = makeActionButton("", "game-controls__launch", true, () => {
+        openDrawer = undefined;
+        // Esya kule beklerken: magaza zaten acik, secimi birakip ona donuyor.
+        if (latestState?.equipPick) dispatch({ action: "cancelEquip" });
+        else dispatch({ action: "openShop" });
+      });
+      shopButton.dataset.launch = "shop";
+      shopButton.replaceChildren(makeIcon(LAUNCH_ICONS.shop), launchLabel(t("controls.launch.shop")));
+      buttons.splice(3, 0, shopButton);
+    }
     if (state.creative) buttons.push(makeLaunchButton(t("controls.launch.creative"), "creative"));
     if (state.defenseSummaryAvailable) {
       const summary = makeActionButton("", "game-controls__launch", true, () => dispatch({ action: "showDefenseSummary" }));
@@ -2033,7 +2027,7 @@ export function setupGameControlUi(game: Phaser.Game) {
     sheetElement = undefined;
     towerInfo = undefined;
     workerLiveCells.clear();
-    // Kule secilirken sandik kalkiyor: harita gorunur ve dokunulur.
+    // Kule secilirken magaza kalkiyor: harita gorunur ve dokunulur.
     const shop = state.goldShop && !state.equipPick ? state.goldShop : undefined;
     if (shop) {
       drawerId = "shop";
@@ -2074,7 +2068,7 @@ export function setupGameControlUi(game: Phaser.Game) {
 
     const waveActions = state.setup === true && !state.goldShop && !state.choosingCard && !state.starterBuild;
     panel.append(buildSupply(state));
-    // Sandik acikken alt bar yok: baska cekmeceye dokunmak odenmis esyalari kapatirdi.
+    // Magaza acikken alt bar yok: once magaza kapaniyor.
     if (!shop) panel.append(buildLauncher(state));
     if (waveActions) {
       const label = state.waiting ? t("hud.waiting") : state.tutorial ? t("hud.continue")
@@ -2422,7 +2416,7 @@ export type HudState = {
    */
   waveAirMode?: "all" | "mixed";
   /**
-   * Ogretici asamasi: dalga sayaci ilerlemiyor, "1/20" yaniltirdi. Sayacin
+   * Ogretici asamasi: dalga sayaci ilerlemiyor, "1/10" yaniltirdi. Sayacin
    * yerinde "Eğitim" yaziyor (ayni kutu, ayni satir).
    */
   tutorial?: boolean;
@@ -2433,8 +2427,7 @@ export type HudState = {
   forecastEnemyCount: number;
   /**
    * Siradaki dalganin dusman basina can adimi, esigi asiyorsa
-   * (`getHeavyWaveHpStep`); yoksa alan yok. Kutu "Can ×1,49" yaziyor:
-   * 6-9. ve 11. dalgada can bir bucuk katina sicriyor ve sayi bunu soylemiyordu.
+   * (`getHeavyWaveHpStep`); yoksa alan yok. Kutu "Can ×1,80" yaziyor.
    */
   forecastHpStep?: number;
   /**
@@ -2442,6 +2435,8 @@ export type HudState = {
    * ve kisa ipucunu yaziyor. Yoksa satir gizli.
    */
   forecastPattern?: WavePatternId;
+  /** Dalganin ikinci yarisinin paterni; ilkinden farkliysa kutu ikisini de yaziyor. */
+  forecastLaterPattern?: WavePatternId;
   /**
    * Us duzeni: siradaki dalganin acik kenarlari, acilis sirasiyla ("0,1";
    * 0 ust, 1 sag, 2 alt, 3 sol). Kutu "Geliş: üstten, sağdan" yaziyor; yoksa
@@ -2693,7 +2688,7 @@ export function setupGameHudUi(game: Phaser.Game) {
     };
     paintAir(waveAirNode, Boolean(air) && !forecastVisible);
     // Kurulumda "Devam" dugmesi ve hava etiketi birlikteyken dar cubukta yer
-    // kalmiyor; o zaman "/20" cekiliyor (CSS), hava haberi kirpilmasin.
+    // kalmiyor; o zaman "/10" cekiliyor (CSS), hava haberi kirpilmasin.
     const crowded = Boolean(air) && !forecastVisible && next.continueVisible;
     if (waveVitalNode.classList.contains("is-crowded") !== crowded) waveVitalNode.classList.toggle("is-crowded", crowded);
     // Ayni sikisiklikta dar cubukta ust satirdaki deneyim de yer aciyor (CSS);
@@ -2706,11 +2701,12 @@ export function setupGameHudUi(game: Phaser.Game) {
       return;
     }
     const pattern = next.forecastPattern;
-    const keys = pattern ? WAVE_PATTERN_LABEL_KEYS[pattern] : undefined;
+    const keys = [pattern, next.forecastLaterPattern].filter((id, index, all): id is WavePatternId => id !== undefined && all.indexOf(id) === index)
+      .map((id) => WAVE_PATTERN_LABEL_KEYS[id]);
     setClass(forecastNode, `game-hud__forecast pk-root${next.airWarning ? " game-hud__forecast--danger" : ""}`);
     setText(forecastCountNode, String(next.forecastEnemyCount));
     setIcon(forecastPatternIconNode, pattern ?? "dalga");
-    setText(forecastPatternNameNode, keys ? t(keys.name) : "");
+    setText(forecastPatternNameNode, keys.map((key) => t(key.name)).join(" + "));
     // Sayi kutunun kendi anahtariyla (`hud.forecast.hpStep`): iki basamak,
     // Turkcede ondalik virgul. Intl degil `toFixed`: Intl esitlikte (1.005)
     // farkli yuvarliyor, Turkce metin eskisinden sapardi.
@@ -2735,7 +2731,7 @@ export function setupGameHudUi(game: Phaser.Game) {
     }
     // Kutunun tamami tek cumlede: simgelerin anlami buradan okunuyor.
     const summary = [
-      t("hud.forecast.line", { count: next.forecastEnemyCount }), keys ? `${t(keys.name)}: ${t(keys.hint)}` : "",
+      t("hud.forecast.line", { count: next.forecastEnemyCount }), ...keys.map((key) => `${t(key.name)}: ${t(key.hint)}`),
       heavyText, air ? (air === "mixed" ? t("hud.airMixed") : t("hud.air")) : "", edgesText
     ].filter(Boolean).join(". ");
     if (forecastPatternNode.getAttribute("aria-label") !== summary) forecastPatternNode.setAttribute("aria-label", summary);
@@ -2802,7 +2798,7 @@ export function setupGameHudUi(game: Phaser.Game) {
    *
    * 375 px'te ZentaX'in sekiz rozeti sigmiyordu. Genislik uc yerden geldi:
    * dar cubukta daha siki ic bosluklar (CSS); "463/500"un tavani ("/500")
-   * dalga "/20"si gibi kucuk ve soluk; ping rozetinde sayi, birim ve sapma
+   * dalga "/10"u gibi kucuk ve soluk; ping rozetinde sayi, birim ve sapma
    * ("±3") ayri parca. Yer daralinca once sapma, sonra birim, sonra sayi
    * rozetten dusuyor ve renkli nokta kaliyor (CSS); ayrintisi ipucunda. Oyun
    * sayilari ancak ondan sonra kisiliyor.
@@ -2947,7 +2943,7 @@ export function setupGameHudUi(game: Phaser.Game) {
   };
 
   /**
-   * Dalga temizleme damgasi: "DALGA 7/20 TEMİZLENDİ", altinda 150 ms arayla
+   * Dalga temizleme damgasi: "DALGA 7/10 TEMİZLENDİ", altinda 150 ms arayla
    * dusman, altin ve dalga bonusu satirlari.
    *
    * Sunucunun zaten bekledigi 2 sn'lik molada, haritanin ust yarisinda;
@@ -3458,7 +3454,7 @@ export function setupGameHudUi(game: Phaser.Game) {
       syncGold(state.stats.gold);
     }
     setText(healthNode, `${Math.max(0, Math.round(state.stats.health))}`);
-    // Ogreticide sayac yerine "Eğitim"; toplam ("/20") ve kelime gizli.
+    // Ogreticide sayac yerine "Eğitim"; toplam ("/10") ve kelime gizli.
     setText(waveNode, state.tutorial ? t("hud.tutorial") : `${state.stats.wave}`);
     waveVitalNode.classList.toggle("is-tutorial", Boolean(state.tutorial));
     setTitle(waveVitalNode, state.tutorial ? t("hud.tutorial") : t("hud.waveTitle", { wave: state.stats.wave, total: FINAL_WAVE }));

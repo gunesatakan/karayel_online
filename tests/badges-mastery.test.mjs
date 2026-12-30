@@ -131,19 +131,19 @@ test("katalog: yaklasik 24 nisan, kimlikler essiz, her kosul yazili ve Turkce", 
   }
 });
 
-test("Hava Sahası: 10. dalga sizintisiz; sizintili ya da olunen 10. dalga acmaz", () => {
-  assert.ok(has(facts({ waves: [rec(10, 0, 1)] }), "hava-sahasi", {}, "wave"));
-  assert.ok(!has(facts({ waves: [rec(10, 2, 0)] }), "hava-sahasi", {}, "wave"));
-  assert.ok(!has(facts({ waves: [rec(10, 0, 0, { d: 1 })] }), "hava-sahasi", {}, "wave"));
-  assert.ok(!has(facts({ waves: [rec(9, 0, 9)] }), "hava-sahasi", {}, "wave"));
+test("Hava Sahası: 5. dalga sizintisiz; sizintili ya da olunen 5. dalga acmaz", () => {
+  assert.ok(has(facts({ waves: [rec(5, 0, 1)] }), "hava-sahasi", {}, "wave"));
+  assert.ok(!has(facts({ waves: [rec(5, 2, 0)] }), "hava-sahasi", {}, "wave"));
+  assert.ok(!has(facts({ waves: [rec(5, 0, 0, { d: 1 })] }), "hava-sahasi", {}, "wave"));
+  assert.ok(!has(facts({ waves: [rec(4, 0, 4)] }), "hava-sahasi", {}, "wave"));
 });
 
-test("Kesintisiz: 10 temiz dalga ust uste; 9'da yok", () => {
-  assert.ok(has(facts({ waves: [rec(12, 0, 10)] }), "kesintisiz", {}, "wave"));
-  assert.ok(!has(facts({ waves: [rec(12, 0, 9)] }), "kesintisiz", {}, "wave"));
+test("Kesintisiz: 5 temiz dalga ust uste; 4'te yok", () => {
+  assert.ok(has(facts({ waves: [rec(7, 0, 5)] }), "kesintisiz", {}, "wave"));
+  assert.ok(!has(facts({ waves: [rec(7, 0, 4)] }), "kesintisiz", {}, "wave"));
 });
 
-test("Kusursuz: 20/20 temiz zafer; 19 temiz ya da yenilgi acmaz; dalga sonunda karar verilmez", () => {
+test("Kusursuz: 10/10 temiz zafer; 9 temiz ya da yenilgi acmaz; dalga sonunda karar verilmez", () => {
   assert.ok(has(facts({ result: "victory", cleanWaves: FINAL_WAVE }), "kusursuz"));
   assert.ok(!has(facts({ result: "victory", cleanWaves: FINAL_WAVE - 1 }), "kusursuz"));
   assert.ok(!has(facts({ result: "defeat", cleanWaves: FINAL_WAVE }), "kusursuz"));
@@ -239,7 +239,7 @@ test("imza nisanlari: yalnizca kendi operatoruyle, esigin altinda acilmaz", () =
 });
 
 test("zaten kazanilan nisan yeniden acilmaz; dalga sonunda yalnizca dalga nisanlari", () => {
-  const input = facts({ result: "victory", stage: 1, waves: [rec(10, 0, 10)] });
+  const input = facts({ result: "victory", stage: 1, waves: [rec(5, 0, 5)] });
   assert.ok(!findNewBadges(input, {}, { "hava-sahasi": 1 }, "run").includes("hava-sahasi"));
   const wave = findNewBadges({ ...input, result: undefined }, {}, new Set(), "wave");
   assert.ok(wave.includes("hava-sahasi"));
@@ -250,7 +250,7 @@ test("zaten kazanilan nisan yeniden acilmaz; dalga sonunda yalnizca dalga nisanl
 
 test("ulasilabilir: kosu defteri Hava Sahası, Kesintisiz, İlk Zafer, Kıyım, Yalnız Kurt ve Doğru Silah olgularini yaziyor", () => {
   const leaks = Array(FINAL_WAVE).fill(0);
-  leaks[13] = 2;
+  leaks[8] = 2;
   const run = ledgerRun({
     leaks,
     setup: (ledger) => {
@@ -264,7 +264,7 @@ test("ulasilabilir: kosu defteri Hava Sahası, Kesintisiz, İlk Zafer, Kıyım, 
   for (const id of ["hava-sahasi", "kesintisiz", "ilk-zafer", "kiyim", "yalniz-kurt", "dogru-silah"]) {
     assert.ok(result.includes(id), `${id} gercek rapordan acilmadi`);
   }
-  assert.ok(!result.includes("kusursuz"), "14. dalga sizdi");
+  assert.ok(!result.includes("kusursuz"), "9. dalga sizdi");
 });
 
 test("ulasilabilir: Kademe 3 kosu defterinin ilk onuncu seviyesinden", () => {
@@ -328,7 +328,7 @@ function castUltimate(characterId, { wave = 2, enemies = 20, health = 50, messag
   const client = { sessionId: "p1", send: (type, payload) => sent.push({ type, payload }) };
   room.clients = [client];
   room.broadcast = () => {};
-  room.wave = wave;
+  room.waveStep = wave;
   room.setupPhase = false;
   const random = Math.random;
   Math.random = () => 0.01; // ilk dalga karisiminin en yaygin dusmani
@@ -487,33 +487,33 @@ test("ustalik egrisi: 10 seviye, 5*(L-1)*(L+2), sinirlar dahil", () => {
 test("ustalik puani: temizlenen dalga, ilk temizleme, ilk ★★ ve ★★★, imza nisani", () => {
   assert.equal(getMasteryPoints(undefined), 0);
   assert.equal(getMasteryPoints({ waves: 40, stars: [3, 2, 1, 0, 0] }, 1),
-    40 + 3 * MASTERY_POINTS.firstClear + 2 * MASTERY_POINTS.firstTwoStars + MASTERY_POINTS.firstThreeStars + MASTERY_POINTS.signatureBadge);
+    40 * MASTERY_POINTS.wave + 3 * MASTERY_POINTS.firstClear + 2 * MASTERY_POINTS.firstTwoStars + MASTERY_POINTS.firstThreeStars + MASTERY_POINTS.signatureBadge);
   // Ilk zafer operatoru 3. seviyeye tasiyor: an olsun.
-  assert.equal(getMasteryLevel(FINAL_WAVE + MASTERY_POINTS.firstClear), 3);
+  assert.equal(getMasteryLevel(FINAL_WAVE * MASTERY_POINTS.wave + MASTERY_POINTS.firstClear), 3);
 });
 
 test("kosu ustaliga: olunen dalga sayilmiyor, ilk temizleme ve yildiz bir kez, ayni kosu iki kez yok", () => {
   const leaks = Array(FINAL_WAVE).fill(0);
-  leaks[3] = 1; leaks[7] = 1; leaks[11] = 1; leaks[15] = 1; leaks[16] = 1; // 15 temiz: ★
+  leaks[3] = 1; leaks[5] = 1; leaks[7] = 1; // 7 temiz: ★
   const win = ledgerRun({ leaks, id: "run-win" });
   const book = createEmptyMasteryBook();
   const first = applyRunToMastery(book, win, { slot: 0, characterId: "warrior" }, { countStars: true });
   assert.equal(first.characterId, "warrior");
-  assert.deepEqual(first.gained, { waves: FINAL_WAVE, firstClear: MASTERY_POINTS.firstClear, stars: 0 });
+  assert.deepEqual(first.gained, { waves: FINAL_WAVE * MASTERY_POINTS.wave, firstClear: MASTERY_POINTS.firstClear, stars: 0 });
   assert.equal(applyRunToMastery(first.book, win, { slot: 0, characterId: "warrior" }, { countStars: true }), undefined, "ayni kosu ikinci kez");
 
   const perfect = ledgerRun({ id: "run-perfect" });
   const second = applyRunToMastery(first.book, perfect, { slot: 0, characterId: "warrior" }, { countStars: true });
-  assert.deepEqual(second.gained, { waves: FINAL_WAVE, firstClear: 0, stars: MASTERY_POINTS.firstTwoStars + MASTERY_POINTS.firstThreeStars });
+  assert.deepEqual(second.gained, { waves: FINAL_WAVE * MASTERY_POINTS.wave, firstClear: 0, stars: MASTERY_POINTS.firstTwoStars + MASTERY_POINTS.firstThreeStars });
 
   const loss = ledgerRun({ leaks: [0, 0, 0, 0, 3], result: "defeat", id: "run-loss" });
   assert.equal(countRunClearedWaves(loss), 4, "olunen 5. dalga sayilmiyor");
   const third = applyRunToMastery(second.book, loss, { slot: 0, characterId: "warrior" }, { countStars: true });
-  assert.deepEqual(third.gained, { waves: 4, firstClear: 0, stars: 0 });
+  assert.deepEqual(third.gained, { waves: 4 * MASTERY_POINTS.wave, firstClear: 0, stars: 0 });
 
   // Kilitli asama: dalga sayiliyor, ilk temizleme ve yildiz yok.
   const locked = applyRunToMastery(book, ledgerRun({ id: "run-locked", stage: 3 }), { slot: 0, characterId: "warrior" }, { countStars: false });
-  assert.deepEqual(locked.gained, { waves: FINAL_WAVE, firstClear: 0, stars: 0 });
+  assert.deepEqual(locked.gained, { waves: FINAL_WAVE * MASTERY_POINTS.wave, firstClear: 0, stars: 0 });
   assert.deepEqual(locked.after.stars, [0, 0, 0, 0, 0]);
 });
 
@@ -543,7 +543,7 @@ test("raporun ustalik satiri: 'Ustalık 2 → 3' ani, yoksa '+N'; kaynaklar yazi
   assert.equal(up.headline, "Ustalık 2 → 3");
   assert.equal(up.levelUp, true);
   assert.equal(up.detail, "75/90 · sonraki seviyeye 15");
-  assert.equal(up.sources, "20 dalga +20 · ilk temizleme +25");
+  assert.equal(up.sources, "10 dalga +20 · ilk temizleme +25");
   const flat = buildMasteryReportView({ characterId: "zeynep", operator: "Zeynep", beforePoints: 55, afterPoints: 60, gained: { waves: 5, firstClear: 0, stars: 0 }, badgePoints: 0 });
   assert.equal(flat.headline, "Ustalık 3 · +5");
   const max = buildMasteryReportView({ characterId: "zeynep", operator: "Zeynep", beforePoints: 600, afterPoints: 620, gained: { waves: 20, firstClear: 0, stars: 0 }, badgePoints: 0 });
@@ -718,7 +718,7 @@ test("canli ilk dalga: kurulumda gelen siradaki dalga, savasta ya da molada gele
   assert.equal(watch.firstLiveWave, 4, "ilk deger kaliyor (yeniden baglanma)");
 });
 
-test("19. dalgada katilan: tam kosunun nisanlari, ilk temizleme ve yildiz yok; yalnizca gordugu dalgalar", () => {
+test("9. dalgada katilan: tam kosunun nisanlari, ilk temizleme ve yildiz yok; yalnizca gordugu dalgalar", () => {
   const run = ledgerRun({
     id: "run-late",
     setup: (ledger) => {
@@ -728,7 +728,7 @@ test("19. dalgada katilan: tam kosunun nisanlari, ilk temizleme ve yildiz yok; y
       ledger.recordTowerLevel({ id: "t1", level: 10, definition: { id: "warrior-1", name: "Takipçi" } }, 0, 2);
     }
   });
-  const late = liveWatch(19);
+  const late = liveWatch(9);
   const fresh = findNewBadges(late.buildFacts({ characterId: "warrior", stage: 1, run, localSlot: 0 }), {}, new Set(), "run");
   for (const id of ["hava-sahasi", "kesintisiz", "kusursuz", "ilk-zafer", "kiyim", "efsane", "yalniz-kurt", "dogru-silah", "kademe-3"]) {
     assert.ok(!fresh.includes(id), `${id} sonradan katilana acildi`);
@@ -737,23 +737,23 @@ test("19. dalgada katilan: tam kosunun nisanlari, ilk temizleme ve yildiz yok; y
   const full = findNewBadges(liveWatch().buildFacts({ characterId: "warrior", stage: 1, run, localSlot: 0 }), {}, new Set(), "run");
   for (const id of ["hava-sahasi", "kusursuz", "ilk-zafer", "efsane", "kademe-3"]) assert.ok(full.includes(id), id);
 
-  const mastery = applyRunToMastery(createEmptyMasteryBook(), run, { slot: 0, characterId: "warrior" }, { countStars: true, firstLiveWave: 19 });
-  assert.deepEqual(mastery.gained, { waves: 2, firstClear: 0, stars: 0 }, "yalnizca 19 ve 20");
+  const mastery = applyRunToMastery(createEmptyMasteryBook(), run, { slot: 0, characterId: "warrior" }, { countStars: true, firstLiveWave: 9 });
+  assert.deepEqual(mastery.gained, { waves: 2 * MASTERY_POINTS.wave, firstClear: 0, stars: 0 }, "yalnizca 9 ve 10");
   assert.deepEqual(mastery.after.stars, [0, 0, 0, 0, 0]);
-  assert.equal(countRunClearedWaves(run, 19), 2);
-  assert.equal(countRunClearedWaves({ result: "victory", wave: 20 }, 19), 2, "karnesiz eski rapor da");
+  assert.equal(countRunClearedWaves(run, 9), 2);
+  assert.equal(countRunClearedWaves({ result: "victory", wave: 10 }, 9), 2, "karnesiz eski rapor da");
 });
 
-test("sonradan katilan: Kesintisiz yalnizca canli gorulen temiz seriden; Hava Sahası gordugu 10. dalgadan", () => {
-  // 5. dalgada katildi: sunucunun serisi 14 ama canli seri 10.
-  assert.ok(has(facts({ firstLiveWave: 5, waves: [rec(14, 0, 14)] }), "kesintisiz", {}, "wave"));
-  assert.ok(!has(facts({ firstLiveWave: 5, waves: [rec(13, 0, 13)] }), "kesintisiz", {}, "wave"), "canli seri 9");
-  const watch = liveWatch(5);
-  watch.noteWave(rec(4, 0, 4));
-  watch.noteWave(rec(10, 0, 10));
+test("sonradan katilan: Kesintisiz yalnizca canli gorulen temiz seriden; Hava Sahası gordugu 5. dalgadan", () => {
+  // 3. dalgada katildi: sunucunun serisi 7 ama canli seri 5.
+  assert.ok(has(facts({ firstLiveWave: 3, waves: [rec(7, 0, 7)] }), "kesintisiz", {}, "wave"));
+  assert.ok(!has(facts({ firstLiveWave: 3, waves: [rec(6, 0, 6)] }), "kesintisiz", {}, "wave"), "canli seri 4");
+  const watch = liveWatch(3);
+  watch.noteWave(rec(2, 0, 2));
+  watch.noteWave(rec(5, 0, 5));
   const input = watch.buildFacts({ characterId: "warrior", stage: 1 });
-  assert.deepEqual(input.waves.map((record) => record.w), [10], "katilmadan once biten dalga yok");
-  assert.ok(findNewBadges(input, {}, new Set(), "wave").includes("hava-sahasi"), "10. dalgayi bastan sona gordu");
+  assert.deepEqual(input.waves.map((record) => record.w), [5], "katilmadan once biten dalga yok");
+  assert.ok(findNewBadges(input, {}, new Set(), "wave").includes("hava-sahasi"), "5. dalgayi bastan sona gordu");
 });
 
 test("yuva devralan: miras kuleler ve miras zar bir sey acmiyor; canli yukseltme aciyor", () => {
@@ -835,7 +835,7 @@ test("raporun 'once'si kosunun basi: dalga sonunda yazilan imza nisani puani, se
     gained: { waves: 20, firstClear: 0, stars: 0 }
   });
   assert.equal(summary.mastery.headline, "Ustalık 1 → 3");
-  assert.equal(summary.mastery.sources, `20 dalga +20 · imza nişanı +${MASTERY_POINTS.signatureBadge}`);
+  assert.equal(summary.mastery.sources, `10 dalga +20 · imza nişanı +${MASTERY_POINTS.signatureBadge}`);
   assert.ok(summary.cosmetics.includes("Unvan: Hava Muhafızı"));
   // Duzeltme olmadan (defter oldugu gibi) ayni kosu bunlari kaybediyordu.
   const naive = summarizeRunProgress({ characterId: "zeynep", badgesAtStart: saved, badgesAfter: saved, masteryBefore, masteryAfter, gained: { waves: 20, firstClear: 0, stars: 0 } });

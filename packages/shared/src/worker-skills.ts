@@ -126,7 +126,7 @@ export const AMMO_COLLECTOR_WORKER_SKILL_TIERS: readonly WorkerSkillPair[] = [
   ],
   [
     { id: "ammo-black-box", name: "Kara Kutu", description: "Fabrika dalga başına bir kez ölümcül darbeden 1 canla kurtulur ve 5 sn kapanır." },
-    { id: "ammo-wave-stock", name: "Dalga Stoğu", description: "Dalga sonunda fabrikanın mevcut hammaddesinin %25'i bonus olarak yeniden stoğa eklenir." }
+    { id: "ammo-wave-stock", name: "Dalga Stoğu", description: "Dalga sonunda fabrikanın mevcut hammaddesinin %50'si bonus olarak yeniden stoğa eklenir." }
   ]
 ];
 

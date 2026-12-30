@@ -579,11 +579,11 @@ test("hiz siniri: ping ve tam kayit istegi kovayi asinca dusuyor, istemci basina
     assert.equal(room.towerWireNeedsFullResend, false);
 
     // Dongude gonderen istemci sinirlaniyor.
-    const open = handlerOf(room, "chest:open");
+    const reroll = handlerOf(room, "card:reroll");
     let calls = 0;
-    room.openChest = () => { calls += 1; };
-    for (let index = 0; index < 50; index += 1) open(a);
-    assert.equal(calls, MESSAGE_RULES["chest:open"].rate.burst);
+    room.rerollFreeCards = () => { calls += 1; };
+    for (let index = 0; index < 50; index += 1) reroll(a);
+    assert.equal(calls, MESSAGE_RULES["card:reroll"].rate.burst);
   } finally {
     clock.restore();
     cleanup(room);
@@ -749,7 +749,7 @@ test("tikanan istemci tikanma gecince tam kare aliyor, digeri delta", () => {
     send(type, payload) { if (type === "snapshot") frames[sessionId].push(JSON.parse(JSON.stringify(payload))); }
   }));
   room.broadcast = () => {};
-  room.wave = 8;
+  room.waveStep = 8;
   for (let index = 0; index < 4; index += 1) {
     const spot = findBuildableSpot(room, "warrior-1");
     room.placeTower({ sessionId: index % 2 ? "p2" : "p1" }, { x: spot.x, y: spot.y, definitionId: "warrior-1" }, { free: true, ignoreLimit: true });

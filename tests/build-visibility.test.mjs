@@ -26,7 +26,7 @@ import {
   towerCatalog
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const client = { sessionId: "p1", send() {} };
 const GENEL = "genis-ufuk";
@@ -49,7 +49,7 @@ function kuleliOda() {
 }
 
 function sec(room, cardId) {
-  buyGlobal(room, client, cardId);
+  takeCard(room, client, cardId);
   assert.ok(room.state.players.get("p1").ownedCardIds.includes(cardId), `${cardId} alinamadi`);
 }
 

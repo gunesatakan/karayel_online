@@ -33,7 +33,7 @@ import {
   turnLinearProjectile
 } from "../packages/shared/dist/index.js";
 import { createRoom, findBuildableSpot, takeTowerItem } from "./helpers/match-room-harness.mjs";
-import { buyGlobal } from "./helpers/chest.mjs";
+import { takeCard } from "./helpers/cards.mjs";
 
 const near = (actual, expected, label = "", epsilon = 1e-6) => assert.ok(Math.abs(actual - expected) < epsilon, `${label} ${actual} != ${expected}`);
 const scaleGameDuration = (ms) => ms / GAME_SPEED_MULTIPLIER;
@@ -62,7 +62,7 @@ function oda(characterId = "warrior") {
   const client = { sessionId: "p1", send: (type, payload) => sent.push({ type, payload }) };
   room.clients = [client];
   room.setupPhase = false;
-  room.wave = 3;
+  room.waveStep = 3;
   room.towerCriticalRandom = () => 1;
   return { room, client, yayin, sent, player: room.state.players.get("p1") };
 }
@@ -289,7 +289,7 @@ test("Son Sarjor butun muhimmati 3 saniyede isinmadan atiyor, sonra 8 saniye sus
 
 test("Ortak Hedef: menzili yeten kuleler 5 saniye secilen dusmana bakiyor; kimsenin yetismedigi dusman reddediliyor", () => saatli((ileri) => {
   const { room, client, sent } = oda();
-  assert.ok(buyGlobal(room, client, "ortak-hedef"));
+  assert.ok(takeCard(room, client, "ortak-hedef"));
   const a = kur(room, client, "warrior-1");
   const b = kur(room, client, "warrior-4");
   const on = dusman(room, a.x, a.y + cell(room), { pathDistance: 900 });
@@ -310,7 +310,7 @@ test("Ortak Hedef: menzili yeten kuleler 5 saniye secilen dusmana bakiyor; kimse
 
 test("Zaman Kilidi butun dusmanlari 3 saniye donduruyor, sampiyonu 1 saniye", () => saatli((ileri) => {
   const { room, client, yayin, sent } = oda();
-  assert.ok(buyGlobal(room, client, "zaman-kilidi"));
+  assert.ok(takeCard(room, client, "zaman-kilidi"));
   room.activateItem(client, { itemId: "zaman-kilidi" });
   assert.equal(sonRet(sent), "noTarget");
   const tower = kur(room, client, "warrior-1");

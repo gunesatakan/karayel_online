@@ -90,7 +90,7 @@ function defterRaporu({ waves, leaks = {}, died = false, result = died ? "defeat
   const slots = players.map((player) => player.slot);
   for (let wave = 1; wave <= waves; wave += 1) {
     for (let index = 0; index < (leaks[wave] ?? 0); index += 1) {
-      ledger.recordLeak({ air: wave === 5 || wave === 10, absorbed: false, hpLost: 8 });
+      ledger.recordLeak({ air: wave === 3 || wave === 5, absorbed: false, hpLost: 8 });
     }
     for (const player of players) {
       for (let kill = 0; kill < (player.killsPerWave ?? 0); kill += 1) ledger.recordKill(player.slot);
@@ -115,25 +115,25 @@ const kule = (id, name, level = 5) => ({ id, level, definition: { id: `${id}-def
 
 test("serit: karneden temiz, sizintili, dusulen ve oynanmayan; hava dalgasi hep isaretli", () => {
   const run = defterRaporu({
-    waves: 13,
+    waves: 7,
     died: true,
-    leaks: { 5: 2, 9: 1, 13: 3 },
+    leaks: { 3: 2, 6: 1, 7: 3 },
     players: [{ slot: 0, name: "Zeynep", characterId: "zeynep", killsPerWave: 1 }]
   });
-  const strip = buildWaveStrip({ result: "defeat", wave: 13, run });
-  assert.equal(strip.length, FINAL_WAVE, "serit her zaman 20 hucre");
+  const strip = buildWaveStrip({ result: "defeat", wave: 7, run });
+  assert.equal(strip.length, FINAL_WAVE, "serit her zaman 10 hucre");
   const durum = (wave) => strip[wave - 1].state;
   assert.equal(durum(1), "clean");
-  assert.equal(durum(5), "leak");
-  assert.equal(durum(9), "leak");
-  assert.equal(durum(10), "clean");
-  assert.equal(durum(13), "death");
-  assert.equal(durum(14), "open");
-  assert.equal(durum(20), "open");
-  assert.deepEqual(strip.filter((cell) => cell.air).map((cell) => [cell.wave, cell.air]), [[5, "all"], [10, "all"], [15, "mixed"], [20, "mixed"]]);
-  assert.equal(strip[4].label, "5. dalga (hava): 2 sızıntı (2 hava)");
-  assert.equal(strip[12].label, "13. dalga: düştü · 3 sızıntı");
-  assert.equal(strip[14].label, "15. dalga (karışık hava): oynanmadı");
+  assert.equal(durum(3), "leak");
+  assert.equal(durum(5), "clean");
+  assert.equal(durum(6), "leak");
+  assert.equal(durum(7), "death");
+  assert.equal(durum(8), "open");
+  assert.equal(durum(10), "open");
+  assert.deepEqual(strip.filter((cell) => cell.air).map((cell) => [cell.wave, cell.air]), [[3, "mixed"], [5, "mixed"], [8, "mixed"], [10, "mixed"]]);
+  assert.equal(strip[2].label, "3. dalga (karışık hava): 2 sızıntı (2 hava)");
+  assert.equal(strip[6].label, "7. dalga: düştü · 3 sızıntı");
+  assert.equal(strip[7].label, "8. dalga (karışık hava): oynanmadı");
 
   // Kalkanin tuttugu sizinti da hucrede yaziyor.
   const kalkan = buildWaveStrip({ result: "defeat", wave: 2, run: { finalWave: FINAL_WAVE, waves: [{ w: 1, l: 1, s: 1, k: 0, p: [0], c: 0 }, { w: 2, l: 1, k: 0, p: [0], c: 0, d: 1 }] } });
@@ -153,42 +153,42 @@ test("serit: rapor gelmeden acilan ekran temiz ya da sizintili uydurmuyor", () =
   assert.equal(zafer.some((cell) => cell.state === "clean" || cell.state === "leak"), false);
 });
 
-test("bas: yenilgide 'Dalga 13/20 — YENİ REKOR (önceki 11)', eski sonuc satiriyla ayni metin", () => {
-  const kosu = (overrides) => ({ result: "defeat", wave: 13, cleanWaves: 8, ...overrides });
-  const ilk = mergeRecord(undefined, kosu({ wave: 11 }));
-  const rekor = mergeRecord(ilk.record, kosu({ wave: 13 }));
-  const geride = mergeRecord(rekor.record, kosu({ wave: 10, cleanWaves: 2 }));
+test("bas: yenilgide 'Dalga 8/10 — YENİ REKOR (önceki 6)', eski sonuc satiriyla ayni metin", () => {
+  const kosu = (overrides) => ({ result: "defeat", wave: 8, cleanWaves: 4, ...overrides });
+  const ilk = mergeRecord(undefined, kosu({ wave: 6 }));
+  const rekor = mergeRecord(ilk.record, kosu({ wave: 8 }));
+  const geride = mergeRecord(rekor.record, kosu({ wave: 5, cleanWaves: 2 }));
   for (const merge of [ilk, rekor, geride]) {
     const { hero, badge } = buildRunReportHero({ result: "defeat", wave: merge.wave, creative: false, merge });
     assert.equal(hero.kind, "wave");
     assert.equal(`${hero.text}${badge.separator}${badge.text}`, describeRecordChange(merge), "rapor ve eski satir ayni cumle");
   }
-  const rekorBas = buildRunReportHero({ result: "defeat", wave: 13, creative: false, merge: rekor });
-  assert.equal(`${rekorBas.hero.text}${rekorBas.badge.separator}${rekorBas.badge.text}`, "Dalga 13/20 — YENİ REKOR (önceki 11)");
+  const rekorBas = buildRunReportHero({ result: "defeat", wave: 8, creative: false, merge: rekor });
+  assert.equal(`${rekorBas.hero.text}${rekorBas.badge.separator}${rekorBas.badge.text}`, "Dalga 8/10 — YENİ REKOR (önceki 6)");
   assert.equal(rekorBas.badge.celebrated, true);
-  assert.equal(buildRunReportHero({ result: "defeat", wave: 11, creative: false, merge: ilk }).badge.celebrated, false, "ilk kayit kutlanmiyor");
+  assert.equal(buildRunReportHero({ result: "defeat", wave: 6, creative: false, merge: ilk }).badge.celebrated, false, "ilk kayit kutlanmiyor");
 
   // Kayit yoksa (yaratici, kilitli, rapor yolda) yalnizca dalga.
-  assert.deepEqual(buildRunReportHero({ result: "defeat", wave: 9, creative: true }), { hero: { kind: "wave", text: "Dalga 9/20" } });
+  assert.deepEqual(buildRunReportHero({ result: "defeat", wave: 9, creative: true }), { hero: { kind: "wave", text: "Dalga 9/10" } });
 });
 
 test("bas: zaferde yildizlar ve temiz dalga; rozet yalnizca gecilen rekorda altin", () => {
   const zafer = (cleanWaves) => ({ result: "victory", wave: FINAL_WAVE, cleanWaves, finalWave: FINAL_WAVE });
-  const ilkTemizleme = mergeRecord({ bestWave: 14, clears: 0, bestStars: 0, bestCleanWaves: 9, runs: 4 }, zafer(17));
-  const bas = buildRunReportHero({ result: "victory", wave: FINAL_WAVE, creative: false, run: zafer(17), merge: ilkTemizleme });
-  assert.deepEqual(bas.hero, { kind: "stars", stars: 2, text: "★★☆", caption: "17/20 temiz dalga" });
+  const ilkTemizleme = mergeRecord({ bestWave: 7, clears: 0, bestStars: 0, bestCleanWaves: 4, runs: 4 }, zafer(9));
+  const bas = buildRunReportHero({ result: "victory", wave: FINAL_WAVE, creative: false, run: zafer(9), merge: ilkTemizleme });
+  assert.deepEqual(bas.hero, { kind: "stars", stars: 2, text: "★★☆", caption: "9/10 temiz dalga" });
   assert.deepEqual(bas.badge, { text: "İLK TEMİZLEME", celebrated: true });
   assert.equal(`${bas.hero.text} · ${bas.badge.text}`, describeRecordChange(ilkTemizleme));
 
   // Gecilmemis zafer temiz dalgasini tekrar etmiyor; en iyiyi gosteriyor.
-  const siradan = mergeRecord(ilkTemizleme.record, zafer(12));
-  const siradanBas = buildRunReportHero({ result: "victory", wave: FINAL_WAVE, creative: false, run: zafer(12), merge: siradan });
-  assert.deepEqual(siradanBas.badge, { text: "En iyi ★★☆ · 17 temiz dalga", celebrated: false });
+  const siradan = mergeRecord(ilkTemizleme.record, zafer(6));
+  const siradanBas = buildRunReportHero({ result: "victory", wave: FINAL_WAVE, creative: false, run: zafer(6), merge: siradan });
+  assert.deepEqual(siradanBas.badge, { text: "En iyi ★★☆ · 9 temiz dalga", celebrated: false });
 
   // Yaratici zafer: yildiz yok, istedigin dusmani gonderebildigin kosu bir sey olcmez.
-  assert.deepEqual(buildRunReportHero({ result: "victory", wave: FINAL_WAVE, creative: true, run: zafer(20) }).hero, { kind: "wave", text: "Dalga 20/20" });
+  assert.deepEqual(buildRunReportHero({ result: "victory", wave: FINAL_WAVE, creative: true, run: zafer(10) }).hero, { kind: "wave", text: "Dalga 10/10" });
   // Kilitli asamada kazanilan zafer: yildiz kosunun olgusu, rozet ve kayit yok.
-  const kilitli = buildRunReportHero({ result: "victory", wave: FINAL_WAVE, creative: false, run: zafer(20) });
+  const kilitli = buildRunReportHero({ result: "victory", wave: FINAL_WAVE, creative: false, run: zafer(10) });
   assert.equal(kilitli.hero.text, "★★★");
   assert.equal(kilitli.badge, undefined);
 });
@@ -296,14 +296,14 @@ test("co-op: her oyuncu bir satir ve bir unvan; unvan olgulardan, hasar yarisi d
 
 test("solo: kosunun kulesi butun dalgalarin toplami, binlik ayiracla", () => {
   const run = defterRaporu({
-    waves: 20,
+    waves: 10,
     players: [{ slot: 0, name: "Melis", characterId: "archer", killsPerWave: 3, tower: kule("t", "Takipçi", 7), damagePerWave: 620 }]
   });
-  assert.equal(describeRunMvp(run.mvp), "Takipçi · SV 7 · 12.400 hasar");
+  assert.equal(describeRunMvp(run.mvp), "Takipçi · SV 7 · 6.200 hasar");
   const view = buildRunReportView({ result: "victory", wave: FINAL_WAVE, kills: run.kills, stage: 1, creative: false, run, localSlot: 0, finale: false });
-  assert.equal(view.mvp, "Takipçi · SV 7 · 12.400 hasar");
+  assert.equal(view.mvp, "Takipçi · SV 7 · 6.200 hasar");
   assert.equal(view.players, undefined, "solo'da oyuncu satiri yok");
-  assert.equal(view.totals, "60 düşman · sızıntı yok · 20 temiz dalga");
+  assert.equal(view.totals, "30 düşman · sızıntı yok · 10 temiz dalga");
   assert.equal(describeRunMvp(undefined), undefined);
 });
 
@@ -493,21 +493,25 @@ test("bitmis maca giris yok: yeni oyuncu da devralma da reddediliyor, rapor oyna
   // Istemcinin ikinci hatti: rapor bir yoldan gelse de yuva 1'in satiri yok.
   const run = yayinlar.find((yayin) => yayin.type === "match:victory").payload.run;
   assert.equal(getRunRecordKey(run, { slot: 1, characterId: "mage" }), undefined, "yabanciya solo rekor yok");
-  assert.equal(getRunRecordKey(run, { slot: 0, characterId: "warrior" }), "1|warrior|1|base@2", "oynayanin kaydi yerinde");
+  assert.equal(getRunRecordKey(run, { slot: 0, characterId: "warrior" }), "1|warrior|1|w10@2", "oynayanin kaydi yerinde");
 });
 
-test("bitmis macta sandik acilmiyor, esya alinmiyor; geri donene rapor gidiyor", () => {
+test("bitmis macta kart secilmiyor, esya alinmiyor; geri donene rapor gidiyor", () => {
   const { room, player } = bitecekOda("warrior");
   const donen = sahteIstemci("p1");
   player.gold = 10_000;
-  room.openChest(donen);
-  assert.equal(player.shopOffers.length, 3, "mac surerken sandik aciliyor");
-
+  player.cardPicksLeft = 0;
   room.wave = 7;
+  room.beginSetupBreak();
+  const el = [...player.cardOffers];
+  assert.equal(el.length, 3);
+  room.fillShop("p1", player);
   room.finishMatch("defeat");
   const { gold } = player;
   const offers = [...player.shopOffers];
-  room.openChest(donen);
+  room.pickFreeCard(donen, { cardId: el[0] });
+  room.rerollFreeCards(donen);
+  assert.deepEqual([player.cardOffers, player.ownedCardIds], [el, []]);
   room.rerollShop(donen);
   room.buyShopItem(donen, { itemId: offers[0].id });
   assert.equal(player.gold, gold);
@@ -651,8 +655,8 @@ test("kaynak: raporun korumalari (dokunus, kayit bekleme, odak, olcek, gec giris
   assert.ok(between("private recordRunResult(", "private isArchiveSandbox(").includes("!this.liveSnapshotSeen) return;"));
   assert.ok(open.includes('result === "victory" && this.liveSnapshotSeen ? markStageCleared('));
 
-  // Raporun altinda sandik paneli kalmiyor.
-  assert.ok(between("private isGoldShopOpen(", "private resolveShopNovelty(").includes("!this.matchResultShown"));
+  // Raporun altinda magaza paneli kalmiyor.
+  assert.ok(between("private isShopAvailable(", "private getStarterBuild(").includes("!this.matchResultShown"));
 
   // Bitmis odadan dusen okuyucu 18 sn yeniden baglanmaya calismiyor.
   assert.ok(scene.includes("if (this.matchResultShown && this.matchReport?.run) {\n        clearActiveLobbyRoom(room.roomId);"));

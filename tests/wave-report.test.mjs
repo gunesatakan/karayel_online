@@ -10,7 +10,7 @@
  *   2. Tek one cikan satir, oncelik sirasiyla: kendi ultinin derecesi, "Kıl
  *      payı" (dalga can goturdu, nexus %30'un altinda), takip isaretinin
  *      takima kattigi hasar. Uymayan atlaniyor.
- *   3. Temiz seri sessizce artiyor; parilti yalnizca 5/10/15/20'de, yaratici
+ *   3. Temiz seri sessizce artiyor; parilti yalnizca 5 ve 10'da, yaratici
  *      kosuda hic.
  *   4. Co-op'ta karne senin: kendi oldurmen, takimin toplami ya da arkadasin
  *      sayisi yok.
@@ -102,7 +102,7 @@ test("karne: co-op'ta kendi sayin, takimin toplami ya da arkadasin sayisi yok", 
   assert.equal(cipler(buildWaveReportCard({ wave: 3, localSlot: 0, coop: false, creative: false, kills: 19 })), "19 öldürme");
 });
 
-test("karne: temiz seri sessiz artiyor, parilti yalnizca 5/10/15/20'de", () => {
+test("karne: temiz seri sessiz artiyor, parilti yalnizca 5 ve 10'da", () => {
   assert.equal(CLEAN_STREAK_MILESTONE_STEP, 5);
   const esikler = [];
   for (let seri = 1; seri <= FINAL_WAVE; seri += 1) {
@@ -115,8 +115,8 @@ test("karne: temiz seri sessiz artiyor, parilti yalnizca 5/10/15/20'de", () => {
       assert.equal(card.chips[0].milestone, undefined);
     }
   }
-  assert.deepEqual(esikler, [5, 10, 15, 20]);
-  assert.equal(isCleanStreakMilestone(25), false, "yaratici geri sarmada 20'nin otesi kutlanmiyor");
+  assert.deepEqual(esikler, [5, 10]);
+  assert.equal(isCleanStreakMilestone(15), false, "yaratici geri sarmada 10'un otesi kutlanmiyor");
   assert.equal(isCleanStreakMilestone(0), false);
 
   // Yaratici kosuda dusmani sen seciyorsun: seri yaziliyor ama kutlanmiyor.
