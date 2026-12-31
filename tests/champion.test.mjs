@@ -298,7 +298,7 @@ test("sunucu: dalga planla doguyor, sampiyon ortada ve tek, sayac sampiyonu bir 
   }
 });
 
-test("dalga baslangicindan son girise kadar 100 saniyelik plan 70 saniyede biter", () => {
+test("dalga baslangicindan son girise kadar 100 saniyelik plan 42 saniyede biter", () => {
   const { room } = oda();
   room.waveStep = 1;
   room.setupPhase = false;
@@ -308,8 +308,8 @@ test("dalga baslangicindan son girise kadar 100 saniyelik plan 70 saniyede biter
   // (350 + 90 * 885) / 0.8 = 100000 ms. Uneven ticks must not stretch the plan.
   room.wavePatternPlan = { wave: 1, intervalMs: 885 };
   room.spawnEnemy = () => {};
-  for (let elapsed = 0; elapsed < 69999; elapsed += 17) {
-    room.updateSpawning(Math.min(17, 69999 - elapsed) * GAME_SPEED_MULTIPLIER);
+  for (let elapsed = 0; elapsed < 41999; elapsed += 17) {
+    room.updateSpawning(Math.min(17, 41999 - elapsed) * GAME_SPEED_MULTIPLIER);
   }
   assert.equal(room.waveSpawned, 90);
   room.updateSpawning(GAME_SPEED_MULTIPLIER);
@@ -344,8 +344,8 @@ test("sunucu: sampiyon turunun kalin hali; direncler, zirh ve hiz turunden", () 
   assert.equal(normal.champion, undefined);
 
   const definition = getEnemyCombatDefinition("grunt");
-  const oldSpeed = room.scaleWorldSpeed((definition.speed + 8 * 2.4) * 0.5 * 1.25);
-  assert.ok(Math.abs(champion.speed - oldSpeed * 0.7) < 1e-9);
+  const oldSpeed = room.scaleWorldSpeed((definition.speed + 8 * 2.4) * 0.35 * 1.25);
+  assert.ok(Math.abs(champion.speed - oldSpeed * 1.2) < 1e-9);
   assert.equal(champion.maxHp, getWaveEnemyMaxHp(definition.maxHp, 8, plan.hpMultiple));
   assert.equal(champion.hp, champion.maxHp);
   assert.equal(champion.maxShield, getWaveEnemyMaxShield(definition.shield, 8, plan.hpMultiple));

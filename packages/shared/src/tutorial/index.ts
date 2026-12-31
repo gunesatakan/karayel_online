@@ -86,7 +86,7 @@ export function isTutorialPrepareId(value: unknown): value is TutorialPrepareId 
 /** Bir dalgada (dongude) dogan dusman sayisi. */
 export const TUTORIAL_WAVE_ENEMY_COUNT = 2;
 /** Iki dogum arasi; normal dalganin araliginin kat kat ustunde. */
-export const TUTORIAL_SPAWN_INTERVAL_MS = 7000;
+export const TUTORIAL_SPAWN_INTERVAL_MS = 4900;
 /** Dusman hizinin carpani: normal yuruyusun %35'i. */
 export const TUTORIAL_ENEMY_SPEED_MULTIPLIER = 0.35;
 /** Nexus'un inebilecegi en dusuk can: sizinti gorunur ama hic oldurmez. */

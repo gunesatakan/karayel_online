@@ -31,7 +31,8 @@ Sahibin isteği: "Toplam 10 dalga olsun. Yani dalgalar 2'şer 2'şer olsun. Kart
 - **İlk dört dalga yarı kalabalık.** `EARLY_WAVE_ENEMY_SHARE` = 0,5. Doğum aralığı iki kat, yani dalganın süresi aynı; öldürme altını, tecrübesi ve itibarı iki kat, yani toplam kazanç aynı. Dalgaya ek gelen hasatçı, Kundakçı ve Yıkıcı ne azalıyor ne de iki kat ödüyor.
 - **Dalga sayan değerler.** Dalga iki kat uzun olduğu için dalga başına ödül iki kat, dalga sayan süreler yarım. Dalga altını iki kademenin toplamı (`getWaveCompletionGold`).
 - **Eski kayıt.** 20 dalgalık kaydın dalgası kademe olarak okunuyor (`restoreCheckpoint`); karne ikişer birleşiyor (`mergeHalfWaves`).
-- Düşman hızı 1,25 kat (2026-12-25).
+- Düşman hızı 1,25 kat (2026-12-25), üstüne 1,2 kat daha (2026-12-31): `ENEMY_MOVEMENT_SPEED_MULTIPLIER` 0,525.
+- **Toplu geliş (2026-12-31, sahibin isteği).** Doğum takvimi `WAVE_ENTRY_DURATION_RATIO` = 0,42 ile sıkıştırılıyor (önce 0,7): düşman sayısı ve sırası aynı, son düşman %40 daha erken doğuyor. Düşmanlar hızlandığı hâlde aralarındaki mesafe yaklaşık %28 kısaldı. Öğreticinin aralığı ayrı sabit (`TUTORIAL_SPAWN_INTERVAL_MS`), sıkışmıyor. Kozmetik kombo penceresi de bu orana bağlı.
 
 Kartlar ve eşya mağazası: `docs/kart-sistemi.md`.
 
