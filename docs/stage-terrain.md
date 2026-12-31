@@ -20,13 +20,14 @@ Her bölümün günün dört saatine ayrı görseli var: `apps/web/public/images
 
 | Saat | Duruyor | Sonrakine geçiş | Ortanca parlaklık (0-255) |
 |---|---|---|---|
-| Sabah (`morning`) | 45 sn | 12 sn | 60 |
-| Akşam (`evening`) | 35 sn | 12 sn | 50 |
-| Gece (`night`) | 25 sn | 10 sn | 17 |
-| Gecenin körü (`midnight`) | 30 sn | 11 sn | 6,5 |
+| Sabah (`morning`) | 45 sn | 12 sn | 44 |
+| Akşam (`evening`) | 35 sn | 12 sn | 37 |
+| Gece (`night`) | 25 sn | 10 sn | 13 |
+| Gecenin körü (`midnight`) | 30 sn | 11 sn | 5 |
 
 - Yalnızca görsel; oyun kuralı yok. Yalnızca zemin değişiyor: düşman, mermi, kule ve yazılar aynı parlaklıkta kalıyor (`apps/web/src/vfx/day-night.ts`).
 - Saat sunucudan geliyor (`team.clock`, oynanan süre): herkes aynı anı görüyor, hazırlıkta duruyor, kayıttan devam ediyor.
 - Karanlıkta tükenmemiş kaynaklar ve nexus zemini aydınlatıyor. Kulelerin çevresine ışık konmuyor (sahibin isteği): kule, ısı efektinden ve namlu neonundan belli oluyor.
 - Bellek: ön yüklemede bölümlerin yalnızca sabahı var; öteki saatler oynanan bölüm için iniyor, bölüm değişince siliniyor. Gece görselleri yarı çözünürlükte.
+- Bütün saatler yaklaşık dörtte bir karartıldı (sahibin isteği, 2026-12-31: gündüz fazla parlaktı; eskisi 60 / 50 / 17 / 6,5).
 - Öğle vakti kaldırıldı (sahibin isteği, 2026-12-26). Her saatte düşman zeminden ayrılmalı (`tests/day-night.test.mjs`); zemini açmadan önce düşman görsellerine bak.
