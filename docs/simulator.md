@@ -2,6 +2,8 @@
 
 Denge simülatörü artık oyunun **gerçek sunucu odasını** (`MatchRoom`) oynatır. Eski soyut ekonomi/DPS modeli oyundan kopmuştu (başlangıç altını 360 sanıyordu, seviye altın bedelini, isabeti, dönüş hızını, menzili, kontrolü, yerleşimi, ırkları ve lojistiği görmüyordu). Yeni simülatörde kural kopyası yok: her kural odanın kendisinden gelir, oyun değiştikçe simülatör kendiliğinden günceldir.
 
+> **Güncelleme 2026-12-31 (düşman hızı 1,2 kat, doğum takvimi 0,7 → 0,42):** aşama 1, operatör başına aynı 8 tohum, önce → sonra: AttackLord 5/8 → 2/8 zafer (ortalama dalga 8,6 → 6,4), ZentaX 2/8 → 1/8 (8,4 → 7,1). Takvim 0,5 olsaydı sonuç aynıydı (toplam 3/16). Az tohum: kaba yön.
+>
 > **Güncelleme 2026-12-30 (10 dalga, mola):** bot her dalga sonu molasında kartlarını seçiyor, mağazadan alıyor ve kuruyor. Dalga sayıları artık 10 üzerinden (iki eski dalga bir dalga). Aşama 1, 8 tohum, `standard` politika: AttackLord 8/8 zafer (nexus canı ortalama 59), ZentaX 3/8 zafer (ortalama 8,9. dalga). Az tohum: yalnız kaba yön gösterir. Aşağıdaki sayılar 20 dalgalık düzenlerin ölçümü.
 
 > **Güncelleme 2026-12-25 (tek nexus, aralıksız akış, sandık):** bot artık üs kurmuyor; nexusu sunucu sol alt köşeye koyuyor. Halka yalnız nexusun üst ve sağ yüzünü kapatan bir L (2 × (2 + yarıçap) parça; yarıçap 1x arenada 5, 2x arenada 7). Kapı varsayılan olarak nexusa en uzak köşede (`--gates corner`), öteki seçenek `facing`; `--base` ve `--gates away` kalktı. Bot dalga aralarını beklemiyor: işlerini akarken yapıyor, sandığı kendi parasıyla açıp genel ve kule eşyası alıyor. Aşağıdaki "Üs düzeninde yerleşim" ve doğrulama tabloları eski düzenin ölçümüdür.

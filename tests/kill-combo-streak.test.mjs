@@ -46,6 +46,7 @@ import {
   StreakBannerQueue,
   countsAsTower,
   getComboHeat,
+  WAVE_ENTRY_DURATION_RATIO,
   getComboWindowMs,
   getKillStreakBuffRealMs,
   getKillStreakBuffText,
@@ -96,10 +97,10 @@ test("dogum araligi: ilk sekiz kademede (dort dalga) iki kat (dusman yarida, sur
   }
 });
 
-test("kombo penceresi: dogum araliginin iki kati, gercek saatle", () => {
-  assert.equal(getWaveSpawnIntervalRealMs(1), 2 * 946 / GAME_SPEED_MULTIPLIER);
-  assert.equal(getComboWindowMs(1), 2 * 2 * 946 / GAME_SPEED_MULTIPLIER);
-  assert.equal(getComboWindowMs(20), 2 * 310 / GAME_SPEED_MULTIPLIER);
+test("kombo penceresi: sikistirilmis dogum araliginin uc kati, gercek saatle", () => {
+  assert.equal(getWaveSpawnIntervalRealMs(1), 2 * 946 * WAVE_ENTRY_DURATION_RATIO / GAME_SPEED_MULTIPLIER);
+  assert.equal(getComboWindowMs(1), 3 * getWaveSpawnIntervalRealMs(1));
+  assert.equal(getComboWindowMs(20), 3 * getWaveSpawnIntervalRealMs(20));
   assert.ok(getComboWindowMs(20) > MULTI_KILL_WINDOW_MS, "patlama her zaman bir kombonun icinde kaliyor");
 });
 
@@ -120,7 +121,7 @@ test("kombo: kendi oldurmelerin pencere icinde buyur, pencere asilinca kopar", (
   assert.equal(shown.team, false);
   assert.equal(shown.heat, 0);
   assert.equal(shown.pop, true, "artis bir kez atiyor");
-  assert.equal(shown.durationMs, window, "hap tam kombonun kopacagi anda kalkiyor");
+  assert.ok(Math.abs(shown.durationMs - window) < 1e-6, "hap tam kombonun kopacagi anda kalkiyor");
   assert.equal(combo.getHudState(at + 100, window, false).pop, false, "atim tekrar edilmiyor");
   assert.equal(combo.getHudState(at + window + 1, window, false), undefined, "pencere gecti: hap yok");
 

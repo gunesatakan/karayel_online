@@ -452,6 +452,7 @@ import {
   getEarlyWaveRewardMultiplier,
   getWaveCompletionGold,
   getWaveSpawnIntervalMs,
+  WAVE_ENTRY_DURATION_RATIO,
   KILL_STREAK_BUFF_DURATION_MS,
   KILL_STREAK_RETRIGGER_LOCK_MS,
   KILL_STREAK_RULES,
@@ -963,12 +964,10 @@ const ENEMY_SHOT_BEAM_ID = "enemy-shot";
  * Duvar saati cinsinden: oyuncunun bekledigi sure oyun hizindan bagimsiz olmali.
  */
 const WAVE_CLEAR_PAUSE_MS = 2000;
-/** Butun dusmanlarin hiz katsayisi: 0,35 x 1,25 (sahibin istegi, 2026-12-25). */
-const ENEMY_MOVEMENT_SPEED_MULTIPLIER = 0.4375;
+/** Butun dusmanlarin hiz katsayisi: 0,35 x 1,25 (2026-12-25) x 1,2 (2026-12-31), sahibin istekleri. */
+const ENEMY_MOVEMENT_SPEED_MULTIPLIER = 0.525;
 /** Nexusun cevresindeki bir isci yayinda kac kisi duruyor. */
 const WORKER_HOME_ARC = 5;
-// Only advance the wave's entry timeline faster, including its initial wait.
-const WAVE_ENTRY_DURATION_RATIO = 0.7;
 /** Kule ozeti (`insight`) bu siklikta yeniden kuruluyor. */
 const TOWER_INSIGHT_REFRESH_MS = 1000;
 /** Ardisik kurulan kulelerin ozet evreleri arasindaki kayma; ~bir snapshot araligi. */
@@ -7603,7 +7602,8 @@ export class MatchRoom extends Room<MatchState> {
 
     // Keep the original pattern clock. Carry excess time across entries so
     // rounding to server ticks cannot accumulate over the whole run.
-    this.spawnCooldownMs -= deltaTime / WAVE_ENTRY_DURATION_RATIO;
+    // Ogreticinin araligi kendi sabiti: dalgalar sikisinca o hizlanmiyor.
+    this.spawnCooldownMs -= this.tutorialMode ? deltaTime : deltaTime / WAVE_ENTRY_DURATION_RATIO;
     while (this.spawnCooldownMs <= 1e-8) {
       if (this.waveSpawned >= this.waveTarget) {
         if (this.isLastHalf()) return;

@@ -1,4 +1,4 @@
-import { KILL_STREAK_BUFF_DURATION_MS, getKillStreakRule, getWaveSpawnIntervalMs, killStreakRuleGrantsBuff, type KillStreakTier } from "../balance/index.js";
+import { KILL_STREAK_BUFF_DURATION_MS, WAVE_ENTRY_DURATION_RATIO, getKillStreakRule, getWaveSpawnIntervalMs, killStreakRuleGrantsBuff, type KillStreakTier } from "../balance/index.js";
 import { countsAsTower, occupiesTowerSlot, towerCatalog } from "../characters/index.js";
 import { lt, ltFixed, ltPercent } from "../i18n/index.js";
 import type { TowerSnapshot } from "../index.js";
@@ -24,7 +24,7 @@ import { GAME_SPEED_MULTIPLIER } from "../tower-stats/index.js";
  */
 
 /** Kombo penceresi: guncel dogum araliginin bu kati icinde gelen oldurme komboyu surduruyor. */
-export const COMBO_WINDOW_SPAWN_INTERVALS = 2;
+export const COMBO_WINDOW_SPAWN_INTERVALS = 3;
 /** Hap bu sayidan itibaren gorunuyor; iki oldurme ust uste henuz tesaduf. */
 export const COMBO_VISIBLE_MIN = 3;
 /** Renk ve buyume burada doyuyor (×8); hap yine gercek sayiyi yaziyor. */
@@ -43,15 +43,15 @@ export const MULTI_KILL_LABEL_MS = 900;
  */
 export const COMBO_STALE_EVENT_MS = 400;
 
-/** Dogum araligi gercek saatte: sunucu oyun zamanini 0.8 hizla isletiyor. */
+/** Dogum araligi gercek saatte: takvim sikistirilmis, sunucu oyun zamanini 0.8 hizla isletiyor. */
 export function getWaveSpawnIntervalRealMs(wave: number) {
-  return getWaveSpawnIntervalMs(wave) / GAME_SPEED_MULTIPLIER;
+  return getWaveSpawnIntervalMs(wave) * WAVE_ENTRY_DURATION_RATIO / GAME_SPEED_MULTIPLIER;
 }
 
 /**
  * Iki oldurme arasinda komboyu koparmayan en uzun sure.
  *
- * Tempoya bagli: 1. dalgada ~2.4 sn, 20. dalgada ~0.8 sn. Sabit bir pencere
+ * Tempoya bagli: ilk kademede ~3 sn, son kademede ~0.5 sn. Sabit bir pencere
  * ilk dalgalarda hic dolmaz, son dalgalarda hic kopmazdi.
  */
 export function getComboWindowMs(wave: number) {

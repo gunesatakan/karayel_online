@@ -212,6 +212,12 @@ export function getWaveCompletionGold(completedWave: number) {
 export const WAVE_SPAWN_INTERVAL_BASE_MS = 980;
 export const WAVE_SPAWN_INTERVAL_STEP_MS = 34;
 export const WAVE_SPAWN_INTERVAL_MIN_MS = 310;
+/**
+ * Dalganin dogum takvimi bu orana sikistiriliyor (ilk bekleme dahil): sayi ve
+ * sira ayni, son dusman daha erken geliyor. Sahibin istegi (2026-12-31):
+ * "Dusmanlar daha toplu halde gelsinler"; onceki oran 0,7 idi.
+ */
+export const WAVE_ENTRY_DURATION_RATIO = 0.42;
 
 export function getWaveSpawnIntervalMs(wave: number) {
   return Math.max(WAVE_SPAWN_INTERVAL_MIN_MS, WAVE_SPAWN_INTERVAL_BASE_MS - wave * WAVE_SPAWN_INTERVAL_STEP_MS) / getWaveEnemyShare(wave);
