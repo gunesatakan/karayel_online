@@ -22,10 +22,10 @@ HALF = {"night", "midnight"}
 # median: zeminin ortanca parlakligi (0-255). light: isigin rengi. sun: isigin
 # geldigi yon (x, y). relief: kabartma, shadow: dusen golge (uzunluk px, koyuluk).
 HOURS = {
-    "morning": dict(median=60, light=(1.10, 0.98, 0.90), sun=(1.0, -0.35), relief=0.75, shadow=(16, 0.36), glow=0.8),
-    "evening": dict(median=50, light=(1.26, 0.90, 0.62), sun=(-1.0, -0.2), relief=0.8, shadow=(20, 0.42), glow=0.9),
-    "night": dict(median=17, light=(0.62, 0.88, 1.62), sun=(0.5, -0.9), relief=0.7, shadow=(6, 0.25), glow=1.1),
-    "midnight": dict(median=6.5, light=(0.50, 0.80, 1.85), sun=(0.5, -0.9), relief=0.6, shadow=(0, 0.0), glow=0.95),
+    "morning": dict(median=44, light=(1.10, 0.98, 0.90), sun=(1.0, -0.35), relief=0.75, shadow=(16, 0.36), glow=0.6),
+    "evening": dict(median=37, light=(1.26, 0.90, 0.62), sun=(-1.0, -0.2), relief=0.8, shadow=(20, 0.42), glow=0.68),
+    "night": dict(median=13, light=(0.62, 0.88, 1.62), sun=(0.5, -0.9), relief=0.7, shadow=(6, 0.25), glow=0.85),
+    "midnight": dict(median=5, light=(0.50, 0.80, 1.85), sun=(0.5, -0.9), relief=0.6, shadow=(0, 0.0), glow=0.75),
 }
 
 
