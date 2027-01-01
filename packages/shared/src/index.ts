@@ -824,7 +824,7 @@ export type ProjectileSnapshot = {
 
 /**
  * Sunucu'nun aktardigi atis (Yuk Dengeleme, `server-relay`): atis `partnerId`
- * kulesinin (B) govde merkezinden cikiyor ama `towerId` kulesinin (A) atisi.
+ * kulesinin (B) namlusundan cikiyor ama `towerId` kulesinin (A) atisi.
  * Istemci A'nin namlusunu tepiyor ve `serverId`'nin A'ya ve B'ye giden bag
  * cizgilerini kisa bir an kalinlastiriyor. Aktarilmayan atista alan yok.
  */
@@ -938,7 +938,7 @@ export type BeamSnapshot = {
   b?: number[];
   /**
    * Sunucu'nun aktardigi isin (Debug Lazer'in normal isini, `server-relay`):
-   * isin ortagin (B) govde merkezinden cikiyor. Aktarilmayan isinda alan yok.
+   * isin ortagin (B) namlusundan cikiyor. Aktarilmayan isinda alan yok.
    */
   relay?: ServerRelayWire;
 };

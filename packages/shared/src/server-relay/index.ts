@@ -7,10 +7,11 @@ import { isOperationalTower } from "../tower-rules.js";
  *
  * Sunucu ates etmiyor; en fazla iki kuleye bagli (haritanin her yerinden,
  * ucuncu bag en eskisini dusuruyor, ayni kuleye dokunmak bagi kaldiriyor).
- * Bagli kule (A) kendi menzilinde hedef bulamazsa ortaginin (B) konumundan
- * ve B'nin menzilinde, kendi hedefleme kipiyle ve kendi hedefleyebildigi
- * dusmanlar arasindan seciyor. A hedefe donuyor; atis B'nin govde
- * merkezinden cikip hedefe gidiyor. A kendi atis araligi ve kendi
+ * Bagli kule (A) kendi menzilinde hedef bulamazsa ortaginin (B) o an nisan
+ * aldigi dusmana atiyor (A onu hedefleyebiliyorsa). A hedefe donuyor; atis
+ * B'nin namlusundan, baktigi yone cikiyor (sahibin istegi, 2027-01-01: hicbir
+ * atis namludan yamuk cikmaz). B'nin namlusu yoksa (aura) B'nin konumundan ve
+ * menzilinde, A'nin hedefleme kipiyle secilen dusmana. A kendi atis araligi ve kendi
  * mermi/enerji/isisiyla atiyor; B hicbir sey harcamiyor.
  *
  * - Hasar A'nin hasarindan Sunucu'nun kaybi kadar eksik (seviyesinden, en az 1;

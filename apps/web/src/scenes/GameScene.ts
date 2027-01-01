@@ -7960,7 +7960,7 @@ export class GameScene extends Phaser.Scene {
   /**
    * Kulenin atisi (`weapon-feel`): namlunun sesi ve geri tepme. Atis
    * mesajinin konumu namlu; atan kule ayni tanimin o noktaya en yakin kulesi.
-   * Sunucu'nun aktardigi atista (`firingTowerId`) mermi ortagin merkezinden
+   * Sunucu'nun aktardigi atista (`firingTowerId`) mermi ortagin namlusundan
    * cikiyor: geri tepme ates eden kulenin kendisinde (A'nin namlusu teper).
    * Hareket azaltmada geri tepme yok, ses var.
    */
@@ -8718,8 +8718,8 @@ export class GameScene extends Phaser.Scene {
     // Yikilan yapi haritadan kalkiyor, enkaz yok (ardindan `tower:remove`).
     room.onMessage("tower:destroyed", (message: { id?: unknown; ownerId?: unknown; definitionId?: unknown; x?: unknown; y?: unknown }) => this.showStructureDestroyed(message));
     room.onMessage("projectile:spawn", (projectile: ProjectileSpawnSnapshot) => {
-      // Sunucu'nun aktardigi atis (Yuk Dengeleme): mermi ortagin (B) govde
-      // merkezinden, ates eden kulenin (A) kendi mermisi.
+      // Sunucu'nun aktardigi atis (Yuk Dengeleme): mermi ortagin (B)
+      // namlusundan, ates eden kulenin (A) kendi mermisi.
       const relay = projectile.relay;
       // Zeynep: Taht'in atisi (dizilim), kopyalanan Hiza mermisi (istemci
       // kimligi, kendi mizragi) ve Abarti rayina varis. Kuleler gelen son
@@ -8767,7 +8767,8 @@ export class GameScene extends Phaser.Scene {
         if (isHitSoundFresh(receivedAt, performance.now(), this.playbackDelayMs)) {
           this.fireFromTower(definitionId, projectile.tier, projectile.x, projectile.y, angle, own, projectile.id, relay?.towerId);
         }
-        // Aktarim: Sunucu'dan A'ya ve B'ye giden bag kisa bir an kalinlasiyor.
+        // Aktarim: mermi ortagin namlusundan; Sunucu'dan A'ya ve B'ye giden bag kisa bir an kalinlasiyor.
+        if (relay) this.towerFacings.noteShot(relay.partnerId, angle);
         if (relay) this.atakanSignatures?.noteServerRelay(relay.serverId, relay.towerId, relay.partnerId, performance.now());
       });
     });

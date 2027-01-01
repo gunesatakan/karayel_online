@@ -326,7 +326,7 @@ const enCore: Partial<Record<MessageKey, string>> = {
   "sheet.relay.energySub": "only while relaying",
   "sheet.relay.links": "Links",
   "sheet.relay.summary": "relay {v} · {e}",
-  "sheet.relay.howFire": "A linked tower with no target in its own range fires at an enemy in its partner's range: it turns to the target and the shot leaves from the partner.",
+  "sheet.relay.howFire": "A linked tower with no target in its own range fires at the enemy its partner is aiming at; the shot leaves the partner's barrel, the way it points. With a partner that has no barrel, it fires at an enemy in that partner's range.",
   "sheet.relay.howDamage": "A relayed shot deals the firing tower's damage minus a loss set by the Server's level (at least 1); full damage at level 10. Cards, items and solitude apply. Kills, gold and experience go to the firing tower.",
   "sheet.relay.howEnergy": "The firing tower uses its own fire rate and spends its own ammo, energy and heat; the partner spends nothing. The Server draws energy only while relaying; if it runs short, nothing is relayed.",
   "sheet.relay.howWho": "Single-target projectile towers and the Debug Laser's normal beam relay; aura towers and towers with their own cycle do not. If several Servers link the same pair, the highest level one applies.",

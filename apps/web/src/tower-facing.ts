@@ -20,10 +20,11 @@ const BARREL_BEAM_ID = /^(?:beam|showcase|kin-showcase|zeynep-burn)-(t\d+)(?:-c|
 
 /**
  * Isinin ciktigi kulenin kimligi; isin namludan cikmiyorsa yok: 10. seviyenin
- * ters donen kirisi (`-b`) prizmadan, aktarilan isin ortagin govdesinden.
+ * ters donen kirisi (`-b`) prizmadan. Sunucu'nun aktardigi isin ortagin
+ * namlusundan (namlusu olmayan ortagin zaten yonu yok).
  */
 export function getBarrelBeamTowerId(beam: BeamSnapshot) {
-  if (beam.relay) return undefined;
+  if (beam.relay) return beam.relay.partnerId;
   return BARREL_BEAM_ID.exec(beam.id)?.[1];
 }
 
