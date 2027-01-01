@@ -327,7 +327,7 @@ export const trCore = {
   "sheet.relay.energySub": "yalnız aktarım sırasında",
   "sheet.relay.links": "Bağ",
   "sheet.relay.summary": "aktarım {v} · {e}",
-  "sheet.relay.howFire": "Bağlı kule kendi menzilinde hedef yokken ortağının menzilindeki düşmana ateş eder: hedefe döner, atış ortağın üstünden çıkar.",
+  "sheet.relay.howFire": "Bağlı kule kendi menzilinde hedef yokken ortağının nişan aldığı düşmana ateş eder; atış ortağın namlusundan, baktığı yöne çıkar. Namlusu olmayan ortakta menzilindeki düşmana atar.",
   "sheet.relay.howDamage": "Aktarılan atış, ateş eden kulenin hasarından Sunucu'nun seviyesine göre eksik vurur (en az 1); 10. seviyede tam hasar. Kartlar, eşyalar ve yalnızlık geçerli. Öldürme, altın ve deneyim ateş edene yazılır.",
   "sheet.relay.howEnergy": "Ateş eden kendi atış hızıyla atar, kendi mermisini, enerjisini ve ısısını harcar; ortak hiçbir şey harcamaz. Sunucu yalnız aktarım sırasında enerji çeker; yetmezse aktarım olmaz.",
   "sheet.relay.howWho": "Tek hedefe mermi atan kuleler ve Debug Lazer'in normal ışını aktarır; aura kuleleri ve kendi döngüsü olan kuleler aktarmaz. Aynı çifti birden çok Sunucu bağlıyorsa en yüksek seviyelisi geçerli.",

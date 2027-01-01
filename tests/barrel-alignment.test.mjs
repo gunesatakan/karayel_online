@@ -163,6 +163,54 @@ test("Uclu Namlu: hatti ilk atis bosaltirsa ek atis mermi harcamiyor", () => saa
   assert.equal(odeme, 1);
 }));
 
+/** Sunucu'nun aktardigi atis (sahibin karari, 2027-01-01): ortagin namlusundan, baktigi yone. */
+for (const [atan, ortak] of [["warrior-1", "warrior-1"], ["warrior-1", "warrior-5"], ["warrior-6", "warrior-4"], ["warrior-5", "warrior-1"], ["warrior-5", "warrior-6"], ["warrior-5", "zeynep-2"], ["zeynep-1", "warrior-5"]]) {
+  test(`Sunucu: ${atan} atisi ${ortak} namlusundan yamuk cikmiyor`, () => saatli((ileri) => {
+    const { room, tower: host } = kur(ortak);
+    const kule = (definitionId) => {
+      const once = new Set(room.towers.keys());
+      room.state.players.get("p1").characterId = definitionId.startsWith("zeynep") ? "zeynep" : "warrior";
+      room.placeTower(client, { ...findBuildableSpot(room, definitionId), definitionId }, { free: true, ignoreLimit: true });
+      return [...room.towers.values()].find((entry) => !once.has(entry.id));
+    };
+    const atanKule = kule(atan);
+    const sunucu = kule("warrior-2");
+    assert.ok(atanKule && sunucu);
+    for (const hedef of [atanKule, host]) room.linkServerTower(client, { serverTowerId: sunucu.id, targetTowerId: hedef.id });
+    assert.equal(sunucu.linkedTowerIds.length, 2);
+    // Atan kulenin kendi menzili yok: her atisi aktarim. Dongude ortaktan once de sonra da olabilir.
+    const sec = room.findTowerTarget.bind(room);
+    room.findTowerTarget = (tower) => tower === atanKule ? undefined : sec(tower);
+    const yurut = halka(room, host, 3, 0.25);
+    const gorulen = new Set();
+    let atis = 0;
+    for (let t = 0; t < 20_000; t += TICK_MS) {
+      ileri(TICK_MS);
+      yurut(TICK_MS / 1000);
+      for (const tower of [host, atanKule, sunucu]) { tower.ammo = tower.maxAmmo; tower.energy = 100; tower.temperature = 0; tower.heatLocked = false; }
+      room.updateBeams(TICK_MS);
+      room.updateTowers(TICK_MS);
+      for (const mermi of room.projectiles.values()) {
+        if (!mermi.relay || gorulen.has(mermi.id)) continue;
+        gorulen.add(mermi.id);
+        atis += 1;
+        assert.ok(sapma(Math.atan2(mermi.vy, mermi.vx), host.facing) < 1e-6, "mermi ortagin namlusundan yamuk");
+        const uzak = Math.hypot(mermi.x - host.x, mermi.y - host.y);
+        if (uzak > 1) assert.ok(sapma(Math.atan2(mermi.y - host.y, mermi.x - host.x), host.facing) < 1e-6, "mermi namlu agzinda dogmuyor");
+      }
+      for (const isin of room.beams.values()) {
+        if (!isin.relay) continue;
+        atis += 1;
+        if (Math.hypot(isin.x2 - isin.x1, isin.y2 - isin.y1) < 4) continue;
+        assert.ok(sapma(Math.atan2(isin.y2 - isin.y1, isin.x2 - isin.x1), host.facing) < 1e-6, "isin ortagin namlusundan yamuk");
+      }
+      room.updateProjectiles(TICK_MS / 1000);
+    }
+    assert.ok(atis >= 2, `${atis} atis`);
+    assert.ok(atanKule.damageDealt > 0, "aktarilan atis hic vurmadi");
+  }));
+}
+
 test("Debug Lazer hedefe tam donmeden vurmuyor", () => saatli((ileri) => {
   const { room, tower } = kur("warrior-5");
   const yurut = halka(room, tower, 1, 0);
@@ -206,6 +254,6 @@ test("istemci: namlu snapshotlar arasinda ara degerleniyor, yanan isinin acisind
   assert.equal(facings.update(once, sonra, 0.9, 100, []).get("t1"), 0.3);
   assert.equal(facings.update(sonra, sonra, 0.1, 160, []).get("t1"), 0.4, "araligin sonunda birakmadi");
   assert.equal(getBarrelBeamTowerId({ id: "beam-t2-b" }), undefined, "ters kiris namluyu cevirmiyor");
-  assert.equal(getBarrelBeamTowerId({ id: "beam-t2", relay: {} }), undefined, "aktarilan isin namluyu cevirmiyor");
+  assert.equal(getBarrelBeamTowerId({ id: "beam-t2", relay: { partnerId: "t5" } }), "t5", "aktarilan isin ortagin namlusundan");
   assert.equal(getBarrelBeamTowerId({ id: "showcase-t2-14" }), "t2");
 });

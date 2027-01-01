@@ -45,7 +45,7 @@ test("Sunucu paneli: bolum en ustte; aktarim gucu, sonraki seviye, aktarim enerj
   assert.equal(rows["relay:energy"].sub, "yalnız aktarım sırasında");
   assert.equal(rows["relay:links"].value, "1/2");
   assert.equal(section.notes[0], "Bağlı kule 1/2 · bağlamak için kuleye dokun", "sahnenin notu once");
-  assert.ok(section.notes.some((note) => /ortağının menzilindeki düşmana ateş eder/.test(note)));
+  assert.ok(section.notes.some((note) => /ortağının nişan aldığı düşmana ateş eder/.test(note)));
   assert.ok(section.notes.some((note) => /Sunucu'nun seviyesine göre eksik vurur/.test(note)));
   assert.ok(section.notes.some((note) => /Debug Lazer'in normal ışını aktarır/.test(note)));
   const figures = Object.fromEntries(sheet.figures.map((figure) => [figure.key, figure]));
