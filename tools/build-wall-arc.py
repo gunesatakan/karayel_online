@@ -1,7 +1,7 @@
 """
 Elektrik duvarinin sprite sayfasi: apps/web/public/images/vfx/wall-arc.webp
 
-Karenin iki kosesinde birer baglanti ucu, aralarinda ince ve parlak haki yesil
+Karenin iki kosesinde birer baglanti ucu, aralarinda ince ve parlak mor
 ark. 64 kare (4 x 16), kare 256 x 32: 1024 x 512, ikinin kuvveti (mipmap zinciri
 kurulabilsin). Kare duzeni ve olculer `apps/web/src/wall-arc.ts` ile ayni:
   0-31  kapali duvar (dongu)
@@ -23,7 +23,7 @@ CELL_PX, CELL = 208, 34
 FULL, GATE = 32, 31
 UNIT = CELL_PX / CELL * SS
 GATE_SHARE = 0.34
-CORE, BODY, EDGE = (226, 238, 158), (150, 172, 62), (84, 102, 32)
+CORE, BODY, EDGE = (221, 214, 254), (124, 58, 237), (76, 29, 149)
 AMBER = (245, 158, 11)
 
 ys, xs = np.mgrid[0:H * SS, 0:W * SS]
@@ -79,9 +79,9 @@ def bolt(tile, x0, x1, phase, seed, swing, thick, strength):
 
 
 def post(tile, cx, lit=True):
-    disc(tile, cx, 1.35, (24, 28, 14))
-    disc(tile, cx, 1.08, BODY if lit else (84, 92, 48))
-    disc(tile, cx, 0.6, CORE if lit else (40, 45, 22))
+    disc(tile, cx, 1.35, (24, 12, 48))
+    disc(tile, cx, 1.08, BODY if lit else (82, 70, 112))
+    disc(tile, cx, 0.6, CORE if lit else (38, 32, 54))
 
 
 def frame(index):

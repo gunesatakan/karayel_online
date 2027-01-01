@@ -1,5 +1,5 @@
 /**
- * Elektrik duvari: karenin iki kosesindeki uclar arasinda ince, haki yesil ark.
+ * Elektrik duvari: karenin iki kosesindeki uclar arasinda ince, mor ark.
  *
  * Goruntu `tools/build-wall-arc.py`den; kare duzeni ve olculer orayla ayni.
  * Duvar basina tek goruntu ve hepsi ayni doku ile derinlikte, yani tek cizim
