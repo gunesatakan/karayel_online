@@ -16,7 +16,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ENEMY_BODY_OUTLINES, getAbartiRailRect, getAbartiShowcaseRangeMultiplier, getMapGridSize, isAbartiArmorBreakProjectile } from "../packages/shared/dist/index.js";
-import { createRoom, findBuildableSpot } from "./helpers/match-room-harness.mjs";
+import { createRoom, findBuildableSpot, syncEnemyBodies } from "./helpers/match-room-harness.mjs";
 
 const client = { sessionId: "p1" };
 
@@ -35,8 +35,9 @@ const rayRecords = (room) => room.getSnapshot().beams.filter((beam) => beam.defi
 test("ayna ışınının sekme köşesi (b) yalnızca görünen parça sekmeyi aşarken telde", () => {
   const { room, tower } = placeTaht();
   const bounds = room.getActiveWorldBounds();
-  // Hedef kulenin hemen sagi-asagisi: isin kenara carpip sekiyor.
-  room.fireZeynepSynthesisMirrorBeam(tower, { x: tower.x + 40, y: tower.y + 25 });
+  // Namlu saga-asagi bakiyor: isin kenara carpip sekiyor.
+  tower.facing = Math.atan2(25, 40);
+  room.fireZeynepSynthesisMirrorBeam(tower);
   let withKey = 0;
   let without = 0;
   for (let step = 0; step < 400 && room.zeynepRays.size > 0; step += 1) {
@@ -63,14 +64,22 @@ test("ayna ışınının sekme köşesi (b) yalnızca görünen parça sekmeyi a
 
 test("yanık izi camgöbeği, sekmeden sonraki ışın beyaz değil", () => {
   const { room, tower } = placeTaht();
-  room.fireZeynepSynthesisBurnImpact(tower, { id: "e", x: tower.x + 40, y: tower.y, pathDistance: 0 });
+  tower.facing = 0;
+  room.fireZeynepSynthesisBurnImpact(tower);
+  assert.equal(room.beams.size, 0, "menzilde dusman yokken iz cikti");
+  room.spawnEnemy();
+  Object.assign([...room.enemies.values()].at(-1), { x: tower.x + 40, y: tower.y, hp: 1e9, maxHp: 1e9 });
+  syncEnemyBodies(room);
+  room.enemySpatialGrid.rebuild(room.enemies.values());
+  room.fireZeynepSynthesisBurnImpact(tower);
   const trail = [...room.beams.values()].find((beam) => beam.definitionId === "zeynep-3-burn-trail");
   assert.ok(trail);
   const channels = (color) => [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
   const [r, g, b] = channels(trail.color);
   assert.ok(b > r && g > r, `iz camgobegi ailesinde olmali (${trail.color.toString(16)})`);
 
-  room.fireZeynepSynthesisMirrorBeam(tower, { x: tower.x + 40, y: tower.y + 25 });
+  tower.facing = Math.atan2(25, 40);
+  room.fireZeynepSynthesisMirrorBeam(tower);
   const colors = new Set();
   for (let step = 0; step < 400 && room.zeynepRays.size > 0; step += 1) {
     for (const record of rayRecords(room)) colors.add(record.color);
@@ -138,7 +147,8 @@ test("sunucunun Kin dalgası Abartı rayını geçince menzili paylaşılan çar
   const baseRange = room.getTowerRange(kin);
   const fire = () => {
     room.kinWaves.clear();
-    room.fireKinWave(kin, { x: kin.x + 100, y: kin.y });
+    kin.facing = 0;
+    room.fireKinWave(kin);
     return [...room.kinWaves.values()][0].range;
   };
   assert.ok(Math.abs(fire() - baseRange) < 1e-9, "Abartisiz taban menzil");

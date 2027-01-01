@@ -2,6 +2,8 @@
 
 Denge simülatörü artık oyunun **gerçek sunucu odasını** (`MatchRoom`) oynatır. Eski soyut ekonomi/DPS modeli oyundan kopmuştu (başlangıç altını 360 sanıyordu, seviye altın bedelini, isabeti, dönüş hızını, menzili, kontrolü, yerleşimi, ırkları ve lojistiği görmüyordu). Yeni simülatörde kural kopyası yok: her kural odanın kendisinden gelir, oyun değiştikçe simülatör kendiliğinden günceldir.
 
+> **Güncelleme 2027-01-01 (namlu hedefe tam dönmeden ışın yok):** aşama 1, operatör başına aynı 16 tohum, önce → sonra: AttackLord 7/16 → 5/16 zafer (ortalama dalga 7,0 → 6,4; lazerin hasar payı %77 → %68), ZentaX 3/16 → 4/16 (7,1 → 6,9). Az tohum: kaba yön.
+>
 > **Güncelleme 2026-12-31 (düşman hızı 1,2 kat, doğum takvimi 0,7 → 0,42):** aşama 1, operatör başına aynı 8 tohum, önce → sonra: AttackLord 5/8 → 2/8 zafer (ortalama dalga 8,5 → 6,4), ZentaX 2/8 → 1/8 (8,4 → 7,1). Takvim 0,5 olsaydı sonuç aynıydı (toplam 3/16). Az tohum: kaba yön.
 >
 > **Güncelleme 2026-12-30 (10 dalga, mola):** bot her dalga sonu molasında kartlarını seçiyor, mağazadan alıyor ve kuruyor. Dalga sayıları artık 10 üzerinden (iki eski dalga bir dalga). Aşama 1, 8 tohum, `standard` politika: AttackLord 8/8 zafer (nexus canı ortalama 59), ZentaX 3/8 zafer (ortalama 8,9. dalga). Az tohum: yalnız kaba yön gösterir. Aşağıdaki sayılar 20 dalgalık düzenlerin ölçümü.

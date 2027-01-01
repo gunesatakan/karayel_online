@@ -587,7 +587,8 @@ export function buildTowerSheetModel(input: TowerSheetInput): TowerSheetModel {
     if (showAim) {
       rows.push({ key: "tr", label: t("sheet.turnRate"), value: stats?.tr ? degreesPerSecond(stats.tr.v) : PENDING, ...relativeBonus(stats?.tr), detail: breakdownLines(stats?.tr, degreesPerSecond, "relative"), expandable: true });
       const coneBonus = stats?.ac && stats.ac.b ? bonusOf(1 - stats.ac.v / stats.ac.b) : {};
-      rows.push({
+      // Isin ve dalga kulelerinde koni yok: namlu hedefe tam donmeden ates etmiyor.
+      if (pending || stats?.ac) rows.push({
         key: "ac",
         label: t("sheet.aimCone"),
         value: stats?.ac ? coneDegrees(stats.ac.v) : PENDING,

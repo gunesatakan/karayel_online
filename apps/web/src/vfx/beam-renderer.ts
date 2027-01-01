@@ -1189,7 +1189,9 @@ export class BeamInterpolator {
       beam.relay = target.relay;
       const from = this.previousById.get(target.id);
       if (from && alpha < 1 && !BeamInterpolator.shouldSnap(from, target)) {
-        const sameOrigin = Math.abs(from.x1 - target.x1) + Math.abs(from.y1 - target.y1) < 0.5;
+        // Lazerin baslangici namlunun ucunda, namluyla donuyor: o da aciyla.
+        const sameOrigin = (target.definitionId === "warrior-5" && !target.relay)
+          || Math.abs(from.x1 - target.x1) + Math.abs(from.y1 - target.y1) < 0.5;
         beam.x1 = lerp(from.x1, target.x1, alpha);
         beam.y1 = lerp(from.y1, target.y1, alpha);
         if (sameOrigin) {

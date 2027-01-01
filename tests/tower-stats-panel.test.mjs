@@ -217,7 +217,8 @@ test("Debug Lazer: odak ritmi, nisan var, mermi hizi yok, DPS lazerin hasariyla"
   assert.equal(block.e, 1);
   close(block.f.v, 1000 / room.getTowerEffectInterval(tower), "lazer tiki");
   close(block.d.v, room.getTowerDamage(tower), "lazer hasari");
-  assert.ok(block.tr && block.ac, "lazer nisan aliyor");
+  assert.ok(block.tr, "lazer nisan aliyor");
+  assert.equal(block.ac, undefined, "lazerin konisi yok: namlu hedefe tam donmeden ates etmiyor");
   assert.equal(block.ps, undefined, "lazer mermi atmiyor");
   assert.equal(block.f.s, undefined, "atis hizi kartlari etki araligina islemiyor");
   close(block.dps, ortalamaVurus(room, tower, block) * block.f.v, "lazer DPS", 1e-3);
