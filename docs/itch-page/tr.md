@@ -22,11 +22,11 @@ Oyun kapalı testte. Geri bildirimin bize çok yardımcı olur.
 
 ## Kontroller
 
-- **Kule kurma:** alttaki **Kuleler** çekmecesini aç, kuleyi basılı tut ve haritada boş bir kareye sürükle.
+- **Kule kurma:** alttaki **Kuleler** çekmecesini aç, kuleye dokun, sonra haritada boş bir kareye dokun (ya da sürükle).
 - **Kule bilgisi:** bir kuleye dokun. Panelden yükselt, sat ya da onar.
 - **Dalga:** sağ üstteki **Devam** sıradaki dalgayı başlatır.
 - **Beceriler ve ulti:** **Beceriler** çekmecesinden.
-- **İşçiler:** **İşçi** çekmecesi. Atama **Yönetim**'de, alım **İşe Al**'da, gelişim **Ağaç**'ta.
+- **İşçiler:** **İşçi** çekmecesi. Alım ve atama **Yönetim**'de, gelişim **Ağaç**'ta.
 - Fare ile de oynanır; tıkla ve sürükle.
 
 Ana menüdeki **Eğitim** ayrı bir eğitim bölümü açar ve bütün mekanikleri adım adım gösterir: nexus düşmez, düşmanlar yavaş gelir. İlk kez gelen oyuncuya ana menüde bir kez önerilir.

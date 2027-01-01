@@ -1,10 +1,11 @@
 import { makeIcon } from "./icons";
-import { createPanelInfo, makeGrid } from "./panel-kit";
+import { makeGrid, makeTileButton, onTilePress } from "./panel-kit";
 
 /**
  * Oyunu bekleten secim penceresi: dalga sonunun bedava karti ve Ucube'nin
- * seviye secimi. Kucuk panellerle ayni kural: ilk dokunus ne oldugunu yazar,
- * ikinci dokunus (ya da "Seç") alir; alinan geri verilmiyor.
+ * seviye secimi. Her secenegin ne yaptigi kendi satirinda yaziyor, tek
+ * dokunus alir; alinan geri verilmiyor. Perde acilir acilmaz gelen dokunusu
+ * cagiran taraf eliyor (`CARD_DRAFT_GUARD_MS`).
  */
 export type CardPickOption = {
   id: string;
@@ -23,7 +24,6 @@ export type CardPickView = {
   /** Baslik yanindaki sayac: "BEDAVA KART 1/3". */
   step: string;
   hint: string;
-  pickLabel: string;
   freshLabel?: string;
   options: readonly CardPickOption[];
   onPick: (id: string) => void;
@@ -41,40 +41,44 @@ export function renderCardPick(root: HTMLElement, view: CardPickView) {
   panel.setAttribute("aria-modal", "true");
   panel.setAttribute("aria-label", view.label);
 
-  const info = createPanelInfo({ onFocus: () => undefined, introTitle: view.title, intro: view.step, introDetail: view.hint });
-  const row = document.createElement("div");
-  row.className = "pk-head__row";
-  row.append(info.line, info.go);
+  const head = document.createElement("div");
+  head.className = "pk-head__row";
+  const line = document.createElement("p");
+  line.className = "pk-info";
+  line.append(text("strong", "", view.title), text("span", "pk-info__note", view.step));
+  head.append(line);
   const status = document.createElement("span");
   status.className = "card-draft__status";
   status.setAttribute("role", "status");
   const tiles = view.options.map((option) => {
-    const tile = info.tile({
-      key: option.id,
-      title: option.name,
-      note: option.tag,
-      text: option.description,
-      icon: makeIcon(option.icon),
-      corner: option.fresh ? view.freshLabel : undefined,
-      below: option.name,
-      className: option.className,
-      // Sunucu reddederse ayni karo yeniden denenebilsin.
-      repeat: true,
-      use: () => view.onPick(option.id),
-      useLabel: view.pickLabel
+    const tile = makeTileButton({
+      key: option.id, title: option.name, note: option.description, icon: makeIcon(option.icon),
+      corner: option.fresh ? view.freshLabel : undefined, className: `card-draft__option${option.className ? ` ${option.className}` : ""}`
     });
     tile.dataset.cardId = option.id;
+    const name = text("span", "card-draft__name", option.name);
+    if (option.tag) name.append(text("small", "", option.tag));
+    tile.append(name, text("span", "card-draft__text", option.description));
+    onTilePress(tile, () => view.onPick(option.id));
     return tile;
   });
-  panel.append(row, info.detail, makeGrid(tiles, "card-draft__grid"));
+  panel.append(head, text("p", "pk-detail", view.hint), makeGrid(tiles, "card-draft__grid"));
   if (view.reroll) {
-    panel.append(makeGrid([info.tile({
-      key: "reroll", title: view.reroll.label, text: view.reroll.text, icon: makeIcon("yenile"), below: view.reroll.label,
-      enabled: view.reroll.enabled, repeat: true, use: view.reroll.use, useLabel: view.reroll.label
-    })], "card-draft__actions"));
+    const { label, text: about, enabled, use } = view.reroll;
+    const tile = makeTileButton({ key: "reroll", title: label, note: about, icon: makeIcon("yenile"), enabled, className: "card-draft__reroll" });
+    tile.append(text("span", "card-draft__name", label), text("span", "card-draft__text", about));
+    if (enabled) onTilePress(tile, use);
+    panel.append(makeGrid([tile], "card-draft__actions"));
   }
   panel.append(status);
   root.replaceChildren(veil, panel);
+}
+
+function text(tag: string, className: string, value: string) {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = value;
+  return node;
 }
 
 /** Yanit beklerken secenekler kapali; `pickedId` alinan karoyu isaretliyor. */

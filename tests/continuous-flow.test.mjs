@@ -296,10 +296,9 @@ test("son dalganin molasinda yalnizca dalga sonunda isleyen kart ve esya cikmiyo
   assert.equal(sent.at(-1).payload.key, "card.tooLate");
 });
 
-test("istemci: altinla onarim dalgada da acik; sesler yalniz dogmamis dusmani sayiyor; fiyat acik pencerede tazeleniyor", () => {
+test("istemci: altinla onarim dalgada da acik; sesler yalniz dogmamis dusmani sayiyor", () => {
   const scene = readFileSync(new URL("../apps/web/src/scenes/GameScene.ts", import.meta.url), "utf8");
   const repair = scene.slice(scene.indexOf("private getRepairState("), scene.indexOf("private getRepairState(") + 1400);
   assert.doesNotMatch(repair, /setupPhase/);
   assert.equal(scene.match(/enemiesLeft: this\.getUnspawnedEnemyCount\(snapshot\)/g)?.length, 2);
-  assert.match(scene, /this\.refreshPurchaseDialogPrice\(\);/);
 });

@@ -59,7 +59,7 @@ test("kule dugmesi pointerdown'da parmagi yakaliyor; basili parmakta yeniden kur
   assert.match(handler, /const scrollable = Boolean\(drawer && drawer\.scrollHeight - drawer\.clientHeight > 1\);/);
   assert.match(handler, /mode: "pending",\n\s+scrollable,/);
   assert.doesNotMatch(handler.slice(0, handler.indexOf("towerGesture = {")), /beginTowerDrag\(/);
-  assert.match(handler, /beginTowerDrag\(towerId, gesture\.lastX, gesture\.lastY\);\n\s+\}, TOWER_HOLD_MS\)/);
+  assert.match(handler, /beginTowerDrag\(towerId, gesture\.lastX, gesture\.lastY\);\n[^\n]*heldTower = [^\n]*\n\s+\}, TOWER_HOLD_MS\)/);
   const begin = source.slice(source.indexOf("const beginTowerDrag = "), source.indexOf("const clearActiveTowerDrag = "));
   assert.match(begin, /dispatch\(\{ action: "selectTower", towerId \}\);\n\s+dispatch\(\{ action: "towerDragStart", towerId, clientX, clientY \}\);/);
 
@@ -68,7 +68,7 @@ test("kule dugmesi pointerdown'da parmagi yakaliyor; basili parmakta yeniden kur
 });
 
 
-test("kayan kule cekmecesinde dikey kayma kaydirir, yana cekme kuleyi alir, dokunus bilgi verir", () => {
+test("kayan kule cekmecesinde dikey kayma kaydirir, yana cekme surukler, dokunus kuleyi alir", () => {
   const move = source.slice(source.indexOf("const handleTowerDragMove = "), source.indexOf("const handleTowerDragEnd = "));
   assert.match(move, /if \(Math\.hypot\(dx, dy\) < TOWER_GESTURE_SLOP_PX\) \{\n\s+return;/);
   assert.match(move, /if \(!gesture\.scrollable \|\| Math\.abs\(dx\) > Math\.abs\(dy\)\) \{\n[^]*?beginTowerDrag\(activeTowerId, gesture\.startX, gesture\.startY\);/);
@@ -79,11 +79,22 @@ test("kayan kule cekmecesinde dikey kayma kaydirir, yana cekme kuleyi alir, doku
   assert.match(scroll, /\n\s+return;\n\s+\}\n\s+$/);
 
   const end = source.slice(source.indexOf("const handleTowerDragEnd = "), source.indexOf("const handleTowerDragEnd = ") + 1200);
-  assert.match(end, /if \(gesture\.mode === "pending"\) \{\n[^\n]*\n\s+towerInfo\?\.press\(activeTowerId\);/);
+  assert.match(end, /if \(gesture\.mode === "pending"\) \{\n[^\n]*\n\s+towerInfo\?\.press\(activeTowerId, event\);/);
   assert.doesNotMatch(end.slice(0, end.indexOf("clearActiveTowerDrag();")), /towerDragEnd/, "karar verilmemis parmak yerlestirme denemesin");
   // Karar verilmeden kaybedilen parmak sahnede iptal gondermiyor (acik surukleme yok).
   const lost = source.slice(source.indexOf("const handleTowerDragLost = "), source.indexOf("window.addEventListener(\"blur\", handleTowerDragLost);"));
   assert.ok(lost.indexOf("if (towerGesture)") < lost.indexOf("towerDragCancel"));
+});
+
+test("karoyu yerinden oynatmadan birakmak kule kurmaz: kisa basis alir, uzun basis bilgiyi yazar", () => {
+  const end = source.slice(source.indexOf("const handleTowerDragEnd = "), source.indexOf("type DrawerId = "));
+  const held = end.slice(end.indexOf("if (heldTower) {"), end.indexOf('dispatch({ action: "towerDragEnd"'));
+  assert.ok(held.length > 0);
+  assert.match(held, /dispatch\(\{ action: "towerDragCancel", towerId \}\);/);
+  assert.match(held, /if \(quick\) \{\n\s+towerInfo\?\.press\(towerId, event\);\n\s+return;/);
+  assert.match(held, /tileFocus = \{ panel: "towers", key: towerId \};\n\s+openDrawer = "towers";/);
+  // Parmak oynayinca normal surukleme.
+  assert.match(source, /if \(heldTower && Math\.hypot\([^\n]*>= TOWER_GESTURE_SLOP_PX\) heldTower = undefined;/);
 });
 
 test("kule secilince ya da alininca kule cekmecesi kapaniyor; surukleme boyunca gorunmuyor", () => {
@@ -93,9 +104,10 @@ test("kule secilince ya da alininca kule cekmecesi kapaniyor; surukleme boyunca 
   assert.match(close, /queueMicrotask\(/);
   const begin = source.slice(source.indexOf("const beginTowerDrag = "), source.indexOf("const clearActiveTowerDrag = "));
   assert.match(begin, /getOpenDrawer\(\)\?\.classList\.add\("game-controls__drawer--hidden"\);\n\s+closeTowersDrawer\(\);/);
-  // Ilk dokunus bilgi, ikincisi kuleyi secip cekmeceyi kapatir.
+  // Tek dokunus kuleyi alir; cekmece kule yer beklemeye baslayinca kapanir.
   const tile = source.slice(source.indexOf("const makeTowerButton = "), source.indexOf("const makeMelisSpectrum = "));
-  assert.match(tile, /dispatch\(\{ action: "selectTower", towerId: tower\.id \}\);\n\s+closeTowersDrawer\(\);/);
+  assert.match(tile, /use: \(\) => dispatch\(\{ action: "armTower", towerId: tower\.id \}\)/);
+  assert.match(source, /if \(placing && !placingActive\) openDrawer = undefined;/);
   const css = readFileSync(new URL("../apps/web/src/style.css", import.meta.url), "utf8");
   assert.match(css, /\.game-controls__drawer\.game-controls__drawer--hidden \{\s+visibility: hidden;/);
 });

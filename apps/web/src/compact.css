@@ -180,7 +180,9 @@
 /* ---- secim seritleri */
 .game-controls__drawer.worker-pick { max-width: 720px; margin-inline: auto; padding: 5px 6px; border-radius: 10px; }
 .worker-pick .worker-pick__line { gap: 8px; }
-.worker-pick .worker-pick__line > .ic { width: 26px; height: 26px; }
+.worker-pick .worker-pick__line > :is(.ic, .pk-img) { width: 30px; height: 30px; object-fit: contain; }
+.worker-pick__text { max-height: 55px; line-height: 13.75px; overflow-y: auto; font-weight: 500; color: #d6e2f5; }
+.worker-pick__how { color: #9fb4d0; }
 
 /* ---- kule paneli */
 .game-controls .tower-sheet {
@@ -384,12 +386,25 @@
   background: #0a1120;
   box-shadow: 0 -6px 20px #02061799;
 }
-.card-draft__panel .pk-detail { min-height: 54px; max-height: 120px; }
-.card-draft__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 6px; }
-.card-draft__actions { margin-top: 6px; }
-.pk-root .card-draft__grid button.pk-tile { gap: 5px; min-height: 104px; padding: 8px 4px; }
-.card-draft__grid .pk-tile > .ic { width: 48px; height: 48px; }
-.card-draft__grid .pk-tile__below { min-height: 28px; font: 700 13px/1.1 system-ui; color: #fff; white-space: normal; overflow-wrap: anywhere; }
+.card-draft__grid, .card-draft__actions { grid-template-columns: minmax(0, 1fr); margin-top: 6px; }
+/* Satir: simge, ad ve ne yaptigi; tek dokunus alir. */
+.pk-root button:is(.card-draft__option, .card-draft__reroll).pk-tile {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 1px 10px;
+  align-content: center;
+  align-items: center;
+  justify-items: start;
+  min-height: 66px;
+  padding: 7px 10px;
+  text-align: left;
+}
+.card-draft__option > .ic { grid-row: 1 / 3; width: 44px; height: 44px; }
+.pk-root button.card-draft__reroll.pk-tile { min-height: 48px; }
+.card-draft__reroll > .ic { grid-row: 1 / 3; justify-self: center; width: 28px; height: 28px; }
+.card-draft__name { align-self: end; font: 700 14px/1.15 system-ui; color: #fff; }
+.card-draft__name small { margin-left: 7px; font: 600 12px/1 system-ui; color: #9fb4d0; }
+.card-draft__text { align-self: start; font: 500 13px/1.25 system-ui; color: #d6e2f5; white-space: normal; }
 .card-draft__grid .pk-tile__corner { color: #7fd0ff; }
 .card-draft__panel button:disabled { opacity: .6; }
 .card-draft__status:empty { display: none; }

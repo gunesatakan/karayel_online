@@ -46,10 +46,12 @@ Her maddenin sonuna ✅ / ❌ ve kısa bir not yaz. ❌ için cihaz modelini, ta
   - Kartlar bitince mağaza kendiliğinden açılıyor: 3 eşya, "Yenile" bedeli yazıyor. Kapatınca alt çubuktaki düğmeden geri geliyor; dalga başlayınca düğme kayboluyor.
   - Bariyer ve Ziftli Zemin kartında haritadan kare seçimi çalışıyor; konan çelik blok ve zift lekesi haritada görünüyor; kalan hak yazıyor.
   - Takılacak kulesi olmayan eşyanın düğmesi kapalı ve "uygun kule yok" yazıyor.
-  - Eşyaya dokununca mağaza, çekmeceler ve kule paneli kapanıyor; takılabileceği kuleler halkalı, takılamayanlar soluk; altta tek satır şerit (eşyanın adı ve fiyatı, kaç kule, "Vazgeç"). Halkalı kuleye dokunmak önizlemeyi açıyor, kule panelini açmıyor; "Satın al ve tak" altını kesip eşyayı takıyor, mağaza geri geliyor. Vazgeçmek ya da başka bir çekmece açmak altın kesmeden mağazaya döndürüyor.
+  - Eşyaya dokununca mağaza, çekmeceler ve kule paneli kapanıyor; takılabileceği kuleler halkalı, takılamayanlar soluk; altta şerit (eşyanın adı, fiyatı, ne yaptığı, kaç kule, "Vazgeç"). Halkalı kuleye tek dokunuş altını kesip eşyayı takıyor, kule panelini açmıyor; bildirimde kulede ne değiştiği yazıyor, mağaza geri geliyor. Vazgeçmek ya da başka bir çekmece açmak altın kesmeden mağazaya döndürüyor.
+  - Mağaza açıkken alt çubuk yerinde: "Kuleler" mağazayı kapatıp kule çekmecesini açıyor; "Dalgayı başlat" da çalışıyor.
+- [ ] **Tek dokunuş:** karoya dokunmak işi yapıyor, basılı tutmak yalnızca anlatıyor; parmak kayınca ya da hızlı çift dokununca ikinci iş yapılmıyor. Satış yine onay soruyor.
+- [ ] **Kule kurma:** karoya dokun, haritaya dokun: kule kuruluyor. Duvar "Bitti" diyene kadar seçili. Sürükleyerek kurma eskisi gibi.
 - [ ] **İşçi:**
-  - İşçi › İşe Al ile işçi alınıyor.
-  - Uzmanlık penceresi çıkıyor ve seçilebiliyor.
+  - İşçi › Yönetim listesinin başındaki "İşçi Al" tek dokunuşla alıyor; işçi seçili geliyor.
   - İşçi › Yönetim: işçiye dokununca çekmece tek satıra iniyor, harita görünüyor; kaynağa ya da binaya dokununca atanıyor, İptal geri dönüyor.
   - Dalga sürerken satırlara dokunuş kaçmıyor; yük ve kalan sayıları akıyor.
   - İşçi › Ağaç parmakla kaydırılabiliyor.

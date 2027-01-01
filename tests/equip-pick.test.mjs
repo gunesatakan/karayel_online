@@ -7,7 +7,8 @@
  * yerlere baglandigi kilitleniyor. Sunucu tarafi: shop-equip.
  * - Vitrinde kule esyasina dokunmak satin almiyor: magaza ve cekmeceler
  *   kapaniyor, takilabilecek kuleler halkali, tek satirlik serit.
- * - Kuleye dokunmak onizlemeyi aciyor; onay tek istekle alip takiyor.
+ * - Kuleye dokunmak tek istekle alip takiyor (onay penceresi yok, 2027-01-01);
+ *   kulede ne degistigi bildirimde yaziyor.
  * - Vazgec magazaya donduruyor, altin kesilmiyor.
  * - Takilacak kulesi olmayan esyanin dugmesi kapali, sebebi yaziyor.
  */
@@ -64,11 +65,22 @@ test("vitrinde kule esyasina dokunmak kule secmeyi baslatiyor; satin alma istegi
   assert.match(caseBody("cancelEquip"), /this\.pendingEquipItemId = undefined;/);
 });
 
-test("onay tek istekle alip takiyor; dugmede fiyat yaziyor", () => {
+test("kuleye dokunmak tek istekle alip takiyor; ne degistigi bildirimde", () => {
   const equip = method(scene, "tryEquipPendingItem");
-  assert.match(equip, /this\.room\?\.send\("shop:buy", \{ itemId, towerId \}\);/);
-  assert.match(equip, /t\("scene\.preview\.buy", \{ price: this\.getLocalShopItemPrice\(itemId\) \}\)/);
-  assert.match(scene, /preview\.changed, pending\.applyLabel\);/);
+  assert.match(equip, /if \(!this\.mapTaps\.isTap\) return true;/, "kaydirma satin alirdi");
+  assert.match(equip, /noteMapAct\(/, "cift dokunmanin ikincisi magazaya duserdi");
+  // Onizleme alimdan once soruluyor: once/sonra degerleri dogru kalsin.
+  assert.match(equip, /send\("tower:preview", \{ itemId, towerId, requestId \}\);\n\s+this\.room\?\.send\("shop:buy", \{ itemId, towerId \}\);/);
+  assert.doesNotMatch(scene, /previewTowerChange|purchaseDialog|scene\.preview\./);
+  assert.match(scene, /\[cue\.text, \.\.\.changes\]\.join\(" · "\)/);
+});
+
+test("kilidi zaten acik kulede ilk dokunus yalnizca uyariyor, ikincisi aliyor", () => {
+  const equip = method(scene, "tryEquipPendingItem");
+  const warn = equip.indexOf("this.equipWarned !== target");
+  assert.ok(warn > 0 && warn < equip.indexOf('send("shop:buy"'));
+  assert.match(equip, /this\.equipWarned = target;\n[^\n]*\n\s+this\.panelTapUntil = [^\n]*\n\s+this\.showNotice\(t\("scene\.equip\.alreadyUnlocked"[^\n]*\n\s+return true;/);
+  assert.match(method(scene, "beginItemPurchase"), /this\.equipWarned = undefined;/);
 });
 
 test("magaza yalniz kurulumda, kart ve kare secimi bitince aciliyor; kapatilan dugmeden geri geliyor", () => {
@@ -83,7 +95,7 @@ test("magaza yalniz kurulumda, kart ve kare secimi bitince aciliyor; kapatilan d
   for (const source of [scene, controls]) assert.doesNotMatch(source, /[cC]hestPrice|"chest:|openChest/);
 });
 
-test("teklif vitrinden duserse secim ve onay penceresi kapaniyor", () => {
+test("teklif vitrinden duserse secim kapaniyor", () => {
   const drop = method(scene, "dropStaleItemPurchase");
   assert.match(drop, /shopOffers\?\.some\(\(offer\) => offer\.id === itemId\)\) return;/);
   assert.match(drop, /this\.cancelItemPurchase\(\);/);
@@ -98,7 +110,7 @@ test("arayuz: secim baslayinca magaza ve cekmeceler kapaniyor, yerinde serit; ba
   // Serit cekmece zincirinin basinda: acik cekmece yokken.
   assert.match(controls, /if \(state\.equipPick && !openDrawer\) \{\n\s+drawerId = "equip:pick";\n\s+drawer = buildEquipPickStrip\(state\.equipPick\);/);
   const toggle = controls.slice(controls.indexOf("const toggleDrawer = (next: DrawerId) => {"));
-  assert.match(toggle.slice(0, 900), /if \(latestState\?\.equipPick\) dispatch\(\{ action: "cancelEquip" \}\);/);
+  assert.match(toggle.slice(0, 1200), /if \(latestState\?\.equipPick\) dispatch\(\{ action: "cancelEquip" \}\);/);
 });
 
 test("takilacak kulesi olmayan esyanin dugmesi kapali ve sebebi yaziyor", () => {
@@ -108,8 +120,10 @@ test("takilacak kulesi olmayan esyanin dugmesi kapali ve sebebi yaziyor", () => 
 });
 
 test("serit: esyanin adi ve fiyati, halkali kule sayisi, Vazgec", () => {
-  const strip = controls.slice(controls.indexOf("const buildEquipPickStrip = "), controls.indexOf("const buildEquipPickStrip = ") + 1600);
-  assert.match(strip, /strip\.className = "game-controls__drawer worker-pick equip-pick";/);
+  const strip = controls.slice(controls.indexOf("const buildEquipPickStrip = "), controls.indexOf("const buildEquipPickStrip = ") + 2400);
+  assert.match(strip, /className: "equip-pick"/);
+  assert.match(strip, /text: pick\.description,/);
+  assert.match(strip, /strip\.className = `game-controls__drawer worker-pick \$\{view\.className\}`;/);
   assert.match(strip, /`\$\{pick\.itemName\} · \$\{pick\.price\}g`/);
   assert.match(strip, /pick\.targets > 0 \? t\("controls\.equip\.pickHint", \{ n: pick\.targets \}\) : t\("controls\.equip\.noTarget"\)/);
   assert.match(strip, /dispatch\(\{ action: "cancelEquip" \}\)/);
@@ -135,8 +149,16 @@ test("esya seciliyken kuleye dokunmak alim: kule paneli acilmiyor", () => {
 });
 
 test("bekleyen kart karesi ve isci kipleri kule secimini yutmuyor", () => {
-  assert.match(scene, /if \(this\.pendingCardTile && !this\.pendingEquipItemId && this\.isBattlePointer\(pointer\) && !this\.findTowerAt\(pointer\.worldX, pointer\.worldY\)\) \{/);
+  assert.match(scene, /if \(this\.pendingCardTile && !this\.pendingEquipItemId && !this\.armedTower && this\.isBattlePointer\(pointer\) && !this\.findTowerAt\(pointer\.worldX, pointer\.worldY\)\) \{/);
   assert.match(method(scene, "beginItemPurchase"), /this\.workerBanMode = false;\n\s+this\.workerPick = undefined;/);
+});
+
+test("magaza acikken alt bar yerinde: cekmece dugmesi magazayi kapatip kendi cekmecesini aciyor", () => {
+  const toggle = controls.slice(controls.indexOf("const toggleDrawer = (next: DrawerId) => {")).slice(0, 1200);
+  assert.match(toggle, /openDrawer = openDrawer === next && !shop \? undefined : next;/);
+  assert.match(toggle, /if \(shop\) dispatch\(\{ action: "closeShop" \}\);/);
+  assert.match(controls, /\n    panel\.append\(buildLauncher\(state\)\);/);
+  assert.match(controls, /const waveActions = state\.setup === true && !\(shop && state\.tutorial\) &&/);
 });
 
 test("metinler iki dilde", () => {

@@ -9,7 +9,6 @@ export const LAUNCH_ICONS = {
   towers: "kulem", skills: "beceri", worker: "isciIs", shop: "magaza", cards: "kartlar", creative: "yaratici"
 } as const;
 
-export const BUILD_GROUP_ICONS = { towers: "kulem", wall: "duvar", supply: "uretim" } as const;
 
 export const SKILL_ICONS: Readonly<Record<string, readonly string[]>> = {
   warrior: ["yonlendir", "kalkan", "infaz"],

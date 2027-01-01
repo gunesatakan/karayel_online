@@ -41,7 +41,8 @@ export class MiniElement {
   getAttribute(key) { return this.attributes.get(key) ?? null; }
   addEventListener(type, listener) { this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]); }
   emit(type, event = {}) { for (const listener of this.listeners.get(type) ?? []) listener({ preventDefault() {}, stopPropagation() {}, ...event }); }
-  tap() { this.emit("pointerup"); }
+  /** Parmak ayni yerde inip kalkiyor; `at` ayri yerlerdeki karolar icin. */
+  tap(at = {}) { for (const type of ["pointerdown", "pointerup"]) this.emit(type, { pointerId: 1, pointerType: "touch", button: 0, clientX: 0, clientY: 0, ...at }); }
   focus() {}
   cloneNode() { const copy = new MiniElement(this.tagName); copy.className = this.className; copy.markup = this.markup; return copy; }
   all(test) { return this.children.flatMap((child) => [...(test(child) ? [child] : []), ...child.all(test)]); }
