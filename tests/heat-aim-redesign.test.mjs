@@ -282,12 +282,16 @@ test("oncul nisan: bulusma noktasi merminin ucus suresiyle hedefin yuruyusunun k
   const flight = Math.hypot(aim.x - tower.x, aim.y - tower.y) / speed;
   near(aim.y - enemy.y, 40 * flight, "hedef ucus suresi kadar yurumus olmali", 1e-6);
   near(aim.x, enemy.x, "yan hiz yok");
-  // Mermi o noktaya firlatiliyor, namlunun konideki sapmasina degil.
+  // Namlu konideyken (0,2 radyan yanda) ates yok; bulusma noktasina tam
+  // donunce mermi namlunun yonunde, yani o noktaya.
   tower.facing = Math.atan2(aim.y - tower.y, aim.x - tower.x) + 0.2;
+  assert.equal(room.aimTowerAt(tower, enemy, 0), false, "namlu donmeden ates etti");
+  for (let step = 0; step < 200 && !room.aimTowerAt(tower, enemy, 0.05); step += 1);
   const before = new Set(room.projectiles.keys());
   room.spawnTowerProjectile(tower, enemy);
   const projectile = [...room.projectiles.values()].find((entry) => !before.has(entry.id));
-  near(Math.atan2(projectile.vy, projectile.vx), Math.atan2(aim.y - tower.y, aim.x - tower.x), "mermi bulusma noktasina", 1e-9);
+  near(Math.atan2(projectile.vy, projectile.vx), Math.atan2(aim.y - tower.y, aim.x - tower.x), "mermi bulusma noktasina", 2e-6);
+  near(Math.atan2(projectile.vy, projectile.vx), tower.facing, "mermi namludan yamuk cikti", 1e-9);
 });
 
 test("oncul nisan payi ongorulu atislarin orani: yigilan esya dogrusal, dagilim deterministik", () => {

@@ -31,9 +31,9 @@ export const TOWER_TURN_RATE_RADIANS_PER_SECOND = 1.2;
  * Oncul nisanli atista namlu bulusma noktasina tam donuyor, mermi de oraya
  * gidiyor ve o yon aramanin merkezi oluyor.
  *
- * Bu bir isabet **sansi** degil, geometri. Obur vurus tiplerinde (odak isini,
- * Gosteri Kulesi) mermi hedefin konumuna gidiyor ve namlu hedefi tam
- * izliyor; koni yalnizca ne zaman ates edilecegini belirliyor.
+ * Bu bir isabet **sansi** degil, geometri. Koni yalnizca kaba nisanda: isinlar,
+ * dalgalar ve oncul nisanli atislar namlu hedefe tam donmeden cikmiyor
+ * (`isBarrelOnTarget`).
  */
 export const TOWER_FIRE_ALIGNMENT_TOLERANCE_RADIANS = Math.PI / 9;
 
@@ -93,6 +93,21 @@ export function getAimSearchAngle(center: number, step: number, sweep: number, t
   return normalizeAngle(center + (sweep < 0 ? -1 : 1) * offset * tolerance);
 }
 
+/**
+ * Namlu hedefin tam ustunde mi (kayan nokta artigi kadar pay).
+ *
+ * Kalici kural (sahibin istegi, 2027-01-01): "Oyundaki hicbir kulenin namlu
+ * ucundan yamuk/acili cikis yapan vuruslari olamaz." Her atis namlunun baktigi
+ * yone cikiyor; hedefe giden isin ve dalga icin namlunun once tam donmesi
+ * gerekiyor. Eskiden bunlar da 20 derecelik koniyle ates ediyordu: Debug
+ * Lazer'in isini namludan yana dogru cikiyordu.
+ */
+export function isBarrelOnTarget(facing: number, targetAngle: number) {
+  return Math.abs(shortestAngleDelta(facing, targetAngle)) <= BARREL_ON_TARGET_RADIANS;
+}
+
+const BARREL_ON_TARGET_RADIANS = 1e-6;
+
 export function isTowerAligned(facing: number, targetAngle: number, tolerance = TOWER_FIRE_ALIGNMENT_TOLERANCE_RADIANS) {
   return Math.abs(shortestAngleDelta(facing, targetAngle)) <= tolerance;
 }
@@ -140,12 +155,10 @@ export function towerAims(definitionId: string) {
  * Kaba nisan da yalnizca bunlarda: namlu hedefi konisine alinca duruyor.
  *
  * Nisan alan kulelerin hepsinde isabet ates konisini daraltiyor, ama koni
- * yalnizca namlu yonunde ucan mermide (carpma, mermi, dalga) bir sapmayi
- * kapatiyor. Obur nisan alan kulelerde isabet yalnizca tetigi geciktiriyor:
- * Debug Lazer bir odak kulesi, Gosteri Kulesi ise vurus tipi carpma olsa da
- * isinini en kalabalik hatta kendisi seciyor (`findBestZeynepShowcaseLine`)
- * ve namlunun yonune bakmiyor. Taht Muhru karma: mermi kipleri namlu
- * yonunde ucuyor, isin kipleri ucmuyor; kapsamda kaliyor.
+ * yalnizca kaba nisanla atilan mermide bir sapmayi kapatiyor. Obur nisan alan
+ * kulelerde (Debug Lazer, Gosteri Kulesi) namlu hedefe tam donmeden atis yok,
+ * isabetin daraltacagi bir sey de yok. Taht Muhru karma: mermi kipleri kaba
+ * nisanli, isin kipleri tam donuyor; kapsamda kaliyor.
  */
 export function towerFiresAlongFacing(tower: { id?: string; hitType?: HitType; engine?: { attack: { executor?: string } } }) {
   if (!tower.id || !towerAims(tower.id)) return false;

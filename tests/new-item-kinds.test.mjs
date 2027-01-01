@@ -470,8 +470,13 @@ test("Iz Mermisi: vurulan yuruyen dusmana bitisik kulenin mermisi 3 saniye bulus
   assert.equal(room.isTargetTraced(komsu, enemy.id), true);
   assert.equal(room.isTargetTraced(tower, enemy.id), false, "atan kendine isaretliyor");
   const nokta = room.getTowerLeadAimPoint(komsu, enemy);
-  const projectile = atesle(room, komsu, enemy);
-  near(Math.atan2(projectile.vy, projectile.vx), Math.atan2(nokta.y - komsu.y, nokta.x - komsu.x), "bulusma noktasi", 1e-9);
+  // Namlu once bulusma noktasina tam donuyor, mermi namlunun yonunde.
+  for (let index = 0; index < 400 && !room.aimTowerAt(komsu, enemy, 0.05); index += 1);
+  const onceki = new Set(room.projectiles.keys());
+  room.spawnTowerProjectile(komsu, enemy);
+  const projectile = [...room.projectiles.values()].find((entry) => !onceki.has(entry.id));
+  near(Math.atan2(projectile.vy, projectile.vx), komsu.facing, "mermi namludan yamuk cikti", 1e-9);
+  near(Math.atan2(projectile.vy, projectile.vx), Math.atan2(nokta.y - komsu.y, nokta.x - komsu.x), "bulusma noktasi", 2e-6);
   ileri(scaleGameDuration(3000) + 1);
   assert.equal(room.isTargetTraced(komsu, enemy.id), false, "iz silinmedi");
 }));

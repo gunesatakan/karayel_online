@@ -260,7 +260,8 @@ test("Kin dalgasi: sunucunun vurusu ve istemcinin damgasi her tikte ayni dusmanl
     target.y = tower.y + Math.sin(angle) * range * 0.6;
     room.rebuildEnemyGrid();
     for (const enemy of enemies) Object.assign(enemy.body, { fromX: enemy.x, fromY: enemy.y });
-    room.fireKinWave(tower, target);
+    tower.facing = angle;
+    room.fireKinWave(tower);
     const [wave] = [...room.kinWaves.values()];
     const serverFirst = new Map();
     const clientFirst = new Map();
@@ -384,9 +385,13 @@ test("Kin gosterisi: sunucunun sectigi hedefler istemcinin spot isigininkiyle ay
     assert.equal(zeynep.isInKinShowcaseCone(beam, enemy, grid, headings), picked.has(enemy.id), `${enemy.id}`);
   }
   // Atis: isinin teldeki sayilari secimin ucgeni.
-  room.fireZeynepSynthesisKinShowcase(tower, enemies[0]);
+  tower.facing = Math.atan2(result.aim.y - tower.y, result.aim.x - tower.x);
+  room.fireZeynepSynthesisKinShowcase(tower);
   const fired = [...room.beams.values()].find((entry) => entry.definitionId === "zeynep-3-kin-showcase");
   assert.ok(fired);
   const snapshot = room.getSnapshot().beams.find((entry) => entry.id === fired.id);
-  for (const key of ["x1", "y1", "x2", "y2", "width"]) assert.equal(snapshot[key], fired[key], `${key} teldeki sayi`);
+  for (const key of ["x1", "y1", "x2", "y2", "width"]) {
+    assert.equal(snapshot[key], fired[key], `${key} teldeki sayi`);
+    assert.equal(fired[key], result[key], `${key} namlunun yonundeki koni`);
+  }
 });

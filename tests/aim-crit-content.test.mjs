@@ -365,9 +365,12 @@ test("Nisan Durbunu takildigi kulede her atisi ongorulu yapiyor; koniyi daraltmi
   const tower = kur(room, "warrior-1");
   const derece = (value) => value * Math.PI / 180;
   const sadeAralik = room.getTowerFireInterval(tower);
-  const sadeKoni = nisanAl(room, tower, derece(19), 0).hizali;
+  const sadeKoni = room.getTowerAimTolerance(tower);
+  assert.equal(nisanAl(room, tower, derece(19), 0).hizali, true, "kaba nisan konide ates ediyor");
   assert.ok(esyaTak(room, tower, "nisan-durbunu"));
-  assert.equal(nisanAl(room, tower, derece(19), 0).hizali, sadeKoni, "koni degisti");
+  assert.equal(room.getTowerAimTolerance(tower), sadeKoni, "koni degisti");
+  // Oncul atista namlu bulusma noktasina tam donmeden ates yok.
+  assert.equal(nisanAl(room, tower, derece(19), 0).hizali, !room.towerNextShotLeads(tower), "oncul atis konide cikti");
   // Ongorulu atislarin orani Durbun'un payi: on atisin payi kadari.
   // (Biriktirici `spawnTowerProjectile`in yaptigi gibi ilerletiliyor.)
   const share = getModifierAdd(getShopItem("nisan-durbunu").effects, "leadTargeting");

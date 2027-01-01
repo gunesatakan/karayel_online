@@ -179,11 +179,11 @@ test("3.-5. seviye sentez paylari yalnizca alandaki Taht Muhru'ne", () => {
   assert.equal(pierces[0] - pierces[1], 1, "alandaki muhur +1 delme");
 
   const burns = [];
-  room.findBestZeynepShowcaseLine = () => undefined;
+  room.getShowcaseLineAlongBarrel = () => ({ endX: 0, endY: 0, targets: [fakeEnemy], abartiLevel: 0 });
   room.damageEnemyFromTowerAs = () => {};
   room.addZeynepBurnLine = (_tower, _x1, _y1, _x2, _y2, _damage, durationMs) => burns.push(durationMs);
-  room.fireZeynepSynthesisBurnImpact(seal, fakeEnemy);
-  room.fireZeynepSynthesisBurnImpact(farSeal, fakeEnemy);
+  room.fireZeynepSynthesisBurnImpact(seal);
+  room.fireZeynepSynthesisBurnImpact(farSeal);
   assert.equal(burns[0] - burns[1], 1000, "alandaki muhur +1 sn yanik");
 });
 

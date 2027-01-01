@@ -86,7 +86,7 @@ test("namludan yakin dusman (kulenin ustundeki hava hedefi) iskalanmiyor", () =>
   assert.ok(enemy.hp < enemy.maxHp, "yakin hedef vurulmadi");
 });
 
-test("Debug Lazer'in isini nozulun ucundan cikiyor; asiri yuklemenin kirisleri prizmadan", () => {
+test("Debug Lazer'in isini nozulun ucundan; asiri yuklemede namlu kirisle donuyor, ters kiris prizmadan", () => {
   const { room, tower } = kur("warrior-5");
   const nozul = room.scaleWorldDistance(TOWER_GRID_SIZE / 2 * 0.89);
   tower.facing = Math.PI / 2;
@@ -101,10 +101,10 @@ test("Debug Lazer'in isini nozulun ucundan cikiyor; asiri yuklemenin kirisleri p
   assert.equal(beam.y2, enemy.y);
   assert.ok(enemy.hp < enemy.maxHp, "hedef vurulmadi");
 
-  // Asiri yukleme: namlu kirisle donmuyor, kirisler kule merkezindeki prizmadan.
+  // Asiri yukleme: kiris yine nozulun ucundan, namlunun yonunde.
   room.startDebugLaserOverdrive(tower, enemy, Date.now());
   const sweep = room.beams.get(`beam-${tower.id}`);
   assert.equal(sweep.overdrive, true);
-  assert.equal(sweep.x1, tower.x);
-  assert.equal(sweep.y1, tower.y);
+  yakin(Math.hypot(sweep.x1 - tower.x, sweep.y1 - tower.y), nozul, "kiris namlunun ucundan");
+  yakin(Math.atan2(sweep.y2 - sweep.y1, sweep.x2 - sweep.x1), tower.facing, "kiris namlunun yonunde");
 });

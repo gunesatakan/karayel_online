@@ -399,6 +399,7 @@ import { readResolvedCosmetics, recordRunProgress, recordWaveBadges, resolveRoom
 import type { HudState, TeamAssistToast, TeamNoticeToast, TeamStreakToast, TeamUltimateChip, UltimateStampEvent } from "../game-control-ui";
 import { EMPTY_HUD_STATS, formatHudCompactNumber } from "../game-control-ui";
 import { formatPerformancePercent } from "../throttle-ui";
+import { TowerFacings } from "../tower-facing";
 import { CORE_GLOW_BEAM_EARLY_MS, createCoreGlow, getBeamTowerId, getCoreGlowRow, noteCoreShot, stepCoreGlow, type CoreGlow } from "../tower-core-glow";
 import { getWallArcFrame, WALL_ARC_CELL_PX, WALL_ARC_FRAME_HEIGHT, WALL_ARC_FRAME_WIDTH, WALL_ARC_OFF_FRAME, WALL_ARC_SELECTED_WIDEN } from "../wall-arc";
 import { ResourceRateMeter, formatResourceRates } from "../resource-rate";
@@ -970,6 +971,8 @@ type BufferedSnapshot = {
 type PlaybackFrame = {
   snapshot: HydratedGameSnapshot;
   alpha: number;
+  /** Ara degerin baslangicindaki kuleler; ara deger yoksa yok. */
+  previousTowers?: readonly TowerSnapshot[];
 };
 
 type ClientPerfSample = {
@@ -7962,10 +7965,11 @@ export class GameScene extends Phaser.Scene {
     const feel = getWeaponFeel(definitionId);
     if (feel.fire) this.feedback?.playFire(feel.fire, tier, own, key, this.getStereoPan(x), feel.fireGain);
     const recoil = feel.recoil[getFeelTierIndex(tier)];
+    const towerId = firingTowerId ?? this.findFiringTowerId(getProfileDefinitionId(definitionId), x, y);
+    if (!firingTowerId && towerId) this.towerFacings.noteShot(towerId, angle);
     if (!(recoil > 0) || this.feedback?.reducedMotion) return;
     // Aktarimda mermi B'den hedefe gidiyor; A kendi namlusunun dogrultusunda teper.
     if (firingTowerId) angle = this.towerSnapshots.get(firingTowerId)?.facing ?? angle;
-    const towerId = firingTowerId ?? this.findFiringTowerId(getProfileDefinitionId(definitionId), x, y);
     const rendered = towerId ? this.towers.get(towerId) : undefined;
     if (!rendered) return;
     rendered.recoilAt = performance.now();
@@ -8279,6 +8283,7 @@ export class GameScene extends Phaser.Scene {
 
     this.zeynepCommandEffects = frame.snapshot.zeynepCommands;
     let sectionStart = performance.now();
+    this.turnTowerBarrels(frame);
     this.renderEnemies(frame.snapshot.enemies);
     this.recordClientPerfSection("enemies", performance.now() - sectionStart);
     sectionStart = performance.now();
@@ -8372,7 +8377,8 @@ export class GameScene extends Phaser.Scene {
 
     return {
       snapshot: this.interpolateSnapshot(previous.snapshot, next.snapshot, alpha),
-      alpha
+      alpha,
+      previousTowers: previous.snapshot.towers
     };
   }
 
@@ -11330,16 +11336,26 @@ room.onMessage("slow:critical", (message: { x: number; y: number }) => this.show
   }
 
   /**
-   * Uses the authoritative bearing directly. Applying another client-side turn
-   * step here leaves the sprite one snapshot behind the projectile, making an
-   * aligned server shot look as if it left a sideways muzzle. Sprites are
-   * authored pointing right (+X), matching atan2's zero.
+   * Sprites are authored pointing right (+X), matching atan2's zero. The frame's
+   * bearing (`turnTowerBarrels`) wins over the snapshot's: barrels, beams and
+   * projectiles must share the same playback instant.
    */
   private applyTowerFacing(rendered: RenderTower, tower: TowerSnapshot) {
     if (typeof tower.facing !== "number") {
       return;
     }
-    rendered.base.setRotation(tower.facing);
+    rendered.base.setRotation(this.towerFacings.get(tower.id) ?? tower.facing);
+  }
+
+  private readonly towerFacings = new TowerFacings();
+
+  /** Namlular her karede, isinlar ve mermilerle ayni payla (`tower-facing`). */
+  private turnTowerBarrels(frame: PlaybackFrame) {
+    const { snapshot, alpha, previousTowers } = frame;
+    for (const [towerId, angle] of this.towerFacings.update(previousTowers, snapshot.towers, alpha, snapshot.serverTime, snapshot.beams)) {
+      const base = this.towers.get(towerId)?.base;
+      if (base && base.rotation !== angle) base.setRotation(angle);
+    }
   }
 
   /**

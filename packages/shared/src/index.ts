@@ -1935,6 +1935,7 @@ export {
   shouldRetainAimTargetLock,
   shortestAngleDelta,
   rotateTowerTowards,
+  isBarrelOnTarget,
   isTowerAligned,
   towerAims,
   towerFiresAlongFacing
