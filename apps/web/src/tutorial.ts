@@ -271,7 +271,7 @@ export function getTutorialMaterial(facts: TutorialFacts | undefined): ResourceK
  * toplamiyor (bosta ya da otomatik tasiyan). Elle enerji binasina atanmis isci
  * yoksa otomatik enerji tasiyan biri enerjide kalmali (onu alan oyuncu
  * cephaneligi ve kuleleri enerjisiz birakir), o bos sayilmiyor. Bos yoksa adim
- * once isci aldiriyor (İşe Al cercevede).
+ * once isci aldiriyor (İşçi Al cercevede).
  */
 export function tutorialNeedsCarrierHire(id: TutorialStepId, facts: TutorialFacts | undefined) {
   if (id !== "materials" && id !== "ammoCarrier") return false;
@@ -333,16 +333,16 @@ export function getTutorialStepPrepare(id: TutorialStepId): TutorialPrepareId {
  * (`data-launch`, `data-worker-tab`, sinif adlari).
  */
 export const TUTORIAL_TARGETS: Readonly<Record<TutorialStepId, readonly string[]>> = {
-  tower: ['[data-build-group="towers"][aria-pressed="false"]', ".game-controls__tower-grid", '[data-launch="towers"]'],
-  wall: ['[data-build-group="wall"][aria-pressed="false"]', ".game-controls__tower-grid", '[data-launch="towers"]'],
+  tower: [".tower-placing", ".game-controls__tower-grid", '[data-launch="towers"]'],
+  wall: [".tower-placing", ".game-controls__tower-grid", '[data-launch="towers"]'],
   // Ayarlar kule panelinin "Ayarlar" bolumunde; kaydirilmadiysa panelin kendisi.
   settings: ['[data-section="settings"][aria-selected="false"]', ".ts-section--controls", ".tower-sheet"],
-  energy: ['[data-build-group="supply"][aria-pressed="false"]', ".game-controls__tower-grid", '[data-launch="towers"]'],
+  energy: [".tower-placing", ".game-controls__tower-grid", '[data-launch="towers"]'],
   workerTypes: ['[data-launch="worker"]'],
-  hire: [".game-controls__worker-hire", '[data-worker-tab="hire"]', '[data-launch="worker"]'],
+  hire: [".game-controls__worker-hire", '[data-worker-tab="manage"]', '[data-launch="worker"]'],
   assign: [".game-controls__drawer.worker-pick", ".worker-list", '[data-worker-tab="manage"]', '[data-launch="worker"]'],
-  depot: ['[data-build-group="supply"][aria-pressed="false"]', ".game-controls__tower-grid", '[data-launch="towers"]'],
-  armory: ['[data-build-group="supply"][aria-pressed="false"]', ".game-controls__tower-grid", '[data-launch="towers"]'],
+  depot: [".tower-placing", ".game-controls__tower-grid", '[data-launch="towers"]'],
+  armory: [".tower-placing", ".game-controls__tower-grid", '[data-launch="towers"]'],
   production: [".ts-section--controls", ".tower-sheet"],
   chain: ['[data-launch="worker"]'],
   // Toplayici: Yonetim'de Toplama satiri, sonra haritada yatak (secim seridi).
@@ -351,7 +351,7 @@ export const TUTORIAL_TARGETS: Readonly<Record<TutorialStepId, readonly string[]
   materials: [".game-controls__drawer.worker-pick", ".worker-list", '[data-worker-tab="manage"]', '[data-launch="worker"]'],
   ammoCarrier: [".game-controls__drawer.worker-pick", ".worker-list", '[data-worker-tab="manage"]', '[data-launch="worker"]'],
   delivery: ['.ts-bar[data-key="ammo"]', ".ts-stock", ".tower-sheet"],
-  repairDepot: ['[data-build-group="supply"][aria-pressed="false"]', ".game-controls__tower-grid", '[data-launch="towers"]'],
+  repairDepot: [".tower-placing", ".game-controls__tower-grid", '[data-launch="towers"]'],
   // Bir isciyi Tamir Merkezi'ne atamak: liste, sonra serit.
   repairer: [".game-controls__drawer.worker-pick", ".worker-list", '[data-worker-tab="manage"]', '[data-launch="worker"]'],
   // Deneyim ust satirda altinin hemen yaninda; Detay panelindeki cip ve altin yedek.
@@ -366,7 +366,7 @@ export const TUTORIAL_TARGETS: Readonly<Record<TutorialStepId, readonly string[]
 };
 
 /**
- * O anki hedef zinciri: tasima adiminda bos isci yoksa İşe Al; teslimat
+ * O anki hedef zinciri: tasima adiminda bos isci yoksa İşçi Al; teslimat
  * geldiyse once cephaneligin stok blogu.
  */
 export function getTutorialTargets(id: TutorialStepId, facts: TutorialFacts | undefined): readonly string[] {

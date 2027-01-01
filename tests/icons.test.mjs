@@ -35,7 +35,7 @@ test("hicbir iki simge ayni cizimde degil; adlar cakismiyor", () => {
 
 test("arayuzun kullandigi her simge adi cizili", () => {
   const used = new Set();
-  for (const table of ["LAUNCH_ICONS", "BUILD_GROUP_ICONS", "ULTIMATE_ICONS", "AMMO_ICONS", "DAMAGE_ICONS", "TARGETING_ICONS", "WORKER_ROLE_ICONS"]) {
+  for (const table of ["LAUNCH_ICONS", "ULTIMATE_ICONS", "AMMO_ICONS", "DAMAGE_ICONS", "TARGETING_ICONS", "WORKER_ROLE_ICONS"]) {
     for (const name of Object.values(web[table])) used.add(name);
   }
   for (const list of Object.values(web.SKILL_ICONS)) for (const name of list) used.add(name);

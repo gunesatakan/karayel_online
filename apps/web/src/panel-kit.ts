@@ -5,8 +5,10 @@ import { makeIcon } from "./icons";
  * paneller kucultulecek, her sey icin benzersiz simgeler".
  *
  * Panel iki parca: ustte bilgi satiri, altta simge karolari. Kural her yerde
- * ayni: ilk dokunus karonun adini ve ne yaptigini yazar, ikinci dokunus yapar.
- * Geri alinabilir secimler (`instant`) ilk dokunusta calisiyor, adini da yaziyor.
+ * ayni (sahibin istegi, 2027-01-01: "gereken tiklama sayisini her yerde
+ * minimalize et"): tek dokunus yapar; basili tutmak ya da fareyle ustune gelmek
+ * yalnizca anlatir. Geri alinamayan ve ne oldugu karoda yazmayan secim
+ * (`confirm`: isci agaci) ilk dokunusta anlatir, ikincisinde yapar.
  *
  * Panel ekranin altina yasli: aciklama uzayinca bilgi satiri yukari buyuyor,
  * parmagin altindaki karo yerinden oynamiyor.
@@ -31,11 +33,12 @@ export type TileSpec = {
   /** Yapilabilir mi; kapali karo da dokununca bilgisini yaziyor. */
   enabled?: boolean;
   selected?: boolean;
-  instant?: boolean;
-  /** Is yapilinca secili kalir: art arda alinan sey (yukseltme, isci). Digerlerinde secim kalkiyor, ucuncu dokunus kazayla ikinci kez yapmasin. */
+  /** Art arda hizli dokunulabilir (yukseltme, ulti gucu). Digerlerinde ayni yere aninda gelen ikinci dokunus sayilmiyor. */
   repeat?: boolean;
-  /** Ikinci dokunusun isi ve bilgi satirindaki dugmenin adi. */
+  /** Geri alinamaz: ilk dokunus anlatir, ikincisi (ya da satirdaki dugme) yapar. */
+  confirm?: boolean;
   use?: () => void;
+  /** `confirm` karosunun bilgi satirindaki dugmesi. */
   useLabel?: string;
 };
 
@@ -58,14 +61,75 @@ export type PanelInfo = {
   tile: (spec: TileSpec) => HTMLButtonElement;
   /** Kendi dokunusunu yoneten karo (kule: surukleme); isini `press` yapiyor. */
   register: (element: HTMLElement, spec: TileSpec) => void;
-  /** Dokunus: ilkinde bilgi, ikincisinde is. Is yapildiysa dogru. */
-  press: (key: string) => boolean;
+  /** Dokunus: isi yapar (`confirm` karosunda ikincisinde). Is yapildiysa dogru. */
+  press: (key: string, at?: PressPoint) => boolean;
   /** Secimi kaldirir (sekme degisti, is yapildi). */
   clear: () => void;
   /** Canli sayilar: karonun bilgisi yerinde yaziliyor. */
   refresh: (key: string, patch: Pick<TileSpec, "title" | "text" | "note">) => void;
   setIntro: (patch: Pick<PanelInfoOptions, "intro" | "introTitle" | "introDetail">) => void;
 };
+
+export type PressPoint = { clientX: number; clientY: number };
+
+/** Bu kadar basili tutmak isi yapmadan bilgiyi yazar. */
+export const INFO_HOLD_MS = 350;
+/** Parmak bu kadar kayarsa dokunus degil: kaydirma ya da vazgecme. */
+const PRESS_SLOP_PX = 14;
+/** Is yapildiktan sonra ayni yere bu sure icinde gelen dokunus cift dokunmadir. */
+const REPEAT_GUARD_MS = 350;
+const REPEAT_GUARD_PX = 24;
+
+/** Panel is yapilinca yeniden kuruluyor; kayit karoda dursaydi ikinci dokunus yeni karoya yeni sayilirdi. */
+let lastAct: { at: number; key?: string; clientX: number; clientY: number } | undefined;
+
+/** Haritada is yapan dokunus: yerine gelen panel, cift dokunmanin ikincisini karo basimi saymasin. */
+export const noteMapAct = (at: PressPoint) => {
+  lastAct = { at: performance.now(), clientX: at.clientX, clientY: at.clientY };
+};
+
+const isDoubleTap = (at: PressPoint) => lastAct !== undefined && performance.now() - lastAct.at < REPEAT_GUARD_MS
+  && Math.hypot(at.clientX - lastAct.clientX, at.clientY - lastAct.clientY) <= REPEAT_GUARD_PX;
+
+/**
+ * Karonun dokunusu: birakista `press`, basili tutunca `hold`. Basma bu karoda
+ * baslamadiysa (panel parmagin altinda degisti) birakis sayilmiyor: tek
+ * dokunus is yaptigi icin yanlis karoya inen birakis para harcardi.
+ */
+export function onTilePress(element: HTMLElement, press: (at?: PressPoint) => void, hold?: () => void) {
+  let down: { id: number; x: number; y: number; timer?: ReturnType<typeof setTimeout>; held: boolean } | undefined;
+  const drop = () => {
+    if (down) clearTimeout(down.timer);
+    down = undefined;
+  };
+  element.addEventListener("pointerdown", (event) => {
+    drop();
+    if (event.button > 0) return;
+    const start = { id: event.pointerId, x: event.clientX, y: event.clientY, held: false, timer: hold && setTimeout(() => {
+      start.held = true;
+      hold();
+    }, INFO_HOLD_MS) };
+    down = start;
+  });
+  element.addEventListener("pointermove", (event) => {
+    if (down?.id === event.pointerId && Math.hypot(event.clientX - down.x, event.clientY - down.y) > PRESS_SLOP_PX) drop();
+  });
+  element.addEventListener("pointercancel", drop);
+  element.addEventListener("pointerup", (event) => {
+    const start = down;
+    drop();
+    if (!start || start.held || start.id !== event.pointerId) return;
+    if (Math.hypot(event.clientX - start.x, event.clientY - start.y) <= PRESS_SLOP_PX) press({ clientX: event.clientX, clientY: event.clientY });
+  });
+  element.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    // Basili tutulan tus iki dokunus sayilmasin.
+    if (!event.repeat) press();
+  });
+  // Basili tutmak tarayicinin menusunu acmasin.
+  element.addEventListener("contextmenu", (event) => event.preventDefault());
+}
 
 /** Isaretci ve klavye: panelin dugmeleri `pointerup` ile calisiyor. */
 export function onPress(element: HTMLElement, action: () => void) {
@@ -104,16 +168,19 @@ export function createPanelInfo(options: PanelInfoOptions): PanelInfo {
 
   const tiles = new Map<string, { element: HTMLElement; spec: TileSpec }>();
   let current = options.focusKey;
+  /** Farenin ustunde durdugu karo: yalnizca satiri degistirir, `confirm` icin dokunus sayilmaz. */
+  let hovered: string | undefined;
   const intro = { intro: options.intro, introTitle: options.introTitle, introDetail: options.introDetail };
 
   const paint = () => {
-    const focused = current === undefined ? undefined : tiles.get(current)?.spec;
+    const shown = hovered !== undefined && tiles.has(hovered) ? hovered : current;
+    const focused = shown === undefined ? undefined : tiles.get(shown)?.spec;
     setText(title, focused ? focused.title : intro.introTitle ?? "");
     title.hidden = !title.textContent;
     setText(note, focused ? focused.note ?? "" : intro.intro);
     setText(detail, focused ? focused.text ?? "" : intro.introDetail ?? "");
     detail.hidden = !detail.textContent;
-    const usable = Boolean(focused?.use && !focused.instant && focused.enabled !== false);
+    const usable = Boolean(focused?.confirm && focused.use && shown === current && focused.enabled !== false);
     go.hidden = !usable;
     setText(go, usable ? focused?.useLabel ?? "" : "");
     for (const [key, entry] of tiles) entry.element.classList.toggle("is-focused", key === current);
@@ -125,7 +192,13 @@ export function createPanelInfo(options: PanelInfoOptions): PanelInfo {
     paint();
   };
 
-  const press = (key: string) => {
+  const focus = (key: string) => {
+    current = key;
+    options.onFocus(key);
+    paint();
+  };
+
+  const press = (key: string, at?: PressPoint) => {
     const spec = tiles.get(key)?.spec;
     if (!spec) return false;
     const again = current === key;
@@ -134,17 +207,29 @@ export function createPanelInfo(options: PanelInfoOptions): PanelInfo {
       clear();
       return false;
     }
-    current = key;
-    options.onFocus(key);
-    paint();
-    if (!spec.use || spec.enabled === false || (!again && !spec.instant)) return false;
-    if (!spec.instant && !spec.repeat) clear();
-    spec.use();
+    const usable = Boolean(spec.use) && spec.enabled !== false;
+    // `repeat` yalnizca kendi ardindan hizli: baska karonun yerine kayan karo cift dokunmayla alinmasin.
+    if (usable && at && isDoubleTap(at) && !(spec.repeat && lastAct?.key === key)) return false;
+    focus(key);
+    if (!usable || (spec.confirm && !again)) return false;
+    if (spec.confirm) clear();
+    if (at) lastAct = { at: performance.now(), key, clientX: at.clientX, clientY: at.clientY };
+    spec.use!();
     return true;
   };
 
   const register = (element: HTMLElement, spec: TileSpec) => {
     tiles.set(spec.key, { element, spec });
+    element.addEventListener("pointerenter", (event) => {
+      if (event.pointerType !== "mouse") return;
+      hovered = spec.key;
+      paint();
+    });
+    element.addEventListener("pointerleave", () => {
+      if (hovered !== spec.key) return;
+      hovered = undefined;
+      paint();
+    });
     if (spec.key === current) paint();
   };
 
@@ -162,7 +247,7 @@ export function createPanelInfo(options: PanelInfoOptions): PanelInfo {
     clear,
     tile: (spec) => {
       const button = makeTileButton(spec);
-      onPress(button, () => press(spec.key));
+      onTilePress(button, (at) => press(spec.key, at), () => focus(spec.key));
       register(button, spec);
       return button;
     },
@@ -170,7 +255,7 @@ export function createPanelInfo(options: PanelInfoOptions): PanelInfo {
       const entry = tiles.get(key);
       if (!entry || (entry.spec.title === patch.title && entry.spec.note === patch.note && entry.spec.text === patch.text)) return;
       entry.spec = { ...entry.spec, ...patch };
-      if (key === current) paint();
+      if (key === current || key === hovered) paint();
     },
     setIntro: (patch) => {
       if (intro.intro === patch.intro && intro.introTitle === patch.introTitle && intro.introDetail === patch.introDetail) return;

@@ -6,7 +6,7 @@ Saf geometri `packages/shared/src/placement/wall-line.ts` dosyasında; istemci �
 
 ## Hareketler
 
-- **Tek duvar:** duvar kartını sürükle, bırak.
+- **Tek duvar:** duvar karosuna dokun, sonra haritada kenarlara dokun ("Bitti" diyene kadar seçili kalır); ya da karoyu sürükle, bırak.
 - **Çizgi:** sürüklerken parmağı 0,45 sn sabit tut (halka dolar, çapa atılır), sonra düz sürükle. Mesaj `wall:line`. Kurulan duvarın uçlarında 4 sn uzatma tutamacı çıkar.
 - **Köşeden köşeye çerçeve** (2026-12-07): çapadan sonra parmak çapraz giderse çerçeve çizilir. Çapa kenarının parmağa uzak ucu bir köşe, parmağa en yakın ızgara köşesi karşı köşe olur. Çerçeveye geçmek için parmak çapa köşesinden iki eksende de en az `WALL_RECT_MIN_SPAN` (0,75 kare) uzaklaşmalı ve sürükleme yeterince çapraz olmalı: kısa eksendeki uzaklık uzun eksendekinin en az `WALL_RECT_MIN_RATIO` katı (%60, yaklaşık 31°). Köşe kuralı tek başına yetmiyordu: çapa kenarından dik inen çizgi çapa kenarının ucunda çiziliyor ve onu izleyen parmak o köşeden tam bir kare yanda kalıyor; uzun çizgide birkaç derecelik kayma da bir kareyi geçiyor. İkisi de çizgi kalır. Kare ve kareye yakın çerçeve (kule, üs) çizilir. Uzun ince çerçeve jestle çizilmez; iki çizgiyle ya da "Çevrele" ile yapılır. Mesaj `wall:rect {c1, r1, c2, r2, axis, gate}`. Köşeler tamsayı ızgara köşesidir; parçalar çapa köşesinden `axis` boyunca dolaşarak sıralanır.
 - **Duvarla çevrele:** tek dokunuşla aynı çerçeveyi yollar.

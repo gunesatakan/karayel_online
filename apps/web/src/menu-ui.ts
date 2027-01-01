@@ -913,6 +913,9 @@ export function setupMenuUi(game: Phaser.Game) {
 
     root.querySelectorAll<HTMLElement>("[data-lobby-start]").forEach((button) => {
       button.addEventListener("click", () => {
+        // Baslatmak hazir olmaktir: kurucu ayrica "Hazırım"a dokunmuyor.
+        const localPlayer = currentLobbyState?.players.find((player) => player.id === currentLobbyRoom?.sessionId);
+        if (!localPlayer?.ready) currentLobbyRoom?.send("lobby:setReady", { ready: true });
         currentLobbyRoom?.send("lobby:start");
       });
     });
@@ -1413,7 +1416,8 @@ function renderLobby(selectedCharacter: CharacterDefinition, lobbyState?: LobbyS
 
   const localPlayer = lobbyState.players.find((player) => player.id === lobbySessionId) ?? lobbyState.players[0];
   const localIsHost = lobbyState.hostId === localPlayer?.id;
-  const everyoneReady = lobbyState.players.length > 0 && lobbyState.players.every((player) => player.ready);
+  // Kurucu baslatirken kendiliginden hazir oluyor.
+  const everyoneReady = lobbyState.players.every((player) => player.ready || player.id === lobbyState.hostId);
 
   return `
     <div class="screen" style="--accent: ${classColor[selectedCharacter.id]}">

@@ -40,7 +40,6 @@ Sunucu dili hiç değiştirmez; ürettiği metin Türkçedir ve eskisiyle birebi
 | İşçi | Worker |
 | İşçi (alt bardaki çekmece) | Worker |
 | Yönetim (İşçi çekmecesi bölümü) | Manage |
-| İşe Al (İşçi çekmecesi bölümü) | Hire |
 | Ağaç (İşçi çekmecesi bölümü) | Tree |
 | İşçi ağacı | Worker tree |
 | Toplama (işçinin işi; ağaç dalı) | Gathering / Gatherer |

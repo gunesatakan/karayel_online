@@ -22,11 +22,11 @@ The game is in closed testing, and your feedback helps a lot.
 
 ## Controls
 
-- **Build:** open the **Towers** drawer at the bottom, hold a tower and drag it onto an empty tile.
+- **Build:** open the **Towers** drawer at the bottom, tap a tower, then tap an empty tile (or drag it there).
 - **Tower info:** tap a tower. Upgrade, sell or repair from its panel.
 - **Waves:** **Continue** at the top right starts the next wave.
 - **Skills and ultimate:** from the **Skills** drawer.
-- **Workers:** the **Worker** drawer. Assign jobs in **Manage**, hire in **Hire**, upgrade in **Tree**.
+- **Workers:** the **Worker** drawer. Hire and assign jobs in **Manage**, upgrade in **Tree**.
 - Works with a mouse too: click and drag.
 
 **Tutorial** on the main menu opens a dedicated training stage that shows every mechanic step by step: the nexus cannot fall and enemies come slowly. First-time players are offered it once on the main menu.

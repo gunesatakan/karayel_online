@@ -10,7 +10,7 @@
  * Adres parametreleri: `?tower=warrior-1|warrior-3|warrior-5` ya da bina
  * (`warehouse-1`, `warrior-7` cephanelik, `repair-depot-1`, `warrior-8` enerji),
  * `dock=top|bottom`, `ro=1` (takim arkadasinin kulesi), `pending=1`,
- * `mode=build` (kulesiz alt bar: butun cekmeceler), `shop=1` (magaza acik).
+ * `mode=build` (kulesiz alt bar: butun cekmeceler), `shop=1` (magaza acik), `ult=1` (ulti hazir).
  */
 import type Phaser from "phaser";
 import { characters, getShopItem, towerCatalog, MAX_EQUIPPED_SHOP_ITEMS_PER_TOWER, type TowerStatsWire } from "@karayel/shared";
@@ -99,7 +99,7 @@ function buildModeState(): Record<string, unknown> {
       id: tower.id, name: tower.name, cost: 120 + index * 25, color: typeof tower.color === "number" ? `#${tower.color.toString(16).padStart(6, "0")}` : tower.color, selected: index === 0
     })),
     skills: character.skills.map((skill, slot) => ({ slot, name: skill.name, label: skill.name, disabled: cooldowns[slot] > 0, description: skill.description, cooldown: cooldowns[slot], cooldownTotal: cooldowns[slot] ? 20 : 0 })),
-    ultimate: { charge: 62, ready: false, choiceOpen: false, needsChoice: false, power: 0, powerMultiplier: 1, upgradeCost: 900, canUpgrade: true },
+    ultimate: { charge: params.get("ult") === "1" ? 100 : 62, ready: params.get("ult") === "1", hasModes: characterId === "warrior", power: 0, powerMultiplier: 1, upgradeCost: 900, canUpgrade: true },
     globalActiveItems: [],
     workerRoster: { rows: roles.map((role, index) => ({
       id: `w${index}`, order: index + 1, role, auto: true, depleted: index === 2, cargo: index * 3, remaining: role === "gatherer" ? 400 - tick : undefined,

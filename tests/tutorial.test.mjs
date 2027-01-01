@@ -390,7 +390,7 @@ test("bos isci yoksa tasima adimi once isci aldiriyor; bos: elle atanmamis ve ka
   for (const id of ["materials", "ammoCarrier"]) {
     assert.equal(tutorialNeedsCarrierHire(id, busy), true, id);
     assert.deepEqual([...getTutorialTargets(id, busy)], [...TUTORIAL_TARGETS.hire], id);
-    assert.match(getTutorialCopy(id, true, { facts: busy }).body, /İşe Al/, id);
+    assert.match(getTutorialCopy(id, true, { facts: busy }).body, /İşçi › Yönetim/, id);
   }
   for (const id of ["gatherer", "assign", "repairer"]) assert.equal(tutorialNeedsCarrierHire(id, busy), false, `${id} isci aldirdi`);
   // Tek otomatik enerji tasiyicisi enerjide kalmali: bos sayilmiyor.
@@ -461,7 +461,7 @@ test("zincir ogretici kadrosuyla: otomatik isci sayilmiyor, bos isci bitince ali
   assert.equal(tutorialNeedsCarrierHire("ammoCarrier", view()), true);
   assert.deepEqual([...getTutorialTargets("ammoCarrier", view())], [...TUTORIAL_TARGETS.hire]);
   const waiting = getTutorialCopy("ammoCarrier", true, { facts: view() }).body;
-  assert.match(waiting, /İşe Al/);
+  assert.match(waiting, /İşçi › Yönetim/);
   run = advanceTutorial(run, progress("hire"));
   assert.equal(stepOf(run), "ammoCarrier", "alim tasima adimini gecirdi");
   roster.push(idle());
